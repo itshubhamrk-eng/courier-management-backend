@@ -849,14 +849,14 @@ public class ShipmentServiceImpl implements ShipmentService {
     // example names (Shipment Booking's own reads, Shipment List, Shipment Tracking) —
     // retrofit onto the permission catalogue. Every other READERS method here is
     // untouched.
-    @PreAuthorize("hasAuthority('SHIPMENT_READ')")
+    @PreAuthorize(READERS)
     public Shipment getById(UUID id) {
         return loadOrThrow(id, requireCompany());
     }
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAuthority('SHIPMENT_READ')")
+    @PreAuthorize(READERS)
     public Shipment getByTrackingNumber(String trackingNumber) {
         UUID companyId = requireCompany();
         return findByTrackingOrPackageId(companyId, trackingNumber)

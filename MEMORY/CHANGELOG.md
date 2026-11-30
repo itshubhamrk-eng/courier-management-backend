@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-11-30 - Track Shipment open to every signed-in user
+
+- Rohit Chaugule got access denied on Track Shipment. Frontend: `/track` route dropped its `roleGuard`/SHIPMENT_READERS, nav leaf `track` dropped `permission`/`roles` (always visible, also for custom-role users). Backend: `ShipmentServiceImpl.getById` + `getByTrackingNumber` moved from `hasAuthority('SHIPMENT_READ')` to `READERS` (isAuthenticated), same as history/charges. Shipment Search unchanged. Second pass after live browser test: Track box searched via the list endpoint (needs SHIPMENT_READ) and then opened `/shipments/:id` (role-gated) -> still Access denied. `track-box.ts` now calls `getByTrackingNumber` (exact AWB / shipment no. / package id); routes `shipments/:id`, `/charges`, `/history`, `/documents`, `/timeline` lost their SHIPMENT_READERS gate (read-only, backend is isAuthenticated). Verified live on a throwaway :8083 + :5173 as `rohit.verify@example.com` (no built-in role): Track -> shipment view loads; dashboard Track box (same `TrackBox` component) also verified, incl. not-found message. Not deployed.
+
 ## 2026-11-28 - Fix: Complete Delivery blocked after reopening a shipment with a stored POD (frontend only)
 
 - `delivery.ts` `deliver()` demanded the in-memory photo file even when the POD was already captured and stored. Reopening/reloading the Delivery page loads the stored POD via `getLatest` (so Complete Delivery shows) but the file signal is empty, so it failed with "A delivery photo is required." Now the photo is only required while no POD exists (`!verification() && !photo()`). Found on the OCCPL prod test flow (Solapur vendor). Not deployed.

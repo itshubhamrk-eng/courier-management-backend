@@ -6,7 +6,6 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { ShipmentService } from '@features/shipment/shipment.service';
-import { matchesScan } from '@features/shipment/shipment-label-print.util';
 
 /** One box, AWB (Tracking No.) or Shipment No.; resolves to the shipment and navigates
  *  straight to its full details view (`ShipmentView`, `/shipments/:id`) — that page shows
@@ -71,12 +70,12 @@ export class TrackBox {
     this.notFound.set(false);
     this.lastQuery.set(raw);
 
-    this.shipmentService.list({ page: 0, size: 5, search: raw }).subscribe({
-      next: (p) => {
+    // Exact lookup (AWB, shipment no. or package id) rather than the list search, so Track
+    // works for every signed-in user, not just those holding SHIPMENT_READ.
+    this.shipmentService.getByTrackingNumber(raw).subscribe({
+      next: (shipment) => {
         this.searching.set(false);
-        const shipment = p.content.find((s) => matchesScan(s, raw));
-        if (shipment) this.router.navigate(['/shipments', shipment.id], print ? { queryParams: { [print]: value } } : {});
-        else this.notFound.set(true);
+        this.router.navigate(['/shipments', shipment.id], print ? { queryParams: { [print]: value } } : {});
       },
       error: (e: HttpErrorResponse) => {
         this.searching.set(false);

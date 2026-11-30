@@ -464,7 +464,7 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'track', title: 'Track',
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
@@ -605,7 +605,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment-movement/trip-hire-challan').then((m) => m.TripHireChallan)
       },
       {
-        path: 'shipments/:id', title: 'Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id', title: 'Shipment',
         loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
       },
       {
@@ -613,19 +613,19 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/shipment-edit').then((m) => m.ShipmentEdit)
       },
       {
-        path: 'shipments/:id/charges', title: 'Shipment Charges', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/charges', title: 'Shipment Charges',
         loadComponent: () => import('@features/shipment/shipment-charges').then((m) => m.ShipmentCharges)
       },
       {
-        path: 'shipments/:id/history', title: 'Shipment History', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/history', title: 'Shipment History',
         loadComponent: () => import('@features/shipment/shipment-history').then((m) => m.ShipmentHistory)
       },
       {
-        path: 'shipments/:id/documents', title: 'Shipment Documents', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/documents', title: 'Shipment Documents',
         loadComponent: () => import('@features/shipment/shipment-documents').then((m) => m.ShipmentDocuments)
       },
       {
-        path: 'shipments/:id/timeline', title: 'Shipment Timeline', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments/:id/timeline', title: 'Shipment Timeline',
         loadComponent: () => import('@features/shipment-movement/timeline').then((m) => m.ShipmentTimeline)
       },
       // Shipment Movement — the minimal Manifest module (see MEMORY/modules/shipment-movement.md)
