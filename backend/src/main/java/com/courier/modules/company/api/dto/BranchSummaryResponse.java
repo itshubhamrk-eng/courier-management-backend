@@ -20,6 +20,7 @@ public record BranchSummaryResponse(
         boolean allowBooking, boolean allowDelivery,
         Instant createdDate, Long version,
         BigDecimal gstPercentage, UUID assignedHubId,
-        String mobile
+        String mobile,
+        String branchUserName
 ) {
 }

@@ -10,6 +10,7 @@ import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchWalletService } from '@features/branch-wallet/branch-wallet.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /**
  * Finance Report — a branch-scoped caller (has `myBranchId`) sees their own wallet's
@@ -21,7 +22,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
   selector: 'app-finance-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiTable, UiButton],
+  imports: [BranchUser, DecimalPipe, UiTable, UiButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -53,7 +54,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
                    emptyTitle="No branches" emptyHint="No active branch has a wallet yet." (rowClick)="view($event)">
           <ng-template #row let-w>
             <td>{{ w.branchName || '—' }}</td>
-            <td class="mono">{{ w.branchCode || '—' }}</td>
+            <td class="mono">{{ w.branchCode || '—' }}<app-branch-user [code]="w.branchCode" /></td>
             <td class="num">₹{{ w.availableBalance | number: '1.2-2' }}</td>
             <td class="num">₹{{ w.todayCredit | number: '1.2-2' }}</td>
             <td class="num">₹{{ w.todayDebit | number: '1.2-2' }}</td>

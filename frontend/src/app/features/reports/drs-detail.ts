@@ -21,6 +21,7 @@ import { renderDrsHtml } from '@features/shipment-movement/drs-print.util';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** DRS Report's detail page — every shipment on one DRS run (delivery user + delivery
  *  branch + calendar day), the same fields Out For Delivery's Print DRS renders. */
@@ -138,7 +139,7 @@ export class DrsDetailPage implements OnInit {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'DRS Report', route: '/reports/drs' }, { label: 'Detail' }]);
     this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
     this.masters.branchDirectory().subscribe((list) =>
-      this.branches.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branches.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.movementService.userOptions().subscribe((list) =>
       this.users.set(new Map(list.map((u) => [u.id, u.label]))));
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));

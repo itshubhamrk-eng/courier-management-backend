@@ -21,6 +21,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PickupService } from './pickup.service';
 import { PdpService } from './pdp.service';
 import { PickupAssignDialog, PickupCompleteDialog } from './pickup-dialogs';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Pickup requests. Staff (company admin) raise, edit, assign and cancel; the assigned partner
@@ -184,7 +185,7 @@ export class PickupList implements OnInit {
       .afterClosed().subscribe((id: string | undefined) => { if (id) this.run(this.svc.assign(p.id, id), 'Pickup assigned.'); });
     const suggestion$ = this.svc.suggestedPartner(p.id).pipe(catchError(() => of(undefined)));
     const partners$ = this.partnerOpts().length ? of(this.partnerOpts()) : this.pdp.partners({ page: 0, size: 200 }).pipe(
-      map((r) => r.content.filter((b) => b.status === 'ACTIVE').map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))));
+      map((r) => r.content.filter((b) => b.status === 'ACTIVE').map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
     forkJoin({ opts: partners$, suggested: suggestion$ }).subscribe(({ opts, suggested }) => {
       this.partnerOpts.set(opts);
       open(opts, suggested ?? undefined);

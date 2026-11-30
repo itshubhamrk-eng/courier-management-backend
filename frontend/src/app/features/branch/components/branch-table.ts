@@ -29,7 +29,7 @@ export type BranchAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'assign
                (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
       <ng-template #row let-b>
         <td><span class="mono">{{ b.branchCode }}</span></td>
-        <td><div class="cs">{{ b.branchName }}</div></td>
+        <td><div class="cs">{{ b.branchName }}</div>@if (b.branchUserName) { <span class="muted">{{ b.branchUserName }}</span> }</td>
         <td>{{ pretty(b.branchType) }}</td>
         <td>{{ location(b) }}</td>
         <td>{{ b.mobile || '—' }}</td>
@@ -67,6 +67,7 @@ export type BranchAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'assign
   styles: [`
     .cs { font:600 17px var(--font-sans); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .muted { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
     .tag { display:inline-block; background:var(--surface-muted); border:1px solid var(--surface-border); color:var(--content-muted);
       font:600 13px var(--font-sans); padding:2px 7px; border-radius:6px; margin-right:6px; }
     .tag--ok { background:var(--success-bg); color:var(--success); border-color:transparent; }

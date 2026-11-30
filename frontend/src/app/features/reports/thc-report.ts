@@ -14,6 +14,7 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { Lookup } from '@features/users/user.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Manifest Finalization Report — every dispatched manifest, company-wide for a
@@ -114,7 +115,7 @@ export class ThcReport implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Manifest Finalization Report' }]);
     this.masters.branchDirectory().subscribe((list) =>
-      this.branches.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branches.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.vehicleService.list(false).subscribe((list) =>
       this.vehicles.set(new Map(list.map((v) => [v.id, v.vehicleNumber]))));
     this.movementService.userOptions().subscribe((list: Lookup[]) =>

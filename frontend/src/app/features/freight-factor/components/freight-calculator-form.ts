@@ -9,6 +9,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { FreightCalculationResponse } from '@core/models/freight-factor.model';
 import { FreightFactorService } from '../freight-factor.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Freight Factor's own calculate form (branch pair + weight -> matched cell/freight),
@@ -117,7 +118,7 @@ export class FreightCalculatorForm {
 
   constructor() {
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
+      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
     });
   }
 

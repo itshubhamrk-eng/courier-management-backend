@@ -23,6 +23,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
 import { ManifestCard } from './components/manifest-card';
 import { ScannerIllustration } from '@shared/components/illustrations/scanner-illustration';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** In Scan — Scan (by Manifest No. / Shipment No. / AWB(tracking) No., top of page — the
  *  operator's primary action) then the Pending Manifests worklist (DISPATCHED manifests
@@ -257,7 +258,7 @@ export class InScan implements OnInit {
       : [{ label: 'Operations' }, { label: 'Manifest In Scan' }]);
     this.masterData.branchDirectory().subscribe((list) => {
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
     });
     this.loadPendingManifests();
   }

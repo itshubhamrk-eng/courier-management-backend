@@ -9,6 +9,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { CopyDistrictFreightResponse } from '@core/models/district-level-freight.model';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DistrictLevelFreightService } from '../district-level-freight.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /**
  * Copy one branch's active District Level Freight rows to other branches. A district the
@@ -18,7 +19,7 @@ import { DistrictLevelFreightService } from '../district-level-freight.service';
   selector: 'app-district-freight-copy-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatDialogModule, UiButton, UiSelect],
+  imports: [BranchUser, ReactiveFormsModule, MatDialogModule, UiButton, UiSelect],
   template: `
     <div class="cp">
       <h2 class="text-h2">Copy rates from another branch</h2>
@@ -31,7 +32,7 @@ import { DistrictLevelFreightService } from '../district-level-freight.service';
         <div class="res">
           @for (t of result()!.targets; track t.branchId) {
             <div class="res__row">
-              <strong>{{ t.branchCode }}</strong>
+              <strong>{{ t.branchCode }}</strong> <app-branch-user [code]="t.branchCode" />
               <span class="chip chip--ok">Copied: {{ t.copied }}</span>
               <span class="chip">Skipped: {{ t.skipped }}</span>
             </div>

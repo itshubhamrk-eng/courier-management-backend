@@ -16,7 +16,10 @@ import org.springframework.stereotype.Component;
 
 /** Wire contract ↔ application/domain types for branches. */
 @Component
+@lombok.RequiredArgsConstructor
 public class BranchMapper {
+
+    private final BranchUserNames userNames;
 
     public CreateBranchCommand toCommand(CreateBranchRequest r) {
         return new CreateBranchCommand(
@@ -92,7 +95,8 @@ public class BranchMapper {
                 branch.updatedDate(), branch.version(),
                 new BranchUserResponse(created.userId(), created.userEmail(),
                         created.temporaryPassword(), created.assignedAsManager(),
-                        created.branchManagerRoleId(), created.branchManagerRoleCode()));
+                        created.branchManagerRoleId(), created.branchManagerRoleCode()),
+                branch.branchUserName());
     }
 
     public BranchResponse toResponse(Branch b) {
@@ -112,15 +116,27 @@ public class BranchMapper {
                 b.getDrsChargePerQty(),
                 b.getDeliveryCommissionRatePerKg(), b.getDeliveryCommissionMinWeightKg(), b.getOdaChargeAmount(),
                 b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion(),
-                null);
+                null, userNames.forBranch(b.getId()));
     }
 
     public BranchSummaryResponse toSummary(Branch b) {
+        return toSummary(b, userNames.forBranch(b.getId()));
+    }
+
+    /** One batched lookup for a whole page of branches. */
+    public java.util.List<BranchSummaryResponse> toSummaries(java.util.Collection<Branch> branches) {
+        java.util.Map<java.util.UUID, String> names = userNames.forBranches(
+                branches.stream().map(Branch::getId).toList());
+        return branches.stream().map(b -> toSummary(b, names.get(b.getId()))).toList();
+    }
+
+    private BranchSummaryResponse toSummary(Branch b, String branchUserName) {
         return new BranchSummaryResponse(
                 b.getId(), b.getCompanyId(), b.getBranchCode(), b.getBranchName(),
                 b.getBranchType(), b.getStatus(),
                 b.getCity(), b.getState(), b.getPostalCode(), b.getManagerId(),
                 b.isAllowBooking(), b.isAllowDelivery(),
-                b.getCreatedAt(), b.getVersion(), b.getGstPercentage(), b.getAssignedHubId(), b.getMobile());
+                b.getCreatedAt(), b.getVersion(), b.getGstPercentage(), b.getAssignedHubId(), b.getMobile(),
+                branchUserName);
     }
 }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { branchLabel } from '@shared/utils/branch-label.util';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -39,14 +40,14 @@ import { BranchService } from './branch.service';
               <tbody>
                 @for (b of branches(); track b.id) {
                   <tr>
-                    <td class="tbl__code">{{ b.branchName }} ({{ b.branchCode }})</td>
+                    <td class="tbl__code">{{ label(b) }}</td>
                     <td>{{ b.city || '—' }}</td>
                     <td>
                       <select class="sel" [disabled]="saving().has(b.id)"
                         (change)="assign(b, $any($event.target).value)">
                         <option value="" [selected]="!b.assignedHubId">— None —</option>
                         @for (h of hubs(); track h.id) {
-                          <option [value]="h.id" [selected]="b.assignedHubId === h.id">{{ h.branchName }} ({{ h.branchCode }})</option>
+                          <option [value]="h.id" [selected]="b.assignedHubId === h.id">{{ label(h) }}</option>
                         }
                       </select>
                     </td>
@@ -72,6 +73,7 @@ import { BranchService } from './branch.service';
   `]
 })
 export class BranchHubAssignment implements OnInit {
+  protected readonly label = branchLabel;
   private readonly branchService = inject(BranchService);
   private readonly masterData = inject(MasterDataService);
   private readonly breadcrumb = inject(BreadcrumbService);

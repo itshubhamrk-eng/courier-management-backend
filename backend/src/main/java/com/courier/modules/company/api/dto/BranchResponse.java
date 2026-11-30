@@ -34,6 +34,9 @@ public record BranchResponse(
         UUID createdBy, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
 
         @Schema(description = "Only on the create response: the account made with the branch")
-        BranchUserResponse branchUser
+        BranchUserResponse branchUser,
+
+        @Schema(description = "First and last name of the branch's own user (its BRANCH_MANAGER account)")
+        String branchUserName
 ) {
 }

@@ -11,6 +11,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { AddressDistanceResponse } from '@core/models/address-distance.model';
 import { AddressDistanceService } from './address-distance.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Resolves and lists the road distance between two branches. Branch-only for now — the
@@ -137,8 +138,8 @@ export class AddressDistance {
   constructor() {
     this.breadcrumb.set([{ label: 'Address Distance' }]);
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
-      this.branchLabels.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
+      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
+      this.branchLabels.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`])));
     });
     this.loadRows();
   }

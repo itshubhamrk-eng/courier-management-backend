@@ -130,4 +130,11 @@ public interface CompanyUserRepository extends JpaRepository<User, UUID>, JpaSpe
             """, nativeQuery = true)
     long countByUsernameIncludingDeleted(@Param("username") String username,
                                          @Param("excludeId") byte[] excludeId);
+
+    /** BRANCH_MANAGER users of the given branches, oldest first, so the account made with a
+     *  branch comes ahead of any later one. Callers keep the first per branch. */
+    @Query("select u from CompanyUser u where u.branchId in :branchIds and exists "
+            + "(select 1 from UserRole r where r.userId = u.id and r.roleCode = 'BRANCH_MANAGER') "
+            + "order by u.createdAt asc")
+    java.util.List<User> findBranchManagersByBranchIds(@Param("branchIds") java.util.Collection<UUID> branchIds);
 }

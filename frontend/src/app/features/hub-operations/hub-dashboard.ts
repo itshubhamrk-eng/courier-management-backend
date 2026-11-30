@@ -12,6 +12,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 import { HubOperationsService } from './hub-operations.service';
 import { HubDashboardStats } from './hub-operations.model';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Hub Dashboard — the nine figures `HubOperationsService.dashboard()` returns, plus the
@@ -152,7 +153,7 @@ export class HubDashboard implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Dashboard' }]);
     this.masterData.branchDirectory().subscribe((list) =>
-      this.names.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.names.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.load();
   }
 

@@ -27,6 +27,7 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { PaymentMode } from '@core/models/master.model';
 import { PodService } from '@core/services/pod.service';
 import { PodVerification } from '@core/models/pod.model';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 type StatusFilter = 'ALL' | 'IN_SCAN' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
 const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVERED'];
@@ -373,7 +374,7 @@ export class Delivery implements OnInit {
     this.pendingTrackingNumber = this.route.snapshot.queryParamMap.get('trackingNumber');
     if (this.pendingTrackingNumber) this.searchControl.setValue(this.pendingTrackingNumber);
     this.masters.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.load();
     this.destroyRef.onDestroy(() => this.stopQrScan());
   }

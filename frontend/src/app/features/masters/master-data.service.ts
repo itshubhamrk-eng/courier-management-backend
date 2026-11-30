@@ -7,6 +7,7 @@ import {
   MasterBootstrapResult, MasterOption, MasterRecord, PincodeAreaLookup, PincodeAreaRow, PincodeGeo, ServiceType
 } from '@core/models/master.model';
 import { LookupSource, MASTER_DEFINITIONS, MasterDefinition, MasterKey } from './master.config';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** The branch fields this module reads — the two ends of a route, the postal code a
  *  booking screen defaults its pincode fields from, and the GST% (V25) it mirrors for its
@@ -21,6 +22,8 @@ interface BranchSummary {
   postalCode: string;
   gstPercentage: number;
   assignedHubId?: string | null;
+  /** First + last name of the branch's own user. */
+  branchUserName?: string | null;
 }
 
 /**
@@ -198,7 +201,7 @@ export class MasterDataService {
 
   private branchOptions(): Observable<MasterOption[]> {
     return this.branchDirectory()
-      .pipe(map((list) => list.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))));
+      .pipe(map((list) => list.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
   }
 
   private serviceTypeDirectory$: Observable<ServiceType[]> | null = null;

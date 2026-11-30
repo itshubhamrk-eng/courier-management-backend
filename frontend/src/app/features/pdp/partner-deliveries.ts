@@ -16,6 +16,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PdpBillingService } from './pdp-billing.service';
 import { PdpService } from './pdp.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const STATUSES: SelectOption[] = [
   { value: 'OUT_FOR_DELIVERY', label: 'Out for delivery' }, { value: 'DELIVERED', label: 'Delivered' }, { value: 'IN_SCAN', label: 'In scan (at partner)' }
@@ -104,7 +105,7 @@ export class PartnerDeliveries implements OnInit {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Deliveries' }]);
     if (this.isAdmin()) {
       this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
-        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))));
+        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.partnerCtl.valueChanges.subscribe((id) => { this.partnerId.set(id); this.query = { ...this.query, page: 0 }; this.load(); });
     } else {
       this.partnerId.set(this.auth.user()?.branchId ?? '');

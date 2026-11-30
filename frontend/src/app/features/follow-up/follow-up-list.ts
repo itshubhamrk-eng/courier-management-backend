@@ -19,6 +19,7 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const STATUS_OPTIONS: SelectOption[] = FOLLOW_UP_STATUSES.map((s) => ({ value: s, label: label(s) }));
 const PRIORITY_OPTIONS: SelectOption[] = FOLLOW_UP_PRIORITIES.map((p) => ({ value: p, label: p }));
@@ -159,8 +160,8 @@ export class FollowUpList implements OnInit {
     if (q.get('dueDate')) this.dueDateFilter = q.get('dueDate');
 
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
-      this.branchNames.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
+      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
+      this.branchNames.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`])));
     });
     this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));

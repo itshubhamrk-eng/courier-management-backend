@@ -30,6 +30,8 @@ export interface Branch {
   managerId?: string | null;
   assignedHubId?: string | null;
   mobile?: string | null;
+  /** First + last name of the branch's own user (its BRANCH_MANAGER account). */
+  branchUserName?: string | null;
   allowBooking: boolean;
   allowDelivery: boolean;
   createdDate?: string | null;
@@ -38,6 +40,7 @@ export interface Branch {
 
 /** Full representation — mirrors backend `BranchResponse` (GET /branches/{id}). */
 export interface BranchResponse {
+  branchUserName?: string | null;
   id: string;
   companyId: string;
   branchCode: string;

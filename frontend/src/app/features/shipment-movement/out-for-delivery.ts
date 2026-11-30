@@ -27,6 +27,7 @@ import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { Shipment, MovementOutcome } from '@core/models/shipment.model';
 import { RouteIllustration } from '@shared/components/illustrations/route-illustration';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** Out For Delivery — every IN_SCAN shipment at my branch is listed and selectable up
  *  front (direct request: "without delivery partner selection all pending delivery
@@ -286,12 +287,12 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>
       this.collectAtDeliveryModeIds.set(new Set(p.content.filter((r) => r['collectAtDelivery'] === true).map((r) => r.id))));
     this.masterData.branchDirectory().subscribe((list) => {
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
       if (this.isHub()) this.load();
       if (this.myBranchId) {
         const b = list.find((x) => x.id === this.myBranchId);
-        this.branchLabel.set(b ? `${b.branchName} (${b.branchCode})` : '');
+        this.branchLabel.set(b ? `${branchLabel(b)}` : '');
         // A hub's received shipments (READY_FOR_MANIFEST, no delivery branch) belong on "My Branch"
         // too — the operator picks DRS here or Manifest Creation, so both must see the same stock.
       }

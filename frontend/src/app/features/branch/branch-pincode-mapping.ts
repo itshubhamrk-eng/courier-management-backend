@@ -14,6 +14,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { MasterDataService } from '../masters/master-data.service';
 import { BranchService } from './branch.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Pincode Branch Mapping — pick a branch, see every pincode it serves, add several at once
@@ -149,7 +150,7 @@ export class BranchPincodeMapping implements OnInit {
     this.breadcrumb.set([{ label: 'Masters' }, { label: 'Pincode Branch Mapping' }]);
     this.masterData.branchDirectory().subscribe({
       next: (list) =>
-        this.branchOptions.set(list.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))),
+        this.branchOptions.set(list.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
       error: () => {}
     });
     this.branchControl.valueChanges.subscribe((id) => {

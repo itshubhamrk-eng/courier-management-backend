@@ -15,6 +15,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PdpBillingService } from './pdp-billing.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /**
  * One partner billing statement: a pickup section and a delivery section, totals, net payable.
@@ -25,7 +26,7 @@ import { PdpBillingService } from './pdp-billing.service';
   selector: 'app-partner-statement',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, ReactiveFormsModule, UiCard, UiButton, UiInput, UiLoader, StatusBadge],
+  imports: [BranchUser, NgTemplateOutlet, ReactiveFormsModule, UiCard, UiButton, UiInput, UiLoader, StatusBadge],
   template: `
     <div class="page">
       @if (loading()) { <app-loader [minHeight]="240" caption="Loading…" /> }
@@ -33,7 +34,7 @@ import { PdpBillingService } from './pdp-billing.service';
         <header class="page__head">
           <div>
             <h1 class="text-h1">{{ d.statement.statementNo }}</h1>
-            <p class="text-caption">{{ d.statement.branchName }} ({{ d.statement.branchCode }}) · {{ d.statement.periodFrom }} → {{ d.statement.periodTo }}</p>
+            <p class="text-caption">{{ d.statement.branchName }} ({{ d.statement.branchCode }}) <app-branch-user [code]="d.statement.branchCode" /> · {{ d.statement.periodFrom }} → {{ d.statement.periodTo }}</p>
           </div>
           <div class="page__actions no-print">
             <app-status-badge [value]="d.statement.status" [label]="d.statement.status" />

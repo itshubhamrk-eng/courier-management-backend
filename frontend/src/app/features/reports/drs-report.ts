@@ -10,6 +10,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { Lookup } from '@features/users/user.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * DRS Report — one row per DRS "run" (delivery user + delivery branch + calendar day),
@@ -112,7 +113,7 @@ export class DrsReport implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'DRS Report' }]);
     this.masters.branchDirectory().subscribe((list) =>
-      this.branches.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branches.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.movementService.userOptions().subscribe((list: Lookup[]) =>
       this.users.set(new Map(list.map((u) => [u.id, u.label]))));
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));

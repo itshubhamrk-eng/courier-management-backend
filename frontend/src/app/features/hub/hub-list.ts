@@ -9,6 +9,7 @@ import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { HubService } from './hub.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /** Hubs — a filtered Branch list (`branchType: 'HUB'`, see `HubService`). Create/edit
  *  reuse the Branch screens directly (a hub is created exactly like a branch, just with
@@ -17,7 +18,7 @@ import { HubService } from './hub.service';
   selector: 'app-hub-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
+  imports: [BranchUser, UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -32,7 +33,7 @@ import { HubService } from './hub.service';
                  emptyTitle="No hubs yet" emptyHint="Create a branch with type Hub to get started."
                  (sortChange)="onSort($event)" (rowClick)="openHub($event)" idKey="id">
         <ng-template #row let-h>
-          <td><div class="cs">{{ h.branchName }}</div><div class="text-caption">{{ h.branchCode }}</div></td>
+          <td><div class="cs">{{ h.branchName }}</div><div class="text-caption">{{ h.branchCode }}</div><app-branch-user [code]="h.branchCode" /></td>
           <td>{{ h.city || '—' }}</td>
           <td><app-status-badge [value]="h.status" /></td>
         </ng-template>

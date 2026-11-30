@@ -4,6 +4,7 @@ import { ActingBranchService } from '@core/services/acting-branch.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** "Act as branch or hub" picker for users with no branch of their own. Renders nothing
  *  for anyone who has one. */
@@ -31,7 +32,7 @@ export class ActAsBranch implements OnInit {
   ngOnInit(): void {
     this.masterData.branchDirectory().subscribe((list) =>
       this.options.set(list
-        .map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})${b.branchType === 'HUB' ? ' — HUB' : ''}` }))
+        .map((b) => ({ value: b.id, label: `${branchLabel(b)}${b.branchType === 'HUB' ? ' — HUB' : ''}` }))
         .sort((a, b) => a.label.localeCompare(b.label))));
     this.control.valueChanges.subscribe((id) => this.acting.set(id || null));
   }

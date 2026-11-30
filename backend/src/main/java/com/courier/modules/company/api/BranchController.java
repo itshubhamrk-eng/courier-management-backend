@@ -144,7 +144,8 @@ public class BranchController {
             @Valid @ParameterObject BranchSearchRequest search,
             @ParameterObject @PageableDefault(size = 20, sort = "branchCode") Pageable pageable) {
         Page<Branch> page = service.search(mapper.toCriteria(search), sanitise(pageable));
-        return ApiResponse.success(PageResponse.from(page, mapper::toSummary));
+        return ApiResponse.success(PageResponse.from(new PageImpl<>(
+                mapper.toSummaries(page.getContent()), page.getPageable(), page.getTotalElements())));
     }
 
     @GetMapping("/directory")
@@ -156,8 +157,7 @@ public class BranchController {
                     + "small).")
     public ApiResponse<PageResponse<BranchSummaryResponse>> directory() {
         List<Branch> branches = service.listActiveDirectory();
-        Page<Branch> page = new PageImpl<>(branches);
-        return ApiResponse.success(PageResponse.from(page, mapper::toSummary));
+        return ApiResponse.success(PageResponse.from(new PageImpl<>(mapper.toSummaries(branches))));
     }
 
     @DeleteMapping("/{id}")

@@ -14,6 +14,8 @@ import { StatisticCard } from '@shared/components/statistic-card/statistic-card'
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PdpBillingService } from './pdp-billing.service';
 import { PdpService } from './pdp.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const EMPTY: PdpDashboard = {
   branchId: null, branchName: null,
@@ -39,7 +41,7 @@ const PICKUP_STAGES: { key: string; label: string }[] = [
   selector: 'app-pdp-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiCard, UiButton, UiSelect, StatisticCard, StatusBadge],
+  imports: [BranchUser, DecimalPipe, UiCard, UiButton, UiSelect, StatisticCard, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -121,7 +123,7 @@ const PICKUP_STAGES: { key: string; label: string }[] = [
             <tbody>
               @for (p of d().partners; track p.branchId) {
                 <tr class="click" (click)="partnerCtl.setValue(p.branchId)">
-                  <td class="b">{{ p.branchName }}<div class="text-caption">{{ p.branchCode }}</div></td>
+                  <td class="b">{{ p.branchName }}<div class="text-caption">{{ p.branchCode }}</div><app-branch-user [code]="p.branchCode" /></td>
                   <td class="r">{{ p.openPickups }}</td><td class="r">{{ p.pickedUpThisMonth }}</td><td class="r">{{ p.atPartner }}</td>
                   <td class="r">{{ p.deliveredThisMonth }}</td>
                   <td class="r">{{ p.accruedAmount | number: '1.2-2' }}</td><td class="r">{{ p.outstandingPayable | number: '1.2-2' }}</td>
@@ -184,7 +186,7 @@ export class PdpDashboardPage implements OnInit {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Dashboard' }]);
     if (this.isAdmin()) {
       this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
-        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))));
+        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.partnerCtl.valueChanges.subscribe(() => this.load());
     }
     this.load();

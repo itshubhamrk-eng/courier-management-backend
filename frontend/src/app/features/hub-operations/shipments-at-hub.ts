@@ -14,6 +14,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ShipmentStatusBadge } from '@features/shipment/components/shipment-status-badge';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const STATUS_OPTIONS: SelectOption[] = [
   { value: 'DISPATCHED', label: 'Dispatched (en route)' },
@@ -117,7 +118,7 @@ export class ShipmentsAtHub implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Shipments At Hub' }]);
     this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.statusControl.valueChanges.subscribe((v) => {
       this.query = { ...this.query, status: v ?? undefined, page: 0 };
       this.load();

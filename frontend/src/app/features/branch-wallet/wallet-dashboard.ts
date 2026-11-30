@@ -28,6 +28,8 @@ import { DebitDialog } from './components/debit-dialog';
 import { RequestTopupDialog } from './components/request-topup-dialog';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
+import { branchLabel } from '@shared/utils/branch-label.util';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
@@ -50,7 +52,7 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
   selector: 'app-wallet-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiAutocomplete, BalanceCard, WalletStatusBadge, TransactionTable],
+  imports: [BranchUser, ReactiveFormsModule, UiCard, UiLoader, UiButton, UiAutocomplete, BalanceCard, WalletStatusBadge, TransactionTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -77,7 +79,7 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
             <div class="wd__tags">
               <app-wallet-status-badge [status]="summary()!.status" />
               <span class="tag mono">{{ summary()!.walletNumber }}</span>
-              @if (summary()!.branchCode) { <span class="tag">{{ summary()!.branchCode }}</span> }
+              @if (summary()!.branchCode) { <span class="tag">{{ summary()!.branchCode }}</span> <app-branch-user [code]="summary()!.branchCode" /> }
             </div>
           </div>
           <div class="wd__actions">
@@ -218,7 +220,7 @@ export class WalletDashboard implements OnInit {
 
   private loadBranches(): void {
     this.branches.list({ page: 0, size: 100, sort: 'branchName,asc' }).subscribe({
-      next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))),
+      next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
       error: () => this.branchOptions.set([])
     });
   }

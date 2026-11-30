@@ -17,6 +17,8 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PdpBillingService } from './pdp-billing.service';
 import { PdpService } from './pdp.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: 'APPROVED', label: 'Approved' }, { value: 'PAID', label: 'Paid' }];
 
@@ -29,7 +31,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
   selector: 'app-partner-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiButton, UiInput, UiSelect, UiTable, UiPagination, StatusBadge],
+  imports: [BranchUser, ReactiveFormsModule, UiCard, UiButton, UiInput, UiSelect, UiTable, UiPagination, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -59,7 +61,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
           <tbody>
             @for (r of schedule(); track r.branchId) {
               <tr>
-                <td>{{ r.branchName }}<div class="text-caption">{{ r.branchCode }}</div></td>
+                <td>{{ r.branchName }}<div class="text-caption">{{ r.branchCode }}</div><app-branch-user [code]="r.branchCode" /></td>
                 <td><select class="sched__sel" [value]="r.frequency" (change)="setFrequency(r, $any($event.target).value)">
                   @for (f of frequencies; track f.value) { <option [value]="f.value" [selected]="f.value === r.frequency">{{ f.label }}</option> }
                 </select></td>
@@ -81,7 +83,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
                  emptyTitle="No statements yet" emptyHint="Generate one above once a vendor has earnings." idKey="id" (rowClick)="open($event)">
         <ng-template #row let-s>
           <td><strong>{{ s.statementNo }}</strong><div class="text-caption">{{ s.createdDate?.slice(0, 10) }}</div></td>
-          <td>{{ s.branchName }}<div class="text-caption">{{ s.branchCode }}</div></td>
+          <td>{{ s.branchName }}<div class="text-caption">{{ s.branchCode }}</div><app-branch-user [code]="s.branchCode" /></td>
           <td>{{ s.periodFrom }} → {{ s.periodTo }}</td>
           <td>{{ s.pickupCount }} / {{ s.deliveryCount }}</td>
           <td><strong>{{ s.netPayable }}</strong><div class="text-caption">P {{ s.pickupTotal }} · D {{ s.deliveryTotal }}</div></td>
@@ -139,7 +141,7 @@ export class PartnerBillingList implements OnInit {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Billing' }]);
     if (this.isAdmin()) {
       this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
-        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }))));
+        this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.loadSchedule();
     }
     [this.partnerCtl, this.statusCtl].forEach((c) => c.valueChanges.subscribe(() => { this.query = { ...this.query, page: 0 }; this.load(); }));

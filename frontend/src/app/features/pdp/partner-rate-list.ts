@@ -7,6 +7,7 @@ import { PdpRate } from '@core/models/pdp.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { PdpService } from './pdp.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
 
@@ -15,7 +16,7 @@ interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
   selector: 'app-partner-rate-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiButton, UiTable],
+  imports: [BranchUser, UiButton, UiTable],
   template: `
     <div class="page">
       <header class="page__head">
@@ -26,7 +27,7 @@ interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
                  emptyTitle="No vendors" emptyHint="Create a Vendor first, then set its rates here."
                  (rowClick)="open($event)">
         <ng-template #row let-r>
-          <td><strong>{{ r.partner.branchName }}</strong><div class="text-caption">{{ r.partner.branchCode }}</div></td>
+          <td><strong>{{ r.partner.branchName }}</strong><div class="text-caption">{{ r.partner.branchCode }}</div><app-branch-user [code]="r.partner.branchCode" /></td>
           <td>{{ r.pickup ? r.pickup + ' active' : 'Not set' }}</td>
           <td>{{ r.delivery ? r.delivery + ' active' : 'Not set' }}</td>
           <td class="col-actions" (click)="$event.stopPropagation()">

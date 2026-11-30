@@ -5,13 +5,14 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BranchSummaryRow } from '../models/dashboard.model';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /** Compact list of branches for company/platform dashboards. Data from the real /branches list. */
 @Component({
   selector: 'app-branch-summary',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, RouterLink, UiCard, UiLoader, StatusBadge],
+  imports: [BranchUser, MatIconModule, RouterLink, UiCard, UiLoader, StatusBadge],
   template: `
     <app-card title="Branch Summary" subtitle="Booking & delivery offices">
       <a card-actions routerLink="/branches" class="bs__link">Manage</a>
@@ -42,7 +43,7 @@ import { BranchSummaryRow } from '../models/dashboard.model';
         <ul class="bs">
           @for (b of rows(); track b.id) {
             <li class="bs__item">
-              <span class="bs__code">{{ b.branchCode }}</span>
+              <span class="bs__code">{{ b.branchCode }}</span><app-branch-user [code]="b.branchCode" />
               <div class="bs__body">
                 <p class="bs__name">{{ b.branchName }}</p>
                 @if (b.city) { <p class="text-caption">{{ b.city }}</p> }

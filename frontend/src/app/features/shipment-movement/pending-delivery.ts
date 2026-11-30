@@ -15,6 +15,7 @@ import { Shipment } from '@core/models/shipment.model';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from './shipment-movement.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** Pending Delivery — this branch's own IN_SCAN / OUT_FOR_DELIVERY shipments, one row per
  *  order. Out For Delivery assigns in place (one click, needs the delivery-user picker
@@ -120,7 +121,7 @@ export class PendingDelivery implements OnInit {
     this.movementService.userOptions().subscribe((u) =>
       this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
     this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.load();
   }
 

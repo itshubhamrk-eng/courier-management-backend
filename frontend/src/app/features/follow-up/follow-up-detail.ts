@@ -24,6 +24,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { FollowUpHistoryTimeline } from './components/follow-up-history-timeline';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const ADMIN_ROLES = [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN];
 
@@ -219,7 +220,7 @@ export class FollowUpDetailPage implements OnInit {
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.masters.branchDirectory().subscribe((branches) =>
-      this.branchNames.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
       this.userNames.update((m) => {

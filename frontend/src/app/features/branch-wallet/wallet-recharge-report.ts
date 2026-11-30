@@ -16,6 +16,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const VIEWERS = [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.BRANCH_MANAGER];
 /** Same gate as the Recharge button on Branch Wallet. */
@@ -41,7 +42,7 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
   selector: 'app-wallet-recharge-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
+  imports: [BranchUser, DatePipe, UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -85,7 +86,7 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
         <ng-template #row let-a>
           <td><div class="tc">{{ a.createdAt | date:'dd MMM y' }}</div>
               <div class="tc__sub">{{ a.createdAt | date:'HH:mm:ss' }}</div></td>
-          <td>{{ a.branchName || '—' }}<div class="tc__sub">{{ a.branchCode }}</div></td>
+          <td>{{ a.branchName || '—' }}<div class="tc__sub">{{ a.branchCode }}</div><app-branch-user [code]="a.branchCode" /></td>
           <td><span class="mono">{{ a.transactionNo }}</span></td>
           <td><app-status-badge [value]="a.mode" [label]="a.mode === 'ONLINE' ? 'Razorpay' : 'Manual'"
                                  [tone]="a.mode === 'ONLINE' ? 'info' : 'neutral'" /></td>

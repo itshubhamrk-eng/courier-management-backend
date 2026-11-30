@@ -19,6 +19,7 @@ import { BranchResponse } from '@core/models/branch.model';
         <div class="bs__name"><h1 class="text-h1">{{ branch().branchName }}</h1>
           <app-branch-status-badge [status]="branch().status" /></div>
         <p class="text-caption mono">{{ branch().branchCode }}</p>
+        @if (branch().branchUserName) { <p class="text-caption">{{ branch().branchUserName }}</p> }
         <div class="bs__tags">
           <span class="tag tag--brand">{{ pretty(branch().branchType) }}</span>
           <span class="tag"><mat-icon>person</mat-icon>{{ managerName() }}</span>

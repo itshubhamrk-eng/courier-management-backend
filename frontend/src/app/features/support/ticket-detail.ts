@@ -24,6 +24,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { TicketConversationTimeline } from './components/ticket-conversation-timeline';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const ADMIN_ROLES = [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN];
 const MOVEABLE_STATUSES: TicketStatus[] =
@@ -306,7 +307,7 @@ export class TicketDetailPage implements OnInit {
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.masters.branchDirectory().subscribe((branches) =>
-      this.branchNames.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.service.categories().subscribe((cats) => {
       this.categoryNames.set(new Map(cats.map((c) => [c.id, c.name])));
       this.categoryOptions.set(cats.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name })));

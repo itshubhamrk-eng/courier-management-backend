@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DistrictLevelFreight } from '@core/models/district-level-freight.model';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /** Which row actions the caller may see. Drives the kebab menu; the list computes it. */
 export interface DistrictFreightPerms { update: boolean; lifecycle: boolean; delete: boolean; }
@@ -19,13 +20,13 @@ export type DistrictFreightAction = 'view' | 'edit' | 'activate' | 'deactivate' 
   selector: 'app-district-freight-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiTable, StatusBadge, MatMenuModule, MatIconModule],
+  imports: [BranchUser, DecimalPipe, UiTable, StatusBadge, MatMenuModule, MatIconModule],
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No District Level Freight rates" emptyHint="Add a rate for a From Station + District (or a whole State) to get started."
                (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
       <ng-template #row let-r>
-        <td><div class="cs">{{ r.branchName || '—' }}</div><span class="mono muted">{{ r.branchCode }}</span></td>
+        <td><div class="cs">{{ r.branchName || '—' }}</div><span class="mono muted">{{ r.branchCode }}</span><app-branch-user [code]="r.branchCode" /></td>
         <td>
           @if (r.level === 'STATE') {
             <div class="cs">{{ r.stateName || '—' }} <span class="chip">State</span></div><span class="mono muted">{{ r.stateCode }}</span>

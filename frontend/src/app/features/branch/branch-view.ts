@@ -118,6 +118,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
           <app-card title="Audit">
             <dl class="kv">
               <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd>
+              <dt>Branch User</dt><dd>{{ branch()!.branchUserName || '—' }}</dd>
               <dt>Created</dt><dd>{{ branch()!.createdDate ? (branch()!.createdDate | date:'medium') : '—' }}</dd>
               <dt>Created By</dt><dd class="mono">{{ branch()!.createdBy || '—' }}</dd>
               <dt>Last Updated</dt><dd>{{ branch()!.updatedDate ? (branch()!.updatedDate | date:'medium') : '—' }}</dd>

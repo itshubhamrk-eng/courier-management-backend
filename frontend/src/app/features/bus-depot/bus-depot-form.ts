@@ -13,6 +13,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BusDepotService } from './bus-depot.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const TYPE_OPTS: SelectOption[] = (Object.keys(BUS_DEPOT_TYPE_LABEL) as BusDepotType[])
   .map((v) => ({ value: v, label: BUS_DEPOT_TYPE_LABEL[v] }));
@@ -129,7 +130,7 @@ export class BusDepotForm implements OnInit {
     this.masters.branchDirectory().pipe(catchError(() => of([]))).subscribe((list) =>
       this.allBranchOpts.set(list.map((b) => ({
         value: b.id,
-        label: `${b.branchName} (${b.branchCode})${b.branchType === 'PICKUP_DELIVERY_PARTNER' ? ' — Vendor' : ''}`
+        label: `${branchLabel(b)}${b.branchType === 'PICKUP_DELIVERY_PARTNER' ? ' — Vendor' : ''}`
       }))));
     this.service.divisions({ status: 'ACTIVE' }).subscribe((d) => this.divisionOpts.set(d.map((x) => ({ value: x.id, label: x.divisionName }))));
     this.service.list({ type: 'BUS_DEPOT', status: 'ACTIVE' }).subscribe((d) => this.allDepots.set(d ?? []));

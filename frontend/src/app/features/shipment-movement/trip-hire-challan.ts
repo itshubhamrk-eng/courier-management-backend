@@ -26,6 +26,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
 import { ManifestCard } from './components/manifest-card';
 import { TruckIllustration } from '@shared/components/illustrations/truck-illustration';
 import { SettingsService } from '@features/settings/settings.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /** Manifest Finalization — renamed from "Dispatch" on direct request; the dispatch
  *  action itself is unchanged. A worklist of every open ("manifest creation created")
@@ -389,7 +390,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.companyLetterhead.set(c));
     this.masterData.branchDirectory().subscribe((list) => {
       this.branchNames.set(new Map(list.map((b) =>
-        [b.id, `${b.branchName} (${b.branchCode})${b.city ? ' — ' + b.city : ''}`])));
+        [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));
       this.branchCodes.set(new Map(list.map((b) => [b.id, b.branchCode])));
     });
     this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>

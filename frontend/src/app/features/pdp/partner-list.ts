@@ -9,6 +9,7 @@ import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PdpService } from './pdp.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /** Vendors — a filtered Branch list (see `PdpService`). New / edit reuse the
  *  Branch screens: a partner is created exactly like a branch with the PDP type preselected. */
@@ -16,7 +17,7 @@ import { PdpService } from './pdp.service';
   selector: 'app-partner-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
+  imports: [BranchUser, UiTable, UiPagination, UiSearch, UiButton, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -32,7 +33,7 @@ import { PdpService } from './pdp.service';
                  emptyTitle="No vendors yet" emptyHint="Create a Vendor to get started."
                  (sortChange)="onSort($event)" (rowClick)="open($event)" idKey="id">
         <ng-template #row let-p>
-          <td><div class="cs">{{ p.branchName }}</div><div class="text-caption">{{ p.branchCode }}</div></td>
+          <td><div class="cs">{{ p.branchName }}</div><div class="text-caption">{{ p.branchCode }}</div><app-branch-user [code]="p.branchCode" /></td>
           <td>{{ p.city || '—' }}</td>
           <td>{{ p.state || '—' }}</td>
           <td><app-status-badge [value]="p.status" /></td>

@@ -12,6 +12,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const PRIORITY_OPTIONS: SelectOption[] = TICKET_PRIORITIES.map((p) => ({ value: p, label: p }));
 
@@ -113,7 +114,7 @@ export class TicketCreate implements OnInit {
     this.service.categories().subscribe((cats) =>
       this.categoryOptions.set(cats.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }))));
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
+      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       if (branchId) this.branchControl.setValue(branchId);
     });
 

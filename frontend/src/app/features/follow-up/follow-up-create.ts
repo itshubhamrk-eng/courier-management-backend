@@ -14,6 +14,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 const PRIORITY_OPTIONS: SelectOption[] = FOLLOW_UP_PRIORITIES.map((p) => ({ value: p, label: p }));
 const TYPE_OPTIONS: SelectOption[] = FOLLOW_UP_TYPES.map((t) => ({ value: t, label: t.charAt(0) + t.slice(1).toLowerCase() }));
@@ -107,7 +108,7 @@ export class FollowUpCreate implements OnInit {
     else if (this.customerId) this.typeControl.setValue('CUSTOMER');
 
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` })));
+      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       if (branchId) this.branchControl.setValue(branchId);
     });
     this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) =>

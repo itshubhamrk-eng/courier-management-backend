@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatIconModule } from '@angular/material/icon';
 import { WalletStatusBadge } from './wallet-status-badge';
 import { WalletResponse, formatMoney } from '@core/models/wallet.model';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 /**
  * Identity banner for the wallet dashboard — avatar, owning branch, wallet number, status and
@@ -11,7 +12,7 @@ import { WalletResponse, formatMoney } from '@core/models/wallet.model';
   selector: 'app-wallet-summary-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, WalletStatusBadge],
+  imports: [BranchUser, MatIconModule, WalletStatusBadge],
   template: `
     <div class="ws">
       <span class="ws__av"><mat-icon>account_balance_wallet</mat-icon></span>
@@ -22,7 +23,7 @@ import { WalletResponse, formatMoney } from '@core/models/wallet.model';
         </div>
         <div class="ws__tags">
           <span class="tag mono"><mat-icon>tag</mat-icon>{{ wallet().walletNumber }}</span>
-          @if (wallet().branchCode) { <span class="tag"><mat-icon>store</mat-icon>{{ wallet().branchCode }}</span> }
+          @if (wallet().branchCode) { <span class="tag"><mat-icon>store</mat-icon>{{ wallet().branchCode }}</span> <app-branch-user [code]="wallet().branchCode" /> }
           <span class="tag"><mat-icon>payments</mat-icon>{{ wallet().currency }}</span>
         </div>
       </div>

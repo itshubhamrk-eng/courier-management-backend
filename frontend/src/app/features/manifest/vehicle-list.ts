@@ -11,6 +11,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { NotificationService } from '@core/services/notification.service';
 import { Vehicle } from '@core/models/shipment.model';
 import { VehicleService } from './vehicle.service';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Fleet management — full vehicle records (registration, class, ownership dates,
@@ -116,7 +117,7 @@ export class VehicleList {
   constructor() {
     this.breadcrumb.set([{ label: 'Vehicles' }]);
     this.masters.branchDirectory().subscribe((branches) => {
-      this.branchLabels.set(new Map(branches.map((b) => [b.id, `${b.branchName} (${b.branchCode})`])));
+      this.branchLabels.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`])));
     });
     this.load();
   }

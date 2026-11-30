@@ -14,6 +14,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { DistrictLevelFreightService } from './district-level-freight.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
@@ -22,7 +23,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   selector: 'app-district-freight-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, StatusBadge],
+  imports: [BranchUser, DatePipe, DecimalPipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, StatusBadge],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -57,7 +58,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
       <div class="rv__grid">
         <app-card title="Route">
           <dl class="kv">
-            <dt>From Station</dt><dd>{{ row()!.branchName || '—' }} <span class="mono muted">{{ row()!.branchCode }}</span></dd>
+            <dt>From Station</dt><dd>{{ row()!.branchName || '—' }} <span class="mono muted">{{ row()!.branchCode }}</span><app-branch-user [code]="row()!.branchCode" /></dd>
             <dt>Level</dt><dd>{{ row()!.level === 'STATE' ? 'State (fallback when no district rate)' : 'District' }}</dd>
             @if (row()!.level === 'STATE') {
               <dt>State</dt><dd>{{ row()!.stateName || '—' }} <span class="mono muted">{{ row()!.stateCode }}</span></dd>

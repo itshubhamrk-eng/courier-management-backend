@@ -15,6 +15,7 @@ import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BusDepotService } from './bus-depot.service';
+import { BranchUser } from '@shared/components/branch-user/branch-user';
 
 const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }];
 const TYPE_OPTS: SelectOption[] = [
@@ -27,7 +28,7 @@ const TYPE_OPTS: SelectOption[] = [
   selector: 'app-bus-depot-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiSearch, UiSelect, UiTable, UiPagination, StatusBadge, MatMenuModule, MatIconModule],
+  imports: [BranchUser, ReactiveFormsModule, UiButton, UiSearch, UiSelect, UiTable, UiPagination, StatusBadge, MatMenuModule, MatIconModule],
   template: `
     <div class="page">
       <header class="page__head">
@@ -53,7 +54,7 @@ const TYPE_OPTS: SelectOption[] = [
           <td>{{ typeLabel(d.depotType) }}</td>
           <td>{{ d.divisionName || '—' }}@if (d.parentDepotName) {<div class="sub">Served by {{ d.parentDepotName }}</div>}</td>
           <td>{{ d.city || '—' }}@if (d.state) {<span class="sub">, {{ d.state }}</span>}</td>
-          <td>@if (d.branchName) { {{ d.branchName }} <span class="sub">({{ d.branchCode }})</span> } @else { <span class="sub">Not assigned</span> }</td>
+          <td>@if (d.branchName) { {{ d.branchName }} <span class="sub">({{ d.branchCode }})</span> <app-branch-user [code]="d.branchCode" /> } @else { <span class="sub">Not assigned</span> }</td>
           <td><app-status-badge [value]="d.status" [label]="d.status === 'ACTIVE' ? 'Active' : 'Inactive'" /></td>
           <td class="col-actions" (click)="$event.stopPropagation()">
             <button class="kebab" [matMenuTriggerFor]="menu" aria-label="Actions"><mat-icon>more_vert</mat-icon></button>

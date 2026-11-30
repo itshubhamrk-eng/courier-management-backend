@@ -22,6 +22,7 @@ import { Manifest, Shipment } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { ManifestCard } from './components/manifest-card';
 import { WarehouseIllustration } from '@shared/components/illustrations/warehouse-illustration';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 /**
  * Manifest Creation — creating a manifest already is "manifest creation created" (V20, on direct
@@ -252,7 +253,7 @@ export class LoadingSheet implements OnInit {
       this.vendorIds.set(new Set(list.filter((b) => b.branchType === 'PICKUP_DELIVERY_PARTNER').map((b) => b.id)));
       this.assignedHubId.set(list.find((b) => b.id === this.myBranchId)?.assignedHubId ?? null);
       this.branchNames.set(new Map(list.map((b) =>
-        [b.id, `${b.branchName} (${b.branchCode})${b.city ? ' — ' + b.city : ''}`])));
+        [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));
       this.applyAssignedHub();
       this.loadEligibleDeliveryBranches();
     });
