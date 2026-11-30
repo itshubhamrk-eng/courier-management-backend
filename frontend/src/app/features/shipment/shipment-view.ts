@@ -74,7 +74,8 @@ const TIMELINE_ICONS: Record<string, string> = {
         <app-tracking-card [shipmentNumber]="shipment()!.shipmentNumber" [trackingNumber]="shipment()!.trackingNumber"
                            [status]="shipment()!.status" [bookingDate]="shipment()!.bookingDate"
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
-                           [deliveredAt]="shipment()!.deliveredAt ?? null" />
+                           [deliveredAt]="shipment()!.deliveredAt ?? null"
+                           [fromCity]="shipment()!.fromCity ?? null" [toCity]="shipment()!.toCity ?? null" />
 
         @if (paymentMode(); as pm) {
           @if (pm.changed) {

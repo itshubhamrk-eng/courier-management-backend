@@ -61,6 +61,7 @@ interface PublicTrackResult {
               <div>
                 <p class="text-caption">AWB / Tracking No.</p>
                 <p class="track__number">{{ r.trackingNumber }}</p>
+                <p class="track__route">{{ r.fromCity || '—' }} → {{ r.toCity || '—' }}</p>
               </div>
               <app-status-badge [value]="r.status" />
             </div>
@@ -115,6 +116,7 @@ interface PublicTrackResult {
     .track__empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:16px 0 0; }
     .track__result { margin-top:28px; padding-top:24px; border-top:1px solid var(--surface-border); }
     .track__result-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+    .track__route { font:600 16px var(--font-sans); color:var(--content-muted); margin:4px 0 0; }
     .track__number { font:700 21px var(--font-display); color:var(--content-fg); margin:2px 0 0; }
     .track__grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
     .track__grid p:last-child { font:600 17px var(--font-sans); color:var(--content-fg); margin:2px 0 0; }

@@ -22,6 +22,12 @@ import { ShipmentStatus } from '@core/models/shipment.model';
           <span class="tc__label">Tracking No. (AWB)</span>
           <span class="tc__value mono awb">{{ trackingNumber() }}</span>
         </div>
+        @if (fromCity() || toCity()) {
+          <div class="tc__id">
+            <span class="tc__label">Route</span>
+            <span class="tc__value tc__route">{{ fromCity() || '—' }} → {{ toCity() || '—' }}</span>
+          </div>
+        }
       </div>
       <div class="tc__meta">
         <app-shipment-status-badge [status]="status()" />
@@ -41,6 +47,7 @@ import { ShipmentStatus } from '@core/models/shipment.model';
     .tc__id { display:flex; flex-direction:column; gap:4px; }
     .tc__label { font:500 15px var(--font-sans); color:var(--content-muted); }
     .tc__value { font:700 20px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .tc__route { font-family:var(--font-sans); }
     .tc__value.awb { color:var(--brand-600); }
     .tc__meta { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
     .tc__meta app-shipment-status-badge ::ng-deep .badge { height:28px; padding:0 14px; font-size:16px; }
@@ -56,4 +63,6 @@ export class TrackingCard {
   readonly bookingDate = input.required<string>();
   readonly expectedDeliveryDate = input<string | null>(null);
   readonly deliveredAt = input<string | null>(null);
+  readonly fromCity = input<string | null>(null);
+  readonly toCity = input<string | null>(null);
 }
