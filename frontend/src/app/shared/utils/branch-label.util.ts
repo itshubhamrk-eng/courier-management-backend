@@ -1,5 +1,4 @@
 /** The one place a branch/CP is turned into display text: `Name (CODE) · First Last`, the last
-import { branchLabel } from '@shared/utils/branch-label.util';
  *  part being the branch's own user (its BRANCH_MANAGER account) when the API supplied one. */
 export interface BranchLabelSource {
   branchName: string;
@@ -8,6 +7,6 @@ export interface BranchLabelSource {
 }
 
 export function branchLabel(b: BranchLabelSource): string {
-  const base = `${branchLabel(b)}`;
+  const base = `${b.branchName} (${b.branchCode})`;
   return b.branchUserName ? `${base} · ${b.branchUserName}` : base;
 }
