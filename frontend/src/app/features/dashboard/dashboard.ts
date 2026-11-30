@@ -18,6 +18,7 @@ import { QuickActions } from './components/quick-actions';
 import { BranchSummary } from './components/branch-summary';
 import { CompanyOverview } from './components/company-overview';
 import { BranchOverview } from './components/branch-overview';
+import { DailyBookingSummary } from './components/daily-booking-summary';
 import { PodStatusPie } from './components/pod-status-pie';
 import { DeliveryStatusPie } from './components/delivery-status-pie';
 import { TrackBox } from '@features/shipment-movement/components/track-box';
@@ -68,7 +69,7 @@ function dayFromLabel(label: string): string | null {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe, MatIconModule, StatisticCard, UiCard, ChartCard, ActivityTimeline,
-    RecentShipments, QuickActions, BranchSummary, CompanyOverview, BranchOverview, TrackBox,
+    RecentShipments, QuickActions, BranchSummary, CompanyOverview, BranchOverview, DailyBookingSummary, TrackBox,
     PackageIllustration, FollowUpWidget, PodStatusPie, DeliveryStatusPie /*, HubSummary */
   ],
   template: `
@@ -115,6 +116,8 @@ function dayFromLabel(label: string): string | null {
               [clickable]="!!t.link" (activate)="openStat(t)" />
           }
         </section>
+
+        @if (layout().sections.branchOverview) { <app-daily-booking-summary /> }
 
         @if (layout().quickActions.length > 0) {
           <app-quick-actions data-tour="dash-quick-actions" [actions]="layout().quickActions" (pick)="onAction($event)" />

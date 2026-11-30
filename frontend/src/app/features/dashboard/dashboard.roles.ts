@@ -127,7 +127,8 @@ export const DASHBOARD_LAYOUTS: Record<DashboardProfile, DashboardLayout> = {
     }
   },
   BRANCH_MANAGER: {
-    stats: [T.wallet, T.todayBookings, T.pendingDelivery, T.todayCollection],
+    // This-month shipments/packages/amount now come from the booking tiles (DailyBookingSummary).
+    stats: [T.wallet, T.pendingDelivery],
     quickActions: [QA.book, QA.search, QA.track, QA.loadingSheet],
     sections: {
       ...allSectionsOff, shipmentTrend: true, deliveryPerformance: true,
@@ -135,7 +136,7 @@ export const DASHBOARD_LAYOUTS: Record<DashboardProfile, DashboardLayout> = {
     }
   },
   BRANCH_OPERATOR: {
-    stats: [T.todayBookings, T.todayShipments, { ...T.wallet, tone: 'success' }, T.pending],
+    stats: [T.todayShipments, { ...T.wallet, tone: 'success' }, T.pending],
     quickActions: [QA.book, QA.search, QA.track, QA.loadingSheet],
     sections: { ...allSectionsOff, recentActivity: true, recentShipments: true, branchOverview: true }
   },

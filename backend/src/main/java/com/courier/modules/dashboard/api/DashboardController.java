@@ -1,6 +1,11 @@
 package com.courier.modules.dashboard.api;
 
+import com.courier.modules.dashboard.api.dto.BookingSummaryResponse;
 import com.courier.modules.dashboard.api.dto.DashboardSummaryResponse;
+import com.courier.modules.dashboard.application.BookingSummaryService;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.LocalDate;
 import com.courier.modules.dashboard.application.DashboardService;
 import com.courier.shared.api.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DashboardController {
 
     private final DashboardService service;
+    private final BookingSummaryService bookingSummaryService;
 
     @GetMapping("/summary")
     @Operation(summary = "Operational dashboard summary",
@@ -37,5 +43,16 @@ public class DashboardController {
                     + "counts, company-wide wallet total and top branches/customers.")
     public ApiResponse<DashboardSummaryResponse> summary() {
         return ApiResponse.success(service.summary());
+    }
+
+    @GetMapping("/booking-summary")
+    @Operation(summary = "Daily booking summary",
+            description = "Per booking date: bookings, qty (packages), weight, amount and delivered, for the "
+                    + "caller's own booking branch (company-wide for a caller with no branch). Defaults to the "
+                    + "current month.")
+    public ApiResponse<BookingSummaryResponse> bookingSummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.success(bookingSummaryService.summary(from, to));
     }
 }

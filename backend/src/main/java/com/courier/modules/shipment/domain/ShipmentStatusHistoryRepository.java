@@ -62,4 +62,13 @@ public interface ShipmentStatusHistoryRepository extends JpaRepository<ShipmentS
             + "and h.status = :status and h.changedAt >= :from and h.changedAt < :to")
     long countEnteredStatusBetween(@Param("companyId") UUID companyId, @Param("status") ShipmentStatus status,
                                    @Param("from") Instant from, @Param("to") Instant to);
+
+    /** Branch-scoped sibling of {@link #countEnteredStatusBetween}: shipments that entered
+     *  {@code status} at this branch inside {@code [from, to)} (a DELIVERED row's branch is
+     *  where the delivery happened). */
+    @Query("select count(h) from ShipmentStatusHistory h where h.companyId = :companyId "
+            + "and h.branchId = :branchId and h.status = :status and h.changedAt >= :from and h.changedAt < :to")
+    long countEnteredStatusAtBranchBetween(@Param("companyId") UUID companyId, @Param("branchId") UUID branchId,
+                                           @Param("status") ShipmentStatus status,
+                                           @Param("from") Instant from, @Param("to") Instant to);
 }
