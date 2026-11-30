@@ -525,6 +525,14 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/shipment-exception-report').then((m) => m.ShipmentExceptionReport)
       },
       {
+        path: 'reports/operations-dashboard', title: 'Operations Dashboard', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/operations-dashboard/operations-dashboard').then((m) => m.OperationsDashboard)
+      },
+      {
+        path: 'reports/branch-operations', title: 'Branch Operations Report', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/operations-dashboard/branch-operations-report').then((m) => m.BranchOperationsReport)
+      },
+      {
         path: 'reports/cancelled-orders', title: 'Cancelled Orders Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/reports/cancelled-orders-report').then((m) => m.CancelledOrdersReport)
       },

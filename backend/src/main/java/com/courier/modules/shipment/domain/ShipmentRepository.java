@@ -194,6 +194,69 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
                                                                  @Param("deliveryBranchId") UUID deliveryBranchId,
                                                                  @Param("statuses") Collection<ShipmentStatus> statuses);
 
+    /** Operations Dashboard: the light columns of every non-legacy shipment in the given
+     *  statuses, all dates — never the full entity, as "all booked" can be a very large set. */
+    @Query("select s.id as id, s.shipmentNumber as shipmentNumber, s.trackingNumber as trackingNumber, "
+            + "s.bookingDate as bookingDate, s.status as status, s.bookingBranchId as bookingBranchId, "
+            + "s.deliveryBranchId as deliveryBranchId, s.currentLocationId as currentLocationId, "
+            + "s.nextLocationId as nextLocationId, s.senderName as senderName, s.receiverName as receiverName, "
+            + "s.fromCity as fromCity, s.toCity as toCity, s.numberOfPackages as numberOfPackages "
+            + "from Shipment s where s.companyId = :companyId and s.status in :statuses "
+            + "and s.legacyImport = false order by s.bookingDate desc, s.shipmentNumber desc")
+    List<OperationsRow> findOperationsRows(@Param("companyId") UUID companyId,
+                                           @Param("statuses") Collection<ShipmentStatus> statuses);
+
+    /** Daily Booking Summary: per booking date count / packages / weight / delivered, company-wide. */
+    @Query("select s.bookingDate as day, count(s) as bookings, coalesce(sum(s.numberOfPackages), 0) as qty, "
+            + "coalesce(sum(s.chargeableWeight), 0) as weight, "
+            + "coalesce(sum(case when s.status = com.courier.modules.shipment.domain.ShipmentStatus.DELIVERED "
+            + "then 1 else 0 end), 0) as delivered "
+            + "from Shipment s where s.companyId = :companyId and s.bookingDate between :start and :end "
+            + "and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED "
+            + "group by s.bookingDate order by s.bookingDate desc")
+    List<DailyBookingRow> dailyBookingSummaryByCompany(@Param("companyId") UUID companyId,
+                                                       @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /** Same as {@link #dailyBookingSummaryByCompany}, for one booking branch. */
+    @Query("select s.bookingDate as day, count(s) as bookings, coalesce(sum(s.numberOfPackages), 0) as qty, "
+            + "coalesce(sum(s.chargeableWeight), 0) as weight, "
+            + "coalesce(sum(case when s.status = com.courier.modules.shipment.domain.ShipmentStatus.DELIVERED "
+            + "then 1 else 0 end), 0) as delivered "
+            + "from Shipment s where s.companyId = :companyId and s.bookingBranchId = :branchId "
+            + "and s.bookingDate between :start and :end "
+            + "and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED "
+            + "group by s.bookingDate order by s.bookingDate desc")
+    List<DailyBookingRow> dailyBookingSummaryByBranch(@Param("companyId") UUID companyId,
+                                                      @Param("branchId") UUID branchId,
+                                                      @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    /** Projection for the two daily booking summary queries. */
+    interface DailyBookingRow {
+        LocalDate getDay();
+        long getBookings();
+        long getQty();
+        BigDecimal getWeight();
+        long getDelivered();
+    }
+
+    /** Projection for {@link #findOperationsRows}. */
+    interface OperationsRow {
+        UUID getId();
+        String getShipmentNumber();
+        String getTrackingNumber();
+        LocalDate getBookingDate();
+        ShipmentStatus getStatus();
+        UUID getBookingBranchId();
+        UUID getDeliveryBranchId();
+        UUID getCurrentLocationId();
+        UUID getNextLocationId();
+        String getSenderName();
+        String getReceiverName();
+        String getFromCity();
+        String getToCity();
+        Integer getNumberOfPackages();
+    }
+
     List<Shipment> findTop5ByCompanyIdOrderByCreatedAtDesc(UUID companyId);
 
     /** Backs the Company Overview "Delayed Shipments" action-required tile: booked more

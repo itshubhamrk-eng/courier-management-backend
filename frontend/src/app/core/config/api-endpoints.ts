@@ -89,6 +89,7 @@ export const API = {
   /** The geography every company shares. SUPER_ADMIN writes, anyone signed in reads. */
   globalMasters: '/global-masters',
   dashboard: '/dashboard/summary',
+  operationsDashboard: '/dashboard/operations',
   distances: '/distances',
   freightFactors: '/freight-factors',
   /** District Level Freight — rate setup by From Station + District + weight slab, and
