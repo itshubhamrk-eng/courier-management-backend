@@ -66,6 +66,7 @@ class DistrictLevelFreightTest {
 
         assertThat(f.ratePerKgFor(new BigDecimal("1"))).contains(new BigDecimal("10.00"));
         assertThat(f.ratePerKgFor(new BigDecimal("15"))).contains(new BigDecimal("10.00"));
+        assertThat(f.ratePerKgFor(new BigDecimal("15.002"))).contains(new BigDecimal("8.50"));
         assertThat(f.ratePerKgFor(new BigDecimal("16"))).contains(new BigDecimal("8.50"));
         assertThat(f.ratePerKgFor(new BigDecimal("50"))).contains(new BigDecimal("8.50"));
         assertThat(f.ratePerKgFor(new BigDecimal("100"))).contains(new BigDecimal("8.00"));
