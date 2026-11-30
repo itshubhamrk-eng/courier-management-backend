@@ -22,7 +22,7 @@ const MAX_VISIBLE_OPTIONS = 10;
       <mat-form-field appearance="outline" class="ac__field" subscriptSizing="dynamic">
         <input #inputEl matInput [formControl]="control()" [placeholder]="placeholder()" [matAutocomplete]="auto"
                (focus)="query.set('')" (input)="query.set(input($event))" />
-        <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayWith">
+        <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayWith" [panelWidth]="panelW()">
           @for (opt of filtered(); track opt.value) {
             <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
           }
@@ -47,6 +47,12 @@ export class UiAutocomplete {
   readonly options = input<SelectOption[]>([]);
   readonly label = input('');
   readonly placeholder = input('Type to search…');
+  /** Suggestion panel width (CSS, e.g. `480px`); empty = same width as the field. For narrow
+   *  fields whose option labels are long. */
+  readonly panelWidth = input('');
+
+  /** Empty keeps Material's default (panel as wide as the field). */
+  protected readonly panelW = computed(() => (this.panelWidth() || undefined) as unknown as string);
 
   protected readonly query = signal('');
 
