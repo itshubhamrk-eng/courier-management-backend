@@ -79,7 +79,9 @@ export class CustomerRateList implements OnInit {
   protected readonly loading = signal(true);
   protected readonly canWrite = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_RATE_UPDATE'] }));
 
-  protected readonly canCopy = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['PRICING_ZONE_CREATE'] }));
+  /** Mirrors the backend: a copy creates zones and saves/deactivates rates, so all three grants are needed. */
+  protected readonly canCopy = computed(() => ['PRICING_ZONE_CREATE', 'CUSTOMER_RATE_CREATE', 'CUSTOMER_RATE_UPDATE']
+    .every((p) => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: [p] })));
 
   protected readonly columns: TableColumn<RateRow>[] = [
     { key: 'customer', header: 'Customer' },

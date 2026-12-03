@@ -52,7 +52,9 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_CREATE')")
+    // Every inner write must be allowed too, or a partial copy would roll back with a 403 deep inside.
+    @PreAuthorize(WRITE + " or (hasAuthority('PRICING_ZONE_CREATE') and hasAuthority('CUSTOMER_RATE_CREATE')"
+            + " and hasAuthority('CUSTOMER_RATE_UPDATE'))")
     public CopyResult copy(UUID sourceCustomerId, UUID targetCustomerId) {
         if (Objects.equals(sourceCustomerId, targetCustomerId)) {
             throw new BusinessRuleException("Choose two different customers: a customer cannot be copied onto itself.");
@@ -60,13 +62,16 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
         Customer source = requireBusiness(customerService.getById(sourceCustomerId));
         Customer target = requireBusiness(customerService.getById(targetCustomerId));
 
-        List<PricingZoneView> sourceZones = zoneService.search(source.getId(), ZoneStatus.ACTIVE, null);
-        if (sourceZones.isEmpty()) {
-            throw new BusinessRuleException("Customer %s has no active pricing zones to copy.".formatted(source.displayName()));
-        }
         Map<UUID, ZoneRateView> sourceRates = new HashMap<>();
         for (ZoneRateView rv : rateService.search(source.getId())) {
             sourceRates.put(rv.zone().getId(), rv);
+        }
+        // Every TBB customer carries two auto-provisioned catch-all zones, so "nothing to copy" means no
+        // ordinary zone and no rated catch-all, not merely no zones.
+        List<PricingZoneView> sourceZones = zoneService.search(source.getId(), ZoneStatus.ACTIVE, null).stream()
+                .filter(z -> !z.zone().isFallback() || sourceRates.containsKey(z.zone().getId())).toList();
+        if (sourceZones.isEmpty()) {
+            throw new BusinessRuleException("Customer %s has no active pricing zones to copy.".formatted(source.displayName()));
         }
         List<PricingZoneView> targetZones = zoneService.search(target.getId(), null, null);
 
@@ -131,10 +136,9 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
         Set<String> targetNames = new HashSet<>();
         Map<FallbackScope, PricingZoneView> targetFallbacks = new HashMap<>();
         for (PricingZoneView tz : targetZones) {
+            targetNames.add(key(tz.zone().getZoneName()));
             if (tz.zone().isFallback()) {
                 targetFallbacks.put(tz.zone().getFallbackScope(), tz);
-            } else {
-                targetNames.add(key(tz.zone().getZoneName()));
             }
         }
         List<String> clashes = new ArrayList<>();
@@ -142,7 +146,10 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
             String name = sz.zone().getZoneName().trim();
             if (sz.zone().isFallback()) {
                 PricingZoneView tf = targetFallbacks.get(sz.zone().getFallbackScope());
-                if (sz.hasRate() && tf != null && tf.hasRate()) {
+                if (tf == null && targetNames.contains(key(name))) {
+                    // The copy would have to create this catch-all, but its name is already taken.
+                    clashes.add("zone '%s' already exists on %s".formatted(name, targetName));
+                } else if (tf != null && tf.hasRate()) {
                     clashes.add("'%s' already has a rate card on %s".formatted(tf.zone().getZoneName(), targetName));
                 }
                 continue;

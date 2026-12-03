@@ -299,4 +299,39 @@ class PricingZoneCopyServiceImplTest {
                 .containsEntry("zonesCreated", 1).containsEntry("locationsCreated", 1)
                 .containsEntry("ratesCopied", 1);
     }
+
+    @Test
+    @DisplayName("a source whose only zones are unrated catch-alls has nothing to copy")
+    void refusesSourceWithOnlyUnratedCatchAlls() {
+        addSource("Rest of Maharashtra", FallbackScope.REST_OF_STATE, false);
+        addSource("Out of Maharashtra", FallbackScope.OUT_OF_STATE, false);
+        addTarget("Rest of Maharashtra", FallbackScope.REST_OF_STATE, false);
+
+        assertThatThrownBy(() -> service.copy(SOURCE, TARGET))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Customer Alpha has no active pricing zones to copy.");
+        assertNothingWritten();
+    }
+
+    @Test
+    @DisplayName("an ordinary source zone named like the target's catch-all zone is a clash")
+    void refusesOrdinaryZoneNamedLikeTargetCatchAll() {
+        addSource("Rest of Maharashtra", null, false, loc(D1, null));
+        addTarget("Rest of Maharashtra", FallbackScope.REST_OF_STATE, false);
+
+        assertThatThrownBy(() -> service.copy(SOURCE, TARGET))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Rest of Maharashtra");
+        assertNothingWritten();
+    }
+
+    @Test
+    @DisplayName("creating a missing target catch-all is a clash when an ordinary target zone has its name")
+    void refusesCatchAllCreationWhenNameTaken() {
+        addSource("Out of Maharashtra", FallbackScope.OUT_OF_STATE, true);
+        addTarget("out of maharashtra", null, false, loc(D1, null));
+
+        assertThatThrownBy(() -> service.copy(SOURCE, TARGET))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Out of Maharashtra");
+        assertNothingWritten();
+    }
 }
