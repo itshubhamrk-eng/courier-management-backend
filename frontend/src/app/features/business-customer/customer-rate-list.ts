@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -11,6 +12,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BusinessCustomerService } from './business-customer.service';
+import { CopyRatesDialog } from './copy-rates-dialog';
 
 /** One list row: a zone and, if it has one, its rate card. */
 interface RateRow { zone: PricingZone; rate?: CustomerRate; }
@@ -29,6 +31,9 @@ interface RateRow { zone: PricingZone; rate?: CustomerRate; }
       <header class="page__head">
         <div><h1 class="text-h1">Customer Rates</h1>
           <p class="text-caption">Per-kg slab rates and charges for each customer pricing zone — {{ rows().length }} zone(s).</p></div>
+        @if (canCopy()) {
+          <app-button variant="stroked" icon="content_copy" (pressed)="copyRates()">Copy rates from…</app-button>
+        }
       </header>
 
       <div class="filters">
@@ -66,12 +71,15 @@ export class CustomerRateList implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly rows = signal<RateRow[]>([]);
   protected readonly loading = signal(true);
   protected readonly canWrite = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_RATE_UPDATE'] }));
+
+  protected readonly canCopy = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['PRICING_ZONE_CREATE'] }));
 
   protected readonly columns: TableColumn<RateRow>[] = [
     { key: 'customer', header: 'Customer' },
@@ -106,5 +114,10 @@ export class CustomerRateList implements OnInit {
 
   protected lowest(r: CustomerRate): number { return Math.min(...r.slabs.map((s) => s.ratePerKg)); }
   protected highest(r: CustomerRate): number { return Math.max(...r.slabs.map((s) => s.ratePerKg)); }
+  /** The customer filter, when set, is the pre-filled copy target. */
+  protected copyRates(): void {
+    this.dialog.open(CopyRatesDialog, { data: { targetCustomerId: this.customerCtl.value || undefined } })
+      .afterClosed().subscribe((copied) => { if (copied) this.load(); });
+  }
   protected open(row: RateRow): void { this.router.navigate(['/business-customer/rates', row.zone.id]); }
 }

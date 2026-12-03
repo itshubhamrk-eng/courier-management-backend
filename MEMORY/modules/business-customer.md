@@ -93,6 +93,10 @@ Wired into `FreightCalculationServiceImpl` (District Level Freight's seam), not 
 Zone covers destination -> freight = chargeable (max(actual, zone min)) x slab rate, ODA from zone; no zone -> District Level Freight as before. Zone docket/mathadi/pack/fuel%/FOV% = `customerExtraCharges`,
 carried as Other Charges (server minimum, operator may raise; screen prefills). Booking screen sends customer + declared value to `/district-level-freight/calculate`. Billing still matches by consignor mobile.
 
+## Copy a customer's setup (2026-12-03)
+
+`POST /pricing-zones/copy` clones source customer's ACTIVE zones, locations and rate cards onto a target TBB customer, all-or-nothing (`PricingZoneCopyServiceImpl`). Every new TBB customer already has the two catch-all zones, so those are never duplicated: a source catch-all rate is applied to the target's catch-all of the same scope. Clash rules and UI are in `CHANGELOG.md` 2026-12-03.
+
 ## Not done / follow-ups
 
 - ~~Shipment booking does not use customer zone rates~~ — done 2026-10-14, see "Booking pricing" above.

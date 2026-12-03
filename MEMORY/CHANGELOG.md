@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-03 - Copy a customer's pricing setup to another customer (no migration)
+
+- **`POST /api/v1/pricing-zones/copy`** `{sourceCustomerId, targetCustomerId}` -> `{zonesCreated, locationsCreated, ratesCopied}`. `PricingZoneCopyServiceImpl` composes `PricingZoneService` + `ZoneRateService` in one transaction, after a read-only pre-flight, so it is all-or-nothing and every existing validation/audit still runs (`AuditAction.PRICING_ZONE_COPIED`). Only ACTIVE source zones are copied; rate effective dates and status are kept.
+- **Catch-all zones** ("Rest of / Out of Maharashtra", auto-provisioned per TBB customer) are not recreated: a source catch-all rate is applied to the target's catch-all zone of the same scope; it clashes only if that one already has a rate.
+- **Clashes** (zone name, case/whitespace-insensitive; overlapping district/city vs any target location; already-rated catch-all) -> one 422 listing all of them, nothing written.
+- **UI:** "Copy rates from..." button on Customer Rates (`/business-customer/rates`) opens `CopyRatesDialog`; the customer filter pre-fills the target.
+- Tests: `PricingZoneCopyServiceImplTest` (14), `copy-rates-dialog.spec.ts` (6). Verified live over HTTP and in Chrome.
+
 ## 2026-11-30 - Operations Dashboard, Branch Operations Report, branch booking tiles (no migration)
 
 - **Operations Dashboard** (`/reports/operations-dashboard`, COMPANY_ADMIN): all-time count per single status (Booked, Ready for Manifest, Pending Manifest Finalization = MANIFEST_CREATED, Pending Manifest In-Scan = DISPATCHED, In Scan, Out for Delivery, Pending POD Upload = DELIVERED with no POD verification). Click a card for its LRs as one table per branch card (branch, type, city, branch user, count; per-row Follow-up button). Filters: branch autocomplete + booking-date range. Legacy imports excluded. Branch to act on per stage: booking branch for Booked/Ready/Finalization; delivery branch -> next location -> booking branch for In-Scan; current location -> delivery branch -> booking branch for In Scan/OFD; delivery branch -> current location -> booking branch for POD. Unresolvable ids merge into "Unassigned branch".
