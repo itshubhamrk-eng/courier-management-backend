@@ -89,14 +89,14 @@ class PodVerificationServiceImplTest {
     // ------------------------------------------------------------------ verify
 
     @Test
-    @DisplayName("a high-confidence result still lands PENDING — AI never auto-decides")
-    void highScoreStillPending() {
-        when(provider.analyze(any())).thenReturn(result(92, false, false));
-
+    @DisplayName("a delivery upload lands PENDING with no AI analysis — a human reviews it")
+    void deliveryUploadLandsPendingWithoutAiAnalysis() {
         PodVerification saved = service.verify(SHIPMENT_ID, command("Ramesh"));
 
         assertThat(saved.getVerificationStatus()).isEqualTo(PodVerificationStatus.PENDING);
-        assertThat(saved.getVerificationScore()).isEqualTo(92);
+        assertThat(saved.getVerificationScore()).isZero();
+        assertThat(saved.getAiProvider()).isEqualTo("none");
+        verify(provider, never()).analyze(any());
         verify(shipmentService).uploadPodFile(eq(SHIPMENT_ID), any());
         verify(shipmentService).attachPodAsset(eq(SHIPMENT_ID), eq("PHOTO"), anyString());
         // Commission only ever credits on a human/company approval (review()/uploadByCompany()),
@@ -105,87 +105,25 @@ class PodVerificationServiceImplTest {
     }
 
     @Test
-    @DisplayName("a low-confidence result also lands PENDING, not an auto FAIL")
-    void lowScoreAlsoPending() {
-        when(provider.analyze(any())).thenReturn(result(30, false, false));
-
-        PodVerification saved = service.verify(SHIPMENT_ID, command("Ramesh"));
-
-        assertThat(saved.getVerificationStatus()).isEqualTo(PodVerificationStatus.PENDING);
-        assertThat(saved.getVerificationScore()).isEqualTo(30);
-        verify(shipmentService, never()).markPodApproved(any());
-    }
-
-    @Test
-    @DisplayName("missing signature is reflected in the persisted result, not itself a refusal")
+    @DisplayName("a missing signature is recorded on the result, not itself a refusal")
     void missingSignatureRecorded() {
-        when(provider.analyze(any())).thenReturn(new PodAnalysisResult(75,
-                List.of("No signature detected on this delivery capture."), false, "GOOD",
-                "Ramesh", "AWB1", null, false, false, false, null));
-
         PodVerification saved = service.verify(SHIPMENT_ID, command("Ramesh"));
 
         assertThat(saved.isSignatureDetected()).isFalse();
-        assertThat(saved.reasons()).contains("No signature detected on this delivery capture.");
+        assertThat(saved.getVerificationStatus()).isEqualTo(PodVerificationStatus.PENDING);
     }
 
     @Test
-    @DisplayName("a duplicate-hash match is passed through to the provider and still lands PENDING")
+    @DisplayName("a duplicate-hash match is noted for the reviewer and still lands PENDING")
     void duplicateSuspectedStillPending() {
         when(podVerificationRepository.findDuplicatesWithinCompany(eq(COMPANY), anyString(), eq(SHIPMENT_ID)))
                 .thenReturn(List.of(mockExisting()));
-        when(provider.analyze(any())).thenReturn(new PodAnalysisResult(95,
-                List.of("This POD photo matches one already used on a different shipment — "
-                        + "possible duplicate submission."),
-                true, "GOOD", "Ramesh", "AWB1", null, false, true, false, null));
 
         PodVerification saved = service.verify(SHIPMENT_ID, command("Ramesh"));
 
         assertThat(saved.getVerificationStatus()).isEqualTo(PodVerificationStatus.PENDING);
-
-        ArgumentCaptor<PodAnalysisRequest> captor = ArgumentCaptor.forClass(PodAnalysisRequest.class);
-        verify(provider).analyze(captor.capture());
-        assertThat(captor.getValue().duplicateSuspectedByHash()).isTrue();
-    }
-
-    @Test
-    @DisplayName("wrong AWB is passed through to the provider for cross-checking")
-    void wrongAwbPassedToProvider() {
-        when(provider.analyze(any())).thenReturn(result(40, false, false));
-
-        service.verify(SHIPMENT_ID, new PodVerificationService.VerifyPodCommand(
-                photoBytes(), "photo.jpg", "image/jpeg", null, null, null,
-                "Ramesh", "WRONG-AWB", null, null, null));
-
-        ArgumentCaptor<PodAnalysisRequest> captor = ArgumentCaptor.forClass(PodAnalysisRequest.class);
-        verify(provider).analyze(captor.capture());
-        assertThat(captor.getValue().claimedAwb()).isEqualTo("WRONG-AWB");
-        assertThat(captor.getValue().shipmentActualAwb()).isEqualTo("TRK-000001");
-    }
-
-    @Test
-    @DisplayName("a live-scanned QR value is passed through to the provider for cross-checking")
-    void qrScanValuePassedToProvider() {
-        when(provider.analyze(any())).thenReturn(result(95, true, false));
-
-        service.verify(SHIPMENT_ID, new PodVerificationService.VerifyPodCommand(
-                photoBytes(), "photo.jpg", "image/jpeg", null, null, null,
-                "Ramesh", "TRK-000001", "SHP-000001", null, "TRK-000001"));
-
-        ArgumentCaptor<PodAnalysisRequest> captor = ArgumentCaptor.forClass(PodAnalysisRequest.class);
-        verify(provider).analyze(captor.capture());
-        assertThat(captor.getValue().qrScanValue()).isEqualTo("TRK-000001");
-    }
-
-    @Test
-    @DisplayName("an unavailable AI provider still lands PENDING, never a silent PASS")
-    void providerUnavailableStillPending() {
-        when(provider.analyze(any())).thenThrow(new PodProviderUnavailableException("down"));
-
-        PodVerification saved = service.verify(SHIPMENT_ID, command("Ramesh"));
-
-        assertThat(saved.getVerificationStatus()).isEqualTo(PodVerificationStatus.PENDING);
-        assertThat(saved.getAiProvider()).isEqualTo("unavailable");
+        assertThat(saved.reasons()).contains("Same photo was already used on another shipment.");
+        verify(provider, never()).analyze(any());
     }
 
     @Test

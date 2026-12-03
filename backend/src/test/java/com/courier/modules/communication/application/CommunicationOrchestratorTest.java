@@ -206,13 +206,13 @@ class CommunicationOrchestratorTest {
     }
 
     @Test
-    void listsExactlyTheSpecEventsPlusTheDailySummaryAndCustom() {
+    void listsExactlyTheSpecEventsPlusTheDailySummaryWelcomeAndCustom() {
         assertThat(List.of(CommunicationEventType.values())).containsExactlyInAnyOrder(
                 CommunicationEventType.SHIPMENT_BOOKED, CommunicationEventType.SHIPMENT_DISPATCHED,
                 CommunicationEventType.SHIPMENT_RECEIVED, CommunicationEventType.OUT_FOR_DELIVERY,
                 CommunicationEventType.SHIPMENT_DELIVERED, CommunicationEventType.SHIPMENT_CANCELLED,
                 CommunicationEventType.RTO_INITIATED, CommunicationEventType.RTO_DELIVERED,
                 CommunicationEventType.DAILY_BUSINESS_SUMMARY, CommunicationEventType.BRANCH_MONTHLY_REPORT,
-                CommunicationEventType.CUSTOM);
+                CommunicationEventType.WELCOME_CREDENTIALS, CommunicationEventType.CUSTOM);
     }
 }

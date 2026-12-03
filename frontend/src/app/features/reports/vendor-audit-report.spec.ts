@@ -101,6 +101,12 @@ describe('VendorAuditReport WhatsApp send', () => {
     to.value = '2026-11-30'; to.dispatchEvent(new Event('change'));
     fixture.detectChanges();
   };
+  const clearDates = () => {
+    const [from, to] = Array.from(el().querySelectorAll<HTMLInputElement>('input[type=date]'));
+    from.value = ''; from.dispatchEvent(new Event('change'));
+    to.value = ''; to.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  };
   const open = (statuses: BranchSendStatus[] | 'fail', dates = true) => {
     service.vendorAudit.mockReturnValue(of([row()]));
     service.vendorAuditSendStatus.mockReturnValue(
@@ -137,8 +143,15 @@ describe('VendorAuditReport WhatsApp send', () => {
     expect(el().textContent).toContain('No phone');
   });
 
+  it('opens on the current month so far, so sending is enabled straight away', () => {
+    open([status()], false);
+    expect(btn('Send on WhatsApp').disabled).toBe(false);
+    expect(el().innerHTML).not.toContain('Pick a From and To date to send reports.');
+  });
+
   it('disables all send buttons while a date is empty', () => {
     open([status()], false);
+    clearDates();
     expect(btn('Download PDF').disabled).toBe(true);
     expect(btn('Send on WhatsApp').disabled).toBe(true);
     expect(btn('Send to all branches').disabled).toBe(true);
