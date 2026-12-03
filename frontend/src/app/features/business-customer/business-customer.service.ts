@@ -3,7 +3,7 @@ import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { Customer } from '@core/models/customer.model';
 import {
-  CalculateRateRequest, CalculateRateResponse, CreateZoneRequest, CustomerRate, LocationRequest,
+  CalculateRateRequest, CalculateRateResponse, CopyPricingSetupRequest, CopyPricingSetupResponse, CreateZoneRequest, CustomerRate, LocationRequest,
   BusinessDashboard, RevenuePoint, PricingZone, SaveRateRequest, UpdateZoneRequest, ZoneStatus
 } from '@core/models/pricing-zone.model';
 
@@ -32,6 +32,9 @@ export class BusinessCustomerService {
   }
   zone(id: string) { return this.api.get<PricingZone>(`${API.pricingZones}/${id}`); }
   createZone(body: CreateZoneRequest) { return this.api.post<PricingZone>(API.pricingZones, body); }
+  copySetup(body: CopyPricingSetupRequest) {
+    return this.api.post<CopyPricingSetupResponse>(`${API.pricingZones}/copy`, body);
+  }
   updateZone(id: string, body: UpdateZoneRequest) { return this.api.put<PricingZone>(`${API.pricingZones}/${id}`, body); }
   addLocation(zoneId: string, body: LocationRequest) {
     return this.api.post<PricingZone>(`${API.pricingZones}/${zoneId}/locations`, body);

@@ -134,3 +134,7 @@ export interface BusinessDashboard {
     quantity: number; weight: number; businessAmount: number; monthAmount: number; pendingAmount: number; lastBookingAt?: string | null;
   }>;
 }
+
+/** Copy one TBB customer's whole pricing setup (zones, locations, rate cards) to another. */
+export interface CopyPricingSetupRequest { sourceCustomerId: string; targetCustomerId: string; }
+export interface CopyPricingSetupResponse { zonesCreated: number; locationsCreated: number; ratesCopied: number; }
