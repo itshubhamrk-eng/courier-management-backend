@@ -63,3 +63,7 @@ one currently re-enters every zone, its districts/cities and its rate card by ha
 Exact DTO/class names, permission and audit constants, dialog layout, and tests
 (service-level conflict cases: duplicate name, overlapping district/city, empty source,
 same customer, non-business customer, cross-company).
+
+## Addendum: several targets at once (requested after the first build)
+
+One source, a multi-select of targets, one click. Each target is handled independently (all-or-nothing per target, builder's call): a clash refuses only that target and the response lists each target's counts or reason. Implemented as `PricingZoneCopyFanOut` over the single-target service; a repeated target is copied once; authorization failures abort the whole request instead of being reported per target.

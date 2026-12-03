@@ -1,3 +1,4 @@
+import { distinctUntilChanged } from 'rxjs';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -196,13 +197,17 @@ export class PricingZoneForm implements OnInit {
     }
     // Cascading geography pickers: first country (the platform catalogue is India-only today).
     this.geo.countries().subscribe((cs) => {
-      if (cs.length) this.geo.states(cs[0].id).subscribe((s) => this.stateOpts.set(s.map((o) => ({ value: o.id, label: o.label }))));
+      if (cs.length) this.geo.states(cs[0].id).subscribe((s) => {
+        this.stateOpts.set(s.map((o) => ({ value: o.id, label: o.label })));
+        const mh = s.find((o) => o.label.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === 'maharashtra');
+        if (mh && !this.stateCtl.value) this.stateCtl.setValue(mh.id);   // default state
+      });
     });
-    this.stateCtl.valueChanges.subscribe((id) => {
+    this.stateCtl.valueChanges.pipe(distinctUntilChanged()).subscribe((id) => {
       this.districtCtl.setValue(''); this.cityCtl.setValue(''); this.districtOpts.set([]); this.cityOpts.set([]);
       if (id) this.geo.districts(id).subscribe((d) => this.districtOpts.set(d.map((o) => ({ value: o.id, label: o.label }))));
     });
-    this.districtCtl.valueChanges.subscribe((id) => {
+    this.districtCtl.valueChanges.pipe(distinctUntilChanged()).subscribe((id) => {
       this.cityCtl.setValue(''); this.cityOpts.set([]);
       if (id) this.geo.cities(id).subscribe((c) => this.cityOpts.set(c.map((o) => ({ value: o.id, label: o.label }))));
     });

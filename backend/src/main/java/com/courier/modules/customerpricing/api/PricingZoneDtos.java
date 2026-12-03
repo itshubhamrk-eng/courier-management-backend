@@ -4,6 +4,7 @@ import com.courier.modules.customerpricing.domain.FallbackScope;
 import com.courier.modules.customerpricing.domain.ZoneStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -29,10 +30,16 @@ public final class PricingZoneDtos {
             @Valid List<LocationRequest> locations) {
     }
 
-    public record CopyRequest(@NotNull UUID sourceCustomerId, @NotNull UUID targetCustomerId) {
+    public record CopyRequest(@NotNull UUID sourceCustomerId,
+                              @NotEmpty @Size(max = 50) List<@NotNull UUID> targetCustomerIds) {
     }
 
-    public record CopyResponse(int zonesCreated, int locationsCreated, int ratesCopied) {
+    /** One entry per target: the counts when {@code copied}, otherwise the reason it was refused. */
+    public record CopyTargetResult(UUID targetCustomerId, boolean copied, int zonesCreated, int locationsCreated,
+                                   int ratesCopied, String error) {
+    }
+
+    public record CopyResponse(List<CopyTargetResult> results) {
     }
 
     public record UpdateRequest(

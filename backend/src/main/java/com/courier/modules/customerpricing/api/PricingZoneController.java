@@ -2,12 +2,13 @@ package com.courier.modules.customerpricing.api;
 
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyResponse;
+import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyTargetResult;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CreateRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.LocationRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.LocationResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.UpdateRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.ZoneResponse;
-import com.courier.modules.customerpricing.application.PricingZoneCopyService;
+import com.courier.modules.customerpricing.application.PricingZoneCopyFanOut;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneService.LocationInput;
 import com.courier.modules.customerpricing.application.PricingZoneView;
@@ -43,7 +44,7 @@ import java.util.UUID;
 public class PricingZoneController {
 
     private final PricingZoneService service;
-    private final PricingZoneCopyService copyService;
+    private final PricingZoneCopyFanOut copyFanOut;
 
     @PostMapping
     @Operation(summary = "Create a pricing zone", description = "For one customer; the name must be unique among "
@@ -57,12 +58,18 @@ public class PricingZoneController {
     }
 
     @PostMapping("/copy")
-    @Operation(summary = "Copy a customer's pricing zones and rates to another customer",
-            description = "All-or-nothing: the source's active zones, their districts/cities and rate cards are added to the "
-                    + "target. Its catch-all zones' rates go onto the target's catch-all zones. A 422 lists every clash.")
+    @Operation(summary = "Copy a customer's pricing zones and rates to one or more customers",
+            description = "Each target is all-or-nothing on its own: its zones, districts/cities and rate cards are added, "
+                    + "its catch-all zones take the source's catch-all rates, and a clash refuses only that target "
+                    + "(the reason is in its result). Other targets are still copied.")
     public ApiResponse<CopyResponse> copy(@Valid @RequestBody CopyRequest request) {
-        PricingZoneCopyService.CopyResult r = copyService.copy(request.sourceCustomerId(), request.targetCustomerId());
-        return ApiResponse.success(new CopyResponse(r.zonesCreated(), r.locationsCreated(), r.ratesCopied()), "Pricing setup copied");
+        List<CopyTargetResult> results = copyFanOut.copyToEach(request.sourceCustomerId(), request.targetCustomerIds()).stream()
+                .map(o -> o.copied()
+                        ? new CopyTargetResult(o.targetCustomerId(), true, o.result().zonesCreated(),
+                                o.result().locationsCreated(), o.result().ratesCopied(), null)
+                        : new CopyTargetResult(o.targetCustomerId(), false, 0, 0, 0, o.error()))
+                .toList();
+        return ApiResponse.success(new CopyResponse(results), "Pricing setup copy finished");
     }
 
     @GetMapping

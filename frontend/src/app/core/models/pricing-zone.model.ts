@@ -135,6 +135,11 @@ export interface BusinessDashboard {
   }>;
 }
 
-/** Copy one TBB customer's whole pricing setup (zones, locations, rate cards) to another. */
-export interface CopyPricingSetupRequest { sourceCustomerId: string; targetCustomerId: string; }
-export interface CopyPricingSetupResponse { zonesCreated: number; locationsCreated: number; ratesCopied: number; }
+/** Copy one TBB customer's whole pricing setup (zones, locations, rate cards) to one or more others. */
+export interface CopyPricingSetupRequest { sourceCustomerId: string; targetCustomerIds: string[]; }
+/** One entry per target: counts when copied, otherwise the reason it was refused. */
+export interface CopyTargetResult {
+  targetCustomerId: string; copied: boolean;
+  zonesCreated: number; locationsCreated: number; ratesCopied: number; error?: string | null;
+}
+export interface CopyPricingSetupResponse { results: CopyTargetResult[]; }

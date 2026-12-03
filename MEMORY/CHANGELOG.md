@@ -8,11 +8,11 @@ All notable changes to this project. Format based on
 
 ## 2026-12-03 - Copy a customer's pricing setup to another customer (no migration)
 
-- **`POST /api/v1/pricing-zones/copy`** `{sourceCustomerId, targetCustomerId}` -> `{zonesCreated, locationsCreated, ratesCopied}`. `PricingZoneCopyServiceImpl` composes `PricingZoneService` + `ZoneRateService` in one transaction, after a read-only pre-flight, so it is all-or-nothing and every existing validation/audit still runs (`AuditAction.PRICING_ZONE_COPIED`). Only ACTIVE source zones are copied; rate effective dates and status are kept.
+- **`POST /api/v1/pricing-zones/copy`** `{sourceCustomerId, targetCustomerIds[]}` -> `{results:[{targetCustomerId, copied, zonesCreated, locationsCreated, ratesCopied, error}]}`. Several targets at once: `PricingZoneCopyFanOut` (not transactional) calls the copy service once per target, so each target is all-or-nothing in its own transaction and one refused target never blocks the others. `PricingZoneCopyServiceImpl` composes `PricingZoneService` + `ZoneRateService` in one transaction, after a read-only pre-flight, so it is all-or-nothing and every existing validation/audit still runs (`AuditAction.PRICING_ZONE_COPIED`). Only ACTIVE source zones are copied; rate effective dates and status are kept.
 - **Catch-all zones** ("Rest of / Out of Maharashtra", auto-provisioned per TBB customer) are not recreated: a source catch-all rate is applied to the target's catch-all zone of the same scope; it clashes only if that one already has a rate.
 - **Clashes** (zone name, case/whitespace-insensitive; overlapping district/city vs any target location; already-rated catch-all) -> one 422 listing all of them, nothing written.
-- **UI:** "Copy rates from..." button on Customer Rates (`/business-customer/rates`) opens `CopyRatesDialog`; the customer filter pre-fills the target.
-- Tests: `PricingZoneCopyServiceImplTest` (14), `copy-rates-dialog.spec.ts` (6). Verified live over HTTP and in Chrome.
+- **UI:** "Copy rates from..." button on Customer Rates (`/business-customer/rates`) opens `CopyRatesDialog`: one source, a multi-select of targets (the customer filter pre-fills one), and a per-customer result list (counts, or why it was refused).
+- Tests: `PricingZoneCopyServiceImplTest` (17), `PricingZoneCopyFanOutTest` (4), `copy-rates-dialog.spec.ts` (8). Verified live over HTTP and in Chrome.
 
 ## 2026-11-30 - Operations Dashboard, Branch Operations Report, branch booking tiles (no migration)
 
