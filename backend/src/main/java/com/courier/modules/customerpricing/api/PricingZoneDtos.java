@@ -29,6 +29,12 @@ public final class PricingZoneDtos {
             @Valid List<LocationRequest> locations) {
     }
 
+    public record CopyRequest(@NotNull UUID sourceCustomerId, @NotNull UUID targetCustomerId) {
+    }
+
+    public record CopyResponse(int zonesCreated, int locationsCreated, int ratesCopied) {
+    }
+
     public record UpdateRequest(
             @NotBlank @Size(max = 100) String zoneName,
             @Size(max = 255) String description,

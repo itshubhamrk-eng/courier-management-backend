@@ -1,10 +1,13 @@
 package com.courier.modules.customerpricing.api;
 
+import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyRequest;
+import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CreateRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.LocationRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.LocationResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.UpdateRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.ZoneResponse;
+import com.courier.modules.customerpricing.application.PricingZoneCopyService;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneService.LocationInput;
 import com.courier.modules.customerpricing.application.PricingZoneView;
@@ -40,6 +43,7 @@ import java.util.UUID;
 public class PricingZoneController {
 
     private final PricingZoneService service;
+    private final PricingZoneCopyService copyService;
 
     @PostMapping
     @Operation(summary = "Create a pricing zone", description = "For one customer; the name must be unique among "
@@ -50,6 +54,15 @@ public class PricingZoneController {
         PricingZoneView created = service.create(request.customerId(), request.zoneName(),
                 request.description(), request.fallbackScope(), locations);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(toResponse(created), "Pricing zone created"));
+    }
+
+    @PostMapping("/copy")
+    @Operation(summary = "Copy a customer's pricing zones and rates to another customer",
+            description = "All-or-nothing: the source's active zones, their districts/cities and rate cards are added to the "
+                    + "target. Its catch-all zones' rates go onto the target's catch-all zones. A 422 lists every clash.")
+    public ApiResponse<CopyResponse> copy(@Valid @RequestBody CopyRequest request) {
+        PricingZoneCopyService.CopyResult r = copyService.copy(request.sourceCustomerId(), request.targetCustomerId());
+        return ApiResponse.success(new CopyResponse(r.zonesCreated(), r.locationsCreated(), r.ratesCopied()), "Pricing setup copied");
     }
 
     @GetMapping
