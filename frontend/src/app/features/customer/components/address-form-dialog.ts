@@ -1,3 +1,4 @@
+import { distinctUntilChanged } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -143,13 +144,16 @@ export class AddressFormDialog {
   });
 
   constructor() {
-    this.service.countries().subscribe((rows) => this.countries.set(rows));
+    this.service.countries().subscribe((rows) => {
+      this.countries.set(rows);
+      if (!this.data.address) this.preselect('countryId', rows, 'india');   // new address: default India
+    });
 
-    this.c('countryId').valueChanges.subscribe((id) => this.cascade('state', id));
-    this.c('stateId').valueChanges.subscribe((id) => this.cascade('district', id));
-    this.c('districtId').valueChanges.subscribe((id) => this.cascade('city', id));
-    this.c('cityId').valueChanges.subscribe((id) => this.cascade('area', id));
-    this.c('areaId').valueChanges.subscribe((id) => this.cascade('pincode', id));
+    this.c('countryId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => this.cascade('state', id));
+    this.c('stateId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => this.cascade('district', id));
+    this.c('districtId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => this.cascade('city', id));
+    this.c('cityId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => this.cascade('area', id));
+    this.c('areaId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => this.cascade('pincode', id));
 
     const a = this.data.address;
     if (a) {
@@ -169,6 +173,13 @@ export class AddressFormDialog {
     }
   }
 
+  /** Selects the row whose name (minus a trailing "(code)") matches, if the control is still empty. */
+  private preselect(control: string, rows: GeographyOption[], name: string): void {
+    if (this.c(control).value) return;
+    const hit = rows.find((r) => r.label.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === name);
+    if (hit) this.c(control).setValue(hit.id);
+  }
+
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   /** Clears and reloads everything beneath the level just changed. */
@@ -184,7 +195,12 @@ export class AddressFormDialog {
 
     if (!parentId) return;
     switch (level) {
-      case 'state': this.service.states(parentId).subscribe((rows) => this.states.set(rows)); break;
+      case 'state':
+        this.service.states(parentId).subscribe((rows) => {
+          this.states.set(rows);
+          if (!this.data.address) this.preselect('stateId', rows, 'maharashtra');
+        });
+        break;
       case 'district': this.service.districts(parentId).subscribe((rows) => this.districts.set(rows)); break;
       case 'city': this.service.cities(parentId).subscribe((rows) => this.cities.set(rows)); break;
       case 'area': this.service.areas(parentId).subscribe((rows) => this.areas.set(rows)); break;

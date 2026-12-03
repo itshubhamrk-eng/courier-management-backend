@@ -1,3 +1,4 @@
+import { distinctUntilChanged } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
@@ -13,6 +14,9 @@ import {
   BranchUserRequest, CreateBranchRequest, UpdateBranchRequest
 } from '@core/models/branch.model';
 import { BranchService, GeographyOption, Lookup } from '../branch.service';
+
+const DEFAULT_COUNTRY = 'india';
+const DEFAULT_STATE = 'maharashtra';
 
 function toOptions(rows: GeographyOption[]): SelectOption[] {
   return rows.map((r) => ({ value: r.id, label: r.name }));
@@ -268,16 +272,20 @@ export class BranchForm {
 
   constructor() {
     if (this.isCreate()) {
-      this.service.countries().subscribe((rows) => this.countries.set(rows));
-      this.c('countryId').valueChanges.subscribe((id) => {
+      this.service.countries().subscribe((rows) => {
+        this.countries.set(rows);
+        // New branches default to India (the platform's home market).
+        this.preselect('countryId', rows, DEFAULT_COUNTRY);
+      });
+      this.c('countryId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => {
         this.cascade('state', id);
         this.c('country').setValue(this.nameOf(this.countries(), id), { emitEvent: false });
       });
-      this.c('stateId').valueChanges.subscribe((id) => {
+      this.c('stateId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => {
         this.cascade('district', id);
         this.c('state').setValue(this.nameOf(this.states(), id), { emitEvent: false });
       });
-      this.c('districtId').valueChanges.subscribe((id) => {
+      this.c('districtId').valueChanges.pipe(distinctUntilChanged()).subscribe((id) => {
         this.cascade('city', id);
         this.c('district').setValue(this.nameOf(this.districts(), id), { emitEvent: false });
       });
@@ -302,13 +310,32 @@ export class BranchForm {
       city: () => this.cities.set([])
     };
     resetLists[level]();
+    // A new parent invalidates every picked child id beneath it; leaving them would submit a
+    // state/district/city that no longer belongs to the chosen country/state/district.
+    const children: Record<string, string[]> = {
+      state: ['stateId', 'districtId', 'cityId'], district: ['districtId', 'cityId'], city: ['cityId']
+    };
+    children[level].forEach((n) => this.c(n).setValue(null));
 
     if (!parentId) return;
     switch (level) {
-      case 'state': this.service.states(parentId).subscribe((rows) => this.states.set(rows)); break;
+      case 'state':
+        this.service.states(parentId).subscribe((rows) => {
+          this.states.set(rows);
+          this.preselect('stateId', rows, DEFAULT_STATE);   // ...and Maharashtra within India
+        });
+        break;
       case 'district': this.service.districts(parentId).subscribe((rows) => this.districts.set(rows)); break;
       case 'city': this.service.cities(parentId).subscribe((rows) => this.cities.set(rows)); break;
     }
+  }
+
+  /** Selects the row named `name` (case-insensitive) when the control is still empty. */
+  private preselect(control: string, rows: GeographyOption[], name: string): void {
+    if (this.c(control).value) return;
+    // Labels arrive as "India (IN)" — the name with its code appended — so match the name part.
+    const hit = rows.find((r) => r.name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === name);
+    if (hit) this.c(control).setValue(hit.id);
   }
 
   /** Resolves the picked id back to the plain name the backend actually stores. */

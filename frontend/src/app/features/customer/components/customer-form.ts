@@ -237,7 +237,7 @@ export class CustomerForm {
       billingAddressLine1: ['', Validators.maxLength(255)],
       billingAddressLine2: ['', Validators.maxLength(255)],
       billingCity: ['', Validators.maxLength(100)],
-      billingState: ['', Validators.maxLength(100)],
+      billingState: ['Maharashtra', Validators.maxLength(100)],
       billingPincode: ['', Validators.pattern(PINCODE)]
     });
   }
