@@ -1,5 +1,5 @@
 import { toMarathi } from '../../shared/utils/marathi-translit.util';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -8,6 +8,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable, Subject, catchError, debounceTime, distinctUntilChanged, filter, merge, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -68,12 +70,13 @@ type FreightOutcome =
   selector: 'app-shipment-create',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton],
   template: `
     <div class="page">
       <header class="page__head" data-tour="booking-head">
         <div><h1 class="text-h1">{{ isMsrtc ? 'MSRTC Shipment Booking' : isBusinessBooking ? 'TBB Customer Booking' : 'New Shipment' }}</h1><p class="text-caption">{{ isBusinessBooking && !selectedBusinessCustomer() ? 'Select the TBB customer first — the booking form opens once you do.' : 'Fill in the booking — the summary prices it as you go, or speak it.' }}</p></div>
         <div class="page__head-actions">
+          <app-act-as-branch label="Book as branch / hub" />
           <app-voice-mic-button (transcriptReady)="onVoiceTranscript($event)" (error)="onVoiceError($event)" />
           <app-button variant="stroked" (pressed)="cancel()">Cancel</app-button>
         </div>
@@ -455,7 +458,7 @@ type FreightOutcome =
                 </div>
               }
               @if (!myBranchIdPresent()) {
-                <p class="err">Your account has no branch assigned — ask an admin before booking.</p>
+                <p class="err">{{ acting.canAct() ? 'Pick a branch above (Book as branch / hub) to book for.' : 'Your account has no branch assigned — ask an admin before booking.' }}</p>
               } @else if (!readyToPrice()) {
                 <p class="hint">{{ isMsrtc ? 'Select the delivery branch' : 'Enter a destination pincode' }} and add at least one item's weight to see pricing.</p>
               } @else if (pricingLoading()) {
@@ -637,7 +640,16 @@ export class ShipmentCreate implements OnInit {
   /** The signed-in user's own branch — Booking Branch is not a picker here, a booking
    *  desk books from its own branch, not a chosen one. `null` for a user with no branch
    *  of their own (e.g. COMPANY_ADMIN), handled as a hard stop, not a silent fallback. */
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  protected readonly acting = inject(ActingBranchService);
+  /** Own branch, or — for a branch-less admin — the branch picked in "Book as branch". */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private firstBranchRun = true;
+  /** A branch-less admin switching the booking branch re-points pricing, pincode, GST and crossing options. */
+  private readonly branchSwitch = effect(() => {
+    this.acting.effectiveId();
+    if (this.firstBranchRun) { this.firstBranchRun = false; return; }
+    untracked(() => { this.loadBranchContext(true); this.schedulePricing(); this.scheduleFreightCalc(); });
+  });
   private readonly route = inject(ActivatedRoute);
   private readonly pickupService = inject(PickupService);
   /** `?pickupId=` — this booking is for a collected Pickup Request; it is linked back once booked. */
@@ -983,21 +995,7 @@ export class ShipmentCreate implements OnInit {
     });
     // Crossing Branch's own picker (branchOptions) excludes the caller's own booking
     // branch — a shipment cannot be booked and crossed through the same branch.
-    this.masters.options('branches').subscribe((o) => {
-      this.myBranchName.set(o.find((opt) => opt.value === this.myBranchId)?.label ?? null);
-      this.branchOptions.set(o.filter((opt) => opt.value !== this.myBranchId));
-    });
-    this.masters.branchDirectory().subscribe((list) => {
-      if (this.isMsrtc) {
-        this.branchPostalCodes = new Map(list.filter((b) => !!b.postalCode).map((b) => [b.id, b.postalCode]));
-      }
-      const mine = list.find((b) => b.id === this.myBranchId);
-      if (mine?.postalCode && !this.form.get('pickupPincode')?.value) {
-        this.form.get('pickupPincode')?.setValue(mine.postalCode);
-      }
-      if (mine?.gstPercentage != null) this.myBranchGstPercentage.set(mine.gstPercentage);
-      if (mine?.city) this.myBranchCity.set(mine.city);
-    });
+    this.loadBranchContext();
     // MSRTC "To Branch" mode: the picked branch's own pincode becomes the destination
     // pincode, which then runs the same area lookup + pricing the pincode mode does.
     if (this.isMsrtc) {
@@ -1281,13 +1279,34 @@ export class ShipmentCreate implements OnInit {
     setTimeout(() => (party === 'sender' ? this.senderSuggestOpen : this.receiverSuggestOpen).set(null), 150);
   }
 
+  /** Loads everything that depends on the booking branch — name, crossing options, pincode, GST, city. */
+  private loadBranchContext(force = false): void {
+    const branchId = this.myBranchId;
+    this.form.get('bookingBranchId')?.setValue(branchId);
+    this.masters.options('branches').subscribe((o) => {
+      this.myBranchName.set(o.find((opt) => opt.value === branchId)?.label ?? null);
+      this.branchOptions.set(o.filter((opt) => opt.value !== branchId));
+    });
+    this.masters.branchDirectory().subscribe((list) => {
+      if (this.isMsrtc) {
+        this.branchPostalCodes = new Map(list.filter((b) => !!b.postalCode).map((b) => [b.id, b.postalCode]));
+      }
+      const mine = list.find((b) => b.id === branchId);
+      if (mine?.postalCode && (force || !this.form.get('pickupPincode')?.value)) {
+        this.form.get('pickupPincode')?.setValue(mine.postalCode);
+      }
+      if (mine?.gstPercentage != null) this.myBranchGstPercentage.set(mine.gstPercentage);
+      if (mine?.city) this.myBranchCity.set(mine.city);
+    });
+  }
+
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
   protected branchLabel(id: string | null): string { return this.labelOf(this.branchOptions(), id); }
 
   /** "—" while the branch list is still loading, then either the caller's own branch
    *  name or a hard "no branch assigned" notice — never a picker. */
   protected myBranchLabel(): string {
-    if (!this.myBranchId) return 'no branch assigned to your account';
+    if (!this.myBranchId) return this.acting.canAct() ? 'no branch picked yet' : 'no branch assigned to your account';
     return this.myBranchName() ?? '—';
   }
 

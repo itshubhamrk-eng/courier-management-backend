@@ -3,7 +3,9 @@ import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
 import { forkJoin } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -39,7 +41,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   selector: 'app-loading-sheet',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete, ManifestCard, WarehouseIllustration],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiSelect, UiAutocomplete, ManifestCard, WarehouseIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="loading-sheet-head">
@@ -48,6 +50,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <div><h1 class="text-h1">Manifest Creation</h1>
           <p class="text-caption">Manifests ready to dispatch — creating one already counts as manifest creation created.</p></div>
         </div>
+        <app-act-as-branch label="Create manifest as branch / hub" />
         <app-button variant="stroked" icon="refresh" (pressed)="loadOpenManifests()">Refresh</app-button>
       </header>
 
@@ -171,7 +174,23 @@ export class LoadingSheet implements OnInit {
   private readonly dialog = inject(MatDialog);
   protected readonly printCounts = signal<Record<string, number>>({});
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  protected readonly acting = inject(ActingBranchService);
+  /** Own branch, or — for a branch-less admin — the branch/hub picked in "Create manifest as". */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+
+  private firstBranchRun = true;
+  private readonly branchSwitch = effect(() => {
+    this.acting.effectiveId();
+    if (this.firstBranchRun) { this.firstBranchRun = false; return; }
+    untracked(() => {
+      this.bookedShipments.set([]);
+      this.createForm.reset({ deliveryBranchId: null, shipmentIds: [] });
+      this.assignedHubId.set(this.branchAssignedHub.get(this.myBranchId ?? '') ?? null);
+      this.applyAssignedHub();
+      this.loadEligibleDeliveryBranches();
+    });
+  });
+  private branchAssignedHub = new Map<string, string | null>();
 
   readonly creating = signal(false);
   readonly bookedShipments = signal<Shipment[]>([]);
@@ -251,6 +270,7 @@ export class LoadingSheet implements OnInit {
       this.branchCities.set(new Map(list.filter((b) => !!b.city).map((b) => [b.id, b.city!.trim()])));
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
       this.vendorIds.set(new Set(list.filter((b) => b.branchType === 'PICKUP_DELIVERY_PARTNER').map((b) => b.id)));
+      this.branchAssignedHub = new Map(list.map((b) => [b.id, b.assignedHubId ?? null]));
       this.assignedHubId.set(list.find((b) => b.id === this.myBranchId)?.assignedHubId ?? null);
       this.branchNames.set(new Map(list.map((b) =>
         [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));

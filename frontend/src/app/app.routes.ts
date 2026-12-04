@@ -544,6 +544,11 @@ export const routes: Routes = [
         path: 'shipments/new', title: 'New Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
+      // Quick Booking: rapid-entry counter screen (locked batch fields + per-parcel fields).
+      {
+        path: 'shipments/quick', title: 'Quick Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
+      },
       // TBB Customer Booking: the same booking screen, but the customer is chosen first
       // (route data businessBooking) and fills the consignor + payment mode.
       {

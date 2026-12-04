@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -16,13 +16,14 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   template: `
     @if (acting.canAct()) {
       <div class="act">
-        <app-autocomplete [control]="control" label="Act as branch / hub" [options]="options()" placeholder="Search branch or hub…" />
+        <app-autocomplete [control]="control" [label]="label()" [options]="options()" placeholder="Search branch or hub…" />
       </div>
     }
   `,
   styles: [`.act { min-width:260px; max-width:360px; }`]
 })
 export class ActAsBranch implements OnInit {
+  readonly label = input('Act as branch / hub');
   protected readonly acting = inject(ActingBranchService);
   private readonly masterData = inject(MasterDataService);
 

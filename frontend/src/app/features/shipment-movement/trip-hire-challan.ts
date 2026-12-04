@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
@@ -10,6 +10,8 @@ import { catchError, switchMap } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
 import { companyAddressLine, renderPrintHeader, PRINT_HEADER_CSS } from '@features/shipment/consignment-print.util';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -69,7 +71,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   selector: 'app-trip-hire-challan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiSelect, UiInput, ManifestCard, TruckIllustration],
   template: `
     <div class="page">
       <header class="page__head" data-tour="thc-head">
@@ -78,6 +80,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <div><h1 class="text-h1">{{ isMsrtc ? 'Finalize Manifest' : 'Manifest Finalization' }}</h1>
           <p class="text-caption">Assign a vehicle and driver, then send the manifest out.</p></div>
         </div>
+        <app-act-as-branch label="Finalize as branch / hub" />
         <app-button variant="stroked" icon="refresh" (pressed)="loadOpenManifests()">Refresh</app-button>
       </header>
 
@@ -271,6 +274,13 @@ export class TripHireChallan implements OnInit, OnDestroy {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
+  private firstBranchRun = true;
+  private readonly branchSwitch = effect(() => {
+    this.acting.effectiveId();
+    if (this.firstBranchRun) { this.firstBranchRun = false; return; }
+    untracked(() => this.loadOpenManifests());
+  });
   private readonly route = inject(ActivatedRoute);
   /** MSRTC's Finalize Manifest reuses this screen; the route says which flow's manifests it lists. */
   protected readonly flowType: FlowType = this.route.snapshot.data['flowType'] === 'MSRTC' ? 'MSRTC' : 'STANDARD';
@@ -422,7 +432,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   /** A branch-bound user only ever sees their own branch's manifest creations; branch-less admins see all. */
   private branchScope(): { bookingBranchId?: string; flowType: FlowType } {
-    const branchId = this.auth.user()?.branchId;
+    const branchId = this.acting.effectiveId();
     return branchId ? { bookingBranchId: branchId, flowType: this.flowType } : { flowType: this.flowType };
   }
 

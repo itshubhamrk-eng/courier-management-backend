@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-04 - Quick Booking menu (frontend only, no backend/migration)
+
+- New Operations menu **Quick Booking** (`/shipments/quick`, `SHIPMENT_CREATE`, same roles as Shipment Booking): rapid-entry screen for many parcels for one credit (TBB) client. Left **Batch** panel (Credit Client, Consignor Name, Sender Pincode, Parcel Type) is locked by default and carried to every parcel; right **This parcel** panel (Shipment No, Pieces, Weight g, Consignee, Receiver Pincode, Address, Phone, Declared Value, Service) clears after each booking unless its lock is on. Enter = next field, Shift+Enter = newline in Address, Ctrl+Enter = book.
+- Reuses existing APIs only: `/district-level-freight/calculate`, `/pricing/calculate` (once per service type, shown as an approximate rate per service), `POST /shipments`. Payment mode comes from the client's default (credit -> TBB). Weight is entered in grams, sent in kg. Prints the Shipment Copy after each booking.
+- **Branch-less admins** (no own branch) can now pick a branch/hub via the shared `ActAsBranch` picker on Shipment Booking (incl. TBB/MSRTC), Quick Booking, Manifest Creation and Manifest Finalization (`ActingBranchService`, frontend only; backend already takes the branch id from the request). Branch users are unaffected. Not yet verified live as admin.
+- Files: `features/shipment/quick-booking.ts`, route in `app.routes.ts`, menu entry in `core/navigation/navigation.config.ts`.
+
 ## 2026-12-03 - Copy a customer's pricing setup to another customer (no migration)
 
 - **`POST /api/v1/pricing-zones/copy`** `{sourceCustomerId, targetCustomerIds[]}` -> `{results:[{targetCustomerId, copied, zonesCreated, locationsCreated, ratesCopied, error}]}`. Several targets at once: `PricingZoneCopyFanOut` (not transactional) calls the copy service once per target, so each target is all-or-nothing in its own transaction and one refused target never blocks the others. `PricingZoneCopyServiceImpl` composes `PricingZoneService` + `ZoneRateService` in one transaction, after a read-only pre-flight, so it is all-or-nothing and every existing validation/audit still runs (`AuditAction.PRICING_ZONE_COPIED`). Only ACTIVE source zones are copied; rate effective dates and status are kept.
