@@ -62,6 +62,10 @@ export interface Shipment {
   fromCity?: string | null;
   /** The destination pincode/area's resolved city. */
   toCity?: string | null;
+  /** Destination pincode typed at booking (list rows). */
+  deliveryPincode?: string | null;
+  /** District the destination pincode/area resolves to (list rows; null when unresolved). */
+  toDistrict?: string | null;
   /** Where the shipment physically is right now — same as `bookingBranchId` unless it has
    *  moved past a crossing hop. */
   currentLocationId?: string | null;

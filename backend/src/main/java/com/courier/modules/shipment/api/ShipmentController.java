@@ -87,6 +87,7 @@ public class ShipmentController {
 
     private final ShipmentService shipmentService;
     private final ShipmentMapper mapper;
+    private final com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort pincodeCoverage;
 
     @PostMapping
     @Operation(summary = "Book a shipment",
@@ -250,9 +251,29 @@ public class ShipmentController {
         Map<UUID, String> invoiceNumbers = shipmentService.invoiceNumbersFor(ids);
         Map<UUID, java.time.Instant> receivedAt = shipmentService.receivedAtFor(ids);
         Map<UUID, String> ewayBillNumbers = shipmentService.ewayBillNumbersFor(ids);
+        Map<String, String> districts = new java.util.HashMap<>();
         return ApiResponse.success(PageResponse.from(page,
                 s -> mapper.toSummary(s, netAmounts.get(s.getId()), charges.get(s.getId()), deliveredAt.get(s.getId()),
-                        invoiceNumbers.get(s.getId()), receivedAt.get(s.getId()), ewayBillNumbers.get(s.getId()))));
+                        invoiceNumbers.get(s.getId()), receivedAt.get(s.getId()), ewayBillNumbers.get(s.getId()),
+                        districtOf(s, districts))));
+    }
+
+    /** Destination district for a list row, resolved off its pincode (and picked Area when there is one);
+     *  memoised per request so a page of shipments to the same pincode costs one lookup. Null when the
+     *  pincode isn't on file or its chain is incomplete. */
+    private String districtOf(Shipment s, Map<String, String> memo) {
+        String pin = s.getDeliveryPincode();
+        if (pin == null || pin.isBlank()) return null;
+        String key = pin + "|" + s.getDestinationAreaId();
+        if (memo.containsKey(key)) return memo.get(key);
+        String name = (s.getDestinationAreaId() != null
+                ? pincodeCoverage.findByPincodeAndArea(pin, s.getDestinationAreaId())
+                        .or(() -> pincodeCoverage.findByPincode(pin))
+                : pincodeCoverage.findByPincode(pin))
+                .map(com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort.CoverageRef::districtName)
+                .orElse(null);
+        memo.put(key, name);
+        return name;
     }
 
     @GetMapping("/summary")

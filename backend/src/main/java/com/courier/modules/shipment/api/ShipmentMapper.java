@@ -205,10 +205,16 @@ public class ShipmentMapper {
     public ShipmentSummaryResponse toSummary(Shipment s, BigDecimal netAmount, ShipmentCharge charge,
                                              Instant deliveredAt, String invoiceNumber, Instant receivedAt,
                                              String ewayBillNumber) {
+        return toSummary(s, netAmount, charge, deliveredAt, invoiceNumber, receivedAt, ewayBillNumber, null);
+    }
+
+    public ShipmentSummaryResponse toSummary(Shipment s, BigDecimal netAmount, ShipmentCharge charge,
+                                             Instant deliveredAt, String invoiceNumber, Instant receivedAt,
+                                             String ewayBillNumber, String toDistrict) {
         return new ShipmentSummaryResponse(
                 s.getId(), s.getShipmentNumber(), s.getTrackingNumber(), s.getBookingDate(),
                 s.getBookingBranchId(), s.getDeliveryBranchId(), s.getCurrentLocationId(), s.getNextLocationId(),
-                s.getFromCity(), s.getToCity(),
+                s.getFromCity(), s.getToCity(), s.getDeliveryPincode(), toDistrict,
                 s.getManifestId(), s.getPaymentModeId(), s.getDeliveryType(),
                 s.getSenderName(), s.getSenderContact(), s.getReceiverName(), s.getReceiverContact(),
                 s.getChargeableWeight(), netAmount,

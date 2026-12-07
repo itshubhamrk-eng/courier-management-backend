@@ -64,6 +64,9 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
           <td>{{ s.bookingDate }}</td>
           <td>{{ branchLabel(s.bookingBranchId) }}</td>
           <td>{{ branchLabel(s.deliveryBranchId) }}</td>
+          <td class="mono">{{ s.deliveryPincode || '—' }}</td>
+          <td>{{ s.toCity || '—' }}</td>
+          <td>{{ s.toDistrict || '—' }}</td>
           <td>{{ s.senderName }}</td>
           <td>{{ s.receiverName }}</td>
           <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
@@ -130,6 +133,9 @@ export class BookingReport implements OnInit {
     { key: 'bookingDate', header: 'Booking Date', sortable: true },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'deliveryPincode', header: 'Destination Pincode' },
+    { key: 'toCity', header: 'Destination City' },
+    { key: 'toDistrict', header: 'Destination District' },
     { key: 'senderName', header: 'Sender' },
     { key: 'receiverName', header: 'Receiver' },
     { key: 'paymentModeId', header: 'Payment Mode' },
@@ -211,16 +217,18 @@ export class BookingReport implements OnInit {
 
   private download(rows: Shipment[]): void {
     const header = ['shipmentNumber', 'trackingNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+      'destinationPincode', 'destinationCity', 'destinationDistrict',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'paymentMode', 'quantity', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       'companyCommissionOnBasicFreight', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.trackingNumber, r.bookingDate,
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
+      r.deliveryPincode ?? '', r.toCity ?? '', r.toDistrict ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
       r.numberOfPackages ?? '', r.chargeableWeight, this.isTbb(r.paymentModeId) ? 'Credit' : (r.netAmount ?? ''),
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
       r.companyCommissionOnBasicFreight ?? '', r.status]);
-    downloadCsv(`booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11, 12, 13, 14, 15]);
+    downloadCsv(`booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [13, 14, 15, 16, 17, 18]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }

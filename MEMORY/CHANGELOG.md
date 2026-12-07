@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-07 - Booking Report destination columns, Shipment Copy barcode (no migration)
+
+- **Booking Report** (`/reports/bookings`) + CSV: Destination Pincode, City, District. `ShipmentSummaryResponse` gained `deliveryPincode` and `toDistrict`; district is resolved per page in `ShipmentController.list` via `PincodeCoverageLookupPort` (memoised per pincode+area), null on other endpoints / unresolved pincodes. Backend restart needed.
+- **Shipment Copy print**: FROM / DESTINATION show `Branch - pincode`; the QR block is now a Code 128 barcode of the tracking number (POD Auto Verification's QR cross-check no longer finds a QR on this copy; package labels keep theirs).
+
 ## 2026-12-04 - Quick Booking menu (frontend only, no backend/migration)
 
 - New Operations menu **Quick Booking** (`/shipments/quick`, `SHIPMENT_CREATE`, same roles as Shipment Booking): rapid-entry screen for many parcels for one credit (TBB) client. Left **Batch** panel (Credit Client, Consignor Name, Sender Pincode, Parcel Type) is locked by default and carried to every parcel; right **This parcel** panel (Shipment No, Pieces, Weight g, Consignee, Receiver Pincode, Address, Phone, Declared Value, Service) clears after each booking unless its lock is on. Enter = next field, Shift+Enter = newline in Address, Ctrl+Enter = book.

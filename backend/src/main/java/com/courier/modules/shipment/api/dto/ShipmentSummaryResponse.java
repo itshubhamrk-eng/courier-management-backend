@@ -26,6 +26,10 @@ public record ShipmentSummaryResponse(
         String fromCity,
         /** The destination pincode/area's resolved city. */
         String toCity,
+        /** The destination pincode typed at booking. */
+        String deliveryPincode,
+        /** District the destination pincode/area resolves to (list endpoint only; null elsewhere or when unresolved). */
+        String toDistrict,
         UUID manifestId, UUID paymentModeId, DeliveryType deliveryType,
         String senderName, String senderContact, String receiverName, String receiverContact,
         BigDecimal chargeableWeight, BigDecimal netAmount,

@@ -1,5 +1,5 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
-import { ConsignmentPrintData, qrSvg } from './consignment-print.util';
+import { ConsignmentPrintData, barcodeSvg } from './consignment-print.util';
 
 /** "Shipment Copy" — compact black-and-white LR matching the legacy Ambox consignment
  *  copy (Consignment/Date/From/Destination box, consignor/consignee/QR code row, charges
@@ -45,7 +45,8 @@ function copy(d: ConsignmentPrintData, label: string): string {
     ['Net Total', money(total)]
   ];
 
-  const dest = d.deliveryBranchLabel || '—';
+  const dest = (d.deliveryBranchLabel || '—') + (d.deliveryPincode ? ` - ${d.deliveryPincode}` : '');
+  const from = d.bookingBranchLabel + (d.bookingPincode ? ` - ${d.bookingPincode}` : '');
   return `
   <div class="slot"><div class="lr">
     <div class="top">
@@ -54,13 +55,13 @@ function copy(d: ConsignmentPrintData, label: string): string {
         ${d.companyGst ? `<div>GST NO : ${esc(d.companyGst)}</div>` : ''}</div>
       <div class="meta">
         <div class="mr"><span class="mk">CONSIGNMENT</span><span class="mv big">${esc(d.shipmentNumber)}</span><span class="mk">DATE</span><span class="mv big">${esc(d.bookingDate)}</span></div>
-        <div class="mr"><span class="mk">FROM</span><span class="mv big">${esc(d.bookingBranchLabel)}</span><span class="mk">DESTINATION</span><span class="mv big">${esc(dest)}</span></div>
+        <div class="mr"><span class="mk">FROM</span><span class="mv big">${esc(from)}</span><span class="mk">DESTINATION</span><span class="mv big">${esc(dest)}</span></div>
       </div>
     </div>
     <div class="party">
       <div class="p1"><div class="h">CONSIGNOR</div><div class="b">${esc(d.senderName)}<div class="pd">${esc(d.senderAddress)}${d.senderContact ? `<br>Mob : ${esc(d.senderContact)}` : ''}</div></div></div>
       <div class="p2"><div class="h">CONSIGNEE</div><div class="b">${esc(d.receiverName)}<div class="pd">${esc(d.receiverAddress)}${d.receiverContact ? `<br>Mob : ${esc(d.receiverContact)}` : ''}</div></div></div>
-      <div class="p3"><div class="h">QR CODE</div><div class="bc">${qrSvg(d.trackingNumber)}</div></div>
+      <div class="p3"><div class="h">BARCODE</div><div class="bc">${barcodeSvg(d.trackingNumber)}</div><div class="bt">${esc(d.trackingNumber)}</div></div>
     </div>
     <div class="grid">
       <div class="g-left">
@@ -145,13 +146,13 @@ function renderHtml(list: ConsignmentPrintData[]): string {
   .party{display:flex;height:15mm;border-bottom:2px solid #000}
   .party>div{border-right:1px solid #000;display:flex;flex-direction:column}
   .party>div:last-child{border-right:none}
-  .p1{width:40%}.p2{width:49%}.p3{flex:1}
+  .p1{width:31%}.p2{width:38%}.p3{flex:1}
   .party .h{text-align:left;padding-left:2mm}
   .party .b{flex:1;font-weight:700;font-size:12px;padding:1mm 2mm}
   .party .b{overflow:hidden;font-size:9.5px;padding:.6mm 2mm;line-height:1.15}
   .pd{font-weight:400;font-size:7px;line-height:1.15;margin-top:.3mm}
   .bc{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
-  .bc{padding:.5mm}.bc svg{height:9.5mm;width:9.5mm}
+  .bc{padding:.5mm}.bc svg{width:100%;height:auto;max-height:11mm}.bt{text-align:center;font-size:6.5pt;line-height:1}
   .grid{display:flex;flex:1;min-height:0}
   .g-left{width:36.4%;border-right:1px solid #000;display:flex;flex-direction:column}
   .wt,.wt2{display:flex}
