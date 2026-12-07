@@ -88,7 +88,8 @@ public interface ShipmentService {
      * recomputes freight, GST, commissions and net amount from it — nothing else about the
      * booking changes. May go below the slab rate (unlike booking, where it can only be raised).
      */
-    Shipment updateRatePerKg(UUID id, Long expectedVersion, java.math.BigDecimal ratePerKg);
+    Shipment updateRatePerKg(UUID id, Long expectedVersion, java.math.BigDecimal ratePerKg,
+                             java.math.BigDecimal actualWeight);
 
     /**
      * {@code COMPANY_ADMIN} only: switches a still-{@code BOOKED} shipment between a
@@ -103,7 +104,7 @@ public interface ShipmentService {
     com.courier.modules.shipment.api.dto.PaymentModeChangeResponse paymentModeChangeOptions(UUID id);
 
     /** Same recalculation as {@link #updateRatePerKg}, nothing saved — the "Calculate" button. */
-    ShipmentCharges previewRatePerKg(UUID id, java.math.BigDecimal ratePerKg);
+    ShipmentCharges previewRatePerKg(UUID id, java.math.BigDecimal ratePerKg, java.math.BigDecimal actualWeight);
 
     Shipment getById(UUID id);
 

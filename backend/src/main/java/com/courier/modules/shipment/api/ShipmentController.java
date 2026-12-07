@@ -139,17 +139,18 @@ public class ShipmentController {
     @Operation(summary = "Preview a booked shipment's charges at a Rate/KG",
             description = "COMPANY_ADMIN only. Recalculates exactly like the update, saves nothing.")
     public ApiResponse<ShipmentChargeResponse> previewRatePerKg(@PathVariable UUID id,
-            @RequestParam java.math.BigDecimal ratePerKg) {
-        return ApiResponse.success(mapper.toResponse(shipmentService.previewRatePerKg(id, ratePerKg)));
+            @RequestParam(required = false) java.math.BigDecimal ratePerKg,
+            @RequestParam(required = false) java.math.BigDecimal actualWeight) {
+        return ApiResponse.success(mapper.toResponse(shipmentService.previewRatePerKg(id, ratePerKg, actualWeight)));
     }
 
     @PutMapping("/{id}/rate-per-kg")
     @Operation(summary = "Set a booked shipment's Rate/KG",
-            description = "COMPANY_ADMIN only, while `BOOKED`. Recomputes freight, GST, commissions "
+            description = "COMPANY_ADMIN only, any status except CANCELLED. Optional `actualWeight` (kg) re-derives chargeable weight. Recomputes freight, GST, commissions "
                     + "and net amount from the new rate; nothing else changes. `version` required.")
     public ApiResponse<ShipmentChargeResponse> updateRatePerKg(@PathVariable UUID id,
             @Valid @RequestBody com.courier.modules.shipment.api.dto.UpdateRatePerKgRequest request) {
-        shipmentService.updateRatePerKg(id, request.version(), request.ratePerKg());
+        shipmentService.updateRatePerKg(id, request.version(), request.ratePerKg(), request.actualWeight());
         return ApiResponse.success(mapper.toResponse(shipmentService.getCharges(id)), "Rate/KG updated");
     }
 

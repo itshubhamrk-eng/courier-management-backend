@@ -169,20 +169,24 @@ const TIMELINE_ICONS: Record<string, string> = {
               }
               @if (canEditRate()) {
                 <div class="rate-edit">
+                  <label class="rate-edit__l">Weight (kg)
+                    <input class="rate-edit__i" type="number" min="0.001" step="0.001"
+                           [value]="weightInput() ?? shipment()?.actualWeight" (input)="onWeightInput($event)" />
+                  </label>
                   <label class="rate-edit__l">Rate/KG
                     <input class="rate-edit__i" type="number" min="0.01" step="0.01"
                            [value]="rateInput() ?? currentRatePerKg()" (input)="onRateInput($event)" />
                   </label>
                   <app-button variant="stroked" icon="calculate" [loading]="rateCalculating()"
-                              [disabled]="rateInput() === null" (pressed)="calculateRate()">Calculate</app-button>
+                              [disabled]="rateInput() === null && weightInput() === null" (pressed)="calculateRate()">Calculate</app-button>
                   <app-button icon="check" [loading]="rateSaving()" [disabled]="!ratePreview()"
-                              (pressed)="saveRate()">Update Rate/KG</app-button>
+                              (pressed)="saveRate()">Update Weight / Rate</app-button>
                   <span class="rate-edit__h">Calculate to preview the new charges, then update.</span>
                 </div>
                 @if (ratePreview(); as p) {
                   @if (!isTbb()) {
                   <div class="rate-preview">
-                    <div class="rate-preview__t">Preview at {{ rateInput() | number: '1.2-2' }}/KG — not saved yet</div>
+                    <div class="rate-preview__t">Preview @if (weightInput() !== null) { for {{ weightInput() | number: '1.3-3' }} kg }@if (rateInput() !== null) { at {{ rateInput() | number: '1.2-2' }}/KG } — not saved yet</div>
                     <app-charge-summary [charges]="p" />
                   </div>
                   }
@@ -549,9 +553,10 @@ export class ShipmentView implements OnInit {
   readonly rateCalculating = signal(false);
   /** Charges recalculated for the typed Rate/KG; cleared whenever the input changes. */
   readonly ratePreview = signal<ShipmentCharge | null>(null);
-  /** Admin-only, BOOKED-only — the backend enforces both, this just hides the control. */
+  readonly weightInput = signal<number | null>(null);
+  /** Admin-only, any status but CANCELLED — the backend enforces it, this just hides the control. */
   readonly canEditRate = computed(() =>
-    this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && this.shipment()?.status === 'BOOKED');
+    this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) && !!this.shipment() && this.shipment()?.status !== 'CANCELLED');
   readonly currentRatePerKg = computed(() => {
     const c = this.charge(); const w = this.shipment()?.chargeableWeight;
     return c && w ? Math.round((c.freight / w) * 100) / 100 : 0;
@@ -563,22 +568,28 @@ export class ShipmentView implements OnInit {
     this.ratePreview.set(null);
   }
 
+  protected onWeightInput(e: Event): void {
+    const v = Number((e.target as HTMLInputElement).value);
+    this.weightInput.set(Number.isFinite(v) && v > 0 ? v : null);
+    this.ratePreview.set(null);
+  }
+
   protected calculateRate(): void {
-    const s = this.shipment(); const rate = this.rateInput();
-    if (!s || rate === null) return;
+    const s = this.shipment(); const rate = this.rateInput(); const weight = this.weightInput();
+    if (!s || (rate === null && weight === null)) return;
     this.rateCalculating.set(true);
-    this.service.previewRatePerKg(s.id, rate).subscribe({
+    this.service.previewRatePerKg(s.id, rate, weight).subscribe({
       next: (c) => { this.rateCalculating.set(false); this.ratePreview.set(c); },
       error: (e) => { this.rateCalculating.set(false); this.notify.error(e?.error?.message ?? 'Could not calculate.'); }
     });
   }
 
   protected saveRate(): void {
-    const s = this.shipment(); const rate = this.rateInput();
-    if (!s || rate === null) return;
+    const s = this.shipment(); const rate = this.rateInput(); const weight = this.weightInput();
+    if (!s || (rate === null && weight === null)) return;
     this.rateSaving.set(true);
-    this.service.updateRatePerKg(s.id, s.version, rate).subscribe({
-      next: () => { this.rateSaving.set(false); this.rateInput.set(null); this.ratePreview.set(null); this.notify.success('Rate/KG updated.'); this.load(); },
+    this.service.updateRatePerKg(s.id, s.version, rate, weight).subscribe({
+      next: () => { this.rateSaving.set(false); this.rateInput.set(null); this.weightInput.set(null); this.ratePreview.set(null); this.notify.success('Shipment weight / rate updated.'); this.load(); },
       error: (e) => { this.rateSaving.set(false); this.notify.error(e?.error?.message ?? 'Could not update Rate/KG.'); }
     });
   }

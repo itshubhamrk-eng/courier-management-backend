@@ -94,12 +94,15 @@ export class ShipmentService {
     return this.api.put<ShipmentResponse>(`${API.shipments}/${id}`, body);
   }
   /** COMPANY_ADMIN only — recalculated charges at `ratePerKg`, nothing saved. */
-  previewRatePerKg(id: string, ratePerKg: number) {
-    return this.api.get<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg/preview`, { ratePerKg });
+  previewRatePerKg(id: string, ratePerKg: number | null, actualWeight: number | null = null) {
+    const params: Record<string, number> = {};
+    if (ratePerKg !== null) params['ratePerKg'] = ratePerKg;
+    if (actualWeight !== null) params['actualWeight'] = actualWeight;
+    return this.api.get<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg/preview`, params);
   }
   /** COMPANY_ADMIN only — see ShipmentController.updateRatePerKg. */
-  updateRatePerKg(id: string, version: number, ratePerKg: number) {
-    return this.api.put<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg`, { version, ratePerKg });
+  updateRatePerKg(id: string, version: number, ratePerKg: number | null, actualWeight: number | null = null) {
+    return this.api.put<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg`, { version, ratePerKg, actualWeight });
   }
   /** COMPANY_ADMIN only — see ShipmentController.paymentModeOptions. */
   paymentModeChange(id: string) {

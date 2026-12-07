@@ -615,57 +615,96 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     @PreAuthorize("hasRole('" + Roles.COMPANY_ADMIN + "')")
-    public Shipment updateRatePerKg(UUID id, Long expectedVersion, BigDecimal ratePerKg) {
+    public Shipment updateRatePerKg(UUID id, Long expectedVersion, BigDecimal ratePerKg, BigDecimal actualWeight) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(id, companyId);
         requireCurrentVersion(shipment, expectedVersion);
         ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(id, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("ShipmentCharge", id));
-        ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg);
+        BigDecimal[] w = planWeight(shipment, actualWeight);
+        ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
 
         BigDecimal previousNet = stored.getNetAmount();
+        BigDecimal previousWeight = shipment.getChargeableWeight();
+        if (actualWeight != null) {
+            List<ShipmentItem> items = itemRepository.findAllByShipmentIdWithinCompany(id, companyId);
+            BigDecimal oldActual = shipment.getActualWeight();
+            for (int i = 0; i < items.size(); i++) {
+                ShipmentItem item = items.get(i);
+                if (oldActual != null && oldActual.signum() > 0) {
+                    item.setWeight(item.getWeight().multiply(w[0]).divide(oldActual, 3, java.math.RoundingMode.HALF_UP));
+                } else if (i == 0) {
+                    item.setWeight(w[0]);
+                }
+            }
+            itemRepository.saveAll(items);
+            shipment.setActualWeight(w[0]);
+            shipment.setChargeableWeight(w[1]);
+        }
         copyChargeValues(recalculated, stored);
         chargeRepository.save(stored);
 
-        log.info("Shipment {} ({}) Rate/KG set to {} by {}", shipment.getShipmentNumber(), id,
-                recalculated.getRatePerKgOverride(), currentActor());
-        auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, id,
-                Map.of("shipmentNumber", shipment.getShipmentNumber(),
-                        "ratePerKg", recalculated.getRatePerKgOverride().toPlainString(),
-                        "previousNetAmount", String.valueOf(previousNet),
-                        "netAmount", stored.getNetAmount().toPlainString()));
+        log.info("Shipment {} ({}) weight/rate edited (weight {}, Rate/KG {}) by {}", shipment.getShipmentNumber(), id,
+                w[1], recalculated.getRatePerKgOverride(), currentActor());
+        Map<String, Object> audit = new java.util.HashMap<>();
+        audit.put("shipmentNumber", shipment.getShipmentNumber());
+        audit.put("ratePerKg", String.valueOf(recalculated.getRatePerKgOverride()));
+        audit.put("previousChargeableWeight", String.valueOf(previousWeight));
+        audit.put("chargeableWeight", w[1].toPlainString());
+        audit.put("previousNetAmount", String.valueOf(previousNet));
+        audit.put("netAmount", stored.getNetAmount().toPlainString());
+        auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, id, audit);
         return shipmentRepository.save(shipment);
     }
 
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize("hasRole('" + Roles.COMPANY_ADMIN + "')")
-    public ShipmentCharges previewRatePerKg(UUID id, BigDecimal ratePerKg) {
+    public ShipmentCharges previewRatePerKg(UUID id, BigDecimal ratePerKg, BigDecimal actualWeight) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(id, companyId);
         ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(id, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("ShipmentCharge", id));
-        ShipmentCharge preview = recalculateAtRate(shipment, stored, companyId, ratePerKg);
+        BigDecimal[] w = planWeight(shipment, actualWeight);
+        ShipmentCharge preview = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
         List<com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator.Line> lines =
-                applicableChargesCalculator.resolve(shipment.getServiceTypeId(), shipment.getChargeableWeight(),
-                        shipment.getActualWeight(), shipment.getNumberOfPackages(),
+                applicableChargesCalculator.resolve(shipment.getServiceTypeId(), w[1],
+                        w[0], shipment.getNumberOfPackages(),
                         shipment.getBookingBranchId(), shipment.getDeliveryBranchId(), preview.getFreight());
         return new ShipmentCharges(preview, resolveRouteCode(preview), resolveRateCode(preview), lines);
     }
 
-    /** A fresh, unsaved charge for {@code shipment} at {@code ratePerKg} — every other input
-     *  (other/ODA/appointment/door/To-Pay charges, insurance, weights) is the booked value. */
+    /** {actual, chargeable} for an admin weight edit; null keeps the booked weights. */
+    private BigDecimal[] planWeight(Shipment shipment, BigDecimal newActual) {
+        if (newActual == null) {
+            return new BigDecimal[] {shipment.getActualWeight(), shipment.getChargeableWeight()};
+        }
+        if (newActual.signum() <= 0) {
+            throw new BusinessRuleException("Weight must be greater than zero.");
+        }
+        BigDecimal actual = WeightCalculator.normalise(newActual);
+        BigDecimal volumetric = shipment.getVolumetricWeight() == null ? BigDecimal.ZERO : shipment.getVolumetricWeight();
+        BigDecimal minimum = companySettingsService.get().getDefaultChargeableWeightKg();
+        return new BigDecimal[] {actual, ChargeableWeightCalculator.calculate(actual, volumetric, minimum)};
+    }
+
+    /** A fresh, unsaved charge for {@code shipment} at {@code ratePerKg} (null keeps the booked
+     *  Rate/KG) and the given weights — every other input is the booked value. Any status except
+     *  CANCELLED: admins correct weight and rate after the fact. */
     private ShipmentCharge recalculateAtRate(Shipment shipment, ShipmentCharge stored, UUID companyId,
-                                             BigDecimal ratePerKg) {
-        if (!shipment.isEditable()) {
-            throw new BusinessRuleException("Rate/KG can only be changed while shipment %s is BOOKED."
+                                             BigDecimal ratePerKg, BigDecimal actualWeight,
+                                             BigDecimal chargeableWeight) {
+        if (shipment.getStatus() == ShipmentStatus.CANCELLED) {
+            throw new BusinessRuleException("Shipment %s is cancelled; its charges cannot be changed."
                     .formatted(shipment.getShipmentNumber()));
         }
-        if (ratePerKg == null || ratePerKg.signum() <= 0) {
+        if (ratePerKg != null && ratePerKg.signum() <= 0) {
             throw new BusinessRuleException("Rate/KG must be greater than zero.");
         }
-        return recalculate(shipment, stored, companyId, shipment.getPaymentModeId(),
-                ratePerKg.setScale(2, java.math.RoundingMode.HALF_UP), stored.getToPayCharge());
+        BigDecimal rate = ratePerKg == null ? stored.getRatePerKgOverride()
+                : ratePerKg.setScale(2, java.math.RoundingMode.HALF_UP);
+        return recalculate(shipment, stored, companyId, shipment.getPaymentModeId(), rate,
+                stored.getToPayCharge(), actualWeight, chargeableWeight);
     }
 
     /** A fresh, unsaved charge for {@code shipment} priced under {@code paymentModeId}, with an
@@ -673,15 +712,23 @@ public class ShipmentServiceImpl implements ShipmentService {
     private ShipmentCharge recalculate(Shipment shipment, ShipmentCharge stored, UUID companyId,
                                        UUID paymentModeId, BigDecimal ratePerKgOverride,
                                        BigDecimal toPayCharge) {
+        return recalculate(shipment, stored, companyId, paymentModeId, ratePerKgOverride, toPayCharge,
+                shipment.getActualWeight(), shipment.getChargeableWeight());
+    }
+
+    private ShipmentCharge recalculate(Shipment shipment, ShipmentCharge stored, UUID companyId,
+                                       UUID paymentModeId, BigDecimal ratePerKgOverride,
+                                       BigDecimal toPayCharge, BigDecimal actualWeight,
+                                       BigDecimal chargeableWeight) {
         List<ShipmentItem> items = itemRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
         FreightCalculationResult freightCalc = freightCalculationService.calculate(
                 shipment.getBookingBranchId(), shipment.getDeliveryPincode(), shipment.getDestinationAreaId(),
-                shipment.getChargeableWeight(), shipment.getBusinessCustomerId(), shipment.getDeclaredValue());
+                chargeableWeight, shipment.getBusinessCustomerId(), shipment.getDeclaredValue());
         PricingResult priced = priceIt(shipment.getBookingBranchId(), null,
                 shipment.getPickupPincode(), shipment.getDeliveryPincode(), shipment.getServiceTypeId(),
-                shipment.getPackageTypeId(), paymentModeId, shipment.getChargeableWeight(),
+                shipment.getPackageTypeId(), paymentModeId, chargeableWeight,
                 shipment.getDeclaredValue(), shipment.getBookingDate(), stored.getAppliedFreightFactor(),
-                shipment.getActualWeight(), totalQuantity(items));
+                actualWeight, totalQuantity(items));
         com.courier.modules.company.domain.Branch bookingBranch =
                 branchService.getById(shipment.getBookingBranchId());
         ShipmentCharge fresh = toCharge(priced, stored.getOtherCharges(), stored.getOdaCharge(), bookingBranch,
