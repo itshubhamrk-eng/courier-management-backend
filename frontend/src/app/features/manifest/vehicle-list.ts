@@ -58,7 +58,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
                 @for (row of rows(); track row.id; let i = $index) {
                   <tr>
                     <td>{{ i + 1 }}</td>
-                    <td class="mono">{{ row.vehicleNumber }}</td>
+                    <td class="mono">{{ row.vehicleNumber }}@if (row.hired) { <span class="hired-tag">Hired</span> }</td>
                     <td>{{ row.vehicleType }}</td>
                     <td>{{ makeModel(row) }}</td>
                     <td class="mono">{{ row.capacityKg != null ? (row.capacityKg | number: '1.0-3') : '—' }}</td>
@@ -85,6 +85,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
     </div>
   `,
   styles: [`
+    .hired-tag { margin-left:8px; padding:2px 8px; border-radius:10px; font:600 12px var(--font-sans); background:#fff3cd; color:#8a6d00; }
     .page { display:flex; flex-direction:column; gap:20px; }
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
     .tbl-wrap { overflow-x:auto; }

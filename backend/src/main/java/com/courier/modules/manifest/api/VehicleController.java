@@ -47,6 +47,19 @@ public class VehicleController {
                 .body(ApiResponse.success(mapper.toResponse(created), "Vehicle created"));
     }
 
+    @PostMapping("/hired")
+    @Operation(summary = "Add a hired vehicle on the spot",
+            description = "Manifest Finalization's \"vehicle not found\" path: vehicle number + type only. "
+                    + "The vehicle is flagged `hired` so lists can tell it apart from the own fleet.")
+    public ResponseEntity<ApiResponse<VehicleResponse>> createHired(
+            @Valid @RequestBody com.courier.modules.manifest.api.dto.CreateHiredVehicleRequest request) {
+        Vehicle created = vehicleService.createHired(request.vehicleNumber(), request.vehicleType());
+        return ResponseEntity
+                .created(UriComponentsBuilder.fromPath("/api/v1/vehicles/{id}")
+                        .buildAndExpand(created.getId()).toUri())
+                .body(ApiResponse.success(mapper.toResponse(created), "Hired vehicle added"));
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update a vehicle", description = "Full replacement of the editable "
             + "fields. `version` required; a stale value returns 409. Active/inactive has its "

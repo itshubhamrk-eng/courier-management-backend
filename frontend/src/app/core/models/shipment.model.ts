@@ -750,6 +750,8 @@ export interface Manifest {
   driverAdvance?: number | null;
   tollAmount?: number | null;
   otherAmount?: number | null;
+  /** Vehicle hire charge agreed for the trip (hired vehicles). */
+  hireCharge?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   version: number;
@@ -803,6 +805,8 @@ export type VehicleStatus = 'AVAILABLE' | 'IN_USE' | 'MAINTENANCE' | 'INACTIVE';
 
 /** Mirrors backend `VehicleResponse` — the fleet Manifest Finalization's "Assign Vehicle" picker reads. */
 export interface Vehicle {
+  /** Added on the spot at Manifest Finalization (hired), not own fleet. */
+  hired?: boolean;
   id: string;
   companyId: string;
   vehicleNumber: string;
@@ -916,6 +920,8 @@ export interface DispatchManifestRequest {
   driverAdvance?: number | null;
   tollAmount?: number | null;
   otherAmount?: number | null;
+  /** Vehicle hire charge agreed for the trip (hired vehicles). */
+  hireCharge?: number | null;
 }
 
 export interface DispatchManifestResponse {
@@ -933,6 +939,8 @@ export interface DispatchManifestResponse {
   driverAdvance?: number | null;
   tollAmount?: number | null;
   otherAmount?: number | null;
+  /** Vehicle hire charge agreed for the trip (hired vehicles). */
+  hireCharge?: number | null;
 }
 
 /** Body of POST /shipment-movement/in-scan. `manifestNumber` is descriptive only (a

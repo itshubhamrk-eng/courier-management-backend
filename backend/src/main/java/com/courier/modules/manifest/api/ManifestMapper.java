@@ -41,7 +41,7 @@ public class ManifestMapper {
                 m.getDispatchedAt(), m.getDepartureTime(), m.getCompletedAt(), m.getRemarks(),
                 m.getFuelCost(), m.getDriverAdvance(), m.getTollAmount(), m.getOtherAmount(),
                 m.getCreatedAt(), m.getUpdatedAt(), m.getVersion(),
-                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages());
+                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge());
     }
 
     public ManifestSummaryStatsResponse toSummaryStats(ManifestSummaryStats s) {
@@ -71,6 +71,6 @@ public class ManifestMapper {
                 v.getCurrentOdometer(), v.getPurchaseDate(), v.getRegistrationDate(), v.getInsuranceExpiry(),
                 v.getPucExpiry(), v.getFitnessExpiry(), v.getPermitExpiry(), v.getStatus(), v.getBranchId(),
                 v.getRemarks(), v.isActive(), v.getCreatedBy(), v.getCreatedAt(), v.getUpdatedBy(), v.getUpdatedAt(),
-                v.getVersion());
+                v.getVersion(), v.isHired());
     }
 }

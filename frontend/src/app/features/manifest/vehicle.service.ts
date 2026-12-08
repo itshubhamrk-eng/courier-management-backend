@@ -12,6 +12,10 @@ export class VehicleService {
     return this.api.get<Vehicle[]>(API.vehicles, { activeOnly });
   }
   get(id: string) { return this.api.get<Vehicle>(`${API.vehicles}/${id}`); }
+  /** Manifest Finalization's "vehicle not found" path — number + type, flagged hired. */
+  createHired(vehicleNumber: string, vehicleType: string) {
+    return this.api.post<Vehicle>(`${API.vehicles}/hired`, { vehicleNumber, vehicleType });
+  }
   create(body: CreateVehicleRequest) { return this.api.post<Vehicle>(API.vehicles, body); }
   update(id: string, body: UpdateVehicleRequest) { return this.api.put<Vehicle>(`${API.vehicles}/${id}`, body); }
   activate(id: string) { return this.api.patch<Vehicle>(`${API.vehicles}/${id}/activate`, {}); }

@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-08 - Hired vehicles and hire charge at Manifest Finalization (migration V159)
+
+- V159: `vehicles.hired` and `manifests.hire_charge`. `POST /vehicles/hired` (number + type) adds a vehicle flagged hired; `POST /shipment-movement/dispatch` accepts `hireCharge`, stored on the manifest and returned in manifest/dispatch responses.
+- Manifest Finalization: "Vehicle not found? Add vehicle" now creates a hired vehicle; a Vehicle Hire Charge field appears when a hired vehicle is selected. Vehicle picker labels "Own fleet" / "Hired" (own first); Masters vehicle list shows a Hired tag; hire charge is included in the Manifest Finalization Report trip-expense total and printed on the finalization sheet (print not viewed).
+- Verified live in headless Chrome (add, select, dispatch with 4500 hire charge, vehicle list, THC report). Existing vehicles count as own fleet.
+
 ## 2026-12-08 - Operations Dashboard counts by current branch (no migration)
 
 - `OperationsStage`: every stage now counts a shipment at the branch it is physically at (`currentLocationId`, falling back to the booking branch) instead of the branch that has to act next. A DISPATCHED shipment in transit counts at its origin until the next branch in-scans it. Captions on the dashboard and Branch Operations Report reworded. Verified live in headless Chrome with temporarily moved local shipments.

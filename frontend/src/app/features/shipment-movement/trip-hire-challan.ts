@@ -167,6 +167,9 @@ import { branchLabel } from '@shared/utils/branch-label.util';
                 <app-input [control]="c('driverAdvance')" type="number" label="Driver Advance" placeholder="0.00" />
                 <app-input [control]="c('tollAmount')" type="number" label="Toll" placeholder="0.00" />
                 <app-input [control]="c('otherAmount')" type="number" label="Other Amount" placeholder="0.00" />
+                @if (isHiredSelected()) {
+                  <app-input [control]="c('hireCharge')" type="number" label="Vehicle Hire Charge" placeholder="0.00" />
+                }
               </div>
               <div class="newveh">
                 @if (!addingVehicle()) {
@@ -335,6 +338,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
   readonly topayModeIds = signal<Set<string>>(new Set());
   readonly vehicleOptions = signal<SelectOption[]>([]);
   readonly addingVehicle = signal(false);
+  readonly hiredVehicleIds = signal<Set<string>>(new Set());
+  readonly vehicleIdValue = signal<string | null>(null);
   readonly savingVehicle = signal(false);
   readonly newVehicleNumber = new FormControl('', [Validators.required, Validators.maxLength(30)]);
   readonly newVehicleType = new FormControl<string>('TRUCK', Validators.required);
@@ -406,15 +411,21 @@ export class TripHireChallan implements OnInit, OnDestroy {
     fuelCost: [null as number | null, Validators.min(0)],
     driverAdvance: [null as number | null, Validators.min(0)],
     tollAmount: [null as number | null, Validators.min(0)],
-    otherAmount: [null as number | null, Validators.min(0)]
+    otherAmount: [null as number | null, Validators.min(0)],
+    hireCharge: [null as number | null, Validators.min(0)]
   });
 
   ngOnInit(): void {
     this.breadcrumb.set(this.isMsrtc
       ? [{ label: 'MSRTC' }, { label: 'Finalize Manifest' }]
       : [{ label: 'Operations' }, { label: 'Manifest Finalization' }]);
-    this.vehicleService.list(true).subscribe((v) =>
-      this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.vehicleNumber }))));
+    this.form.get('vehicleId')!.valueChanges.subscribe((id) => this.vehicleIdValue.set(id));
+    this.vehicleService.list(true).subscribe((v) => {
+      this.hiredVehicleIds.set(new Set(v.filter((x) => x.hired).map((x) => x.id)));
+      // Own fleet first, hired vehicles after, each marked so the two are easy to tell apart.
+      const sorted = [...v].sort((a, b) => Number(!!a.hired) - Number(!!b.hired) || a.vehicleNumber.localeCompare(b.vehicleNumber));
+      this.vehicleOptions.set(sorted.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : `${x.vehicleNumber} — Own fleet` })));
+    });
     this.movementService.userOptions().subscribe((u) =>
       this.driverOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
     this.movementService.userDirectory().subscribe((m) => this.driverDirectory.set(m));
@@ -625,6 +636,11 @@ export class TripHireChallan implements OnInit, OnDestroy {
     });
   }
 
+  protected isHiredSelected(): boolean {
+    const id = this.vehicleIdValue();
+    return !!id && this.hiredVehicleIds().has(id);
+  }
+
   cancelAddVehicle(): void {
     this.addingVehicle.set(false);
     this.newVehicleNumber.reset('');
@@ -634,12 +650,11 @@ export class TripHireChallan implements OnInit, OnDestroy {
     const number = (this.newVehicleNumber.value ?? '').trim().toUpperCase().replace(/\s+/g, '');
     if (!number) { this.newVehicleNumber.markAsTouched(); return; }
     this.savingVehicle.set(true);
-    this.vehicleService.create({
-      vehicleNumber: number, vehicleType: this.newVehicleType.value as VehicleType
-    }).subscribe({
+    this.vehicleService.createHired(number, this.newVehicleType.value as VehicleType).subscribe({
       next: (v) => {
         this.savingVehicle.set(false);
-        this.vehicleOptions.update((o) => [...o, { value: v.id, label: v.vehicleNumber }]);
+        this.hiredVehicleIds.update((s) => new Set([...s, v.id]));
+        this.vehicleOptions.update((o) => [...o, { value: v.id, label: `${v.vehicleNumber} — Hired` }]);
         this.form.patchValue({ vehicleId: v.id });
         this.cancelAddVehicle();
         this.notify.success(`Vehicle ${v.vehicleNumber} added and selected.`);
@@ -668,7 +683,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
           driverName: String(v.driverName).trim(), driverMobile: String(v.driverMobile).trim(),
           departureTime: v.departureTime ? new Date(v.departureTime).toISOString() : null,
           fuelCost: v.fuelCost, driverAdvance: v.driverAdvance,
-          tollAmount: v.tollAmount, otherAmount: v.otherAmount
+          tollAmount: v.tollAmount, otherAmount: v.otherAmount,
+          hireCharge: this.hiredVehicleIds().has(v.vehicleId) ? v.hireCharge : null
         });
       })
     ).subscribe({
@@ -681,7 +697,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
           driverName: r.driverName, driverMobile: r.driverMobile,
           dispatchedAt: r.dispatchedAt, departureTime: r.departureTime,
           fuelCost: r.fuelCost, driverAdvance: r.driverAdvance,
-          tollAmount: r.tollAmount, otherAmount: r.otherAmount
+          tollAmount: r.tollAmount, otherAmount: r.otherAmount, hireCharge: r.hireCharge
         };
         this.manifest.set(dispatched);
         this.notify.success(`Manifest ${r.manifestNumber} dispatched.`);
@@ -774,7 +790,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
     const driverAdvance = m.driverAdvance ?? 0;
     const tollAmount = m.tollAmount ?? 0;
     const otherAmount = m.otherAmount ?? 0;
-    const totalExpenses = fuelCost + driverAdvance + tollAmount + otherAmount;
+    const hireCharge = m.hireCharge ?? 0;
+    const totalExpenses = fuelCost + driverAdvance + tollAmount + otherAmount + hireCharge;
 
     return `<!doctype html><html><head><meta charset="utf-8"><title>Manifest Finalization ${this.esc(m.manifestNumber)}</title>
       <style>
@@ -875,6 +892,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
           <div><span class="label">DRIVER ADVANCE</span>${driverAdvance || '—'}</div>
           <div><span class="label">TOLL</span>${tollAmount || '—'}</div>
           <div><span class="label">OTHER</span>${otherAmount || '—'}</div>
+          ${hireCharge ? `<div><span class="label">VEHICLE HIRE</span>${hireCharge}</div>` : ''}
           <div class="total"><span class="label">TOTAL EXPENSES</span>${totalExpenses}</div>
         </div>` : ''}
 

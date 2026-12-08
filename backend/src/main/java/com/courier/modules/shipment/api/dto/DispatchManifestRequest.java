@@ -20,6 +20,8 @@ public record DispatchManifestRequest(
         @DecimalMin(value = "0") BigDecimal fuelCost,
         @DecimalMin(value = "0") BigDecimal driverAdvance,
         @DecimalMin(value = "0") BigDecimal tollAmount,
-        @DecimalMin(value = "0") BigDecimal otherAmount
+        @DecimalMin(value = "0") BigDecimal otherAmount,
+        /** The vehicle hire charge agreed for this trip (hired vehicles). */
+        @DecimalMin(value = "0") BigDecimal hireCharge
 ) {
 }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Location } from '@angular/common';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { ActivityLogService } from '@core/services/activity-log.service';
@@ -27,7 +27,7 @@ interface Row {
   selector: 'app-entity-activity',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, UiCard, UiLoader, UiButton],
+  imports: [DatePipe, UiCard, UiLoader, UiButton],
   template: `
     <div class="page">
       <header class="page__head">

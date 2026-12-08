@@ -127,6 +127,11 @@ public class Vehicle extends CompanyOwnedEntity {
     @Builder.Default
     private boolean active = true;
 
+    /** Added on the spot at Manifest Finalization (a hired vehicle), not part of the own fleet. */
+    @Column(name = "hired", nullable = false)
+    @Builder.Default
+    private boolean hired = false;
+
     // ---------------------------------------------------------------- behaviour
 
     public boolean isActive() {

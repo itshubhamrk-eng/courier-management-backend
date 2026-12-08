@@ -61,9 +61,17 @@ public interface ManifestService {
      * {@code driverMobile} are stored on the manifest itself, and {@code driverUserId} is
      * then optional. Either a driver user id or a driver name is required.
      */
+    default Manifest dispatch(UUID id, UUID vehicleId, UUID driverUserId, String driverName, String driverMobile,
+            Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount,
+            BigDecimal otherAmount) {
+        return dispatch(id, vehicleId, driverUserId, driverName, driverMobile, departureTime,
+                fuelCost, driverAdvance, tollAmount, otherAmount, null);
+    }
+
+    /** Same, plus the vehicle {@code hireCharge} agreed for this trip (optional). */
     Manifest dispatch(UUID id, UUID vehicleId, UUID driverUserId, String driverName, String driverMobile,
             Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount,
-            BigDecimal otherAmount);
+            BigDecimal otherAmount, BigDecimal hireCharge);
 
     /**
      * Removes one shipment from a still-{@code CREATED} manifest, reverting it to

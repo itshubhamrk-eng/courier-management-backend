@@ -141,6 +141,10 @@ public class Manifest extends CompanyOwnedEntity {
     @Column(name = "other_amount", precision = 12, scale = 2)
     private BigDecimal otherAmount;
 
+    /** What the (hired) vehicle costs for this trip, agreed at Manifest Finalization. */
+    @Column(name = "hire_charge", precision = 12, scale = 2)
+    private BigDecimal hireCharge;
+
     /** BCrypt hash of the current dispatch OTP — never the raw code, matching this
      *  project's password/token storage convention. Null once verified-and-consumed by
      *  {@link #dispatch} or invalidated after {@link #OTP_MAX_ATTEMPTS} wrong guesses. */
@@ -191,7 +195,8 @@ public class Manifest extends CompanyOwnedEntity {
      *         carries everywhere else in this project
      */
     public void dispatch(UUID vehicleId, UUID driverUserId, String driverName, String driverMobile,
-            Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount, BigDecimal otherAmount) {
+            Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount, BigDecimal otherAmount,
+            BigDecimal hireCharge) {
         if (isCancelled()) {
             throw new BusinessRuleException(
                     "Manifest %s was cancelled and cannot be dispatched.".formatted(manifestNumber));
@@ -215,6 +220,7 @@ public class Manifest extends CompanyOwnedEntity {
         this.driverAdvance = driverAdvance;
         this.tollAmount = tollAmount;
         this.otherAmount = otherAmount;
+        this.hireCharge = hireCharge;
         // One-time use — a dispatched manifest never needs its OTP state again, and a
         // future re-dispatch attempt (refused above anyway) must not find a stale
         // "verified" flag lying around.

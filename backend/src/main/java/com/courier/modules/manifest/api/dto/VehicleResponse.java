@@ -41,6 +41,7 @@ public record VehicleResponse(
         Instant createdAt,
         UUID updatedBy,
         Instant updatedAt,
-        Long version
+        Long version,
+        boolean hired
 ) {
 }

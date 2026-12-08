@@ -275,7 +275,8 @@ public class ManifestServiceImpl implements ManifestService {
     @Transactional
     @PreAuthorize("hasAuthority('MANIFEST_DISPATCH')")
     public Manifest dispatch(UUID id, UUID vehicleId, UUID driverUserId, String driverName, String driverMobile,
-            Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount, BigDecimal otherAmount) {
+            Instant departureTime, BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount, BigDecimal otherAmount,
+            BigDecimal hireCharge) {
         UUID companyId = requireCompany();
         Manifest manifest = loadOrThrow(id, companyId);
 
@@ -321,7 +322,7 @@ public class ManifestServiceImpl implements ManifestService {
         }
 
         String statusBefore = manifest.getStatus().name();
-        manifest.dispatch(vehicleId, driverUserId, name, mobile, departureTime, fuelCost, driverAdvance, tollAmount, otherAmount);
+        manifest.dispatch(vehicleId, driverUserId, name, mobile, departureTime, fuelCost, driverAdvance, tollAmount, otherAmount, hireCharge);
         Manifest saved = manifestRepository.save(manifest);
 
         ActivityContext.recordChange("Manifest", "Dispatch",
@@ -341,6 +342,7 @@ public class ManifestServiceImpl implements ManifestService {
         dispatchDetails.put("fuelCost", fuelCost);
         dispatchDetails.put("driverAdvance", driverAdvance);
         dispatchDetails.put("tollAmount", tollAmount);
+        dispatchDetails.put("hireCharge", hireCharge);
         dispatchDetails.put("otherAmount", otherAmount);
         dispatchDetails.put("shipmentCount", readyShipments.size());
         trail(saved.getId(), "MANIFEST_DISPATCHED", "Manifest " + saved.getManifestNumber() + " dispatched",

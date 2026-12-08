@@ -98,7 +98,8 @@ public class ShipmentMovementController {
     public ApiResponse<DispatchManifestResponse> dispatch(@Valid @RequestBody DispatchManifestRequest request) {
         Manifest manifest = manifestService.dispatch(request.manifestId(), request.vehicleId(),
                 request.driverUserId(), request.driverName(), request.driverMobile(), request.departureTime(),
-                request.fuelCost(), request.driverAdvance(), request.tollAmount(), request.otherAmount());
+                request.fuelCost(), request.driverAdvance(), request.tollAmount(), request.otherAmount(),
+                request.hireCharge());
         // The shipments themselves are already DISPATCHED by the time this call returns —
         // count them by that status rather than MANIFEST_CREATED, which none of them are
         // anymore. A DIRECT_COMPANY_DELIVERY manifest's shipments go one hop further, to
@@ -116,7 +117,7 @@ public class ShipmentMovementController {
                 manifest.getDispatchedAt(),
                 manifest.getDepartureTime(), dispatchedCount,
                 manifest.getFuelCost(), manifest.getDriverAdvance(), manifest.getTollAmount(),
-                manifest.getOtherAmount()), "Manifest dispatched");
+                manifest.getOtherAmount(), manifest.getHireCharge()), "Manifest dispatched");
     }
 
     @PostMapping("/in-scan")

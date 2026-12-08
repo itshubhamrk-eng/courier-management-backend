@@ -39,6 +39,17 @@ public class VehicleServiceImpl implements VehicleService {
     @Override
     @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('VEHICLE_CREATE')")
+    public Vehicle createHired(String vehicleNumber, com.courier.modules.manifest.domain.VehicleType vehicleType) {
+        Vehicle saved = create(new CreateVehicleCommand(vehicleNumber, null, vehicleType, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null,
+                "Added at Manifest Finalization (hired vehicle)"));
+        saved.setHired(true);
+        return repository.save(saved);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('VEHICLE_CREATE')")
     public Vehicle create(CreateVehicleCommand command) {
         UUID companyId = requireCompany();
 

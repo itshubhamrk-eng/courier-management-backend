@@ -145,7 +145,7 @@ export class ThcReport implements OnInit {
   }
 
   protected tripExpenseTotal(m: Manifest): number {
-    return (m.fuelCost ?? 0) + (m.driverAdvance ?? 0) + (m.tollAmount ?? 0) + (m.otherAmount ?? 0);
+    return (m.fuelCost ?? 0) + (m.driverAdvance ?? 0) + (m.tollAmount ?? 0) + (m.otherAmount ?? 0) + (m.hireCharge ?? 0);
   }
 
   view(m: Manifest): void {

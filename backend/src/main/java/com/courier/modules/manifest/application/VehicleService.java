@@ -16,6 +16,9 @@ public interface VehicleService {
 
     Vehicle create(CreateVehicleCommand command);
 
+    /** A vehicle added on the spot at Manifest Finalization: number + type only, flagged as hired. */
+    Vehicle createHired(String vehicleNumber, com.courier.modules.manifest.domain.VehicleType vehicleType);
+
     Vehicle update(UUID id, UpdateVehicleCommand command);
 
     Vehicle getById(UUID id);
