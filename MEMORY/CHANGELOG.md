@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Delivery: "Mark as Delivered" saves the POD photo (no migration)
+
+- `/movement/delivery`: "Mark as Delivered" discarded a photo that had been picked but not uploaded. It now uploads the POD (PENDING, as "Upload POD" does) and then delivers. If the upload fails, the shipment is not delivered; a retry does not upload twice.
+
 ## 2026-12-09 - Fixes from the all-pages check (migration V162)
 
 - **Login**: quick-fill buttons and their credentials removed from `login.ts` (they were shipped in the production bundle). The passwords remain in git history and must be changed.

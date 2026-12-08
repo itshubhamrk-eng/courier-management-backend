@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -18,17 +18,21 @@ const row = (id: string) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}`
 describe('Delivery worklist', () => {
   const list = vi.fn((q: { status: string }) => of({ content: q.status === 'IN_SCAN' ? [row('AAA1'), row('BBB2')] : [] }));
 
+  const verify = vi.fn();
+  const deliver = vi.fn();
+  const error = vi.fn();
+
   function create() {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { user: signal(null), roles: () => [], permissions: () => [] } },
         { provide: ActingBranchService, useValue: { effectiveId: signal(null), canAct: () => true, acting: () => null, set: vi.fn() } },
-        { provide: NotificationService, useValue: {} },
+        { provide: NotificationService, useValue: { success: vi.fn(), error } },
         { provide: ShipmentService, useValue: { list } },
-        { provide: ShipmentMovementService, useValue: {} },
-        { provide: PodService, useValue: {} },
-        { provide: MasterDataService, useValue: { branchDirectory: () => of([]) } }
+        { provide: ShipmentMovementService, useValue: { deliver } },
+        { provide: PodService, useValue: { verify, getLatest: () => throwError(() => new Error('none')) } },
+        { provide: MasterDataService, useValue: { branchDirectory: () => of([]), get: () => of(null) } }
       ]
     });
     const f = TestBed.createComponent(Delivery);
@@ -50,5 +54,47 @@ describe('Delivery worklist', () => {
     create();
     const sizes = Object.fromEntries(list.mock.calls.map(([q]) => [q.status, (q as unknown as { size: number }).size]));
     expect(sizes).toMatchObject({ IN_SCAN: ALL_ROWS, OUT_FOR_DELIVERY: ALL_ROWS, DELIVERED: 100 });
+  });
+
+  describe('Mark as Delivered', () => {
+    const pending = { verificationStatus: 'PENDING', verificationReasons: [] };
+    const photo = new File(['x'], 'pod.jpg');
+
+    function open() {
+      const c = create().componentInstance;
+      c.selectShipment({ ...row('AAA1'), status: 'OUT_FOR_DELIVERY' } as never);
+      c.photo.set(photo);
+      return c;
+    }
+    beforeEach(() => {
+      error.mockReset();
+      verify.mockReset().mockReturnValue(of(pending));
+      deliver.mockReset().mockReturnValue(of({}));
+    });
+
+    it('stores the picked photo before delivering', () => {
+      open().deliver();
+      expect(verify).toHaveBeenCalledWith('AAA1', expect.objectContaining({ photo }));
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(verify.mock.invocationCallOrder[0]).toBeLessThan(deliver.mock.invocationCallOrder[0]);
+    });
+
+    it('does not deliver when the photo cannot be stored', () => {
+      verify.mockReturnValue(throwError(() => ({ error: { message: 'Too large' } })));
+      const c = open();
+      c.deliver();
+      expect(deliver).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith('Too large');
+      expect(c.delivering()).toBe(false);
+    });
+
+    it('does not upload again when delivering is retried or the POD was already uploaded', () => {
+      deliver.mockReturnValueOnce(throwError(() => ({ error: {} })));
+      const c = open();
+      c.deliver();
+      c.deliver();
+      expect(verify).toHaveBeenCalledTimes(1);
+      expect(deliver).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -8,7 +8,8 @@ import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { forkJoin } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
+import { switchMap, tap } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -492,18 +493,22 @@ export class Delivery implements OnInit {
     if (this.c('receiverName').invalid) { this.form.markAllAsTouched(); return; }
 
     this.verifying.set(true);
-    this.podService.verify(shipment.id, {
-      photo, signature: this.signature(),
-      receiverName: this.c('receiverName').value.trim(),
-      awbNumber: shipment.trackingNumber, shipmentNumber: shipment.shipmentNumber,
-      deliveryDateTime: new Date().toISOString(),
-      qrScanValue: this.qrScanValue()
-    }).subscribe({
+    this.uploadPod(shipment, photo).subscribe({
       next: (v) => { this.verifying.set(false); this.verification.set(v); },
       error: (e: HttpErrorResponse) => {
         this.verifying.set(false);
         this.notify.error(e.error?.message ?? 'POD verification failed.');
       }
+    });
+  }
+
+  private uploadPod(shipment: Shipment, photo: File): Observable<PodVerification> {
+    return this.podService.verify(shipment.id, {
+      photo, signature: this.signature(),
+      receiverName: this.c('receiverName').value.trim(),
+      awbNumber: shipment.trackingNumber, shipmentNumber: shipment.shipmentNumber,
+      deliveryDateTime: new Date().toISOString(),
+      qrScanValue: this.qrScanValue()
     });
   }
 
@@ -586,15 +591,24 @@ export class Delivery implements OnInit {
     // (PodService.verify, or loaded by getLatest when this shipment is reopened after a
     // reload) `verification()` is set and the server already holds the photo — requiring
     // the in-memory file as well made a reopened shipment impossible to close.
-    if (!this.verification() && !this.photo()) { this.notify.error('A delivery photo is required.'); return; }
+    const stored = this.verification();
+    const photo = this.photo();
+    if (!stored && !photo) { this.notify.error('A delivery photo is required.'); return; }
+    if (this.delivering() || this.verifying()) return;
     const v = this.form.getRawValue();
     this.delivering.set(true);
-    this.movementService.deliver({
+    // A photo picked but not uploaded yet is stored first; if that fails, nothing is delivered.
+    // `verification` is set as soon as it is stored, so a retry does not upload it twice.
+    const needsUpload = photo && (!stored || stored.verificationStatus === 'FAIL');
+    const pod$: Observable<PodVerification | null> = needsUpload
+      ? this.uploadPod(shipment, photo).pipe(tap((saved) => this.verification.set(saved)))
+      : of(null);
+    pod$.pipe(switchMap(() => this.movementService.deliver({
       shipmentId: shipment.id, receiverName: v.receiverName.trim(),
       remarks: v.remarks?.trim() || null, otp: v.otp?.trim() || null,
-      // POD was already captured and stored by PodService.verify — nothing left to attach.
+      // The POD is already stored by PodService.verify, so there is nothing to attach here.
       signatureUrl: null, photoUrl: null
-    }).subscribe({
+    }))).subscribe({
       next: () => {
         this.delivering.set(false);
         this.notify.success(`Shipment ${shipment.shipmentNumber} delivered.`);
