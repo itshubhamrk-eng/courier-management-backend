@@ -64,6 +64,24 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <p class="text-caption">Assign received shipments to a delivery user.</p></div>
         </div>
         <div class="head-actions">
+          @if (myBranchId || directMode()) {
+            <div class="scanwrap">
+              <input class="scan" type="text" placeholder="Shipment no. + Enter to add to DRS" autocomplete="off"
+                     [formControl]="scanControl" (keydown.enter)="$event.preventDefault(); onScanEnter()"
+                     (keydown.arrowdown)="$event.preventDefault(); moveActive(1)" (keydown.arrowup)="$event.preventDefault(); moveActive(-1)"
+                     (keydown.escape)="scanText.set('')" />
+              @if (suggestions().length) {
+                <ul class="sugg">
+                  @for (s of suggestions(); track s.id; let i = $index) {
+                    <li [class.sugg--on]="i === activeIdx()" (mousedown)="$event.preventDefault(); pick(s)">
+                      <strong>{{ s.shipmentNumber }}</strong>
+                      <span class="sugg__sub">{{ s.receiverName }}@if (s.toCity) { · {{ s.toCity }} }</span>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
           <app-act-as-branch />
           @if (myBranchId) {
             <app-button [variant]="!directMode() && !hubMode() ? 'primary' : 'stroked'" (pressed)="setMode('branch')">My Branch</app-button>
@@ -120,14 +138,10 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <app-card title="Assign Delivery Person & Vehicle">
             <form [formGroup]="form" (ngSubmit)="assign()" class="df">
               <div class="grid2">
-                <app-input [control]="c('deliveryPersonName')" label="Delivery Person Name" placeholder="Enter delivery person name" [maxLength]="120" />
-                <app-input [control]="c('deliveryPersonMobile')" type="tel" label="Delivery Person Contact Number" placeholder="e.g. 9876543210" [maxLength]="20" />
-                <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle (optional)" [allowEmpty]="true" emptyLabel="None" />
-              </div>
-
-              <div class="grid2">
-                <app-input [control]="c('fuelCost')" type="number" label="Fuel Cost" placeholder="0.00" />
-                <app-input [control]="c('deliveryCharge')" type="number" label="Delivery Charge" placeholder="0.00" />
+                <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle" [allowEmpty]="true" emptyLabel="None" />
+                <app-input [control]="c('deliveryPersonName')" label="Driver" placeholder="Enter driver name" [maxLength]="120" />
+                <app-input [control]="c('deliveryPersonMobile')" type="tel" label="Driver Contact No." placeholder="e.g. 9876543210" [maxLength]="20" />
+                <app-select [control]="c('vendorId')" label="Vendor (optional)" [options]="vendorOptions()" placeholder="No vendor" [allowEmpty]="true" emptyLabel="None" />
               </div>
 
               <div class="df__bar">
@@ -175,6 +189,12 @@ import { branchLabel } from '@shared/utils/branch-label.util';
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
+    .scanwrap { position:relative; }
+    .sugg { position:absolute; z-index:30; top:44px; left:0; right:0; margin:0; padding:4px; list-style:none; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); box-shadow:0 8px 24px rgba(0,0,0,.14); max-height:280px; overflow:auto; }
+    .sugg li { display:flex; flex-direction:column; gap:2px; padding:8px 10px; border-radius:6px; cursor:pointer; font:500 15px var(--font-sans); }
+    .sugg li:hover, .sugg--on { background:var(--surface-muted); }
+    .sugg__sub { font:400 13px var(--font-sans); color:var(--content-muted); }
+    .scan { height:40px; min-width:260px; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:var(--surface); font:500 15px var(--font-sans); color:var(--content-fg); }
     .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
     .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
     .tbl--right { text-align:right; }
@@ -217,6 +237,19 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly shipments = signal<Shipment[]>([]);
   readonly userOptions = signal<SelectOption[]>([]);
   readonly vehicleOptions = signal<SelectOption[]>([]);
+  readonly vendorOptions = signal<SelectOption[]>([]);
+  readonly scanControl = new FormControl('');
+  readonly scanText = signal('');
+  readonly activeIdx = signal(-1);
+  /** Shipments on the list (not already on this DRS) whose number or AWB contains what was typed. */
+  readonly suggestions = computed(() => {
+    const q = this.scanText().trim().toLowerCase();
+    if (!q) return [];
+    const picked = this.selectedIds();
+    return this.shipments()
+      .filter((s) => !picked.has(s.id) && (s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q)))
+      .slice(0, 8);
+  });
   readonly paymentModeOptions = signal<SelectOption[]>([]);
   /** Ids of payment modes flagged `collectAtDelivery` (TO_PAY / COD) — the only ones the
    *  DRS's Amount column shows a figure for; see the class doc for why. */
@@ -259,8 +292,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     deliveryPersonName: ['', [Validators.required, Validators.maxLength(120)]],
     deliveryPersonMobile: ['', [Validators.required, Validators.pattern(/^[0-9+\- ]{7,20}$/)]],
     vehicleId: [null as string | null],
-    fuelCost: [null as number | null, Validators.min(0)],
-    deliveryCharge: [null as number | null, Validators.min(0)]
+    vendorId: [null as string | null]
   });
 
   constructor() {
@@ -277,6 +309,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.scanControl.valueChanges.subscribe((v) => { this.scanText.set(v ?? ''); this.activeIdx.set(-1); });
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'DRS' }]);
     this.movementService.userOptions().subscribe((u) =>
       this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
@@ -289,6 +322,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.masterData.branchDirectory().subscribe((list) => {
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
+      this.vendorOptions.set(list.filter((b) => b.branchType === 'PICKUP_DELIVERY_PARTNER')
+        .map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       if (this.isHub()) this.load();
       if (this.myBranchId) {
         const b = list.find((x) => x.id === this.myBranchId);
@@ -411,6 +446,53 @@ export class OutForDelivery implements OnInit, OnDestroy {
     });
   }
 
+  /** Header scan box: a shipment no. (or AWB) + Enter ticks that shipment on the list; if it is not
+   *  ready for DRS at this branch, says why instead of silently ignoring it. */
+  moveActive(delta: number): void {
+    const n = this.suggestions().length;
+    if (!n) return;
+    this.activeIdx.set((this.activeIdx() + delta + n) % n);
+  }
+
+  pick(s: Shipment): void {
+    this.selectedIds.update((set) => new Set([...set, s.id]));
+    this.notify.success(`${s.shipmentNumber} added to DRS.`);
+    this.scanControl.reset('');
+  }
+
+  /** Enter: the highlighted suggestion; else an exact number; else a lone partial match; else say why not. */
+  onScanEnter(): void {
+    const list = this.suggestions();
+    const idx = this.activeIdx();
+    if (idx >= 0 && list[idx]) { this.pick(list[idx]); return; }
+    const q = (this.scanControl.value ?? '').trim().toLowerCase();
+    const exact = this.shipments().find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q);
+    if (!exact && list.length === 1) { this.pick(list[0]); return; }
+    this.addByNumber();
+  }
+
+  addByNumber(): void {
+    const n = (this.scanControl.value ?? '').trim();
+    if (!n) return;
+    const q = n.toLowerCase();
+    const hit = this.shipments().find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q);
+    if (hit) {
+      if (this.selectedIds().has(hit.id)) {
+        this.notify.info(`${hit.shipmentNumber} is already on this DRS.`);
+      } else {
+        this.selectedIds.update((s) => new Set([...s, hit.id]));
+        this.notify.success(`${hit.shipmentNumber} added to DRS.`);
+      }
+      this.scanControl.reset('');
+      return;
+    }
+    this.shipmentService.getByTrackingNumber(n).subscribe({
+      next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} — only received (IN SCAN) shipments at this branch can go on a DRS.`),
+      error: () => this.notify.error(`No shipment found for "${n}".`)
+    });
+    this.scanControl.reset('');
+  }
+
   assign(): void {
     if (this.form.invalid || !this.selectedIds().size) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
@@ -420,7 +502,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.movementService.outForDelivery({
       shipmentIds,
       deliveryPersonName: String(v.deliveryPersonName).trim(), deliveryPersonMobile: String(v.deliveryPersonMobile).trim(),
-      vehicleId: v.vehicleId, fuelCost: v.fuelCost, deliveryCharge: v.deliveryCharge
+      vehicleId: v.vehicleId, vendorId: v.vendorId
     }).subscribe({
       next: (r) => {
         this.assigning.set(false);

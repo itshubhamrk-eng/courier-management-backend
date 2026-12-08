@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record DrsDetailResponse(
         UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, LocalDate runDate,
-        String drsNumber, List<DrsShipmentRowResponse> shipments
+        String drsNumber, List<DrsShipmentRowResponse> shipments,
+        UUID vendorId
 ) {
 }

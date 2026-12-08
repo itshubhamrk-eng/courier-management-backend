@@ -54,6 +54,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <td>{{ userLabel(r) }}</td>
           <td class="mono">{{ userContact(r) }}</td>
           <td>{{ branchLabel(r.deliveryBranchId) }}</td>
+          <td>{{ r.vendorId ? branchLabel(r.vendorId) : '—' }}</td>
           <td>{{ r.runDate }}</td>
           <td class="num">{{ r.shipmentCount }}</td>
           <td class="num">{{ r.deliveredCount }}</td>
@@ -103,6 +104,7 @@ export class DrsReport implements OnInit {
     { key: 'deliveryUserId', header: 'Employee' },
     { key: 'deliveryUserContact', header: 'Contact No.', width: '130px' },
     { key: 'deliveryBranchId', header: 'From Branch' },
+    { key: 'vendorId', header: 'Vendor' },
     { key: 'runDate', header: 'Date', width: '130px' },
     { key: 'shipmentCount', header: 'Shipments', align: 'right', width: '110px' },
     { key: 'deliveredCount', header: 'Delivered', align: 'right', width: '110px' },

@@ -93,6 +93,10 @@ public class DeliveryAssignment extends CompanyOwnedEntity {
     @Column(name = "delivery_charge", precision = 12, scale = 2)
     private BigDecimal deliveryCharge;
 
+    /** Optional vendor (PICKUP_DELIVERY_PARTNER branch) this DRS run is handed to. */
+    @Column(name = "vendor_id", columnDefinition = "BINARY(16)")
+    private UUID vendorId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default

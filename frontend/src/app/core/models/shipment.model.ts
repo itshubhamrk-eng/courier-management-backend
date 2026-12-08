@@ -970,6 +970,8 @@ export interface OutForDeliveryRequest {
   vehicleId?: string | null;
   fuelCost?: number | null;
   deliveryCharge?: number | null;
+  /** Optional vendor (pickup/delivery partner branch) the DRS is handed to. */
+  vendorId?: string | null;
 }
 
 /** Body of POST /shipment-movement/deliver. */
@@ -1030,6 +1032,7 @@ export interface DrsSummary {
   shipmentCount: number;
   deliveredCount: number;
   pendingCount: number;
+  vendorId?: string | null;
 }
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
@@ -1062,6 +1065,7 @@ export interface DrsDetail {
   runDate: string;
   drsNumber: string | null;
   shipments: DrsShipmentRow[];
+  vendorId?: string | null;
 }
 
 /** Admin-side PAID / TO_PAY switch state for one BOOKED shipment — see

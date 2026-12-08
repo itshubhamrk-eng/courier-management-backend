@@ -620,8 +620,12 @@ public interface ShipmentService {
     }
 
     record DrsSummary(UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, java.time.LocalDate runDate,
-                      String drsNumber, int shipmentCount, int deliveredCount, int pendingCount, int failedCount) {
+                      String drsNumber, int shipmentCount, int deliveredCount, int pendingCount, int failedCount,
+                      UUID vendorId) {
     }
+
+    /** Stamps the optional vendor on every row of a DRS just generated. Refuses a branch that is not a vendor. */
+    void setDrsVendor(String drsNumber, UUID vendorId);
 
     record DrsShipmentRow(UUID shipmentId, String shipmentNumber, String trackingNumber,
                           String receiverName, String receiverAddress, String receiverContact, UUID paymentModeId,
@@ -631,7 +635,7 @@ public interface ShipmentService {
     }
 
     record DrsDetail(UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, java.time.LocalDate runDate,
-                     String drsNumber, List<DrsShipmentRow> shipments) {
+                     String drsNumber, List<DrsShipmentRow> shipments, UUID vendorId) {
     }
 
     record DeliverCommand(String receiverName, String remarks, String otp, String signatureUrl,

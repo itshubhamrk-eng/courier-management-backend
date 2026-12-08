@@ -19,6 +19,8 @@ public record OutForDeliveryRequest(
          *  (the controller, not ShipmentService — see its class doc for why). */
         UUID vehicleId,
         @DecimalMin(value = "0") BigDecimal fuelCost,
-        @DecimalMin(value = "0") BigDecimal deliveryCharge
+        @DecimalMin(value = "0") BigDecimal deliveryCharge,
+        /** Optional — a vendor (pickup/delivery partner) this DRS is handed to. */
+        UUID vendorId
 ) {
 }

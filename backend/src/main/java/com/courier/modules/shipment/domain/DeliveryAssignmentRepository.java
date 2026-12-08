@@ -19,6 +19,9 @@ public interface DeliveryAssignmentRepository extends JpaRepository<DeliveryAssi
     /** Batch load for a page of shipment rows — the Delivery Report's "delivered at" column. */
     List<DeliveryAssignment> findByShipmentIdIn(Collection<UUID> shipmentIds);
 
+    @Query("select d from DeliveryAssignment d where d.companyId = :companyId and d.drsNumber = :drsNumber")
+    List<DeliveryAssignment> findByCompanyAndDrsNumber(@Param("companyId") UUID companyId, @Param("drsNumber") String drsNumber);
+
     /** Delivery Report's date-range filter — resolved to a shipment id set up front since
      *  {@code deliveredAt} lives on this entity, not on {@code Shipment}. */
     @Query("select d.shipmentId from DeliveryAssignment d where d.deliveredAt >= :from and d.deliveredAt < :to")

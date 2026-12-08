@@ -5,6 +5,7 @@ import java.util.UUID;
 
 public record DrsSummaryResponse(
         UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, LocalDate runDate,
-        String drsNumber, int shipmentCount, int deliveredCount, int pendingCount, int failedCount
+        String drsNumber, int shipmentCount, int deliveredCount, int pendingCount, int failedCount,
+        UUID vendorId
 ) {
 }

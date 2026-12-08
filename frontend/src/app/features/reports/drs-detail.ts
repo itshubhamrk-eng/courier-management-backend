@@ -38,7 +38,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           @if (detail(); as d) {
             <p class="text-caption">
               @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
-              {{ userLabel(d) }} ({{ userContact(d) }}) · From {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
+              {{ userLabel(d) }} ({{ userContact(d) }}) · From {{ branchLabel(d.deliveryBranchId) }}@if (d.vendorId) { · Vendor {{ branchLabel(d.vendorId) }} } · {{ d.runDate }}
             </p>
           }
         </div>

@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-08 - DRS: header shipment scan with autocomplete, shorter create form, optional vendor (migration V160)
+
+- DRS generate page (`/movement/out-for-delivery`): header box adds a shipment to the DRS by shipment no./AWB + Enter, with a suggestion dropdown (partial match, arrows/Enter/click; a lone partial match + Enter adds it); a shipment that is not IN_SCAN at the branch, or unknown, gets an explanatory error.
+- Create form is now Vehicle, Driver, Driver Contact No. and optional Vendor only (Fuel Cost and Delivery Charge removed from this screen).
+- V160 `delivery_assignment.vendor_id`; `OutForDeliveryRequest.vendorId` -> `ShipmentService.setDrsVendor` (vendor must be a PICKUP_DELIVERY_PARTNER branch); `vendorId` on DRS summary/detail responses; DRS Report has a Vendor column, DRS detail header names the vendor. Printed DRS does not show the vendor yet.
+- Verified live in headless Chrome (scan, messages, vendor, DRS000001, DRS Report, autocomplete keys + click).
+
 ## 2026-12-08 - Hired vehicles and hire charge at Manifest Finalization (migration V159)
 
 - V159: `vehicles.hired` and `manifests.hire_charge`. `POST /vehicles/hired` (number + type) adds a vehicle flagged hired; `POST /shipment-movement/dispatch` accepts `hireCharge`, stored on the manifest and returned in manifest/dispatch responses.

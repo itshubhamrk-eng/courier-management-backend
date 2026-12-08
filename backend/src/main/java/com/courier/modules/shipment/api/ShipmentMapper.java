@@ -285,7 +285,7 @@ public class ShipmentMapper {
     public com.courier.modules.shipment.api.dto.DrsSummaryResponse toResponse(ShipmentService.DrsSummary s) {
         return new com.courier.modules.shipment.api.dto.DrsSummaryResponse(
                 s.deliveryUserId(), s.deliveryPersonName(), s.deliveryPersonMobile(), s.deliveryBranchId(), s.runDate(), s.drsNumber(),
-                s.shipmentCount(), s.deliveredCount(), s.pendingCount(), s.failedCount());
+                s.shipmentCount(), s.deliveredCount(), s.pendingCount(), s.failedCount(), s.vendorId());
     }
 
     public com.courier.modules.shipment.api.dto.DeliveryAttemptResponse toResponse(
@@ -298,7 +298,7 @@ public class ShipmentMapper {
     public com.courier.modules.shipment.api.dto.DrsDetailResponse toResponse(ShipmentService.DrsDetail d) {
         return new com.courier.modules.shipment.api.dto.DrsDetailResponse(
                 d.deliveryUserId(), d.deliveryPersonName(), d.deliveryPersonMobile(), d.deliveryBranchId(), d.runDate(), d.drsNumber(),
-                d.shipments().stream().map(this::toResponse).toList());
+                d.shipments().stream().map(this::toResponse).toList(), d.vendorId());
     }
 
     private com.courier.modules.shipment.api.dto.DrsShipmentRowResponse toResponse(

@@ -1974,6 +1974,25 @@ public class ShipmentServiceImpl implements ShipmentService {
         return new BulkMovementResult(outcomes, drsNumber);
     }
 
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('DELIVERY_ASSIGN')")
+    public void setDrsVendor(String drsNumber, UUID vendorId) {
+        if (vendorId == null || drsNumber == null) {
+            return;
+        }
+        UUID companyId = requireCompany();
+        com.courier.modules.company.domain.Branch vendor = branchService.getById(vendorId);
+        if (vendor.getBranchType() != com.courier.modules.company.domain.BranchType.PICKUP_DELIVERY_PARTNER) {
+            throw new BusinessRuleException("%s is not a vendor.".formatted(vendor.getBranchName()));
+        }
+        List<DeliveryAssignment> rows = deliveryAssignmentRepository.findByCompanyAndDrsNumber(companyId, drsNumber);
+        rows.forEach(r -> r.setVendorId(vendorId));
+        deliveryAssignmentRepository.saveAll(rows);
+        trailDrs(drsNumber, "DRS_VENDOR_SET", "DRS " + drsNumber + " handed to vendor " + vendor.getBranchName(),
+                null, Map.of("vendorId", vendorId.toString(), "vendor", vendor.getBranchName()));
+    }
+
     private MovementOutcome assignOneOutForDelivery(UUID companyId, UUID shipmentId, UUID deliveryUserId,
                                                       String personName, String personMobile, String drsNumber, UUID vehicleId, BigDecimal fuelCost,
                                                       BigDecimal deliveryCharge) {
@@ -2699,7 +2718,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                     return new DrsSummary(e.getKey().deliveryUserId(), e.getKey().personName(), e.getKey().personMobile(),
                             e.getKey().deliveryBranchId(),
                             e.getKey().runDate(), representativeDrsNumber(e.getValue()), e.getValue().size(),
-                            (int) delivered, e.getValue().size() - (int) delivered - (int) failed, (int) failed);
+                            (int) delivered, e.getValue().size() - (int) delivered - (int) failed, (int) failed,
+                            e.getValue().stream().map(DeliveryAssignment::getVendorId).filter(Objects::nonNull).findFirst().orElse(null));
                 })
                 .sorted(Comparator.comparing(DrsSummary::runDate).reversed())
                 .toList();
@@ -2743,7 +2763,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 })
                 .filter(Objects::nonNull)
                 .toList();
-        return new DrsDetail(deliveryUserId, personName, personMobile, deliveryBranchId, runDate, representativeDrsNumber(assignments), rows);
+        return new DrsDetail(deliveryUserId, personName, personMobile, deliveryBranchId, runDate, representativeDrsNumber(assignments), rows,
+                assignments.stream().map(DeliveryAssignment::getVendorId).filter(Objects::nonNull).findFirst().orElse(null));
     }
 
     /** {@code assignments} is already ordered newest-first (the repository query's own

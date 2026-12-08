@@ -186,6 +186,9 @@ public class ShipmentMovementController {
         }
         var result = shipmentService.assignOutForDelivery(request.shipmentIds(), request.deliveryUserId(),
                 request.deliveryPersonName(), request.deliveryPersonMobile(), request.vehicleId(), request.fuelCost(), request.deliveryCharge());
+        if (request.vendorId() != null) {
+            shipmentService.setDrsVendor(result.drsNumber(), request.vendorId());
+        }
         return ApiResponse.success(shipmentMapper.toResponse(result));
     }
 
