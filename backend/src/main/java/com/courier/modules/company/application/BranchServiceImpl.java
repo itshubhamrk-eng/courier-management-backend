@@ -488,6 +488,22 @@ public class BranchServiceImpl implements BranchService {
 
     @Override
     @Transactional
+    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    public Branch setDirectTransferAllowed(UUID id, boolean allowed) {
+        UUID companyId = requireCompany();
+        Branch branch = loadOrThrow(id, companyId);
+        if (branch.isDirectTransferAllowed() == allowed) {
+            return branch;
+        }
+        branch.setDirectTransferAllowed(allowed);
+        Branch saved = repository.save(branch);
+        auditService.record(AuditAction.BRANCH_UPDATED, ENTITY, saved.getId(),
+                Map.of("branchCode", saved.getBranchCode(), "directTransferAllowed", String.valueOf(allowed)));
+        return saved;
+    }
+
+    @Override
+    @Transactional
     @PreAuthorize(COMPANY_ADMIN_ONLY + " or hasAuthority('BRANCH_UPDATE')")
     public Branch deactivate(UUID id) {
         UUID companyId = requireCompany();

@@ -254,6 +254,12 @@ public class Branch extends CompanyOwnedEntity {
     @Builder.Default
     private BigDecimal odaChargeAmount = BigDecimal.ZERO.setScale(2);
 
+    /** Admin approval: a CP branch may send shipments directly to another CP (branch-to-branch
+     *  direct delivery) instead of only to a hub. Meaningless for other branch types. */
+    @Column(name = "direct_transfer_allowed", nullable = false)
+    @Builder.Default
+    private boolean directTransferAllowed = false;
+
     // ---------------------------------------------------------------- behaviour
 
     public static String normaliseCode(String code) {

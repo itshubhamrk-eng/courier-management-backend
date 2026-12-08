@@ -38,7 +38,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           @if (detail(); as d) {
             <p class="text-caption">
               @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
-              {{ userLabel(d) }} ({{ userContact(d) }}) · {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
+              {{ userLabel(d) }} ({{ userContact(d) }}) · From {{ branchLabel(d.deliveryBranchId) }} · {{ d.runDate }}
             </p>
           }
         </div>
@@ -48,6 +48,9 @@ import { branchLabel } from '@shared/utils/branch-label.util';
             @if (printCount()) {
               <app-button variant="stroked" icon="history" (pressed)="history()">Print History</app-button>
             }
+          }
+          @if (detail()?.drsNumber) {
+            <app-button variant="stroked" icon="manage_search" (pressed)="activity()">Activity Timeline</app-button>
           }
           <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
         </div>
@@ -206,4 +209,8 @@ export class DrsDetailPage implements OnInit {
   }
 
   back(): void { this.router.navigate(['/reports/drs']); }
+  activity(): void {
+    const n = this.detail()?.drsNumber;
+    if (n) this.router.navigate(['/activity', 'Drs', n], { queryParams: { label: n } });
+  }
 }

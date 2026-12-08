@@ -13,7 +13,11 @@ import java.util.UUID;
  */
 public interface BranchDirectoryPort {
 
-    record BranchRef(UUID branchId, UUID companyId, String branchType, boolean active) {
+    record BranchRef(UUID branchId, UUID companyId, String branchType, boolean active,
+                     boolean directTransferAllowed) {
+        public BranchRef(UUID branchId, UUID companyId, String branchType, boolean active) {
+            this(branchId, companyId, branchType, active, false);
+        }
     }
 
     /** The branch, if it exists within this company. Empty for a foreign or unknown id. */

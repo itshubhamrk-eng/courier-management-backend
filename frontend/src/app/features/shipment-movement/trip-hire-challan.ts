@@ -19,7 +19,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
-import { FlowType, Manifest, DispatchManifestResponse, Shipment } from '@core/models/shipment.model';
+import { FlowType, Manifest, DispatchManifestResponse, Shipment, VehicleType } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -168,7 +168,22 @@ import { branchLabel } from '@shared/utils/branch-label.util';
                 <app-input [control]="c('tollAmount')" type="number" label="Toll" placeholder="0.00" />
                 <app-input [control]="c('otherAmount')" type="number" label="Other Amount" placeholder="0.00" />
               </div>
-              @if (!vehicleOptions().length) { <p class="empty">No active vehicles — add one first.</p> }
+              <div class="newveh">
+                @if (!addingVehicle()) {
+                  <app-button variant="stroked" icon="add" (pressed)="addingVehicle.set(true)">Vehicle not found? Add vehicle</app-button>
+                } @else {
+                  <div class="grid2">
+                    <app-input [control]="newVehicleNumber" label="New Vehicle No." placeholder="e.g. MH12AB1234" [maxLength]="30" />
+                    <app-select [control]="newVehicleType" label="Vehicle Type" [options]="vehicleTypeOptions" />
+                  </div>
+                  <div class="df__bar">
+                    <app-button variant="stroked" icon="close" (pressed)="cancelAddVehicle()">Cancel</app-button>
+                    <app-button icon="check" [loading]="savingVehicle()" (pressed)="saveNewVehicle()">Save &amp; select vehicle</app-button>
+                  </div>
+                  <span class="fld__hint">Enter the vehicle number, then fill the fuel / advance / toll / other charges below as usual.</span>
+                }
+              </div>
+              @if (!vehicleOptions().length && !addingVehicle()) { <p class="empty">No active vehicles — use "Add vehicle" above.</p> }
               @if (!manifestShipments().length && !loadingShipments()) { <p class="empty">No shipments left on this manifest — cannot dispatch.</p> }
               <div class="df__bar">
                 <app-button type="submit" icon="outbound" [loading]="dispatching()" [disabled]="!manifestShipments().length">Dispatch</app-button>
@@ -319,6 +334,12 @@ export class TripHireChallan implements OnInit, OnDestroy {
    *  the driver collects on delivery, not freight owed on the trip itself, so it's excluded. */
   readonly topayModeIds = signal<Set<string>>(new Set());
   readonly vehicleOptions = signal<SelectOption[]>([]);
+  readonly addingVehicle = signal(false);
+  readonly savingVehicle = signal(false);
+  readonly newVehicleNumber = new FormControl('', [Validators.required, Validators.maxLength(30)]);
+  readonly newVehicleType = new FormControl<string>('TRUCK', Validators.required);
+  readonly vehicleTypeOptions: SelectOption[] = ['TRUCK', 'TEMPO', 'PICKUP', 'VAN', 'AUTO', 'BIKE', 'SCOOTER', 'OTHER']
+    .map((t) => ({ value: t, label: t.charAt(0) + t.slice(1).toLowerCase() }));
   readonly driverOptions = signal<SelectOption[]>([]);
   readonly openManifests = signal<Manifest[]>([]);
   readonly loadingManifests = signal(true);
@@ -600,6 +621,33 @@ export class TripHireChallan implements OnInit, OnDestroy {
       error: (e: HttpErrorResponse) => {
         this.overrideSaving.set(false);
         this.notify.error(e.error?.message ?? 'Could not override status.');
+      }
+    });
+  }
+
+  cancelAddVehicle(): void {
+    this.addingVehicle.set(false);
+    this.newVehicleNumber.reset('');
+  }
+
+  saveNewVehicle(): void {
+    const number = (this.newVehicleNumber.value ?? '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!number) { this.newVehicleNumber.markAsTouched(); return; }
+    this.savingVehicle.set(true);
+    this.vehicleService.create({
+      vehicleNumber: number, vehicleType: this.newVehicleType.value as VehicleType
+    }).subscribe({
+      next: (v) => {
+        this.savingVehicle.set(false);
+        this.vehicleOptions.update((o) => [...o, { value: v.id, label: v.vehicleNumber }]);
+        this.form.patchValue({ vehicleId: v.id });
+        this.cancelAddVehicle();
+        this.notify.success(`Vehicle ${v.vehicleNumber} added and selected.`);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.savingVehicle.set(false);
+        this.notify.error(e.status === 409 ? (e.error?.message ?? 'Vehicle number already exists.')
+          : (e.error?.message ?? 'Could not add vehicle.'));
       }
     });
   }

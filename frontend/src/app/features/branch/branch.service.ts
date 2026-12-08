@@ -38,6 +38,9 @@ export class BranchService {
 
   // ---- lifecycle + assignment (idempotent / own endpoints) -----------------
   activate(id: string) { return this.api.patch<BranchResponse>(`${API.branches}/${id}/activate`, {}); }
+  setDirectTransfer(id: string, allowed: boolean) {
+    return this.api.patch<BranchResponse>(`${API.branches}/${id}/direct-transfer?allowed=${allowed}`, {});
+  }
   deactivate(id: string) { return this.api.patch<BranchResponse>(`${API.branches}/${id}/deactivate`, {}); }
   /** Set (or clear, with null) the branch manager — a company user. */
   assignManager(id: string, managerId: string | null) {

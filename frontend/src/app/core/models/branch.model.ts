@@ -29,6 +29,7 @@ export interface Branch {
   postalCode?: string | null;
   managerId?: string | null;
   assignedHubId?: string | null;
+  directTransferAllowed?: boolean;
   mobile?: string | null;
   /** First + last name of the branch's own user (its BRANCH_MANAGER account). */
   branchUserName?: string | null;
@@ -87,6 +88,8 @@ export interface BranchResponse {
   deliveryCommissionMinWeightKg: number;
   /** ODA charge credited to this branch's wallet per delivered shipment that carries an ODA charge. */
   odaChargeAmount: number;
+  /** Admin approval: this CP may send shipments directly to another CP (not only to a hub). */
+  directTransferAllowed?: boolean;
   createdBy?: string | null;
   createdDate?: string | null;
   updatedBy?: string | null;

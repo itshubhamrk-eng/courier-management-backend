@@ -70,10 +70,24 @@ public class PublicTrackingServiceImpl implements PublicTrackingService {
     private final FileStoragePort fileStoragePort;
     private final PublicTrackVerificationLimiter verificationLimiter;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.shared.activity.application.EntityActivityRecorder activity;
+
+    private void trackedBy(Shipment shipment, String action, String how) {
+        if (activity != null) {
+            activity.recordOncePer(java.time.Duration.ofMinutes(10),
+                    com.courier.shared.activity.application.EntityActivityRecorder.SHIPMENT, shipment.getId(), action,
+                    "Shipment " + shipment.getShipmentNumber() + " tracked on the public page (" + how + ")",
+                    java.util.Map.of("trackingNumber", shipment.getTrackingNumber(), "via", "PUBLIC_TRACKING_PAGE"),
+                    shipment.getCompanyId());
+        }
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PublicTrackResponse track(String number) {
         Shipment shipment = findShipment(number);
+        trackedBy(shipment, "SHIPMENT_TRACKED", "status");
 
         var timeline = shipmentStatusHistoryRepository.findAllByShipmentIdOrderByChangedAtAsc(shipment.getId())
                 .stream()
@@ -91,6 +105,7 @@ public class PublicTrackingServiceImpl implements PublicTrackingService {
     public PublicTrackDetailResponse verifyAndGetDetail(String number, String phoneLast4) {
         Shipment shipment = findShipment(number);
         verifyPhone(shipment, phoneLast4);
+        trackedBy(shipment, "SHIPMENT_TRACKED_DETAIL", "details after phone verification");
 
         UUID companyId = shipment.getCompanyId();
         String currentLocation = resolveCurrentLocation(shipment, companyId);

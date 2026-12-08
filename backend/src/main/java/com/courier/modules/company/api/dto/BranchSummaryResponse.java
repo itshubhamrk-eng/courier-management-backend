@@ -21,6 +21,7 @@ public record BranchSummaryResponse(
         Instant createdDate, Long version,
         BigDecimal gstPercentage, UUID assignedHubId,
         String mobile,
-        String branchUserName
+        String branchUserName,
+        boolean directTransferAllowed
 ) {
 }

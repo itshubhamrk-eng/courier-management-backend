@@ -9,6 +9,8 @@ import { Manifest, Shipment } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { NotificationService } from '@core/services/notification.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 
 /**
  * One open manifest's own card: heading (manifest number, lane, total weight, total
@@ -40,6 +42,9 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
         <div>
           <strong>{{ manifest().manifestNumber }}</strong>
           <span class="text-caption">{{ fromLabel() }} → {{ toLabel() }}</span>
+          @if (isAdmin) {
+            <a class="text-caption" [routerLink]="['/activity', 'Manifest', manifest().id]" [queryParams]="{ label: manifest().manifestNumber }"> · Activity Timeline</a>
+          }
         </div>
         <div class="mh__stats">
           <div class="stat"><span class="stat__value">{{ totalWeight() }} kg</span><span class="stat__label">Total Weight</span></div>
@@ -115,6 +120,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
   `]
 })
 export class ManifestCard implements OnInit {
+  protected readonly isAdmin = inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN]);
   private readonly manifestService = inject(ManifestService);
   private readonly notify = inject(NotificationService);
   private readonly confirm = inject(DialogService);

@@ -122,6 +122,18 @@ public class ShipmentController {
         return ApiResponse.success(mapper.toResponse(shipmentService.preview(mapper.toCommand(request))));
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.shared.activity.application.EntityActivityRecorder activity;
+
+    /** Who looked at this shipment — one entry per person per 10 minutes, so refreshes do not flood the timeline. */
+    private void trackedBy(Shipment shipment, String action, String how) {
+        if (activity != null) {
+            activity.recordOncePer(java.time.Duration.ofMinutes(10),
+                    com.courier.shared.activity.application.EntityActivityRecorder.SHIPMENT, shipment.getId(), action,
+                    "Shipment " + shipment.getShipmentNumber() + " " + how, null, shipment.getCompanyId());
+        }
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update a shipment",
             description = "Full replacement, only while the shipment is still `BOOKED`. "
@@ -178,6 +190,7 @@ public class ShipmentController {
     @Operation(summary = "Fetch a shipment", description = "Includes its item grid.")
     public ApiResponse<ShipmentResponse> get(@PathVariable UUID id) {
         Shipment shipment = shipmentService.getById(id);
+        trackedBy(shipment, "SHIPMENT_VIEWED", "opened");
         return ApiResponse.success(mapper.toResponse(shipment, shipmentService.getItems(id),
                 shipmentService.getDeliveryAssignment(id), shipmentService.getAssets(id),
                 shipmentService.getEwayBill(id).orElse(null)));
@@ -189,6 +202,7 @@ public class ShipmentController {
                     + "`/shipments/{x}` route.")
     public ApiResponse<ShipmentResponse> getByTrackingNumber(@PathVariable String trackingNumber) {
         Shipment shipment = shipmentService.getByTrackingNumber(trackingNumber);
+        trackedBy(shipment, "SHIPMENT_TRACKED", "looked up by " + trackingNumber);
         return ApiResponse.success(mapper.toResponse(shipment, shipmentService.getItems(shipment.getId()),
                 shipmentService.getDeliveryAssignment(shipment.getId()), shipmentService.getAssets(shipment.getId()),
                 shipmentService.getEwayBill(shipment.getId()).orElse(null)));
@@ -205,6 +219,7 @@ public class ShipmentController {
         List<String> numbers = new LinkedHashSet<>(request.numbers().stream().map(String::trim).toList())
                 .stream().toList();
         List<Shipment> matches = shipmentService.bulkTrack(numbers);
+        matches.forEach(m -> trackedBy(m, "SHIPMENT_TRACKED", "bulk tracking of " + numbers.size() + " number(s)"));
         List<UUID> ids = matches.stream().map(Shipment::getId).toList();
         Map<UUID, BigDecimal> netAmounts = shipmentService.netAmountsFor(ids);
         Map<UUID, com.courier.modules.shipment.domain.ShipmentCharge> charges = shipmentService.chargesFor(ids);

@@ -78,6 +78,7 @@ import com.courier.modules.support.domain.TicketCategory;
 import com.courier.modules.support.domain.TicketPriority;
 import com.courier.shared.activity.application.ActivityContext;
 import com.courier.shared.audit.application.AuditService;
+import com.courier.shared.activity.application.EntityActivityRecorder;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.domain.TimeOrderedUuid;
@@ -195,6 +196,73 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator applicableChargesCalculator;
 
     private final AuditService auditService;
+
+    /** Per-record activity trail (who/when/where + old/new). Optional so unit tests that build
+     *  this service by hand keep working; null simply means "do not record". */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EntityActivityRecorder activity;
+
+    private void trail(String entityType, UUID entityId, String action, String description,
+                       Map<String, Object> oldValue, Map<String, Object> newValue) {
+        if (activity != null && entityId != null) {
+            activity.record(entityType, entityId, action, description, oldValue, newValue);
+        }
+    }
+
+    private void trailDrs(String drsNumber, String action, String description,
+                          Map<String, Object> oldValue, Map<String, Object> newValue) {
+        if (activity != null && drsNumber != null) {
+            activity.recordDrs(drsNumber, action, description, oldValue, newValue);
+        }
+    }
+
+    /** The shipment fields (and money columns) an edit can change, for before/after comparison. */
+    private Map<String, Object> snapshot(Shipment s, ShipmentCharge c) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("senderName", s.getSenderName());
+        m.put("senderAddress", s.getSenderAddress());
+        m.put("senderContact", s.getSenderContact());
+        m.put("receiverName", s.getReceiverName());
+        m.put("receiverAddress", s.getReceiverAddress());
+        m.put("receiverContact", s.getReceiverContact());
+        m.put("pickupPincode", s.getPickupPincode());
+        m.put("deliveryPincode", s.getDeliveryPincode());
+        m.put("serviceTypeId", s.getServiceTypeId());
+        m.put("packageTypeId", s.getPackageTypeId());
+        m.put("paymentModeId", s.getPaymentModeId());
+        m.put("shipmentType", s.getShipmentType());
+        m.put("bookingDate", s.getBookingDate());
+        m.put("actualWeight", s.getActualWeight());
+        m.put("chargeableWeight", s.getChargeableWeight());
+        m.put("declaredValue", s.getDeclaredValue());
+        m.put("numberOfPackages", s.getNumberOfPackages());
+        m.put("invoiceValue", s.getInvoiceValue());
+        m.put("deliveryType", s.getDeliveryType());
+        m.put("remarks", s.getRemarks());
+        if (c != null) {
+            m.put("freight", c.getFreight());
+            m.put("ratePerKg", c.getRatePerKgOverride());
+            m.put("otherCharges", c.getOtherCharges());
+            m.put("odaCharge", c.getOdaCharge());
+            m.put("gstAmount", c.getGstAmount());
+            m.put("netAmount", c.getNetAmount());
+        }
+        return m;
+    }
+
+    private Map<String, Object> snapshot(Shipment s, UUID companyId) {
+        return snapshot(s, chargeRepository.findByShipmentIdWithinCompany(s.getId(), companyId).orElse(null));
+    }
+
+    /** Records one "what changed" event if anything did — field by field, old and new. */
+    private void trailChange(Shipment s, String action, String description,
+                             Map<String, Object> before, Map<String, Object> after) {
+        Map<String, Map<String, Object>> d = EntityActivityRecorder.diff(before, after);
+        if (!d.get("new").isEmpty()) {
+            trail(EntityActivityRecorder.SHIPMENT, s.getId(), action,
+                    description + " " + s.getShipmentNumber(), d.get("old"), d.get("new"));
+        }
+    }
     private final ApplicationEventPublisher eventPublisher;
     private final FileStoragePort fileStoragePort;
     private final ShipmentAssetRepository shipmentAssetRepository;
@@ -486,6 +554,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Shipment %s can only be edited while BOOKED."
                     .formatted(shipment.getShipmentNumber()));
         }
+        Map<String, Object> before = snapshot(shipment, companyId);
 
         // Charges are an admin-only edit after booking: anyone else's edit keeps every charge
         // input exactly as booked (and the admin's Rate/KG, if any) and only re-derives from
@@ -588,6 +657,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 command.invoiceValue());
 
+        trailChange(saved, "SHIPMENT_EDITED", "Shipment edited:", before, snapshot(saved, companyId));
         log.info("Shipment {} ({}) updated in company {} by {}", saved.getShipmentNumber(),
                 saved.getId(), companyId, currentActor());
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, saved.getId(),
@@ -623,6 +693,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("ShipmentCharge", id));
         BigDecimal[] w = planWeight(shipment, actualWeight);
         ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
+        Map<String, Object> before = snapshot(shipment, stored);
 
         BigDecimal previousNet = stored.getNetAmount();
         BigDecimal previousWeight = shipment.getChargeableWeight();
@@ -646,6 +717,8 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         log.info("Shipment {} ({}) weight/rate edited (weight {}, Rate/KG {}) by {}", shipment.getShipmentNumber(), id,
                 w[1], recalculated.getRatePerKgOverride(), currentActor());
+        trailChange(shipment, "SHIPMENT_WEIGHT_RATE_CHANGED", "Weight / Rate per kg changed:", before,
+                snapshot(shipment, stored));
         Map<String, Object> audit = new java.util.HashMap<>();
         audit.put("shipmentNumber", shipment.getShipmentNumber());
         audit.put("ratePerKg", String.valueOf(recalculated.getRatePerKgOverride()));
@@ -780,6 +853,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             direction = "refunded";
         }
 
+        Map<String, Object> beforePm = snapshot(shipment, stored);
         copyChargeValues(recalculated, stored);
         chargeRepository.save(stored);
         shipment.setPaymentModeChangedFromId(current.getId());
@@ -788,6 +862,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setPaymentModeId(target.getId());
         Shipment saved = shipmentRepository.save(shipment);
 
+        trailChange(saved, "SHIPMENT_PAYMENT_MODE_CHANGED", "Payment mode changed (" + current.getName() + " -> "
+                + target.getName() + ", wallet " + direction + "):", beforePm, snapshot(saved, stored));
         log.info("Shipment {} ({}) payment mode {} -> {} by {}, wallet {}", saved.getShipmentNumber(), id,
                 current.getName(), target.getName(), currentActor(), direction);
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, id,
@@ -1944,6 +2020,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment saved = shipmentRepository.save(shipment);
         appendHistory(saved, companyId, previous, ShipmentStatus.OUT_FOR_DELIVERY, "DRS",
                 shipment.getDeliveryBranchId(), saved.getManifestId(), null);
+        trailDrs(drsNumber, "DRS_SHIPMENT_ADDED",
+                "DRS " + drsNumber + ": shipment " + saved.getShipmentNumber() + " assigned to " + personName,
+                null, Map.of("drsNumber", drsNumber, "shipmentNumber", saved.getShipmentNumber(),
+                        "deliveryPerson", String.valueOf(personName), "deliveryUserId", String.valueOf(deliveryUserId)));
         auditService.record(AuditAction.SHIPMENT_OUT_FOR_DELIVERY_ASSIGNED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "deliveryUserId", String.valueOf(deliveryUserId),
                         "deliveryPerson", String.valueOf(personName)));
@@ -2064,6 +2144,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.remarks() == null || command.remarks().isBlank()
                         ? "Delivered to " + command.receiverName() : command.remarks().trim(),
                 shipment.getDeliveryBranchId(), saved.getManifestId(), null);
+        if (assignment.getDrsNumber() != null) {
+            trailDrs(assignment.getDrsNumber(), "DRS_SHIPMENT_DELIVERED",
+                    "DRS " + assignment.getDrsNumber() + ": shipment " + saved.getShipmentNumber()
+                            + " delivered to " + command.receiverName(),
+                    null, Map.of("drsNumber", assignment.getDrsNumber(), "shipmentNumber", saved.getShipmentNumber(),
+                            "receiverName", String.valueOf(command.receiverName())));
+        }
         auditService.record(AuditAction.SHIPMENT_DELIVERED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "receiverName", command.receiverName()));
         eventPublisher.publishEvent(new ShipmentEvent.Delivered(saved.getId(), companyId, Instant.now()));
@@ -2172,6 +2259,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 : "Delivery attempt %d of %d failed: %s".formatted(attemptNo, MAX_DELIVERY_ATTEMPTS, reasonText);
         appendHistory(saved, companyId, previous, next, history,
                 saved.getCurrentLocationId(), saved.getManifestId(), null);
+        if (assignment.getDrsNumber() != null) {
+            trailDrs(assignment.getDrsNumber(),
+                    rto ? "DRS_SHIPMENT_RETURNED" : "DRS_SHIPMENT_FAILED",
+                    "DRS " + assignment.getDrsNumber() + ": shipment " + saved.getShipmentNumber() + " — " + history,
+                    null, Map.of("drsNumber", assignment.getDrsNumber(), "shipmentNumber", saved.getShipmentNumber(),
+                            "reason", command.reason().name()));
+        }
         auditService.record(rto ? AuditAction.SHIPMENT_RETURNED_TO_ORIGIN : AuditAction.SHIPMENT_DELIVERY_FAILED,
                 ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "attemptNo", String.valueOf(attemptNo),
@@ -2302,6 +2396,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .build();
         entry.setCompanyId(companyId);
         historyRepository.save(entry);
+        trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "STATUS_MANUAL_OVERRIDE",
+                "Shipment " + shipment.getShipmentNumber() + " status manually overridden: " + reason,
+                Map.of("status", String.valueOf(previous)), Map.of("status", status.name(), "reason", reason));
     }
 
     /**
@@ -3214,6 +3311,23 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .build();
         entry.setCompanyId(companyId);
         historyRepository.save(entry);
+
+        Map<String, Object> oldStatus = new java.util.LinkedHashMap<>();
+        oldStatus.put("status", previous == null ? null : previous.name());
+        Map<String, Object> newStatus = new java.util.LinkedHashMap<>();
+        newStatus.put("status", status.name());
+        newStatus.put("remarks", remarks);
+        newStatus.put("branchId", branchId);
+        newStatus.put("manifestId", manifestId);
+        newStatus.put("vehicleId", vehicleId);
+        trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "STATUS_" + status.name(),
+                "Shipment " + shipment.getShipmentNumber() + " " + status.name().replace('_', ' ').toLowerCase()
+                        + (remarks == null || remarks.isBlank() ? "" : " — " + remarks), oldStatus, newStatus);
+        if (manifestId != null) {
+            trail(EntityActivityRecorder.MANIFEST, manifestId, "SHIPMENT_" + status.name(),
+                    "Shipment " + shipment.getShipmentNumber() + " " + status.name().replace('_', ' ').toLowerCase(),
+                    oldStatus, Map.of("shipmentNumber", shipment.getShipmentNumber(), "status", status.name()));
+        }
     }
 
     /**

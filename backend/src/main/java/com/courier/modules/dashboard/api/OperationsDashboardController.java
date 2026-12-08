@@ -48,7 +48,9 @@ public class OperationsDashboardController {
             @PathVariable OperationsStage stage,
             @RequestParam(required = false) UUID branchId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ApiResponse.success(service.detail(stage, branchId, from, to));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "false") boolean all) {
+        return ApiResponse.success(all ? service.detail(stage, branchId, from, to, true)
+                : service.detail(stage, branchId, from, to));
     }
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -39,7 +40,8 @@ interface LrRow extends LrCard { branch: string; }
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
           @if (from() || to()) { <button type="button" class="clear" (click)="clear()">Clear</button> }
           <a class="link" routerLink="/reports/operations-dashboard">← Operations Dashboard</a>
-          <app-button variant="stroked" icon="download" [disabled]="!summary()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [disabled]="!summary()" (pressed)="exportCsv()">Export Counts</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exportingShipments()" [disabled]="!summary()" (pressed)="exportShipments()">Export Shipments</app-button>
         </div>
       </header>
 
@@ -174,6 +176,7 @@ export class BranchOperationsReport implements OnInit {
   protected readonly rows = signal<LrRow[]>([]);
   protected readonly truncated = signal(false);
   protected readonly detailLoading = signal(false);
+  protected readonly exportingShipments = signal(false);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Branch Operations Report' }]);
@@ -225,6 +228,37 @@ export class BranchOperationsReport implements OnInit {
   onFrom(e: Event): void { this.from.set((e.target as HTMLInputElement).value); this.load(); }
   onTo(e: Event): void { this.to.set((e.target as HTMLInputElement).value); this.load(); }
   clear(): void { this.from.set(''); this.to.set(''); this.load(); }
+
+  /** Every shipment behind every count (no 100-per-branch cap), one row each, with the stage and
+   *  branch totals alongside so the Excel sheet carries the counts too. */
+  exportShipments(): void {
+    const s = this.summary();
+    if (!s) { return; }
+    this.exportingShipments.set(true);
+    const q = { ...this.dateQuery(), all: 'true' };
+    const stages = s.stages.filter((st) => st.count > 0);
+    (stages.length ? forkJoin(stages.map((st) => this.api.get<StageDetail>(`${API.operationsDashboard}/${st.stage}/shipments`, q))) : of([] as StageDetail[]))
+      .subscribe({
+        next: (details) => {
+          const header = ['stage', 'stageCount', 'branch', 'branchCount', 'shipmentNumber', 'trackingNumber', 'bookingDate',
+            'fromCity', 'toCity', 'sender', 'receiver', 'quantity', 'status'];
+          const lines: (string | number)[][] = [];
+          for (const d of details) {
+            for (const g of d.groups) {
+              for (const l of g.lrs) {
+                lines.push([d.label, d.total, g.branchName, g.count, l.shipmentNumber, l.trackingNumber, l.bookingDate,
+                  l.fromCity ?? '', l.toCity ?? '', l.senderName ?? '', l.receiverName ?? '',
+                  l.numberOfPackages ?? '', l.status.split('_').join(' ')]);
+              }
+            }
+          }
+          downloadCsv(`branch-operations-shipments-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [11]);
+          this.exportingShipments.set(false);
+          this.notify.info(`Exported ${lines.length} shipment row(s) across ${stages.length} stage(s).`);
+        },
+        error: () => { this.exportingShipments.set(false); this.notify.error('Export failed.'); }
+      });
+  }
 
   exportCsv(): void {
     const s = this.summary();

@@ -97,6 +97,9 @@ public interface BranchService {
 
     Branch activate(UUID id);
 
+    /** Admin approval for a CP branch to transfer shipments directly to another CP. */
+    Branch setDirectTransferAllowed(UUID id, boolean allowed);
+
     Branch deactivate(UUID id);
 
     Branch assignManager(UUID id, UUID managerId);

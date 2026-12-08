@@ -96,7 +96,7 @@ public class BranchMapper {
                 new BranchUserResponse(created.userId(), created.userEmail(),
                         created.temporaryPassword(), created.assignedAsManager(),
                         created.branchManagerRoleId(), created.branchManagerRoleCode()),
-                branch.branchUserName());
+                branch.branchUserName(), branch.directTransferAllowed());
     }
 
     public BranchResponse toResponse(Branch b) {
@@ -116,7 +116,7 @@ public class BranchMapper {
                 b.getDrsChargePerQty(),
                 b.getDeliveryCommissionRatePerKg(), b.getDeliveryCommissionMinWeightKg(), b.getOdaChargeAmount(),
                 b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion(),
-                null, userNames.forBranch(b.getId()));
+                null, userNames.forBranch(b.getId()), b.isDirectTransferAllowed());
     }
 
     public BranchSummaryResponse toSummary(Branch b) {
@@ -137,6 +137,6 @@ public class BranchMapper {
                 b.getCity(), b.getState(), b.getPostalCode(), b.getManagerId(),
                 b.isAllowBooking(), b.isAllowDelivery(),
                 b.getCreatedAt(), b.getVersion(), b.getGstPercentage(), b.getAssignedHubId(), b.getMobile(),
-                branchUserName);
+                branchUserName, b.isDirectTransferAllowed());
     }
 }

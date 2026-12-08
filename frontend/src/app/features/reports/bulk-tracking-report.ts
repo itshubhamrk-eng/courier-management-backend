@@ -30,11 +30,11 @@ const MAX_NUMBERS = 200;
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Bulk Shipment Tracking</h1>
-          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} tracking or shipment numbers, comma or newline separated.</p></div>
+          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} tracking or shipment numbers — copy a column from Excel and paste it, one number per row. No commas needed.</p></div>
       </header>
 
       <div class="input-card app-card">
-        <textarea rows="4" placeholder="e.g. AWB1234567, SHP-000123, AWB1234568"
+        <textarea rows="4" placeholder="Paste a column from Excel here (one number per line)"
                   [(ngModel)]="rawInput" (keydown.control.enter)="track()"></textarea>
         <div class="input-actions">
           <span class="text-caption">{{ parsedCount() }} number(s) entered @if (parsedCount() > MAX_NUMBERS) { <span class="over">— max {{ MAX_NUMBERS }}</span> }</span>
@@ -141,8 +141,10 @@ export class BulkTrackingReport implements OnInit {
 
   private parsedNumbers(): string[] {
     const seen = new Set<string>();
-    for (const n of this.rawInput.split(/[\s,]+/)) {
-      const trimmed = n.trim();
+    // Excel columns paste as one number per line (cells with odd characters arrive quoted);
+    // commas, semicolons, tabs and spaces still work as separators too.
+    for (const n of this.rawInput.split(/[\s,;]+/)) {
+      const trimmed = n.replace(/^["'\u201c\u201d\u2018\u2019]+|["'\u201c\u201d\u2018\u2019]+$/g, '').replace(/[\u200b\ufeff]/g, '').trim();
       if (trimmed) seen.add(trimmed);
     }
     return [...seen];

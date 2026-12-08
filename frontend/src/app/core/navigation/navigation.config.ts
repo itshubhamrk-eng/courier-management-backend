@@ -360,6 +360,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'operations-dashboard', title: 'Operations Dashboard', icon: 'monitoring', route: '/reports/operations-dashboard', permission: 'REPORT_READ', roles: COMPANY_ONLY },
       { id: 'branch-operations-report', title: 'Branch Operations Report', icon: 'table_view', route: '/reports/branch-operations', permission: 'REPORT_READ', roles: COMPANY_ONLY },
       { id: 'booking-report', title: 'Booking Report', icon: 'summarize', route: '/reports/bookings', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
+      { id: 'shipment-summary-report', title: 'Shipment Summary Report', icon: 'list_alt', route: '/reports/shipment-summary', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'delivery-report', title: 'Delivery Report', icon: 'local_shipping', route: '/reports/deliveries', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'commission-report', title: 'Commission Report', icon: 'payments', route: '/reports/commissions', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'commission-credit-report', title: 'Commission Credit Report', icon: 'price_check', route: '/reports/commission-credit', permission: 'REPORT_READ', roles: SHIPMENT_READERS },

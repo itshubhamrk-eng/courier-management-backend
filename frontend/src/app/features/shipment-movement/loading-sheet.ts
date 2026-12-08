@@ -57,8 +57,12 @@ import { branchLabel } from '@shared/utils/branch-label.util';
       <app-card title="Create Manifest Creation" subtitle="Send to a hub or to a branch, select the booked shipments, then create the sheet.">
         <div class="mode-toggle">
           <app-button [variant]="mode() === 'hub' ? 'primary' : 'stroked'" (pressed)="setMode('hub')">Send to Hub</app-button>
-          <app-button [variant]="mode() === 'branch' ? 'primary' : 'stroked'" (pressed)="setMode('branch')">Send to Branch</app-button>
-          <app-button [variant]="mode() === 'vendor' ? 'primary' : 'stroked'" (pressed)="setMode('vendor')">Send to Vendor</app-button>
+          @if (!isCp() || directTransferAllowed()) {
+            <app-button [variant]="mode() === 'branch' ? 'primary' : 'stroked'" (pressed)="setMode('branch')">{{ isCp() ? 'Send to CP' : 'Send to Branch' }}</app-button>
+          }
+          @if (!isCp()) {
+            <app-button [variant]="mode() === 'vendor' ? 'primary' : 'stroked'" (pressed)="setMode('vendor')">Send to Vendor</app-button>
+          }
           @if (atHub()) {
             <app-button [variant]="mode() === 'lane' ? 'primary' : 'stroked'" (pressed)="setMode('lane')">By Delivery Branch (crossing hub)</app-button>
           }
@@ -67,7 +71,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           @if (mode() === 'hub') {
             <app-autocomplete [control]="c('deliveryBranchId')" label="Hub" [options]="hubOptions()" placeholder="Search hub…" />
             @if (!hubOptions().length) { <p class="empty">No hub branch exists yet.</p> }
-            @else if (!assignedHubId()) { <p class="text-caption">No hub is assigned to your branch — pick one here, or assign one under Masters › Assign Hub to Branch.</p> }
+            @else if (!assignedHubId()) { <p class="text-caption">No hub is assigned to your branch — the Pune hub is selected by default; change it here if needed, or assign one under Masters › Assign Hub to Branch.</p> }
             @else if (!assignedHubUsable()) { <p class="text-caption">Your branch's assigned hub is inactive — pick another hub here, or reassign under Masters › Assign Hub to Branch.</p> }
             <p class="text-caption">Pick a hub, then select the shipments to send. They go to the hub first; the hub scans in the Manifest Finalization, then creates a Manifest Creation or DRS from there.</p>
           } @else if (mode() === 'vendor') {
@@ -209,6 +213,10 @@ export class LoadingSheet implements OnInit {
   readonly assignedHubId = signal<string | null>(null);
   readonly hubIds = signal<Set<string>>(new Set());
   readonly vendorIds = signal<Set<string>>(new Set());
+  readonly cpIds = signal<Set<string>>(new Set());
+  /** A Channel Partner only sends to a hub — unless an admin approved direct CP-to-CP transfer. */
+  readonly isCp = computed(() => !!this.myBranchId && this.cpIds().has(this.myBranchId));
+  readonly directTransferAllowed = signal(false);
   protected readonly vendorOptions = computed<SelectOption[]>(() =>
     this.allBranchOptions().filter((o) => this.vendorIds().has(o.value) && o.value !== this.myBranchId));
   protected readonly hubOptions = computed<SelectOption[]>(() =>
@@ -224,7 +232,7 @@ export class LoadingSheet implements OnInit {
    *  own data: nothing has decided a branch for these shipments yet, so any branch is a
    *  valid destination. */
   protected readonly assignableBranchOptions = computed<SelectOption[]>(() =>
-    this.allBranchOptions().filter((o) => o.value !== this.myBranchId));
+    this.allBranchOptions().filter((o) => o.value !== this.myBranchId && (!this.isCp() || this.cpIds().has(o.value))));
 
   /** Send-to-Branch mode: city filter first, then only that city's branches. */
   readonly cityControl = new FormControl<string | null>(null);
@@ -270,6 +278,8 @@ export class LoadingSheet implements OnInit {
       this.branchCities.set(new Map(list.filter((b) => !!b.city).map((b) => [b.id, b.city!.trim()])));
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
       this.vendorIds.set(new Set(list.filter((b) => b.branchType === 'PICKUP_DELIVERY_PARTNER').map((b) => b.id)));
+      this.cpIds.set(new Set(list.filter((b) => b.branchType === 'CP').map((b) => b.id)));
+      this.directTransferAllowed.set(!!list.find((b) => b.id === this.myBranchId)?.directTransferAllowed);
       this.branchAssignedHub = new Map(list.map((b) => [b.id, b.assignedHubId ?? null]));
       this.assignedHubId.set(list.find((b) => b.id === this.myBranchId)?.assignedHubId ?? null);
       this.branchNames.set(new Map(list.map((b) =>
@@ -315,11 +325,14 @@ export class LoadingSheet implements OnInit {
   /** Hub mode is the default: preselects this branch's assigned hub (if it has one and it is
    *  still a pickable hub). */
   private applyAssignedHub(): void {
-    const hubId = this.assignedHubId();
-    if (this.mode() === 'hub' && hubId && !this.c('deliveryBranchId').value
-        && this.hubOptions().some((o) => o.value === hubId)) {
-      this.createForm.get('deliveryBranchId')!.setValue(hubId);
-    }
+    if (this.mode() !== 'hub' || this.c('deliveryBranchId').value) return;
+    const hubs = this.hubOptions();
+    const assigned = this.assignedHubId();
+    // Assigned hub first; otherwise the Pune hub (the company's main hub), or the only hub there is.
+    const pick = hubs.find((o) => o.value === assigned)
+      ?? hubs.find((o) => /pune/i.test(o.label))
+      ?? (hubs.length === 1 ? hubs[0] : undefined);
+    if (pick) this.createForm.get('deliveryBranchId')!.setValue(pick.value);
   }
 
   protected c(name: string): FormControl { return this.createForm.get(name) as FormControl; }

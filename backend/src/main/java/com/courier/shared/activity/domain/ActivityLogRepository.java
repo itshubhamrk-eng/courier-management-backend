@@ -15,6 +15,10 @@ import java.util.UUID;
 public interface ActivityLogRepository
         extends JpaRepository<ActivityLog, UUID>, JpaSpecificationExecutor<ActivityLog> {
 
+    boolean existsByEntityTypeAndEntityIdAndActionAndUsernameAndIpAddressAndOccurredAtAfter(
+            String entityType, String entityId, String action, String username, String ipAddress,
+            java.time.Instant after);
+
     /** Recent activities for the User Activity screen — bounded by {@code pageable}'s size. */
     Page<ActivityLog> findByCompanyIdAndUserIdOrderByOccurredAtDesc(UUID companyId, UUID userId, Pageable pageable);
 

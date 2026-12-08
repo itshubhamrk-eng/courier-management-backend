@@ -22,6 +22,7 @@ interface BranchSummary {
   postalCode: string;
   gstPercentage: number;
   assignedHubId?: string | null;
+  directTransferAllowed?: boolean;
   /** First + last name of the branch's own user. */
   branchUserName?: string | null;
 }

@@ -13,5 +13,11 @@ public interface OperationsDashboardService {
     OperationsSummaryResponse summary(UUID branchId, LocalDate from, LocalDate to);
 
     /** LR cards of one stage grouped by branch. */
-    OperationsStageDetailResponse detail(OperationsStage stage, UUID branchId, LocalDate from, LocalDate to);
+    default OperationsStageDetailResponse detail(OperationsStage stage, UUID branchId, LocalDate from, LocalDate to) {
+        return detail(stage, branchId, from, to, false);
+    }
+
+    /** {@code uncapped} lifts the per-branch LR card cap — the report's Excel export needs every shipment. */
+    OperationsStageDetailResponse detail(OperationsStage stage, UUID branchId, LocalDate from, LocalDate to,
+                                         boolean uncapped);
 }

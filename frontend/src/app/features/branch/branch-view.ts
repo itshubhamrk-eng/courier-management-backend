@@ -38,6 +38,12 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
           <app-branch-summary-card [branch]="branch()!" [managerName]="managerName()" />
           <div class="bv__actions">
             <app-button variant="stroked" icon="support_agent" (pressed)="raiseTicket()">Raise Ticket</app-button>
+            @if (can().approveTransfer && branch()!.branchType === 'CP') {
+              <app-button [variant]="branch()!.directTransferAllowed ? 'primary' : 'stroked'" icon="swap_horiz"
+                          [loading]="transferSaving()" (pressed)="toggleDirectTransfer()">
+                CP-to-CP transfer: {{ branch()!.directTransferAllowed ? 'ON' : 'OFF' }}
+              </app-button>
+            }
             @if (can().update) { <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button> }
             @if (hasMenu()) {
               <button class="kebab" [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
@@ -169,8 +175,10 @@ export class BranchView implements OnInit {
 
   readonly can = computed(() => ({
     update: this.perms.canAccess({ roles: UPDATERS, permissions: ['BRANCH_UPDATE'] }),
-    delete: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_DELETE'] })
+    delete: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_DELETE'] }),
+    approveTransfer: this.perms.canAccess({ roles: WRITERS })
   }));
+  readonly transferSaving = signal(false);
   readonly hasMenu = computed(() => { const c = this.can(); return c.update || c.delete; });
 
   readonly managerName = computed(() => {
@@ -204,6 +212,25 @@ export class BranchView implements OnInit {
     this.service[op](this.id).subscribe({
       next: () => { this.notify.success(`Branch ${op}d.`); this.reload(); },
       error: (e) => this.notify.error(e?.error?.message ?? `Could not ${op} the branch.`)
+    });
+  }
+
+  toggleDirectTransfer(): void {
+    const b = this.branch()!;
+    const allow = !b.directTransferAllowed;
+    this.confirm.confirm({
+      title: allow ? 'Approve CP-to-CP transfer' : 'Withdraw CP-to-CP transfer',
+      message: allow
+        ? `"${b.branchName}" will be able to send shipments directly to another CP, as well as to a hub.`
+        : `"${b.branchName}" will only be able to send shipments to a hub.`,
+      confirmLabel: allow ? 'Approve' : 'Withdraw', danger: !allow
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.transferSaving.set(true);
+      this.service.setDirectTransfer(this.id, allow).subscribe({
+        next: (updated) => { this.transferSaving.set(false); this.branch.set(updated); this.notify.success(allow ? 'CP-to-CP transfer approved.' : 'CP-to-CP transfer withdrawn.'); },
+        error: (e) => { this.transferSaving.set(false); this.notify.error(e?.error?.message ?? 'Could not update the approval.'); }
+      });
     });
   }
 

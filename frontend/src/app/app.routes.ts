@@ -476,6 +476,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/booking-report').then((m) => m.BookingReport)
       },
       {
+        path: 'reports/shipment-summary', title: 'Shipment Summary Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        loadComponent: () => import('@features/reports/shipment-summary-report').then((m) => m.ShipmentSummaryReport)
+      },
+      {
         path: 'reports/deliveries', title: 'Delivery Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/reports/delivery-report').then((m) => m.DeliveryReport)
       },
@@ -925,6 +929,11 @@ export const routes: Routes = [
       {
         path: 'settings', title: 'Settings', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/settings/settings-page').then((m) => m.SettingsPage)
+      },
+      {
+        // Everything stored about one shipment / manifest / DRS (who, when, old -> new, who tracked it).
+        path: 'activity/:entityType/:entityId', title: 'Activity Timeline', canActivate: [roleGuard], data: { roles: ADMINS },
+        loadComponent: () => import('@features/activity-log/entity-activity').then((m) => m.EntityActivity)
       },
       {
         // Gated on AUDIT_READ/SEARCH/EXPORT (seeded since V6, unused until this module —

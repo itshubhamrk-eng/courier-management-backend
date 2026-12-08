@@ -37,6 +37,9 @@ public record BranchResponse(
         BranchUserResponse branchUser,
 
         @Schema(description = "First and last name of the branch's own user (its BRANCH_MANAGER account)")
-        String branchUserName
+        String branchUserName,
+
+        @Schema(description = "Admin approval: this CP branch may transfer shipments directly to another CP")
+        boolean directTransferAllowed
 ) {
 }

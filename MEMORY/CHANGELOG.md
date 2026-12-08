@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-08 - Admin weight/rate edit, CP-to-CP approval, Activity Timeline, reports (migration V158)
+
+- **Admin weight + Rate/KG edit** (`PUT /shipments/{id}/rate-per-kg`, preview GET): optional `actualWeight` (kg) re-derives chargeable weight and every charge; any status except CANCELLED; COMPANY_ADMIN only. A PAID shipment's wallet debit is not adjusted.
+- **CP-to-CP approval** (V158 `branches.direct_transfer_allowed`, `PATCH /branches/{id}/direct-transfer`): a CP branch may only send to a hub unless an admin approves it; approved CPs may send only to another CP. Enforced in `ManifestServiceImpl.create` (STANDARD flow only) and in Manifest Creation UI. Default hub preselect falls back to a hub named "Pune".
+- **Activity Timeline** (`/activity/:Shipment|Manifest|Drs/:id`, admin only, CSV export): `EntityActivityRecorder` writes per-record `activity_logs` rows (who/when/IP/device, old -> new) for status changes, shipment edits, weight/rate, payment mode, manifest events, DRS events (keyed by DRS number) and who tracked/opened a shipment (public tracking included, deduped 10 min).
+- Shipment Summary Report (`/reports/shipment-summary`), "Add vehicle" in Manifest Finalization, bulk tracking Excel-column paste, DRS Report "From Branch" label, Branch Operations "Export Shipments" (`?all=true` lifts the 100-per-branch cap).
+- Verified live in headless Chrome against a local backend; DRS timeline events not exercised (no local DRS data).
+
 ## 2026-12-07 - Booking Report destination columns, Shipment Copy barcode (no migration)
 
 - **Booking Report** (`/reports/bookings`) + CSV: Destination Pincode, City, District. `ShipmentSummaryResponse` gained `deliveryPincode` and `toDistrict`; district is resolved per page in `ShipmentController.list` via `PincodeCoverageLookupPort` (memoised per pincode+area), null on other endpoints / unresolved pincodes. Backend restart needed.

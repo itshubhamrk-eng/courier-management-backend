@@ -102,7 +102,7 @@ export class DrsReport implements OnInit {
     { key: 'drsNumber', header: 'DRS No.', width: '120px' },
     { key: 'deliveryUserId', header: 'Employee' },
     { key: 'deliveryUserContact', header: 'Contact No.', width: '130px' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
+    { key: 'deliveryBranchId', header: 'From Branch' },
     { key: 'runDate', header: 'Date', width: '130px' },
     { key: 'shipmentCount', header: 'Shipments', align: 'right', width: '110px' },
     { key: 'deliveredCount', header: 'Delivered', align: 'right', width: '110px' },

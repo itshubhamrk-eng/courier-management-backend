@@ -85,6 +85,17 @@ public class ManifestServiceImpl implements ManifestService {
     private final VehicleService vehicleService;
     private final UserService userService;
     private final AuditService auditService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.shared.activity.application.EntityActivityRecorder activity;
+
+    private void trail(UUID manifestId, String action, String description, Map<String, Object> oldValue,
+                       Map<String, Object> newValue) {
+        if (activity != null) {
+            activity.record(com.courier.shared.activity.application.EntityActivityRecorder.MANIFEST, manifestId,
+                    action, description, oldValue, newValue);
+        }
+    }
     private final EwayBillService ewayBillService;
     private final CompanySettingsService companySettingsService;
     private final CommunicationSettingService communicationSettingService;
@@ -93,6 +104,23 @@ public class ManifestServiceImpl implements ManifestService {
     private final ObjectMapper objectMapper;
     private final BranchDirectoryPort branchDirectory;
     private final HubOutScanCheckPort hubOutScanCheck;
+
+    private void requireCpMayTransferDirect(CreateManifestCommand command, UUID companyId) {
+        var source = branchDirectory.findBranch(command.bookingBranchId(), companyId).orElse(null);
+        if (source == null || !"CP".equals(source.branchType())) {
+            return;
+        }
+        if (!source.directTransferAllowed()) {
+            throw new BusinessRuleException(
+                    "This channel partner can only send to a hub. Ask an admin to approve direct transfer.");
+        }
+        boolean toCp = command.deliveryBranchId() != null
+                && branchDirectory.findBranch(command.deliveryBranchId(), companyId)
+                        .map(b -> "CP".equals(b.branchType())).orElse(false);
+        if (!toCp) {
+            throw new BusinessRuleException("A channel partner with direct transfer can only send to another channel partner.");
+        }
+    }
 
     @Override
     @Transactional
@@ -142,6 +170,12 @@ public class ManifestServiceImpl implements ManifestService {
             }
         }
 
+        // A Channel Partner may only send to a hub; CP -> CP direct delivery needs the admin's
+        // per-branch approval, and then only to another CP.
+        if (flowType == FlowType.STANDARD && !command.hubTransfer()) {
+            requireCpMayTransferDirect(command, companyId);
+        }
+
         Manifest manifest = Manifest.builder()
                 .manifestNumber(nextManifestNumber(companyId))
                 .bookingBranchId(command.bookingBranchId())
@@ -166,6 +200,13 @@ public class ManifestServiceImpl implements ManifestService {
         log.info("Manifest {} ({}) created in company {} with {} shipment(s) by {}",
                 saved.getManifestNumber(), saved.getId(), companyId, command.shipmentIds().size(),
                 currentActor());
+        trail(saved.getId(), "MANIFEST_CREATED", "Manifest " + saved.getManifestNumber() + " created with "
+                + command.shipmentIds().size() + " shipment(s)", null,
+                Map.of("manifestNumber", saved.getManifestNumber(), "shipmentCount", command.shipmentIds().size(),
+                        "bookingBranchId", String.valueOf(saved.getBookingBranchId()),
+                        "deliveryBranchId", String.valueOf(saved.getDeliveryBranchId()),
+                        "deliveryMode", String.valueOf(saved.getDeliveryMode()),
+                        "hubTransfer", String.valueOf(command.hubTransfer())));
         auditService.record(AuditAction.MANIFEST_CREATED, ENTITY, saved.getId(),
                 Map.of("manifestNumber", saved.getManifestNumber(),
                         "shipmentCount", command.shipmentIds().size()));
@@ -290,6 +331,20 @@ public class ManifestServiceImpl implements ManifestService {
                 Map.of("status", saved.getStatus().name(), "vehicleId", String.valueOf(vehicleId),
                         "driverUserId", String.valueOf(driverUserId),
                         "driverName", String.valueOf(name), "driverMobile", String.valueOf(mobile)));
+
+        Map<String, Object> dispatchDetails = new java.util.LinkedHashMap<>();
+        dispatchDetails.put("status", saved.getStatus().name());
+        dispatchDetails.put("vehicleId", String.valueOf(vehicleId));
+        dispatchDetails.put("driverName", String.valueOf(name));
+        dispatchDetails.put("driverMobile", String.valueOf(mobile));
+        dispatchDetails.put("departureTime", String.valueOf(departureTime));
+        dispatchDetails.put("fuelCost", fuelCost);
+        dispatchDetails.put("driverAdvance", driverAdvance);
+        dispatchDetails.put("tollAmount", tollAmount);
+        dispatchDetails.put("otherAmount", otherAmount);
+        dispatchDetails.put("shipmentCount", readyShipments.size());
+        trail(saved.getId(), "MANIFEST_DISPATCHED", "Manifest " + saved.getManifestNumber() + " dispatched",
+                Map.of("status", statusBefore), dispatchDetails);
 
         List<UUID> dispatchedShipmentIds = readyShipments.stream().map(Shipment::getId).toList();
         shipmentService.transitionToDispatched(
@@ -419,6 +474,8 @@ public class ManifestServiceImpl implements ManifestService {
 
         log.info("Shipment {} removed from manifest {} ({}) in company {} by {}",
                 shipmentId, manifest.getManifestNumber(), manifestId, companyId, currentActor());
+        trail(manifestId, "MANIFEST_SHIPMENT_REMOVED", "Shipment removed from manifest " + manifest.getManifestNumber(),
+                Map.of("shipmentId", shipmentId.toString()), null);
         auditService.record(AuditAction.MANIFEST_SHIPMENT_REMOVED, ENTITY, manifestId,
                 Map.of("shipmentId", shipmentId.toString()));
     }
@@ -440,6 +497,8 @@ public class ManifestServiceImpl implements ManifestService {
         manifestRepository.save(manifest);
         log.info("Manifest {} ({}) cancelled in company {}: its last shipment was cancelled",
                 manifest.getManifestNumber(), manifestId, companyId);
+        trail(manifestId, "MANIFEST_CANCELLED", "Manifest " + manifest.getManifestNumber()
+                + " cancelled: its last shipment was cancelled", Map.of("status", "ACTIVE"), Map.of("status", "CANCELLED"));
         auditService.record(AuditAction.MANIFEST_CANCELLED, ENTITY, manifestId,
                 Map.of("reason", "Last shipment on the manifest creation was cancelled"));
     }

@@ -36,6 +36,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -174,6 +175,16 @@ public class BranchController {
     @Operation(summary = "Activate a branch", description = "`COMPANY_ADMIN`. Idempotent.")
     public ApiResponse<BranchResponse> activate(@PathVariable UUID id) {
         return ApiResponse.success(mapper.toResponse(service.activate(id)), "Branch activated");
+    }
+
+    @PatchMapping("/{id}/direct-transfer")
+    @Operation(summary = "Approve or withdraw direct CP-to-CP transfer for a branch",
+            description = "`COMPANY_ADMIN`. When on, a CP branch may create manifests to another CP "
+                    + "(branch-to-branch direct delivery) as well as to a hub. Off by default.")
+    public ApiResponse<BranchResponse> setDirectTransfer(@PathVariable UUID id,
+            @RequestParam boolean allowed) {
+        return ApiResponse.success(mapper.toResponse(service.setDirectTransferAllowed(id, allowed)),
+                allowed ? "Direct transfer approved" : "Direct transfer withdrawn");
     }
 
     @PatchMapping("/{id}/deactivate")

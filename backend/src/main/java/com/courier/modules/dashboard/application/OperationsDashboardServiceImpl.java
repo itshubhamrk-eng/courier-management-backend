@@ -66,7 +66,8 @@ public class OperationsDashboardServiceImpl implements OperationsDashboardServic
 
     @Override
     @Transactional(readOnly = true)
-    public OperationsStageDetailResponse detail(OperationsStage stage, UUID branchId, LocalDate from, LocalDate to) {
+    public OperationsStageDetailResponse detail(OperationsStage stage, UUID branchId, LocalDate from, LocalDate to,
+                                                boolean uncapped) {
         UUID companyId = CompanyContext.requireCompanyId();
         List<OperationsRow> rows = rowsFor(companyId, stage, branchId, from, to);
         Map<UUID, List<OperationsRow>> byBranch = new LinkedHashMap<>();
@@ -81,9 +82,10 @@ public class OperationsDashboardServiceImpl implements OperationsDashboardServic
         List<BranchGroup> groups = byBranch.entrySet().stream()
                 .map(e -> {
                     List<OperationsRow> list = e.getValue();
-                    List<LrCard> cards = list.stream().limit(MAX_CARDS_PER_BRANCH).map(this::card).toList();
+                    int cap = uncapped ? Integer.MAX_VALUE : MAX_CARDS_PER_BRANCH;
+                    List<LrCard> cards = list.stream().limit(cap).map(this::card).toList();
                     return new BranchGroup(e.getKey(), code(refs, e.getKey()), name(refs, e.getKey()),
-                            list.size(), list.size() > MAX_CARDS_PER_BRANCH, cards);
+                            list.size(), list.size() > cap, cards);
                 })
                 .sorted(Comparator.comparingLong(BranchGroup::count).reversed()
                         .thenComparing(BranchGroup::branchName, String.CASE_INSENSITIVE_ORDER))

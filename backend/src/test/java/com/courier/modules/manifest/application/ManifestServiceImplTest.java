@@ -135,6 +135,42 @@ class ManifestServiceImplTest {
         verify(manifestRepository, never()).save(any());
     }
 
+    private void branchIs(UUID id, String type, boolean directAllowed) {
+        when(branchDirectory.findBranch(id, COMPANY)).thenReturn(java.util.Optional.of(
+                new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(id, COMPANY, type, true, directAllowed)));
+    }
+
+    @Test
+    @DisplayName("a CP without approval cannot send branch to branch")
+    void cpWithoutApprovalRefused() {
+        branchIs(BOOKING_BRANCH, "CP", false);
+        assertThatThrownBy(() -> service.create(new CreateManifestCommand(
+                BOOKING_BRANCH, DELIVERY_BRANCH, DeliveryMode.BRANCH_DELIVERY, "Pune",
+                List.of(UUID.randomUUID()), null, false)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("only send to a hub");
+        verify(manifestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an approved CP may send to another CP but not to a non-CP branch")
+    void approvedCpOnlyToCp() {
+        branchIs(BOOKING_BRANCH, "CP", true);
+        branchIs(DELIVERY_BRANCH, "BRANCH", true);
+        assertThatThrownBy(() -> service.create(new CreateManifestCommand(
+                BOOKING_BRANCH, DELIVERY_BRANCH, DeliveryMode.BRANCH_DELIVERY, "Pune",
+                List.of(UUID.randomUUID()), null, false)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("another channel partner");
+
+        UUID s1 = UUID.randomUUID();
+        when(manifestRepository.existsByCompanyIdAndManifestNumber(eq(COMPANY), any())).thenReturn(false);
+        branchIs(DELIVERY_BRANCH, "CP", false);
+        Manifest created = service.create(new CreateManifestCommand(
+                BOOKING_BRANCH, DELIVERY_BRANCH, DeliveryMode.BRANCH_DELIVERY, "Pune", List.of(s1), null, false));
+        verify(shipmentService).attachToManifest(s1, created.getId(), BOOKING_BRANCH, DELIVERY_BRANCH, "Pune");
+    }
+
     @Test
     @DisplayName("create refuses an empty shipment list")
     void createRefusesEmptyShipmentList() {
