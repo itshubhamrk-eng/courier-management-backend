@@ -780,6 +780,22 @@ export interface CreateManifestRequest {
   hubTransfer?: boolean;
   /** Omit for a Manifest Creation. MSRTC makes a branch-to-branch MSRTC manifest. */
   flowType?: FlowType;
+  /** Optional here (a hub names them when creating); dispatch requires driver and vehicle. */
+  driverName?: string | null;
+  driverMobile?: string | null;
+  vehicleId?: string | null;
+  hireCharge?: number | null;
+}
+
+/** PUT /manifests/{id} — the whole editable state of a manifest still CREATED. */
+export interface UpdateManifestRequest {
+  deliveryBranchId: string;
+  shipmentIds: string[];
+  driverName?: string | null;
+  driverMobile?: string | null;
+  vehicleId?: string | null;
+  hireCharge?: number | null;
+  version: number;
 }
 
 /** GET /manifests/summary — the Manifest Finalization Report summary row. Mirrors backend

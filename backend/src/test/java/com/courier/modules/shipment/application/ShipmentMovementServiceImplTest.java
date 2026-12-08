@@ -336,6 +336,40 @@ class ShipmentMovementServiceImplTest {
         assertThat(result.getStatus()).isEqualTo(ShipmentStatus.BOOKED);
     }
 
+    @Test
+    @DisplayName("a shipment taken off the manifest that routed it can go anywhere again")
+    void detachUndoesTheRoutingTheManifestSet() {
+        Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
+        shipment.setCurrentLocationId(CROSSING_BRANCH);
+        shipment.setNextLocationId(null);
+        shipment.setDeliveryBranchId(null);
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(shipment));
+
+        service.attachToManifest(shipment.getId(), MANIFEST, CROSSING_BRANCH, DELIVERY_BRANCH, null);
+        assertThat(shipment.getDeliveryBranchId()).isEqualTo(DELIVERY_BRANCH);
+
+        service.detachFromManifest(shipment.getId(), MANIFEST);
+        assertThat(shipment.getDeliveryBranchId()).isNull();
+        assertThat(shipment.getNextLocationId()).isNull();
+        assertThat(shipment.getRoutedByManifestId()).isNull();
+    }
+
+    @Test
+    @DisplayName("a stop the shipment already had survives being taken off a manifest")
+    void detachKeepsAStopItAlreadyHad() {
+        Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
+        shipment.setCurrentLocationId(CROSSING_BRANCH);
+        shipment.setNextLocationId(DELIVERY_BRANCH);
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(shipment));
+
+        service.attachToManifest(shipment.getId(), MANIFEST, CROSSING_BRANCH, DELIVERY_BRANCH, null);
+        service.detachFromManifest(shipment.getId(), MANIFEST);
+
+        assertThat(shipment.getNextLocationId()).isEqualTo(DELIVERY_BRANCH);
+    }
+
     // -------------------------------------------------------------------- inScan
 
     @Test

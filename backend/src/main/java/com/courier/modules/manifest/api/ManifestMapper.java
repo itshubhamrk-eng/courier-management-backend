@@ -5,10 +5,12 @@ import com.courier.modules.manifest.api.dto.CreateVehicleRequest;
 import com.courier.modules.manifest.api.dto.ManifestResponse;
 import com.courier.modules.manifest.api.dto.ManifestSearchRequest;
 import com.courier.modules.manifest.api.dto.ManifestSummaryStatsResponse;
+import com.courier.modules.manifest.api.dto.UpdateManifestRequest;
 import com.courier.modules.manifest.api.dto.UpdateVehicleRequest;
 import com.courier.modules.manifest.api.dto.VehicleResponse;
 import com.courier.modules.manifest.application.command.CreateManifestCommand;
 import com.courier.modules.manifest.application.command.CreateVehicleCommand;
+import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.application.command.UpdateVehicleCommand;
 import com.courier.modules.manifest.domain.DeliveryMode;
 import com.courier.modules.shipment.domain.FlowType;
@@ -26,7 +28,13 @@ public class ManifestMapper {
         return new CreateManifestCommand(r.bookingBranchId(), r.deliveryBranchId(),
                 r.deliveryMode() == null ? DeliveryMode.BRANCH_DELIVERY : r.deliveryMode(),
                 r.destinationCity(), r.shipmentIds(), r.remarks(), Boolean.TRUE.equals(r.hubTransfer()),
-                r.flowType() == null ? FlowType.STANDARD : r.flowType());
+                r.flowType() == null ? FlowType.STANDARD : r.flowType(),
+                r.driverName(), r.driverMobile(), r.vehicleId(), r.hireCharge());
+    }
+
+    public UpdateManifestCommand toCommand(UpdateManifestRequest r) {
+        return new UpdateManifestCommand(r.deliveryBranchId(), r.shipmentIds(), r.driverName(), r.driverMobile(),
+                r.vehicleId(), r.hireCharge(), r.version());
     }
 
     public ManifestCriteria toCriteria(ManifestSearchRequest r) {

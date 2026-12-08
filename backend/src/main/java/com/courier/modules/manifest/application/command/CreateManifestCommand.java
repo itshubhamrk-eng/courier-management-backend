@@ -3,6 +3,7 @@ package com.courier.modules.manifest.application.command;
 import com.courier.modules.manifest.domain.DeliveryMode;
 import com.courier.modules.shipment.domain.FlowType;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import java.util.UUID;
  * is a HUB (a stop en route, not the final delivery branch): shipments get only their
  * next stop set, and the hub assigns the real delivery branch from its own Manifest Creation.
  * {@code flowType} {@link FlowType#MSRTC} marks a branch-to-branch MSRTC manifest.
+ * Driver, vehicle and hire charge are optional: a hub names them here, other branches at dispatch.
  */
 public record CreateManifestCommand(
         UUID bookingBranchId,
@@ -27,8 +29,19 @@ public record CreateManifestCommand(
         List<UUID> shipmentIds,
         String remarks,
         boolean hubTransfer,
-        FlowType flowType
+        FlowType flowType,
+        String driverName,
+        String driverMobile,
+        UUID vehicleId,
+        BigDecimal hireCharge
 ) {
+    public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
+                                 String destinationCity, List<UUID> shipmentIds, String remarks,
+                                 boolean hubTransfer, FlowType flowType) {
+        this(bookingBranchId, deliveryBranchId, deliveryMode, destinationCity, shipmentIds, remarks, hubTransfer,
+                flowType, null, null, null, null);
+    }
+
     public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
                                  String destinationCity, List<UUID> shipmentIds, String remarks) {
         this(bookingBranchId, deliveryBranchId, deliveryMode, destinationCity, shipmentIds, remarks, false,

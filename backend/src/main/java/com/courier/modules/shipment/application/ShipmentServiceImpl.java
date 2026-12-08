@@ -1610,6 +1610,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.setDeliveryBranchId(expectedDeliveryBranchId);
             }
             shipment.setNextLocationId(expectedDeliveryBranchId);
+            shipment.setRoutedByManifestId(manifestId);
         } else {
             // Already has a real next stop — a crossing hop still ahead, or a legacy row
             // booked before Manifest Creation deferred branch assignment. Same lane check as ever.
@@ -1655,6 +1656,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 || Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId());
         ShipmentStatus revertTo = atOriginalBookingBranch ? ShipmentStatus.BOOKED : ShipmentStatus.READY_FOR_MANIFEST;
         shipment.setManifestId(null);
+        // Only this manifest decided where the shipment goes, so off it, it is undecided again and can
+        // be sent anywhere. A stop it already had is kept.
+        if (manifestId.equals(shipment.getRoutedByManifestId())) {
+            shipment.setNextLocationId(null);
+            shipment.setDeliveryBranchId(null);
+            shipment.setRoutedByManifestId(null);
+        }
         shipment.transitionTo(revertTo);
         Shipment saved = shipmentRepository.save(shipment);
         appendHistory(saved, companyId, previous, revertTo, "Removed from manifest");

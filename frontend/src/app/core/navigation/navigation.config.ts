@@ -300,7 +300,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'hub-in-scan', title: 'In Scan', icon: 'move_to_inbox', route: '/hub-operations/in-scan', permission: 'HUB_IN_SCAN', roles: HUB_OPS },
       { id: 'hub-shipments', title: 'Shipments At Hub', icon: 'inventory_2', route: '/hub-operations/shipments', permission: 'HUB_READ', roles: HUB_OPS },
       { id: 'hub-sorting', title: 'Sorting', icon: 'sort', route: '/hub-operations/sorting', permission: 'HUB_SORT', roles: HUB_OPS },
-      { id: 'hub-load-sheet', title: 'Manifest Creations', icon: 'qr_code_scanner', route: '/hub-operations/load-sheet', permission: 'MANIFEST_CREATE', roles: HUB_OPS },
+      // Hub logins only, on request: an admin does not see it in the menu.
+      { id: 'hub-load-sheet', title: 'Manifest Creation', icon: 'qr_code_scanner', route: '/hub-operations/load-sheet', permission: 'MANIFEST_CREATE', roles: [AppRole.HUB_MANAGER] },
       { id: 'hub-out-scan', title: 'Out Scan', icon: 'outbox', route: '/hub-operations/out-scan', permission: 'HUB_OUT_SCAN', roles: HUB_OPS },
       { id: 'hub-dispatch', title: 'Dispatch', icon: 'outbound', route: '/hub-operations/dispatch', permission: 'HUB_DISPATCH', roles: HUB_OPS },
       { id: 'hub-exceptions', title: 'Exceptions', icon: 'report_problem', route: '/hub-operations/exceptions', permission: 'HUB_EXCEPTION_MANAGE', roles: HUB_OPS },

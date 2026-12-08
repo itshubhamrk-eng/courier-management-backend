@@ -11,6 +11,7 @@ import com.courier.modules.company.application.UserService;
 import com.courier.modules.company.domain.User;
 import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.manifest.application.command.CreateManifestCommand;
+import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.domain.BranchDirectoryPort;
 import com.courier.modules.manifest.domain.DeliveryMode;
 import com.courier.modules.manifest.domain.HubOutScanCheckPort;
@@ -41,6 +42,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.SecurityUtils;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -52,9 +54,12 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Orchestrates both directions Shipment Movement needs from a manifest: creating one
@@ -105,8 +110,8 @@ public class ManifestServiceImpl implements ManifestService {
     private final BranchDirectoryPort branchDirectory;
     private final HubOutScanCheckPort hubOutScanCheck;
 
-    private void requireCpMayTransferDirect(CreateManifestCommand command, UUID companyId) {
-        var source = branchDirectory.findBranch(command.bookingBranchId(), companyId).orElse(null);
+    private void requireCpMayTransferDirect(UUID bookingBranchId, UUID deliveryBranchId, UUID companyId) {
+        var source = branchDirectory.findBranch(bookingBranchId, companyId).orElse(null);
         if (source == null || !"CP".equals(source.branchType())) {
             return;
         }
@@ -114,8 +119,8 @@ public class ManifestServiceImpl implements ManifestService {
             throw new BusinessRuleException(
                     "This channel partner can only send to a hub. Ask an admin to approve direct transfer.");
         }
-        boolean toCp = command.deliveryBranchId() != null
-                && branchDirectory.findBranch(command.deliveryBranchId(), companyId)
+        boolean toCp = deliveryBranchId != null
+                && branchDirectory.findBranch(deliveryBranchId, companyId)
                         .map(b -> "CP".equals(b.branchType())).orElse(false);
         if (!toCp) {
             throw new BusinessRuleException("A channel partner with direct transfer can only send to another channel partner.");
@@ -173,8 +178,9 @@ public class ManifestServiceImpl implements ManifestService {
         // A Channel Partner may only send to a hub; CP -> CP direct delivery needs the admin's
         // per-branch approval, and then only to another CP.
         if (flowType == FlowType.STANDARD && !command.hubTransfer()) {
-            requireCpMayTransferDirect(command, companyId);
+            requireCpMayTransferDirect(command.bookingBranchId(), command.deliveryBranchId(), companyId);
         }
+        requireActiveVehicle(command.vehicleId());
 
         Manifest manifest = Manifest.builder()
                 .manifestNumber(nextManifestNumber(companyId))
@@ -184,6 +190,10 @@ public class ManifestServiceImpl implements ManifestService {
                 .flowType(flowType)
                 .destinationCity(command.destinationCity())
                 .remarks(command.remarks())
+                .driverName(trimToNull(command.driverName()))
+                .driverMobile(trimToNull(command.driverMobile()))
+                .vehicleId(command.vehicleId())
+                .hireCharge(command.hireCharge())
                 .build();
         Manifest saved = manifestRepository.save(manifest);
 
@@ -212,6 +222,105 @@ public class ManifestServiceImpl implements ManifestService {
                         "shipmentCount", command.shipmentIds().size()));
 
         return saved;
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasAuthority('MANIFEST_CREATE')")
+    public Manifest update(UUID id, UpdateManifestCommand command) {
+        UUID companyId = requireCompany();
+        Manifest manifest = loadOrThrow(id, companyId);
+        if (manifest.getStatus() != ManifestStatus.CREATED) {
+            throw new BusinessRuleException("Manifest %s is %s and can no longer be edited."
+                    .formatted(manifest.getManifestNumber(), manifest.getStatus()));
+        }
+        if (command.expectedVersion() != null && !command.expectedVersion().equals(manifest.getVersion())) {
+            throw new ObjectOptimisticLockingFailureException(Manifest.class, id);
+        }
+        if (manifest.getFlowType() != FlowType.STANDARD
+                || manifest.getDeliveryMode() != DeliveryMode.BRANCH_DELIVERY) {
+            throw new BusinessRuleException("Only a manifest to a branch, hub or vendor can be edited.");
+        }
+        UUID destination = command.deliveryBranchId();
+        if (destination == null) {
+            throw new BusinessRuleException("Choose a branch or a vendor.");
+        }
+        if (destination.equals(manifest.getBookingBranchId())) {
+            throw new BusinessRuleException("A manifest cannot go to the branch it starts from.");
+        }
+        Set<UUID> wanted = new LinkedHashSet<>(command.shipmentIds() == null ? List.of() : command.shipmentIds());
+        if (wanted.isEmpty()) {
+            throw new BusinessRuleException("A manifest needs at least one shipment.");
+        }
+        var destinationBranch = branchDirectory.findBranch(destination, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Branch", destination));
+        boolean toHub = "HUB".equals(destinationBranch.branchType());
+        boolean rerouted = !destination.equals(manifest.getDeliveryBranchId());
+        if (rerouted && !toHub) {
+            requireCpMayTransferDirect(manifest.getBookingBranchId(), destination, companyId);
+        }
+        requireActiveVehicle(command.vehicleId());
+
+        Set<UUID> current = shipmentService.findManifestCreatedShipments(id).stream()
+                .map(Shipment::getId).collect(Collectors.toCollection(LinkedHashSet::new));
+        // A new destination takes every shipment off and puts it back on, so each one passes the
+        // same lane check a new manifest applies.
+        List<UUID> detach = current.stream().filter(s -> rerouted || !wanted.contains(s)).toList();
+        List<UUID> attach = wanted.stream().filter(s -> rerouted || !current.contains(s)).toList();
+        shipmentService.requireFlowType(attach, FlowType.STANDARD);
+        detach.forEach(s -> shipmentService.detachFromManifest(s, id));
+
+        Map<String, Object> before = editableState(manifest, current.size());
+        if (rerouted) {
+            manifest.setDeliveryBranchId(destination);
+            // The city a manifest was made for belongs to its old destination.
+            manifest.setDestinationCity(null);
+        }
+        manifest.setDriverName(trimToNull(command.driverName()));
+        manifest.setDriverMobile(trimToNull(command.driverMobile()));
+        manifest.setVehicleId(command.vehicleId());
+        manifest.setHireCharge(command.hireCharge());
+        attach.forEach(s -> shipmentService.attachToManifest(s, id, manifest.getBookingBranchId(), destination,
+                manifest.getDestinationCity(), toHub));
+        // Moves the version on even when only the shipments changed: the request carries the whole
+        // list, so a second person saving an older copy would otherwise undo this edit.
+        manifest.setUpdatedAt(Instant.now());
+        Manifest saved = manifestRepository.save(manifest);
+
+        Map<String, Object> after = editableState(saved, wanted.size());
+        log.info("Manifest {} ({}) edited in company {} by {}", saved.getManifestNumber(), id, companyId,
+                currentActor());
+        trail(id, "MANIFEST_UPDATED", "Manifest " + saved.getManifestNumber() + " edited", before, after);
+        auditService.record(AuditAction.MANIFEST_UPDATED, ENTITY, id, after);
+        return saved;
+    }
+
+    private static Map<String, Object> editableState(Manifest m, int shipmentCount) {
+        Map<String, Object> state = new java.util.LinkedHashMap<>();
+        state.put("deliveryBranchId", String.valueOf(m.getDeliveryBranchId()));
+        state.put("driverName", String.valueOf(m.getDriverName()));
+        state.put("driverMobile", String.valueOf(m.getDriverMobile()));
+        state.put("vehicleId", String.valueOf(m.getVehicleId()));
+        state.put("hireCharge", String.valueOf(m.getHireCharge()));
+        state.put("shipmentCount", shipmentCount);
+        return state;
+    }
+
+    /** The vehicle, or null when none was named; refuses one that is not active. */
+    private Vehicle requireActiveVehicle(UUID vehicleId) {
+        if (vehicleId == null) {
+            return null;
+        }
+        Vehicle vehicle = vehicleService.getById(vehicleId);
+        if (!vehicle.isActive()) {
+            throw new BusinessRuleException(
+                    "Vehicle %s is not active.".formatted(vehicle.getVehicleNumber()));
+        }
+        return vehicle;
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     @Override
@@ -306,11 +415,10 @@ public class ManifestServiceImpl implements ManifestService {
             }
         }
 
-        Vehicle vehicle = vehicleService.getById(vehicleId);
-        if (!vehicle.isActive()) {
-            throw new BusinessRuleException(
-                    "Vehicle %s is not active.".formatted(vehicle.getVehicleNumber()));
+        if (vehicleId == null) {
+            throw new BusinessRuleException("Vehicle is required.");
         }
+        Vehicle vehicle = requireActiveVehicle(vehicleId);
         // A driver is any real user of this company — see the module doc for why no
         // company role currently models "driver" cleanly enough to restrict further.
         String name = driverName == null ? null : driverName.trim();

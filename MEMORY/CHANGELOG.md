@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Hub Manifest Creation in the DRS layout (migration V163)
+
+- `/hub-operations/load-sheet` is a new page, `HubManifest`: scan box and the hub's stock on the left; branch/hub or vendor (one is required, choosing one clears the other), driver, vehicle (with Add vehicle and hire charge) on the right. Create does not dispatch. Other branches and Hub > Sorting keep `LoadingSheet`.
+- Open manifests of the hub show below as cards with Edit and Dispatch. Edit reuses the same list and panel: destination, driver, vehicle, charge, shipments. Dispatch uses the saved driver and vehicle and records the out-scan of every shipment first, because a hub manifest cannot leave without it.
+- The menu entry is for HUB_MANAGER only; a COMPANY_ADMIN can still open the page from the Hub Dashboard.
+- API: `CreateManifestRequest` takes optional `driverName`, `driverMobile`, `vehicleId`, `hireCharge`; new `PUT /manifests/{id}` (`MANIFEST_CREATE`, only while CREATED, version-checked).
+- Fix, all branches: a shipment removed from a manifest kept that manifest's destination and could not be sent elsewhere. V163 `shipments.routed_by_manifest_id` records which manifest set it, so removal clears it. A crossing stop set before is kept; shipments put on a manifest before V163 behave as before.
+
 ## 2026-12-09 - Pending Delivery for admins: every branch, open and deliver (no migration)
 
 - `/movement/pending-delivery`: a COMPANY_ADMIN with no branch picked sees all branches' IN_SCAN and OUT_FOR_DELIVERY shipments, Direct Company Delivery included; "Act as" narrows to one branch. Shipment no./AWB search, status filter and 50-row pages for everyone, oldest booking first.

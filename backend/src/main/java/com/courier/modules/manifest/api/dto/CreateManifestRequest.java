@@ -3,10 +3,13 @@ package com.courier.modules.manifest.api.dto;
 import com.courier.modules.manifest.domain.DeliveryMode;
 import com.courier.modules.shipment.domain.FlowType;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +35,10 @@ public record CreateManifestRequest(
         Boolean hubTransfer,
         @Schema(description = "Omit (or STANDARD) for a Manifest Creation. MSRTC makes a branch-to-branch "
                 + "MSRTC manifest: deliveryBranchId is required and only MSRTC shipments may be added")
-        FlowType flowType
+        FlowType flowType,
+        @Size(max = 120) @Schema(description = "Optional here; required by dispatch") String driverName,
+        @Size(max = 20) String driverMobile,
+        @Schema(description = "Optional here; required by dispatch") UUID vehicleId,
+        @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal hireCharge
 ) {
 }

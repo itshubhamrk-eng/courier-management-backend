@@ -63,7 +63,7 @@ public class Manifest extends CompanyOwnedEntity {
      *  rest of the way. Required (validated in {@code ManifestServiceImpl.create}) for
      *  {@link DeliveryMode#BRANCH_DELIVERY}, same as ever. */
     @JdbcTypeCode(SqlTypes.BINARY)
-    @Column(name = "delivery_branch_id", columnDefinition = "BINARY(16)", updatable = false)
+    @Column(name = "delivery_branch_id", columnDefinition = "BINARY(16)")
     private UUID deliveryBranchId;
 
     /** Who is responsible for delivery — see {@link DeliveryMode}'s own doc. Every
@@ -87,7 +87,7 @@ public class Manifest extends CompanyOwnedEntity {
      *  that doesn't exist for them yet. Null for a manifest created the old way, where
      *  every shipment it groups already carries a real next-stop branch (e.g. a crossing
      *  hop) — see {@code ShipmentServiceImpl.attachToManifest}. */
-    @Column(name = "destination_city", length = 120, updatable = false)
+    @Column(name = "destination_city", length = 120)
     private String destinationCity;
 
     @JdbcTypeCode(SqlTypes.BINARY)
@@ -98,7 +98,8 @@ public class Manifest extends CompanyOwnedEntity {
     @Column(name = "driver_user_id", columnDefinition = "BINARY(16)")
     private UUID driverUserId;
 
-    /** Driver typed in at THC dispatch — stored on the manifest itself, no user account behind it. */
+    /** Typed in at THC dispatch, or already at creation by a hub — stored on the manifest itself, no
+     *  user account behind it. */
     @Column(name = "driver_name", length = 120)
     private String driverName;
 

@@ -4,6 +4,7 @@ import com.courier.modules.manifest.api.dto.CreateManifestRequest;
 import com.courier.modules.manifest.api.dto.ManifestResponse;
 import com.courier.modules.manifest.api.dto.ManifestSearchRequest;
 import com.courier.modules.manifest.api.dto.ManifestSummaryStatsResponse;
+import com.courier.modules.manifest.api.dto.UpdateManifestRequest;
 import com.courier.modules.manifest.application.ManifestService;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestShipmentAggregate;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -71,6 +73,16 @@ public class ManifestController {
                 .created(UriComponentsBuilder.fromPath("/api/v1/manifests/{id}")
                         .buildAndExpand(created.getId()).toUri())
                 .body(ApiResponse.success(mapper.toResponse(created, aggregate), "Manifest created"));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Edit a manifest that has not been dispatched",
+            description = "Destination, driver, vehicle, hire charge and the full list of shipments. "
+                    + "Shipments left out go back to the branch's stock.")
+    public ApiResponse<ManifestResponse> update(@PathVariable UUID id,
+                                                @Valid @RequestBody UpdateManifestRequest request) {
+        Manifest updated = manifestService.update(id, mapper.toCommand(request));
+        return ApiResponse.success(mapper.toResponse(updated, aggregateFor(id)), "Manifest updated");
     }
 
     @GetMapping("/{id}")

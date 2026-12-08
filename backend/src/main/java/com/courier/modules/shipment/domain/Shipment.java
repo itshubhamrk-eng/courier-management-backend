@@ -130,6 +130,12 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "next_location_id", columnDefinition = "BINARY(16)")
     private UUID nextLocationId;
 
+    /** The manifest that gave this shipment its next stop and delivery branch, so taking it off that
+     *  manifest can undo them. Null when the stop was there before (a crossing hop). */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "routed_by_manifest_id", columnDefinition = "BINARY(16)")
+    private UUID routedByManifestId;
+
     @Column(name = "pickup_pincode", nullable = false, length = 10)
     private String pickupPincode;
 

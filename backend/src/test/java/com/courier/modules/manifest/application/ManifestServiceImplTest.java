@@ -121,6 +121,108 @@ class ManifestServiceImplTest {
         verify(shipmentService).attachToManifest(s1, created.getId(), BOOKING_BRANCH, DELIVERY_BRANCH, "Pune", true);
     }
 
+    private static final UUID VEHICLE = UUID.randomUUID();
+
+    private Manifest openManifest(UUID... shipmentIds) {
+        Manifest m = Manifest.builder().manifestNumber("M-1").bookingBranchId(BOOKING_BRANCH)
+                .deliveryBranchId(DELIVERY_BRANCH).destinationCity("Pune").build();
+        m.setVersion(3L);
+        when(manifestRepository.findByIdWithinCompany(m.getId(), COMPANY)).thenReturn(java.util.Optional.of(m));
+        List<com.courier.modules.shipment.domain.Shipment> on = java.util.Arrays.stream(shipmentIds).map(id -> {
+            var s = new com.courier.modules.shipment.domain.Shipment();
+            s.setId(id);
+            return s;
+        }).toList();
+        when(shipmentService.findManifestCreatedShipments(m.getId())).thenReturn(on);
+        return m;
+    }
+
+    private void branchIs(UUID id, String type) {
+        when(branchDirectory.findBranch(id, COMPANY)).thenReturn(java.util.Optional.of(
+                new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(id, COMPANY, type, true)));
+    }
+
+    private void vehicleActive(boolean active) {
+        var vehicle = org.mockito.Mockito.mock(com.courier.modules.manifest.domain.Vehicle.class);
+        when(vehicle.isActive()).thenReturn(active);
+        when(vehicleService.getById(VEHICLE)).thenReturn(vehicle);
+    }
+
+    private static com.courier.modules.manifest.application.command.UpdateManifestCommand edit(
+            UUID destination, List<UUID> shipments, long version) {
+        return new com.courier.modules.manifest.application.command.UpdateManifestCommand(
+                destination, shipments, " Ravi ", "98", VEHICLE, new java.math.BigDecimal("500"), version);
+    }
+
+    @Test
+    @DisplayName("create saves the driver, vehicle and hire charge without dispatching")
+    void createSavesTripDetails() {
+        vehicleActive(true);
+        Manifest created = service.create(new CreateManifestCommand(BOOKING_BRANCH, DELIVERY_BRANCH,
+                DeliveryMode.BRANCH_DELIVERY, null, List.of(UUID.randomUUID()), null, false,
+                com.courier.modules.shipment.domain.FlowType.STANDARD, " Ravi ", "98", VEHICLE, java.math.BigDecimal.TEN));
+
+        assertThat(created.getStatus()).isEqualTo(ManifestStatus.CREATED);
+        assertThat(created.getDriverName()).isEqualTo("Ravi");
+        assertThat(created.getVehicleId()).isEqualTo(VEHICLE);
+        assertThat(created.getHireCharge()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    @DisplayName("update to the same destination only moves the shipments that differ")
+    void updateMovesOnlyTheDifference() {
+        UUID keep = UUID.randomUUID();
+        UUID drop = UUID.randomUUID();
+        UUID add = UUID.randomUUID();
+        Manifest m = openManifest(keep, drop);
+        branchIs(DELIVERY_BRANCH, "BRANCH");
+        vehicleActive(true);
+
+        Manifest saved = service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(keep, add), 3));
+
+        verify(shipmentService).detachFromManifest(drop, m.getId());
+        verify(shipmentService, org.mockito.Mockito.never()).detachFromManifest(keep, m.getId());
+        verify(shipmentService).attachToManifest(add, m.getId(), BOOKING_BRANCH, DELIVERY_BRANCH, "Pune", false);
+        assertThat(saved.getDriverName()).isEqualTo("Ravi");
+        assertThat(saved.getVehicleId()).isEqualTo(VEHICLE);
+    }
+
+    @Test
+    @DisplayName("update to a new destination reloads every shipment, as a hub transfer when it is a hub")
+    void updateReroutes() {
+        UUID s1 = UUID.randomUUID();
+        UUID hub = UUID.randomUUID();
+        Manifest m = openManifest(s1);
+        branchIs(hub, "HUB");
+        vehicleActive(true);
+
+        Manifest saved = service.update(m.getId(), edit(hub, List.of(s1), 3));
+
+        var order = org.mockito.Mockito.inOrder(shipmentService);
+        order.verify(shipmentService).detachFromManifest(s1, m.getId());
+        order.verify(shipmentService).attachToManifest(s1, m.getId(), BOOKING_BRANCH, hub, null, true);
+        assertThat(saved.getDeliveryBranchId()).isEqualTo(hub);
+    }
+
+    @Test
+    @DisplayName("update refuses a dispatched manifest, a stale copy, no shipments and an inactive vehicle")
+    void updateRefusals() {
+        UUID s1 = UUID.randomUUID();
+        Manifest m = openManifest(s1);
+        branchIs(DELIVERY_BRANCH, "BRANCH");
+        vehicleActive(false);
+
+        assertThatThrownBy(() -> service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(s1), 2)))
+                .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+        assertThatThrownBy(() -> service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(), 3)))
+                .hasMessageContaining("at least one shipment");
+        assertThatThrownBy(() -> service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(s1), 3)))
+                .hasMessageContaining("not active");
+        m.setStatus(ManifestStatus.DISPATCHED);
+        assertThatThrownBy(() -> service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(s1), 3)))
+                .hasMessageContaining("no longer be edited");
+    }
+
     @Test
     @DisplayName("create with hubTransfer refuses a delivery branch that is not a hub")
     void createHubTransferRefusesNonHub() {

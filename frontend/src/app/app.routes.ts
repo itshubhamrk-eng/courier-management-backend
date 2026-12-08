@@ -751,7 +751,7 @@ export const routes: Routes = [
       },
       {
         path: 'hub-operations/load-sheet', title: 'Hub Manifest Creation', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
-        loadComponent: () => import('@features/shipment-movement/loading-sheet').then((m) => m.LoadingSheet)
+        loadComponent: () => import('@features/hub-operations/hub-manifest').then((m) => m.HubManifest)
       },
       {
         path: 'hub-operations/out-scan', title: 'Out Scan', canActivate: [roleGuard], data: { roles: HUB_WRITERS },

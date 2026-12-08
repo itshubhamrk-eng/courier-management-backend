@@ -1,6 +1,7 @@
 package com.courier.modules.manifest.application;
 
 import com.courier.modules.manifest.application.command.CreateManifestCommand;
+import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestCriteria;
 import com.courier.modules.manifest.domain.ManifestSummaryStats;
@@ -27,6 +28,9 @@ public interface ManifestService {
      * {@code MANIFEST_CREATED} and stamps its {@code manifestId}.
      */
     Manifest create(CreateManifestCommand command);
+
+    /** Edits a manifest that is still {@code CREATED}: destination, trip details and shipments. */
+    Manifest update(UUID id, UpdateManifestCommand command);
 
     Manifest getById(UUID id);
 

@@ -3,7 +3,7 @@ import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import {
-  Manifest, CreateManifestRequest, ManifestSearchRequest, ManifestSummaryStats, Shipment
+  Manifest, CreateManifestRequest, ManifestSearchRequest, ManifestSummaryStats, Shipment, UpdateManifestRequest
 } from '@core/models/shipment.model';
 
 /**
@@ -16,6 +16,8 @@ export class ManifestService {
   private readonly api = inject(ApiService);
 
   create(body: CreateManifestRequest) { return this.api.post<Manifest>(API.manifests, body); }
+  /** Edits a manifest that has not left yet; `shipmentIds` is the full list it should carry. */
+  update(id: string, body: UpdateManifestRequest) { return this.api.put<Manifest>(`${API.manifests}/${id}`, body); }
   get(id: string) { return this.api.get<Manifest>(`${API.manifests}/${id}`); }
   list(query: PageQuery) { return this.api.page<Manifest>(API.manifests, query); }
   /** Unpaged aggregates for the Manifest Finalization Report summary row — same filters as `list`, minus paging. */
