@@ -34,8 +34,12 @@ describe('HubExceptions for an admin without a branch', () => {
     f.detectChanges();
     branch.set('h2');
     f.detectChanges();
-    replies['h2'].next({ ...emptyPage(), totalElements: 2 });
+    replies['h2'].next({ ...emptyPage(), totalElements: 2, content: [
+      { id: 'e1', shipmentId: 'raw-id', shipmentNumber: 'PUN-000001', exceptionType: 'DAMAGED', status: 'OPEN', raisedAt: '2026-12-09T05:00:00Z' }] });
     replies['h1'].next({ ...emptyPage(), totalElements: 9 });
     expect(f.componentInstance.page().totalElements).toBe(2);
+    f.detectChanges();
+    expect(f.nativeElement.textContent).toContain('PUN-000001');
+    expect(f.nativeElement.textContent).not.toContain('raw-id');
   });
 });

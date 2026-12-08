@@ -17,6 +17,7 @@ export type HubExceptionStatus = 'OPEN' | 'RESOLVED';
 export interface HubException {
   id: string;
   shipmentId: string;
+  shipmentNumber: string | null;
   hubBranchId: string;
   exceptionType: HubExceptionType;
   status: HubExceptionStatus;

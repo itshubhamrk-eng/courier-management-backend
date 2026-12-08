@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Hub Exceptions shows the shipment number (no migration)
+
+- `ShipmentExceptionResponse.shipmentNumber` (new `ShipmentService.shipmentNumbersFor`, one query per page); `/hub-operations/exceptions` shows it instead of the raw shipment id. Backend restart needed.
+
 ## 2026-12-09 - Delivery: "Mark as Delivered" saves the POD photo (no migration)
 
 - `/movement/delivery`: "Mark as Delivered" discarded a photo that had been picked but not uploaded. It now uploads the POD (PENDING, as "Upload POD" does) and then delivers. If the upload fails, the shipment is not delivered; a retry does not upload twice.

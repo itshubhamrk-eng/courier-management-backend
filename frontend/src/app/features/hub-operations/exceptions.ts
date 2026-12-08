@@ -56,7 +56,7 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
                  [emptyHint]="myBranchId ? 'Nothing raised at this hub.' : acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.'" (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-e>
           <td>{{ e.exceptionType.replace('_', ' ') }}</td>
-          <td class="mono">{{ e.shipmentId }}</td>
+          <td class="mono">{{ e.shipmentNumber || '—' }}</td>
           <td><app-status-badge [value]="e.status" /></td>
           <td>{{ e.remarks || '—' }}</td>
           <td>{{ e.raisedAt | date: 'dd MMM, HH:mm' }}</td>
@@ -77,7 +77,7 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
     .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
     .row app-input, .row app-select { flex:1; min-width:180px; }
-    .mono { font-family:monospace; font-size:15px; }
+    .mono { font:600 16px var(--font-mono); white-space:nowrap; }
   `]
 })
 export class HubExceptions implements OnInit {
@@ -108,7 +108,7 @@ export class HubExceptions implements OnInit {
 
   readonly columns: TableColumn<HubException>[] = [
     { key: 'exceptionType', header: 'Type' },
-    { key: 'shipmentId', header: 'Shipment' },
+    { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'status', header: 'Status', width: '110px' },
     { key: 'remarks', header: 'Remarks' },
     { key: 'raisedAt', header: 'Raised', width: '140px' },

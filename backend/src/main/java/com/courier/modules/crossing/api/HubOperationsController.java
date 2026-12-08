@@ -9,6 +9,7 @@ import com.courier.modules.crossing.api.dto.ShipmentExceptionResponse;
 import com.courier.modules.crossing.application.HubOperationsService;
 import com.courier.modules.crossing.domain.ShipmentException;
 import com.courier.modules.shipment.api.dto.MovementOutcomeResponse;
+import com.courier.modules.shipment.application.ShipmentService;
 import com.courier.shared.api.ApiResponse;
 import com.courier.shared.api.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +32,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -49,6 +52,7 @@ public class HubOperationsController {
 
     private final HubOperationsService service;
     private final HubOperationsMapper mapper;
+    private final ShipmentService shipmentService;
 
     @PostMapping("/out-scan")
     @Operation(summary = "Out-scan shipments at a hub",
@@ -71,7 +75,7 @@ public class HubOperationsController {
     public ApiResponse<ShipmentExceptionResponse> raiseException(@Valid @RequestBody RaiseExceptionRequest request) {
         ShipmentException saved = service.raiseException(
                 request.shipmentId(), request.hubBranchId(), request.exceptionType(), request.remarks());
-        return ApiResponse.success(mapper.toResponse(saved), "Exception raised");
+        return ApiResponse.success(toResponse(saved), "Exception raised");
     }
 
     @PatchMapping("/exceptions/{id}/resolve")
@@ -79,12 +83,12 @@ public class HubOperationsController {
     public ApiResponse<ShipmentExceptionResponse> resolveException(@PathVariable UUID id,
             @Valid @RequestBody ResolveExceptionRequest request) {
         ShipmentException resolved = service.resolveException(id, request.resolutionRemarks());
-        return ApiResponse.success(mapper.toResponse(resolved), "Exception resolved");
+        return ApiResponse.success(toResponse(resolved), "Exception resolved");
     }
 
     @GetMapping("/exceptions/{id}")
     public ApiResponse<ShipmentExceptionResponse> getException(@PathVariable UUID id) {
-        return ApiResponse.success(mapper.toResponse(service.getException(id)));
+        return ApiResponse.success(toResponse(service.getException(id)));
     }
 
     @GetMapping("/exceptions")
@@ -94,12 +98,20 @@ public class HubOperationsController {
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {
         Page<ShipmentException> page = service.searchExceptions(mapper.toCriteria(search), pageable);
-        return ApiResponse.success(PageResponse.from(page, mapper::toResponse));
+        Map<UUID, String> numbers = shipmentService.shipmentNumbersFor(
+                page.map(ShipmentException::getShipmentId).toSet());
+        return ApiResponse.success(PageResponse.from(page,
+                e -> mapper.toResponse(e, numbers.get(e.getShipmentId()))));
     }
 
     @GetMapping("/dashboard")
     @Operation(summary = "Hub Operations dashboard", description = "The nine figures for one hub, today.")
     public ApiResponse<HubDashboardResponse> dashboard(@RequestParam UUID hubBranchId) {
         return ApiResponse.success(mapper.toResponse(service.dashboard(hubBranchId)));
+    }
+
+    private ShipmentExceptionResponse toResponse(ShipmentException e) {
+        return mapper.toResponse(e,
+                shipmentService.shipmentNumbersFor(Set.of(e.getShipmentId())).get(e.getShipmentId()));
     }
 }

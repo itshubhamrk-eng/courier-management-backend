@@ -18,9 +18,9 @@ public class HubOperationsMapper {
         return new ShipmentExceptionCriteria(null, search.shipmentId(), search.hubBranchId(), search.status());
     }
 
-    public ShipmentExceptionResponse toResponse(ShipmentException e) {
+    public ShipmentExceptionResponse toResponse(ShipmentException e, String shipmentNumber) {
         return new ShipmentExceptionResponse(
-                e.getId(), e.getShipmentId(), e.getHubBranchId(), e.getExceptionType(), e.getStatus(),
+                e.getId(), e.getShipmentId(), shipmentNumber, e.getHubBranchId(), e.getExceptionType(), e.getStatus(),
                 e.getRemarks(), e.getRaisedBy(), e.getRaisedAt(),
                 e.getResolvedBy(), e.getResolvedAt(), e.getResolutionRemarks(), e.getTicketId());
     }

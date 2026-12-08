@@ -225,6 +225,9 @@ public interface ShipmentService {
      */
     Map<UUID, List<com.courier.modules.shipment.domain.ShipmentAsset>> podAssetsFor(Collection<UUID> shipmentIds);
 
+    /** Shipment number per shipment id, within the caller's company, batch-fetched in one query. */
+    Map<UUID, String> shipmentNumbersFor(Collection<UUID> shipmentIds);
+
     /**
      * Every shipment scanned onto any of these manifests, within the caller's company —
      * the Manifest Finalization Report's shipment-count/weight/package-count aggregate, batch-fetched the

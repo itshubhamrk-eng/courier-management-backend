@@ -14,6 +14,7 @@ import java.util.UUID;
 public record ShipmentExceptionResponse(
         UUID id,
         UUID shipmentId,
+        String shipmentNumber,
         UUID hubBranchId,
         ShipmentExceptionType exceptionType,
         ShipmentExceptionStatus status,
