@@ -8,9 +8,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The Operations Dashboard's pipeline stages. Each owns the shipment statuses it counts and
- * the rule for which branch is waiting to act on a shipment at that stage (falling back along
- * the chain when a branch column is still null — the delivery branch is assigned late).
+ * The Operations Dashboard's pipeline stages. Each owns the shipment statuses it counts. A shipment
+ * is counted at the branch where it physically is right now (its current location, which is
+ * its booking branch until a branch in-scans it), so a branch's count for a stage is "shipments
+ * sitting at this branch in that status" — including ones dispatched and still in transit from it.
  */
 public enum OperationsStage {
 
@@ -18,45 +19,45 @@ public enum OperationsStage {
     BOOKED("Booked", EnumSet.of(ShipmentStatus.BOOKED)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return r.getBookingBranchId();
+            return where(r);
         }
     },
     /** Waiting for its manifest creation, e.g. hub-direct or returned from a cancelled manifest. */
     READY_FOR_MANIFEST("Ready for Manifest", EnumSet.of(ShipmentStatus.READY_FOR_MANIFEST)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return r.getBookingBranchId();
+            return where(r);
         }
     },
     PENDING_MANIFEST_FINALIZATION("Pending Manifest Finalization", EnumSet.of(ShipmentStatus.MANIFEST_CREATED)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return r.getBookingBranchId();
+            return where(r);
         }
     },
     PENDING_MANIFEST_INSCAN("Pending Manifest In-Scan", EnumSet.of(ShipmentStatus.DISPATCHED)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return first(r.getDeliveryBranchId(), r.getNextLocationId(), r.getBookingBranchId());
+            return where(r);
         }
     },
     IN_SCAN("In Scan (Pending Delivery)", EnumSet.of(ShipmentStatus.IN_SCAN)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return first(r.getCurrentLocationId(), r.getDeliveryBranchId(), r.getBookingBranchId());
+            return where(r);
         }
     },
     OUT_FOR_DELIVERY("Out for Delivery", EnumSet.of(ShipmentStatus.OUT_FOR_DELIVERY)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return first(r.getCurrentLocationId(), r.getDeliveryBranchId(), r.getBookingBranchId());
+            return where(r);
         }
     },
     /** Delivered with no POD verification run on file at all. */
     PENDING_POD_UPLOAD("Pending POD Upload", EnumSet.of(ShipmentStatus.DELIVERED)) {
         @Override
         UUID actingBranch(OperationsRow r) {
-            return first(r.getDeliveryBranchId(), r.getCurrentLocationId(), r.getBookingBranchId());
+            return where(r);
         }
     };
 
@@ -77,6 +78,11 @@ public enum OperationsStage {
     }
 
     abstract UUID actingBranch(OperationsRow row);
+
+    /** The branch the shipment is at now; the booking branch while no location is recorded. */
+    private static UUID where(OperationsRow r) {
+        return first(r.getCurrentLocationId(), r.getBookingBranchId(), r.getDeliveryBranchId());
+    }
 
     private static UUID first(UUID... ids) {
         for (UUID id : ids) {

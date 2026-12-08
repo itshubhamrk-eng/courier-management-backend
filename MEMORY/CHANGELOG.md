@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-08 - Operations Dashboard counts by current branch (no migration)
+
+- `OperationsStage`: every stage now counts a shipment at the branch it is physically at (`currentLocationId`, falling back to the booking branch) instead of the branch that has to act next. A DISPATCHED shipment in transit counts at its origin until the next branch in-scans it. Captions on the dashboard and Branch Operations Report reworded. Verified live in headless Chrome with temporarily moved local shipments.
+
 ## 2026-12-08 - Admin weight/rate edit, CP-to-CP approval, Activity Timeline, reports (migration V158)
 
 - **Admin weight + Rate/KG edit** (`PUT /shipments/{id}/rate-per-kg`, preview GET): optional `actualWeight` (kg) re-derives chargeable weight and every charge; any status except CANCELLED; COMPANY_ADMIN only. A PAID shipment's wallet debit is not adjusted.

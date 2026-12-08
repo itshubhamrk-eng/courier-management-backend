@@ -9,7 +9,7 @@ import java.util.UUID;
 public interface OperationsDashboardService {
 
     /** Stage counts, company-wide and per branch; all-time unless a booking-date range is given.
-     *  {@code branchId} keeps only shipments that branch has to act on. */
+     *  {@code branchId} keeps only shipments currently at that branch. */
     OperationsSummaryResponse summary(UUID branchId, LocalDate from, LocalDate to);
 
     /** LR cards of one stage grouped by branch. */

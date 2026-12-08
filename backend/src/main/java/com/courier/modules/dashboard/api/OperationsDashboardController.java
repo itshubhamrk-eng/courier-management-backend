@@ -33,7 +33,7 @@ public class OperationsDashboardController {
     @Operation(summary = "Operations dashboard counts",
             description = "All-time count per pipeline status (booked, ready for manifest, pending manifest "
                     + "finalization / in-scan, in scan, out for delivery, pending POD upload) and the "
-                    + "same counts per branch. Optional branchId (the branch that has to act) and "
+                    + "same counts per branch. Optional branchId (the branch the shipment is currently at) and "
                     + "booking-date from/to filters.")
     public ApiResponse<OperationsSummaryResponse> summary(
             @RequestParam(required = false) UUID branchId,

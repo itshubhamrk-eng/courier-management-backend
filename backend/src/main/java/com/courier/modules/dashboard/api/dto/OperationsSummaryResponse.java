@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * Operations Dashboard: all-time count per pipeline stage, plus the same counts per branch
- * (a shipment is counted under the branch that has to act on it for that stage).
+ * (a shipment is counted under the branch it is currently at, in that stage's status).
  */
 public record OperationsSummaryResponse(List<StageCount> stages, List<BranchRow> branches) {
 

@@ -22,7 +22,7 @@ interface LrRow extends LrCard { branch: string; }
 
 /**
  * Branch Operations Report — the Operations Dashboard's all-time stage counts, one row per
- * branch (the branch that has to act on the shipment at that stage). Company-wide,
+ * branch (the branch the shipment is currently at, in that status). Company-wide,
  * COMPANY_ADMIN only.
  */
 @Component({
@@ -34,7 +34,7 @@ interface LrRow extends LrCard { branch: string; }
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Branch Operations Report</h1>
-          <p class="text-caption">{{ summary()?.branches?.length ?? 0 }} branch(es). Pending counts ({{ from() || to() ? 'booked ' + (from() || '…') + ' to ' + (to() || '…') : 'all dates' }}), by the branch that has to act.</p></div>
+          <p class="text-caption">{{ summary()?.branches?.length ?? 0 }} branch(es). Pending counts ({{ from() || to() ? 'booked ' + (from() || '…') + ' to ' + (to() || '…') : 'all dates' }}), by the branch the shipment is currently at.</p></div>
         <div class="page__actions">
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>

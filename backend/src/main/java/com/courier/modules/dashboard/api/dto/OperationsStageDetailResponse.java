@@ -4,7 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** LR cards of one Operations Dashboard stage, grouped by the branch that has to act. */
+/** LR cards of one Operations Dashboard stage, grouped by the branch the shipments are currently at. */
 public record OperationsStageDetailResponse(String stage, String label, long total, List<BranchGroup> groups) {
 
     /** {@code count} is the branch's real total; {@code lrs} is capped, {@code truncated} says so. */

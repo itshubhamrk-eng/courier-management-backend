@@ -22,7 +22,7 @@ interface StageDetail { stage: string; label: string; total: number; groups: Bra
 
 /**
  * Operations Dashboard — all-time pipeline counts (no date filter). Click a count to see its
- * LR cards grouped by the branch that has to act; the table below gives the same counts per
+ * LR cards grouped by the branch the shipment is currently at; the table below gives the same counts per
  * branch. Company-wide, COMPANY_ADMIN only.
  */
 @Component({
