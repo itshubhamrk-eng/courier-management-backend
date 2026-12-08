@@ -6,7 +6,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, forkJoin, of } from 'rxjs';
 import { switchMap, tap } from 'rxjs/operators';
@@ -297,6 +297,7 @@ export class Delivery implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly shipmentService = inject(ShipmentService);
   private readonly movementService = inject(ShipmentMovementService);
@@ -357,7 +358,8 @@ export class Delivery implements OnInit {
     otp: ['', Validators.maxLength(10)]
   });
 
-  private pendingTrackingNumber: string | null = null;
+  /** Opened from Pending Delivery: closing the shipment goes back to that list. */
+  private readonly fromPending = this.route.snapshot.queryParamMap.get('from') === 'pending';
 
   constructor() {
     let first = true;
@@ -374,8 +376,8 @@ export class Delivery implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Delivery' }]);
     this.statusControl.valueChanges.subscribe(() => this.load());
-    this.pendingTrackingNumber = this.route.snapshot.queryParamMap.get('trackingNumber');
-    if (this.pendingTrackingNumber) this.searchControl.setValue(this.pendingTrackingNumber);
+    const linked = this.route.snapshot.queryParamMap.get('trackingNumber');
+    if (linked) { this.searchControl.setValue(linked); this.openLinked(linked); }
     this.masters.branchDirectory().subscribe((list) =>
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
     this.load();
@@ -427,13 +429,21 @@ export class Delivery implements OnInit {
         const list = pages.flatMap((p) => p.content).filter((s) => !seen.has(s.id) && !!seen.add(s.id));
         this.shipments.set(list);
         this.loading.set(false);
-        if (this.pendingTrackingNumber) {
-          const match = list.find((s) => s.trackingNumber === this.pendingTrackingNumber);
-          this.pendingTrackingNumber = null;
-          if (match) this.selectShipment(match);
-        }
       },
       error: () => { this.shipments.set([]); this.loading.set(false); }
+    });
+  }
+
+  /** Opens the shipment a link names, whichever branch it is at: the worklist only holds one
+   *  branch's, so a company admin's shipment is often not in it. */
+  private openLinked(number: string): void {
+    this.shipmentService.list({ page: 0, size: 20, search: number }).subscribe({
+      next: (p) => {
+        const match = p.content.find((s) => s.trackingNumber === number || s.shipmentNumber === number);
+        if (match) this.selectShipment(match);
+        else this.notify.error(`No shipment matches "${number}".`);
+      },
+      error: () => this.notify.error('Could not open the shipment.')
     });
   }
 
@@ -461,6 +471,7 @@ export class Delivery implements OnInit {
   }
 
   reset(): void {
+    if (this.fromPending) { this.router.navigate(['/movement/pending-delivery']); return; }
     this.shipment.set(null);
     this.paymentMode.set(null);
     this.verification.set(null);

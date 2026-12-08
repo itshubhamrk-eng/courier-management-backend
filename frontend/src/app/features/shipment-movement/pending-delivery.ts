@@ -2,7 +2,11 @@ import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, unt
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subscription, forkJoin } from 'rxjs';
+import { Subscription, merge } from 'rxjs';
+import { debounceTime } from 'rxjs/operators';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ActingBranchService } from '@core/services/acting-branch.service';
@@ -12,70 +16,78 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '@features/shipment/components/shipment-status-badge';
-import { Shipment } from '@core/models/shipment.model';
+import { Shipment, ShipmentStatus } from '@core/models/shipment.model';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
-import { ALL_ROWS } from '@core/models/page.model';
+import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { UiInput } from '@shared/components/ui-input/ui-input';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+
+const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
 
 /** Pending Delivery — this branch's own IN_SCAN / OUT_FOR_DELIVERY shipments, one row per
- *  order. Out For Delivery assigns in place (one click, needs the delivery-user picker
+ *  order; a company admin who has not picked a branch sees every branch's. Out For Delivery assigns in place (one click, needs the delivery-user picker
  *  above); Deliver navigates to the Delivery page instead of submitting inline — closing
  *  a delivery wants POD (signature/photo), OTP and remarks, not a bare API call. */
 @Component({
   selector: 'app-pending-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiSelect, ShipmentStatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, UiPagination, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="pending-delivery-head">
         <div><h1 class="text-h1">Pending Delivery</h1>
-          <p class="text-caption">Shipments received at {{ acting.canAct() ? 'the branch' : 'your branch' }}, waiting to go out or be delivered.</p></div>
+          <p class="text-caption">{{ page().totalElements }} shipment(s) at {{ myBranchId ? (acting.canAct() ? 'this branch' : 'your branch') : 'all branches' }}, waiting to go out or be delivered.</p></div>
         <div class="head-actions">
           <app-act-as-branch />
-          @if (myBranchId) {
+          @if (myBranchId || seesAll) {
             <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
           }
         </div>
       </header>
 
-      @if (!myBranchId) {
+      @if (!myBranchId && !seesAll) {
         <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No branch assigned — ask an admin.' }}</p></app-card>
       } @else {
         <app-card>
-          <app-select [control]="deliveryUserControl" label="Delivery User (for DRS)" [options]="userOptions()" placeholder="Select delivery user" />
+          <div class="filters">
+            <app-input [control]="searchControl" label="Search" placeholder="Shipment No. / AWB" />
+            <app-select [control]="statusControl" label="Status" [options]="statusOptions" />
+            <app-select [control]="deliveryUserControl" label="Delivery User (for DRS)" [options]="userOptions()" placeholder="Select delivery user" />
+          </div>
         </app-card>
 
         @if (loading()) {
           <app-loader [minHeight]="120" caption="Loading…" />
-        } @else if (!pendingDelivery().length) {
-          <app-card><p class="empty">Nothing pending delivery at this branch.</p></app-card>
+        } @else if (!page().content.length) {
+          <app-card><p class="empty">Nothing pending delivery matches.</p></app-card>
         } @else {
           <app-card>
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
-                  <tr><th>#</th><th>Shipment No.</th><th>Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th>Status</th><th class="tbl--right">Actions</th></tr>
+                  <tr><th>#</th><th>Shipment No.</th><th>Receiver</th><th>From</th><th>To</th><th>Status</th><th class="tbl--right">Actions</th></tr>
                 </thead>
                 <tbody>
-                  @for (s of pendingDelivery(); track s.id; let i = $index) {
-                    <tr>
-                      <td>{{ i + 1 }}</td>
+                  @for (s of page().content; track s.id; let i = $index) {
+                    <tr class="tbl__row" (click)="goToDeliver(s)">
+                      <td>{{ page().page * page().size + i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
-                      <td>{{ s.receiverName }}</td>
-                      <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ branchNames().get(s.deliveryBranchId ?? '') || '—' }}</td>
-                      <td>{{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</td>
+                      <td class="wrap">{{ s.receiverName }}</td>
+                      <td class="wrap">{{ branchNames().get(s.bookingBranchId) || '—' }}<span class="sub">{{ s.fromCity || '—' }}</span></td>
+                      <td class="wrap">{{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }}<span class="sub">{{ s.toCity || '—' }}</span></td>
                       <td><app-shipment-status-badge [status]="s.status" /></td>
-                      <td class="tbl--right">
+                      <td class="tbl--right" (click)="$event.stopPropagation()">
                         <div class="rowbtns">
-                          <app-button variant="stroked" icon="directions_run"
-                            [disabled]="s.status !== 'IN_SCAN' || !deliveryUserControl.value"
-                            [loading]="assigningId() === s.id" (pressed)="outForDeliveryOne(s)">DRS</app-button>
-                          <app-button icon="task_alt"
-                            [disabled]="s.status !== 'OUT_FOR_DELIVERY'"
-                            (pressed)="goToDeliver(s)">Deliver</app-button>
+                          @if (s.status === 'IN_SCAN') {
+                            <app-button variant="stroked" icon="directions_run" [disabled]="!deliveryUserControl.value"
+                              [loading]="assigningId() === s.id" (pressed)="outForDeliveryOne(s)">DRS</app-button>
+                          } @else {
+                            <app-button icon="task_alt" (pressed)="goToDeliver(s)">Upload POD / Deliver</app-button>
+                          }
                         </div>
                       </td>
                     </tr>
@@ -84,6 +96,7 @@ import { ALL_ROWS } from '@core/models/page.model';
               </table>
             </div>
           </app-card>
+          <app-pagination [page]="page()" (pageChange)="load($event)" />
         }
       }
     </div>
@@ -91,11 +104,17 @@ import { ALL_ROWS } from '@core/models/page.model';
   styles: [`
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
     .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
+    .filters { display:flex; gap:16px; flex-wrap:wrap; }
+    .filters > * { flex:1 1 200px; min-width:0; }
+    .tbl__row { cursor:pointer; }
+    .tbl__row:hover { background:var(--surface-muted); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
     .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
     .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
+    .tbl td.wrap { white-space:normal; min-width:110px; }
+    .sub { display:block; font-size:15px; color:var(--content-muted); }
     .tbl--right { text-align:right; }
     .rowbtns { display:flex; justify-content:flex-end; gap:8px; }
   `]
@@ -111,10 +130,19 @@ export class PendingDelivery implements OnInit {
 
   /** The user's own branch, or the one a user without a branch picked to act as. */
   protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  /** A company admin with no branch picked works every branch's list. */
+  protected readonly seesAll = this.acting.canAct() && inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN]);
   private loadSub?: Subscription;
 
   readonly loading = signal(true);
-  readonly pendingDelivery = signal<Shipment[]>([]);
+  readonly page = signal<Page<Shipment>>(emptyPage());
+  readonly searchControl = new FormControl('');
+  readonly statusControl = new FormControl<'ALL' | ShipmentStatus>('ALL');
+  readonly statusOptions: SelectOption[] = [
+    { value: 'ALL', label: 'In Scan + DRS' },
+    { value: 'OUT_FOR_DELIVERY', label: 'DRS (ready to deliver)' },
+    { value: 'IN_SCAN', label: 'In Scan (needs DRS)' }
+  ];
   readonly userOptions = signal<SelectOption[]>([]);
   readonly assigningId = signal<string | null>(null);
   readonly deliveryUserControl = new FormControl<string | null>(null);
@@ -125,8 +153,10 @@ export class PendingDelivery implements OnInit {
   constructor() {
     effect(() => {
       this.acting.effectiveId();
-      untracked(() => this.load());
+      untracked(() => this.load(0));
     });
+    merge(this.searchControl.valueChanges.pipe(debounceTime(300)), this.statusControl.valueChanges)
+      .pipe(takeUntilDestroyed()).subscribe(() => this.load(0));
   }
 
   ngOnInit(): void {
@@ -137,19 +167,24 @@ export class PendingDelivery implements OnInit {
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
   }
 
-  load(): void {
+  load(index = this.page().page): void {
     this.loadSub?.unsubscribe();
-    if (!this.myBranchId) { this.pendingDelivery.set([]); this.loading.set(false); return; }
+    if (!this.myBranchId && !this.seesAll) { this.page.set(emptyPage()); this.loading.set(false); return; }
     this.loading.set(true);
-    this.loadSub = forkJoin([
-      this.shipmentService.list({ page: 0, size: ALL_ROWS, deliveryBranchId: this.myBranchId, status: 'IN_SCAN' }),
-      this.shipmentService.list({ page: 0, size: ALL_ROWS, deliveryBranchId: this.myBranchId, status: 'OUT_FOR_DELIVERY' })
-    ]).subscribe({
-      next: ([inScan, outForDelivery]) => {
-        this.pendingDelivery.set([...inScan.content, ...outForDelivery.content]);
+    const status = this.statusControl.value;
+    this.loadSub = this.shipmentService.list({
+      page: index, size: 50, sort: 'bookingDate,asc',
+      status: status && status !== 'ALL' ? status : PENDING_STATUSES,
+      deliveryBranchId: this.myBranchId ?? undefined,
+      search: this.searchControl.value?.trim() || undefined
+    } as unknown as PageQuery).subscribe({
+      next: (p) => {
+        // The last row of the last page was just delivered: step back instead of showing nothing.
+        if (!p.content.length && index > 0) { this.load(Math.max(0, p.totalPages - 1)); return; }
+        this.page.set(p);
         this.loading.set(false);
       },
-      error: () => { this.pendingDelivery.set([]); this.loading.set(false); this.notify.error('Could not load shipments.'); }
+      error: () => { this.page.set(emptyPage()); this.loading.set(false); this.notify.error('Could not load shipments.'); }
     });
   }
 
@@ -170,6 +205,10 @@ export class PendingDelivery implements OnInit {
   }
 
   goToDeliver(s: Shipment): void {
-    this.router.navigate(['/movement/delivery'], { queryParams: { trackingNumber: s.trackingNumber } });
+    if (s.status !== 'OUT_FOR_DELIVERY') {
+      this.notify.error(`${s.shipmentNumber} is not on a DRS yet. Choose a delivery user and press DRS first.`);
+      return;
+    }
+    this.router.navigate(['/movement/delivery'], { queryParams: { trackingNumber: s.trackingNumber, from: 'pending' } });
   }
 }

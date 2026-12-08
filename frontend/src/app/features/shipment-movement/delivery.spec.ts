@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
@@ -22,10 +22,11 @@ describe('Delivery worklist', () => {
   const deliver = vi.fn();
   const error = vi.fn();
 
-  function create() {
+  function create(query: Record<string, string> = {}) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
         { provide: AuthService, useValue: { user: signal(null), roles: () => [], permissions: () => [] } },
         { provide: ActingBranchService, useValue: { effectiveId: signal(null), canAct: () => true, acting: () => null, set: vi.fn() } },
         { provide: NotificationService, useValue: { success: vi.fn(), error } },
@@ -54,6 +55,16 @@ describe('Delivery worklist', () => {
     create();
     const sizes = Object.fromEntries(list.mock.calls.map(([q]) => [q.status, (q as unknown as { size: number }).size]));
     expect(sizes).toMatchObject({ IN_SCAN: ALL_ROWS, OUT_FOR_DELIVERY: ALL_ROWS, DELIVERED: 100 });
+  });
+
+  it('opens a linked shipment that is not in the worklist, then returns to Pending Delivery', () => {
+    list.mockImplementation((q: { status?: string; search?: string }) =>
+      of({ content: q.search ? [{ ...row('ZZZ9'), status: 'OUT_FOR_DELIVERY' }] : [] }) as never);
+    const c = create({ trackingNumber: 'T-ZZZ9', from: 'pending' }).componentInstance;
+    expect(c.shipment()?.id).toBe('ZZZ9');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    c.reset();
+    expect(navigate).toHaveBeenCalledWith(['/movement/pending-delivery']);
   });
 
   describe('Mark as Delivered', () => {

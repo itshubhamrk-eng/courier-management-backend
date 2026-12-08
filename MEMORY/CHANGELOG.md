@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Pending Delivery for admins: every branch, open and deliver (no migration)
+
+- `/movement/pending-delivery`: a COMPANY_ADMIN with no branch picked sees all branches' IN_SCAN and OUT_FOR_DELIVERY shipments, Direct Company Delivery included; "Act as" narrows to one branch. Shipment no./AWB search, status filter and 50-row pages for everyone, oldest booking first.
+- Clicking a DRS shipment opens its Delivery form (POD upload, Mark as Delivered) and returns to the list afterwards. An In Scan shipment still needs a DRS first.
+- `/movement/delivery?trackingNumber=` looks the shipment up by AWB or shipment no. instead of only in the loaded worklist.
+
 ## 2026-12-09 - Hub Exceptions shows the shipment number (no migration)
 
 - `ShipmentExceptionResponse.shipmentNumber` (new `ShipmentService.shipmentNumbersFor`, one query per page); `/hub-operations/exceptions` shows it instead of the raw shipment id. Backend restart needed.
