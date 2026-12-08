@@ -5,7 +5,7 @@ import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { PdpEarning, PdpEarningStatus, PdpRateType } from '@core/models/pdp.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
@@ -72,7 +72,8 @@ const STATUSES: SelectOption[] = [
     .filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px; margin:0 0 12px; align-items:end; }
     .sum { font:400 16px var(--font-sans); color:var(--content-muted); margin:0 0 12px; } .sum strong { color:var(--content-fg); }
     .warn { color:var(--danger); } .col-actions { text-align:right; width:120px; }
-    @media (max-width:980px){ .filters { grid-template-columns:1fr 1fr; } }
+    @media (max-width:980px){ .filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:560px){ .filters { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class PartnerEarnings implements OnInit {
@@ -104,7 +105,7 @@ export class PartnerEarnings implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Earnings' }]);
     if (this.isAdmin()) {
-      this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
+      this.pdp.partners({ page: 0, size: ALL_ROWS }).subscribe((r) =>
         this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
     }
     [this.partnerCtl, this.typeCtl, this.statusCtl, this.fromCtl, this.toCtl].forEach((c) =>

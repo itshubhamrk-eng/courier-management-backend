@@ -9,6 +9,7 @@ import { TicketDashboardStats } from '@core/models/ticket.model';
 import { StatisticCard } from '@shared/components/statistic-card/statistic-card';
 import { ChartSeries } from '@features/dashboard/models/dashboard.model';
 import { ChartCard } from '@features/dashboard/components/chart-card';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const SUPER_ADMIN = [AppRole.SUPER_ADMIN];
 
@@ -55,7 +56,7 @@ const SUPER_ADMIN = [AppRole.SUPER_ADMIN];
   `,
   styles: [`
     .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:16px; margin:20px 0; }
-    .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(360px, 1fr)); gap:20px; }
+    .charts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap:20px; }
   `]
 })
 export class SupportDashboard implements OnInit {
@@ -94,7 +95,7 @@ export class SupportDashboard implements OnInit {
     this.breadcrumb.set([{ label: 'Support' }, { label: 'Dashboard' }]);
     this.masters.branchDirectory().subscribe((b) => this.branchNames.set(new Map(b.map((x) => [x.id, x.branchName]))));
     this.service.categories().subscribe((c) => this.categoryNames.set(new Map(c.map((x) => [x.id, x.name]))));
-    if (this.perms.canListUsers()) this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) =>
+    if (this.perms.canListUsers()) this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) =>
       this.agentNames.set(new Map(p.content.map((u) => [u.id, u.displayName]))));
 
     this.load();

@@ -24,6 +24,7 @@ import { ManifestCard } from './components/manifest-card';
 import { ScannerIllustration } from '@shared/components/illustrations/scanner-illustration';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** In Scan — Scan (by Manifest No. / Shipment No. / AWB(tracking) No., top of page — the
  *  operator's primary action) then the Pending Manifests worklist (DISPATCHED manifests
@@ -73,7 +74,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
         <app-card title="Remark / Photo (optional)" subtitle="Applied to every shipment received below.">
           <div class="row">
             <app-input [control]="remarkControl" label="Remark" placeholder="e.g. box damaged, seal broken" />
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" (change)="onPhotoSelected($event)" />
+            <input type="file" aria-label="Photo (optional)" accept="image/jpeg,image/png,image/webp,image/heic" (change)="onPhotoSelected($event)" />
             @if (selectedPhoto(); as f) {
               <span class="text-caption">{{ f.name }}</span>
               <app-button variant="stroked" icon="close" (pressed)="clearPhoto()">Remove</app-button>
@@ -123,7 +124,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           </div>
           <div class="row row--sub">
             <app-input [control]="remarkControl" label="Remark (optional)" placeholder="e.g. box damaged, seal broken" />
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" (change)="onPhotoSelected($event)" />
+            <input type="file" aria-label="Photo (optional)" accept="image/jpeg,image/png,image/webp,image/heic" (change)="onPhotoSelected($event)" />
             @if (selectedPhoto(); as f) {
               <span class="text-caption">{{ f.name }}</span>
               <app-button variant="stroked" icon="close" (pressed)="clearPhoto()">Remove</app-button>
@@ -265,13 +266,13 @@ export class InScan implements OnInit {
 
   protected goLoadingSheet(): void { this.router.navigate(['/hub-operations/load-sheet']); }
 
-  protected goDrs(): void { this.router.navigate(['/movement/out-for-delivery'], { queryParams: { tab: 'hub' } }); }
+  protected goDrs(): void { this.router.navigate(['/movement/out-for-delivery']); }
 
   loadPendingManifests(): void {
     if (!this.myBranchId) return;
     this.loadingManifests.set(true);
     this.manifestService.list({
-      page: 0, size: 50, status: 'DISPATCHED', deliveryBranchId: this.myBranchId, sort: 'dispatchedAt,desc',
+      page: 0, size: ALL_ROWS, status: 'DISPATCHED', deliveryBranchId: this.myBranchId, sort: 'dispatchedAt,desc',
       flowType: this.flowType
     }).subscribe({
       next: (p) => { this.pendingManifests.set(p.content); this.loadingManifests.set(false); },

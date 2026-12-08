@@ -12,9 +12,9 @@ export class VehicleService {
     return this.api.get<Vehicle[]>(API.vehicles, { activeOnly });
   }
   get(id: string) { return this.api.get<Vehicle>(`${API.vehicles}/${id}`); }
-  /** Manifest Finalization's "vehicle not found" path — number + type, flagged hired. */
-  createHired(vehicleNumber: string, vehicleType: string) {
-    return this.api.post<Vehicle>(`${API.vehicles}/hired`, { vehicleNumber, vehicleType });
+  /** The "vehicle not found" path of Manifest Finalization and Generate DRS — flagged hired. */
+  createHired(vehicleNumber: string, vehicleType: string, remarks: string | null = null) {
+    return this.api.post<Vehicle>(`${API.vehicles}/hired`, { vehicleNumber, vehicleType, remarks });
   }
   create(body: CreateVehicleRequest) { return this.api.post<Vehicle>(API.vehicles, body); }
   update(id: string, body: UpdateVehicleRequest) { return this.api.put<Vehicle>(`${API.vehicles}/${id}`, body); }

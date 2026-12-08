@@ -12,6 +12,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { Shipment } from '@core/models/shipment.model';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * MSRTC Create Manifest — branch to branch only. The shipments were booked straight to a
@@ -175,7 +176,7 @@ export class MsrtcCreateManifest implements OnInit {
     // A branch user only ever sees their own branch's shipments; a branch-less admin loads
     // every waiting MSRTC shipment and picks the from-branch among those that have any.
     this.shipmentService.list({
-      page: 0, size: 200, flowType: 'MSRTC',
+      page: 0, size: ALL_ROWS, flowType: 'MSRTC',
       ...(this.ownBranchId ? { currentLocationId: this.ownBranchId } : {}),
       status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string
     }).subscribe({

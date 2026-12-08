@@ -2,20 +2,20 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute } from '@angular/router';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, map } from 'rxjs/operators';
-import { forkJoin, of } from 'rxjs';
+import { Subscription, forkJoin, of } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
 import { companyAddressLine } from '@features/shipment/consignment-print.util';
 import { renderDrsHtml } from './drs-print.util';
 import { MatDialog } from '@angular/material/dialog';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
-import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
@@ -26,186 +26,193 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { Shipment, MovementOutcome } from '@core/models/shipment.model';
-import { RouteIllustration } from '@shared/components/illustrations/route-illustration';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
-/** Out For Delivery — every IN_SCAN shipment at my branch is listed and selectable up
- *  front (direct request: "without delivery partner selection all pending delivery
- *  shipment should be visible"), independent of whether a Delivery User is picked yet.
- *  Check off shipments, pick the Delivery User, optionally assign a Vehicle/Fuel
- *  Cost/Delivery Charge and verify a Delivery User OTP, then Generate DRS — the same
- *  Vehicle/Fuel Cost/OTP-verification shape Manifest Finalization's own Dispatch action
- *  uses (`trip-hire-challan.ts`), adapted to a delivery user instead of a driver+
- *  manifest (there is still no separate DRS/batch table to hang vehicle/fuel/OTP state
- *  off before Generate DRS runs — see `ShipmentService.assignOutForDelivery`'s own doc).
- *  OTP verification is optional, same "does not gate the action" stance THC's own
- *  driver OTP takes.
- *  **Print DRS**: once Generate DRS succeeds, the DRS preview tab opens automatically
- *  (`window.open` + `document.write`, no PDF service, no new endpoint) with the assigned
- *  batch as a Delivery Run Sheet — every field it needs (tracking no., receiver, contact,
- *  payment mode, amount) is already on the list-row `Shipment` this page holds before
- *  assigning. That tab carries its own Print and Download PDF buttons (both
- *  `window.print()` — "Save as PDF" in the browser's print dialog *is* the PDF export).
- *  "Print DRS" on this page just reopens the same tab. The Amount column on the DRS
- *  itself only shows a figure for a `collectAtDelivery` payment mode (TO_PAY / COD) — a
- *  PAID or TBB row is money the delivery boy isn't collecting, so it prints blank and
- *  the footer total only adds up what's actually being collected on the round. */
+/** Generate DRS — one worklist on the left, the DRS being built on the right.
+ *  **Worklist**: every shipment that can go on a DRS from here, in a single list: the
+ *  branch's IN_SCAN shipments, a hub's own received stock when the branch is a hub, and
+ *  Direct Company Delivery shipments (no delivery branch, so company-wide), tagged "Direct".
+ *  Tick rows or scan a shipment no./AWB.
+ *  **Panel**: running count and total actual weight, driver, optional vehicle/vendor, Generate
+ *  DRS. Once generated, the same panel shows the result and Print DRS until "Start next DRS".
+ *  **Print DRS**: the preview tab opens automatically (`window.open` + `document.write`, no
+ *  PDF service) and carries its own Print and Download PDF buttons; "Print DRS" here reopens it.
+ *  "To collect", on screen and in print, only shows a figure for a `collectAtDelivery` payment
+ *  mode (TO_PAY / COD) — a PAID or TBB row is money the driver isn't collecting. */
 @Component({
   selector: 'app-out-for-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiInput, UiSelect, RouteIllustration],
+  imports: [ReactiveFormsModule, ActAsBranch, UiLoader, UiButton, UiInput, UiSelect],
   template: `
     <div class="page">
       <header class="page__head" data-tour="out-for-delivery-head">
-        <div class="page__head-row">
-          <app-route-illustration class="page__head-ill" [size]="52" />
-          <div><h1 class="text-h1">DRS</h1>
-          <p class="text-caption">Assign received shipments to a delivery user.</p></div>
+        <div>
+          <h1 class="text-h1">Generate DRS</h1>
+          <p class="text-caption">Pick shipments, add the driver, generate.</p>
         </div>
         <div class="head-actions">
-          @if (myBranchId || directMode()) {
-            <div class="scanwrap">
-              <input class="scan" type="text" placeholder="Shipment no. + Enter to add to DRS" autocomplete="off"
-                     [formControl]="scanControl" (keydown.enter)="$event.preventDefault(); onScanEnter()"
-                     (keydown.arrowdown)="$event.preventDefault(); moveActive(1)" (keydown.arrowup)="$event.preventDefault(); moveActive(-1)"
-                     (keydown.escape)="scanText.set('')" />
-              @if (suggestions().length) {
-                <ul class="sugg">
-                  @for (s of suggestions(); track s.id; let i = $index) {
-                    <li [class.sugg--on]="i === activeIdx()" (mousedown)="$event.preventDefault(); pick(s)">
-                      <strong>{{ s.shipmentNumber }}</strong>
-                      <span class="sugg__sub">{{ s.receiverName }}@if (s.toCity) { · {{ s.toCity }} }</span>
-                    </li>
-                  }
-                </ul>
-              }
-            </div>
-          }
           <app-act-as-branch />
-          @if (myBranchId) {
-            <app-button [variant]="!directMode() && !hubMode() ? 'primary' : 'stroked'" (pressed)="setMode('branch')">My Branch</app-button>
-            <app-button [variant]="hubMode() ? 'primary' : 'stroked'" (pressed)="setMode('hub')">Hub Shipments</app-button>
-            <app-button [variant]="directMode() ? 'primary' : 'stroked'" (pressed)="setMode('direct')">Direct Company Delivery</app-button>
-          }
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
         </div>
       </header>
 
-      @if (!myBranchId && !directMode()) {
-        <app-card><p class="empty">No branch assigned — ask an admin.</p></app-card>
-      } @else {
-        <app-card title="Shipments" [subtitle]="hubMode() ? 'Shipments received at this hub, waiting to be delivered straight from here on a DRS.' : directMode() ? 'Direct Company Delivery shipments waiting to go on DRS — no delivery branch involved.' : 'IN_SCAN shipments waiting to go on DRS at your branch.'">
+      <div class="desk">
+        <section class="app-card list" aria-label="Shipments waiting for DRS">
+          <div class="scanbar">
+            <div class="scanwrap">
+              <input class="scan" type="text" aria-label="Scan or type shipment number" placeholder="Scan or type shipment no., then Enter" autocomplete="off"
+                     [formControl]="scanControl" (keydown.enter)="$event.preventDefault(); onScanEnter()"
+                     (keydown.arrowdown)="$event.preventDefault(); moveActive(1)" (keydown.arrowup)="$event.preventDefault(); moveActive(-1)"
+                     (keydown.escape)="scanControl.reset('')" />
+            </div>
+            <button type="button" class="scan-add" (click)="onScanEnter()">Add</button>
+          </div>
+
+          @if (loadFailed()) {
+            <p class="warn" role="alert">Some shipments could not be loaded. Press Refresh to try again.</p>
+          }
           @if (loading()) {
-            <app-loader [minHeight]="120" caption="Loading…" />
+            <app-loader [minHeight]="160" caption="Loading…" />
           } @else if (!shipments().length) {
-            <p class="empty">Nothing waiting — every received shipment is already on DRS.</p>
+            @if (!loadFailed()) { <p class="empty">Nothing waiting — every received shipment is already on DRS.</p> }
           } @else {
+            <p class="waiting" role="status">{{ scanText().trim() ? visible().length + ' of ' + shipments().length + ' match' : shipments().length + ' waiting' }}</p>
+            @if (!visible().length) { <p class="empty">No waiting shipment matches "{{ scanText().trim() }}". Press Enter to check its status.</p> } @else {
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
                   <tr>
-                    <th><input type="checkbox" [checked]="allSelected()" (change)="toggleAll($event)" /></th>
-                    <th>#</th>
-                    <th>Shipment No.</th>
+                    <th class="tbl__check"><input type="checkbox" [attr.aria-label]="selectAllLabel()" [title]="selectAllLabel()" [checked]="allSelected()" (change)="toggleAll($event)" /></th>
+                    <th>Shipment</th>
                     <th>Receiver</th>
-                    <th>Contact</th>
-                    <th>From Branch → To Branch</th>
-                    <th>From City → To City</th>
-                    <th class="tbl--right">Amount</th>
+                    <th class="tbl--right">Qty</th>
+                    <th class="tbl--right">Actual wt.</th>
+                    <th class="tbl--right">To collect</th>
                   </tr>
                 </thead>
                 <tbody>
-                  @for (s of shipments(); track s.id; let i = $index) {
-                    <tr>
-                      <td><input type="checkbox" [checked]="isSelected(s.id)" (change)="toggleOne(s.id)" /></td>
-                      <td>{{ i + 1 }}</td>
-                      <td>{{ s.shipmentNumber }}</td>
-                      <td>{{ s.receiverName }}</td>
-                      <td>{{ s.receiverContact }}</td>
-                      <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }}</td>
-                      <td>{{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</td>
-                      <td class="tbl--right">{{ s.netAmount ?? 0 }}</td>
+                  @for (s of visible(); track s.id; let i = $index) {
+                    <tr [class.on]="isSelected(s.id)" [class.active]="i === activeIdx()" (click)="toggleOne(s.id)">
+                      <td class="tbl__check"><input type="checkbox" [attr.aria-label]="'Select ' + s.shipmentNumber" [checked]="isSelected(s.id)" (click)="$event.stopPropagation()" (change)="toggleOne(s.id)" /></td>
+                      <td class="nowrap"><strong>{{ s.shipmentNumber }}</strong>@if (isDirect(s)) { <span class="tag" title="Direct Company Delivery">Direct</span> }</td>
+                      <td>{{ s.receiverName }}<span class="sub">{{ s.receiverContact }}</span></td>
+                      <td class="tbl--right">{{ s.numberOfPackages ?? '—' }}</td>
+                      <td class="tbl--right nowrap">{{ s.actualWeight != null ? s.actualWeight + ' kg' : '—' }}</td>
+                      <td class="tbl--right nowrap"><strong>{{ collects(s) ? money(s.netAmount ?? 0) : '—' }}</strong><span class="sub">{{ paymentLabel(s) }}</span></td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
+            }
           }
-        </app-card>
+        </section>
 
-        @if (shipments().length) {
-          <app-card title="Assign Delivery Person & Vehicle">
-            <form [formGroup]="form" (ngSubmit)="assign()" class="df">
-              <div class="grid2">
-                <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle" [allowEmpty]="true" emptyLabel="None" />
-                <app-input [control]="c('deliveryPersonName')" label="Driver" placeholder="Enter driver name" [maxLength]="120" />
-                <app-input [control]="c('deliveryPersonMobile')" type="tel" label="Driver Contact No." placeholder="e.g. 9876543210" [maxLength]="20" />
-                <app-select [control]="c('vendorId')" label="Vendor (optional)" [options]="vendorOptions()" placeholder="No vendor" [allowEmpty]="true" emptyLabel="None" />
-              </div>
-
-              <div class="df__bar">
-                <app-button type="submit" icon="directions_run" [loading]="assigning()" [disabled]="!selectedIds().size">Generate DRS</app-button>
-              </div>
-            </form>
-          </app-card>
-        }
-
-        @if (outcomes().length) {
-          <app-card [title]="'Result (' + successCount() + ' of ' + outcomes().length + ' assigned)'">
-            @if (drsNumber()) { <p class="text-caption">DRS No. <span class="mono">{{ drsNumber() }}</span></p> }
-            <div class="ol">
-              @for (o of outcomes(); track o.reference) {
-                <div class="ol__row" [class.ol__row--fail]="!o.success">
-                  <span>{{ o.reference }}</span>
-                  @if (o.message) { <span class="text-caption">— {{ o.message }}</span> }
-                </div>
-              }
-            </div>
-            @if (printableShipments().length) {
-              <div class="df__bar">
-                <app-button variant="stroked" icon="print" (pressed)="printDrs()">{{ drsPrintCount() ? 'Reprint DRS (' + drsPrintCount() + ')' : 'Print DRS' }}</app-button>
-                @if (drsNumber() && drsPrintCount()) {
-                  <app-button variant="stroked" icon="history" (pressed)="drsPrintHistory()">Print History</app-button>
+        <aside class="app-card panel" aria-label="This DRS">
+          @if (outcomes().length) {
+            <div class="df" role="status">
+              <h2 class="text-h3" [class.ok]="successCount()" [class.bad]="!successCount()">{{ successCount() ? 'DRS generated' : 'DRS not generated' }}</h2>
+              @if (successCount() && drsNumber()) { <p class="text-caption">DRS No. <span class="mono">{{ drsNumber() }}</span></p> }
+              <p class="text-caption">{{ successCount() }} of {{ outcomes().length }} assigned</p>
+              <div class="ol">
+                @for (o of outcomes(); track o.reference) {
+                  <div [class.ok]="o.success" [class.bad]="!o.success">{{ o.reference }}@if (o.message) { <span class="sub">{{ o.message }}</span> }</div>
                 }
               </div>
-            }
-          </app-card>
-        }
-      }
+              @if (printableShipments().length) {
+                <app-button class="wide" icon="print" (pressed)="printDrs()">{{ drsPrintCount() ? 'Reprint DRS (' + drsPrintCount() + ')' : 'Print DRS' }}</app-button>
+                @if (drsNumber() && drsPrintCount()) {
+                  <app-button class="wide" variant="stroked" icon="history" (pressed)="drsPrintHistory()">Print History</app-button>
+                }
+              }
+              <app-button class="wide" variant="stroked" (pressed)="startNext()">{{ successCount() ? 'Start next DRS' : 'Back' }}</app-button>
+            </div>
+          } @else {
+            <form [formGroup]="form" (ngSubmit)="assign()" class="df">
+              <h2 class="text-h3">This DRS</h2>
+              <div class="totals">
+                <div><span class="num">{{ selectedIds().size }}</span><span class="sub">shipments</span></div>
+                <div><span class="num">{{ totalWeight() }}</span><span class="sub">total weight</span></div>
+              </div>
+              <app-input [control]="c('deliveryPersonName')" label="Driver name" [required]="true" placeholder="Enter driver name" [maxLength]="120" />
+              <app-input [control]="c('deliveryPersonMobile')" type="tel" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" [maxLength]="20" />
+              <app-select [control]="c('vehicleId')" label="Vehicle (optional)" [options]="vehicleOptions()" placeholder="Select vehicle" [allowEmpty]="true" emptyLabel="None" />
+              @if (addingVehicle()) {
+                <div class="newveh" role="group" aria-label="Add vehicle" (keydown.enter)="$event.preventDefault(); saveNewVehicle()">
+                  <app-input [control]="newVehicleNumber" label="Vehicle no." [required]="true" placeholder="e.g. MH12AB1234" [maxLength]="30" />
+                  <app-input [control]="newVehicleCharge" type="number" [min]="0" label="Charge (optional)" placeholder="0.00" />
+                  <app-input [control]="newVehicleNote" label="Description (optional)" placeholder="e.g. owner or vehicle type" [maxLength]="500" />
+                  <div class="newveh__bar">
+                    <app-button variant="stroked" (pressed)="cancelAddVehicle()">Cancel</app-button>
+                    <app-button [loading]="savingVehicle()" (pressed)="saveNewVehicle()">Add vehicle</app-button>
+                  </div>
+                </div>
+              } @else {
+                @if (isHiredSelected()) {
+                  <app-input [control]="c('hireCharge')" type="number" [min]="0" label="Vehicle charge (optional)" placeholder="0.00" />
+                }
+                @if (canAddVehicle) {
+                  <button type="button" class="link" (click)="addingVehicle.set(true)">Vehicle not in list? Add vehicle</button>
+                }
+              }
+              <app-select [control]="c('vendorId')" label="Vendor (optional)" [options]="vendorOptions()" placeholder="No vendor" [allowEmpty]="true" emptyLabel="None" />
+              <app-button class="wide" type="submit" [loading]="assigning()" [disabled]="!selectedIds().size || addingVehicle()">{{ selectedIds().size ? 'Generate DRS (' + selectedIds().size + ')' : 'Select shipments first' }}</app-button>
+            </form>
+          }
+        </aside>
+      </div>
     </div>
   `,
   styles: [`
-    .head-actions { display:flex; align-items:center; gap:8px; }
-    .df { display:flex; flex-direction:column; gap:16px; }
-    .df__bar { display:flex; justify-content:flex-end; gap:10px; }
-    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px 20px; }
-    .otp { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; padding:12px; background:var(--surface-muted); border-radius:var(--r-field); }
-    .otp app-input { min-width:160px; }
-    .otp__ok { font:600 17px var(--font-sans); color:var(--success-600, #1a7f37); }
-    .ol { display:flex; flex-direction:column; gap:6px; }
-    .ol__row { display:flex; align-items:center; gap:8px; font:400 16px var(--font-sans); color:var(--success-600, #16a34a); }
-    .ol__row--fail { color:var(--danger-600, #dc2626); }
-    .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
-    .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
+    .head-actions { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+    .desk { display:flex; flex-wrap:wrap; align-items:flex-start; gap:20px; }
+    .list { flex:999 1 540px; min-width:0; }
+    .panel { flex:1 1 300px; min-width:0; padding:20px; }
+    /* Side by side only: stays in view beside a long list, scrolling by itself when taller than the screen. */
+    @media (min-width:1100px) { .panel { position:sticky; top:16px; max-height:calc(100vh - 190px); box-sizing:border-box; overflow-y:auto; } }
+    .scanbar { display:flex; gap:8px; padding:16px; }
+    .scanwrap { position:relative; flex:1; min-width:0; }
+    .scan { width:100%; height:50px; box-sizing:border-box; padding:0 16px; border:2px solid var(--content-fg); border-radius:var(--r-field); background:var(--surface); font:500 17px var(--font-sans); color:var(--content-fg); }
+    .scan::placeholder { color:var(--content-muted); }
+    .scan:focus { outline:0; border-color:var(--brand-600); box-shadow:0 0 0 3px var(--brand-100); }
+    .scan-add { height:50px; padding:0 22px; border:0; border-radius:var(--r-field); background:var(--content-fg); color:var(--surface); font:600 17px var(--font-sans); cursor:pointer; }
+    .sub { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
+    .waiting { margin:0; padding:0 16px 12px; font:400 15px var(--font-sans); color:var(--content-muted); }
+    .warn { margin:0 16px 12px; padding:10px 14px; border-radius:var(--r-field); background:var(--warning-bg); color:var(--content-fg); font:500 15px var(--font-sans); }
+    .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:32px 20px; }
+    .tbl__wrap { overflow-x:auto; border-radius:0 0 var(--r-card) var(--r-card); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
-    .scanwrap { position:relative; }
-    .sugg { position:absolute; z-index:30; top:44px; left:0; right:0; margin:0; padding:4px; list-style:none; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); box-shadow:0 8px 24px rgba(0,0,0,.14); max-height:280px; overflow:auto; }
-    .sugg li { display:flex; flex-direction:column; gap:2px; padding:8px 10px; border-radius:6px; cursor:pointer; font:500 15px var(--font-sans); }
-    .sugg li:hover, .sugg--on { background:var(--surface-muted); }
-    .sugg__sub { font:400 13px var(--font-sans); color:var(--content-muted); }
-    .scan { height:40px; min-width:260px; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:var(--surface); font:500 15px var(--font-sans); color:var(--content-fg); }
-    .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
-    .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
-    .tbl--right { text-align:right; }
-    .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
-    @media (max-width:760px){ .grid2 { grid-template-columns:1fr; } }
+    .tbl th { text-align:left; padding:10px 12px; font:600 14px var(--font-sans); white-space:nowrap; }
+    .tbl tbody td { padding:10px 12px; border-top:1px solid var(--surface-border); border-bottom:0; }
+    .tbl tbody tr { cursor:pointer; }
+    .tbl tbody tr:hover { background:var(--surface-muted); }
+    .tbl tbody tr.on { background:color-mix(in srgb, var(--brand-600) 8%, var(--surface)); }
+    .tbl tbody tr.active { box-shadow:inset 0 0 0 2px var(--brand-600); }
+    .tbl .tbl--right { text-align:right; font-variant-numeric:tabular-nums; }
+    .tbl__check { width:20px; }
+    .tbl__check input { display:block; width:18px; height:18px; margin:0; accent-color:var(--brand-600); cursor:pointer; }
+    .nowrap { white-space:nowrap; }
+    .tag { margin-left:6px; padding:2px 8px; border-radius:var(--r-pill); border:1px solid var(--accent); color:var(--accent); font:600 12px var(--font-sans); }
+    .df { display:flex; flex-direction:column; gap:16px; }
+    .df h2, .df p { margin:0; }
+    .totals { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--surface-border); }
+    .newveh { display:flex; flex-direction:column; gap:12px; padding:14px; border:1px solid var(--surface-border); border-radius:var(--r-field); }
+    .newveh__bar { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+    .link { align-self:flex-start; margin-top:-8px; padding:6px 0; border:0; background:none; color:var(--link); font:600 15px var(--font-sans); cursor:pointer; text-decoration:underline; }
+    .num { display:block; font:700 26px/1.2 var(--font-sans); color:var(--content-fg); font-variant-numeric:tabular-nums; }
+    .wide { display:block; }
+    .wide ::ng-deep .app-btn { width:100%; height:50px; justify-content:center; }
+    .ol { display:flex; flex-direction:column; gap:8px; max-height:240px; overflow:auto; font:500 16px var(--font-sans); }
+    .ok { color:color-mix(in srgb, var(--success) 70%, var(--content-fg)); }
+    .bad { color:var(--danger); }
+    .mono { font:600 16px var(--font-mono, ui-monospace, monospace); color:var(--content-fg); }
   `]
 })
 export class OutForDelivery implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
-  private readonly route = inject(ActivatedRoute);
   private readonly notify = inject(NotificationService);
   private readonly auth = inject(AuthService);
   private readonly shipmentService = inject(ShipmentService);
@@ -217,15 +224,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
   protected readonly acting = inject(ActingBranchService);
   /** Own branch, or — for a branch-less admin — the branch/hub picked in "Act as". */
   protected get myBranchId(): string | null { return this.acting.effectiveId(); }
-  /** Direct Company Delivery shipments have no delivery branch at all, so they never show
-   *  up under "my branch" — this switches the worklist to every such IN_SCAN shipment
-   *  company-wide instead. Defaults on for a caller with no own branch (e.g. a pure
-   *  COMPANY_ADMIN), since "my branch" would otherwise have nothing to show them. */
-  readonly directMode = signal(!this.acting.effectiveId());
-  /** Hub delivery: shipments received (in-scanned) at this hub with no delivery branch,
-   *  delivered from here instead of going on another Manifest Creation. */
-  readonly hubMode = signal(false);
-  /** The effective branch is a HUB: "My Branch" then also lists the hub's own received stock. */
+  /** The effective branch is a HUB: the worklist then also has the hub's own received stock. */
   private readonly hubIds = signal<Set<string>>(new Set());
   readonly isHub = computed(() => { const id = this.acting.effectiveId(); return !!id && this.hubIds().has(id); });
   /** Company letterhead for the DRS header — same `CompanyProfileService` the LR and Manifest Finalization
@@ -233,31 +232,40 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly companyLetterhead = signal<CompanyLetterhead | null>(null);
 
   readonly loading = signal(true);
+  /** At least one part of the worklist failed to load, so the list may be incomplete. */
+  readonly loadFailed = signal(false);
+  private loadSub: Subscription | null = null;
   readonly assigning = signal(false);
   readonly shipments = signal<Shipment[]>([]);
   readonly userOptions = signal<SelectOption[]>([]);
   readonly vehicleOptions = signal<SelectOption[]>([]);
   readonly vendorOptions = signal<SelectOption[]>([]);
+  private readonly hiredVehicleIds = signal<Set<string>>(new Set());
+  readonly addingVehicle = signal(false);
+  readonly savingVehicle = signal(false);
+  readonly newVehicleNumber = new FormControl('', [Validators.required, Validators.maxLength(30)]);
+  readonly newVehicleCharge = new FormControl<number | null>(null, Validators.min(0));
+  readonly newVehicleNote = new FormControl('', Validators.maxLength(500));
+  private readonly permissions = inject(PermissionService);
+  /** Same rule the backend applies to adding a vehicle. */
+  protected readonly canAddVehicle = this.permissions.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER])
+    || this.permissions.hasPermission('VEHICLE_CREATE');
   readonly scanControl = new FormControl('');
   readonly scanText = signal('');
   readonly activeIdx = signal(-1);
-  /** Shipments on the list (not already on this DRS) whose number or AWB contains what was typed. */
-  readonly suggestions = computed(() => {
+  /** The rows on screen: everything, or only those whose number or AWB contains what was typed. */
+  readonly visible = computed(() => {
     const q = this.scanText().trim().toLowerCase();
-    if (!q) return [];
-    const picked = this.selectedIds();
-    return this.shipments()
-      .filter((s) => !picked.has(s.id) && (s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q)))
-      .slice(0, 8);
+    if (!q) return this.shipments();
+    return this.shipments().filter((s) => s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q));
   });
   readonly paymentModeOptions = signal<SelectOption[]>([]);
   /** Ids of payment modes flagged `collectAtDelivery` (TO_PAY / COD) — the only ones the
    *  DRS's Amount column shows a figure for; see the class doc for why. */
   readonly collectAtDeliveryModeIds = signal<Set<string>>(new Set());
-  readonly branchLabel = signal('');
-  /** Branch id -> "Name (CODE)" for the worklist's From Branch / To Branch column — same
-   *  `branchDirectory()` lookup Manifest Creation/Manifest Finalization already use for the same reason. */
-  readonly branchNames = signal<Map<string, string>>(new Map());
+  private readonly branchNames = signal<Map<string, string>>(new Map());
+  /** Branch printed on the DRS — follows the "Act as" picker. */
+  readonly branchLabel = computed(() => this.branchNames().get(this.acting.effectiveId() ?? '') ?? '');
   readonly outcomes = signal<MovementOutcome[]>([]);
   readonly drsNumber = signal<string | null>(null);
   private readonly printLog = inject(PrintLogService);
@@ -271,8 +279,25 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly printableShipments = signal<Shipment[]>([]);
   readonly successCount = computed(() => this.outcomes().filter((o) => o.success).length);
   readonly selectedIds = signal<Set<string>>(new Set());
-  readonly allSelected = computed(() =>
-    this.shipments().length > 0 && this.selectedIds().size === this.shipments().length);
+  /** Actual weight of the ticked shipments; "—" if any of them has none, rather than a short total. */
+  readonly totalWeight = computed(() => {
+    const picked = this.selectedIds();
+    const weights = this.shipments().filter((s) => picked.has(s.id)).map((s) => s.actualWeight);
+    if (weights.some((w) => w == null)) return '—';
+    return `${weights.reduce<number>((sum, w) => sum + (w ?? 0), 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg`;
+  });
+  /** What the header checkbox ticks — never a row the filter hides. Direct shipments are company-wide, so where the branch has
+   *  its own shipments "select all" leaves the Direct ones to be ticked deliberately. */
+  private readonly bulkIds = computed(() => {
+    const own = this.visible().filter((s) => !this.isDirect(s));
+    return (own.length ? own : this.visible()).map((s) => s.id);
+  });
+  readonly selectAllLabel = computed(() =>
+    this.visible().some((s) => !this.isDirect(s)) ? 'Select all branch shipments (not Direct)' : 'Select all shipments');
+  readonly allSelected = computed(() => {
+    const picked = this.selectedIds();
+    return this.bulkIds().length > 0 && this.bulkIds().every((id) => picked.has(id));
+  });
 
   /** Delivery User OTP — optional, same "sending/verifying works end to end but doesn't
    *  block the action" stance THC's driver OTP takes. Reset whenever the delivery user
@@ -292,19 +317,16 @@ export class OutForDelivery implements OnInit, OnDestroy {
     deliveryPersonName: ['', [Validators.required, Validators.maxLength(120)]],
     deliveryPersonMobile: ['', [Validators.required, Validators.pattern(/^[0-9+\- ]{7,20}$/)]],
     vehicleId: [null as string | null],
-    vendorId: [null as string | null]
+    vendorId: [null as string | null],
+    hireCharge: [null as number | null, Validators.min(0)]
   });
 
   constructor() {
     let first = true;
     effect(() => {
-      const id = this.acting.effectiveId();
+      this.acting.effectiveId();
       if (first) { first = false; return; }
-      untracked(() => {
-        this.directMode.set(!id);
-        this.hubMode.set(false);
-        this.load();
-      });
+      untracked(() => this.load());
     });
   }
 
@@ -313,11 +335,15 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'DRS' }]);
     this.movementService.userOptions().subscribe((u) =>
       this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
-    this.vehicleService.list(true).subscribe((v) =>
-      this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.vehicleNumber }))));
+    this.vehicleService.list(true).subscribe((v) => {
+      this.hiredVehicleIds.set(new Set(v.filter((x) => x.hired).map((x) => x.id)));
+      this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber })));
+    });
+    // A charge is agreed for one vehicle; it must not carry over to the next one picked.
+    this.c('vehicleId').valueChanges.subscribe(() => this.c('hireCharge').reset(null));
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.companyLetterhead.set(c));
     this.masterData.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
-    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>
+    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.collectAtDeliveryModeIds.set(new Set(p.content.filter((r) => r['collectAtDelivery'] === true).map((r) => r.id))));
     this.masterData.branchDirectory().subscribe((list) => {
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
@@ -325,15 +351,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
       this.vendorOptions.set(list.filter((b) => b.branchType === 'PICKUP_DELIVERY_PARTNER')
         .map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       if (this.isHub()) this.load();
-      if (this.myBranchId) {
-        const b = list.find((x) => x.id === this.myBranchId);
-        this.branchLabel.set(b ? `${branchLabel(b)}` : '');
-        // A hub's received shipments (READY_FOR_MANIFEST, no delivery branch) belong on "My Branch"
-        // too — the operator picks DRS here or Manifest Creation, so both must see the same stock.
-      }
     });
-    // In Scan at a hub links here with ?tab=hub: open straight on the hub's own shipments.
-    if (this.route.snapshot.queryParamMap.get('tab') === 'hub') this.hubMode.set(true);
     // Digits-only, 4 chars max — strips anything a paste or a non-numeric keyboard slips
     // in, since the field itself (a plain text input) doesn't block that on its own.
     this.otpControl.valueChanges.subscribe((v) => {
@@ -344,39 +362,93 @@ export class OutForDelivery implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.loadSub?.unsubscribe();
     this.stopResendCooldown();
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
-  protected setMode(mode: 'branch' | 'hub' | 'direct'): void {
-    this.directMode.set(mode === 'direct');
-    this.hubMode.set(mode === 'hub');
-    this.load();
+  protected isHiredSelected(): boolean {
+    const id = this.c('vehicleId').value;
+    return !!id && this.hiredVehicleIds().has(id);
   }
 
-  load(): void {
-    if (!this.myBranchId && !this.directMode()) return;
-    if (this.hubMode() && !this.myBranchId) return;
-    this.loading.set(true);
-    this.selectedIds.set(new Set());
-    const hubStock = { page: 0, size: 100, currentLocationId: this.myBranchId!, unassignedDeliveryBranch: true, status: 'READY_FOR_MANIFEST' };
-    const branchStock = { page: 0, size: 100, deliveryBranchId: this.myBranchId!, status: 'IN_SCAN' };
-    const source$ = this.hubMode()
-      ? this.shipmentService.list(hubStock).pipe(map((p) => p.content))
-      : this.directMode()
-      ? this.shipmentService.list({ page: 0, size: 100, unassignedDeliveryBranch: true, status: 'IN_SCAN' }).pipe(map((p) => p.content))
-      : this.isHub()
-      ? forkJoin([this.shipmentService.list(branchStock), this.shipmentService.list(hubStock)])
-          .pipe(map(([a, b]) => [...a.content, ...b.content]))
-      : this.shipmentService.list(branchStock).pipe(map((p) => p.content));
-    source$.subscribe({
-      next: (rows) => { this.shipments.set(rows); this.loading.set(false); },
-      error: () => { this.shipments.set([]); this.loading.set(false); }
+  cancelAddVehicle(): void {
+    this.addingVehicle.set(false);
+    this.newVehicleNumber.reset('');
+    this.newVehicleCharge.reset(null);
+    this.newVehicleNote.reset('');
+  }
+
+  saveNewVehicle(): void {
+    if (this.savingVehicle()) return;
+    const number = (this.newVehicleNumber.value ?? '').toUpperCase().replace(/\s+/g, '');
+    if (!number) this.newVehicleNumber.setValue('');
+    if (this.newVehicleNumber.invalid || this.newVehicleCharge.invalid || this.newVehicleNote.invalid) {
+      this.newVehicleNumber.markAsTouched();
+      this.newVehicleCharge.markAsTouched();
+      return;
+    }
+    const charge = this.newVehicleCharge.value;
+    this.savingVehicle.set(true);
+    this.vehicleService.createHired(number, 'OTHER', this.newVehicleNote.value?.trim() || null).subscribe({
+      next: (v) => {
+        this.savingVehicle.set(false);
+        this.hiredVehicleIds.update((s) => new Set([...s, v.id]));
+        this.vehicleOptions.update((o) => [...o, { value: v.id, label: `${v.vehicleNumber} — Hired` }]);
+        this.c('vehicleId').setValue(v.id);
+        this.c('hireCharge').setValue(charge);
+        this.cancelAddVehicle();
+        this.notify.success(`Vehicle ${v.vehicleNumber} added and selected.`);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.savingVehicle.set(false);
+        this.notify.error(e.error?.message ?? 'Could not add vehicle.');
+      }
     });
   }
 
+  protected isDirect(s: Shipment): boolean { return !s.deliveryBranchId && s.status === 'IN_SCAN'; }
+  protected collects(s: Shipment): boolean { return this.collectAtDeliveryModeIds().has(s.paymentModeId); }
+  protected paymentLabel(s: Shipment): string {
+    return this.paymentModeOptions().find((o) => o.value === s.paymentModeId)?.label ?? '—';
+  }
+  protected money(n: number): string { return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+
+  load(): void {
+    const id = this.myBranchId;
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.selectedIds.set(new Set());
+    const page = { page: 0, size: ALL_ROWS };
+    const queries = [
+      ...(id ? [{ ...page, deliveryBranchId: id, status: 'IN_SCAN' }] : []),
+      ...(id && this.isHub() ? [{ ...page, currentLocationId: id, unassignedDeliveryBranch: true, status: 'READY_FOR_MANIFEST' }] : []),
+      { ...page, unassignedDeliveryBranch: true, status: 'IN_SCAN' }
+    ];
+    // One part failing must not hide the others. Dropping the previous load keeps a slow reply
+    // for the old branch from replacing the new branch's list.
+    this.loadSub?.unsubscribe();
+    this.loadSub = forkJoin(queries.map((q) =>
+      this.shipmentService.list(q).pipe(map((p) => p.content as Shipment[] | null), catchError(() => of(null)))
+    )).subscribe((parts) => {
+      this.shipments.set(parts.flatMap((p) => p ?? []));
+      this.loadFailed.set(parts.some((p) => p === null));
+      this.loading.set(false);
+    });
+  }
+
+  /** Leaves the result panel for the form; a DRS that went through also clears the driver. */
+  startNext(): void {
+    if (this.successCount()) this.form.reset();
+    this.outcomes.set([]);
+  }
+
+  /** Ticking a filtered row finishes that search, exactly like scanning it: the box is cleared
+   *  so the next scan doesn't get appended to the old text. */
   toggleOne(id: string): void {
+    const row = this.shipments().find((s) => s.id === id);
+    if (row && this.scanText().trim() && !this.selectedIds().has(id)) { this.pick(row); return; }
     const next = new Set(this.selectedIds());
     if (next.has(id)) next.delete(id); else next.add(id);
     this.selectedIds.set(next);
@@ -384,7 +456,10 @@ export class OutForDelivery implements OnInit, OnDestroy {
 
   toggleAll(event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
-    this.selectedIds.set(checked ? new Set(this.shipments().map((s) => s.id)) : new Set());
+    const next = new Set(this.selectedIds());
+    if (checked) this.bulkIds().forEach((id) => next.add(id));
+    else this.visible().forEach((s) => next.delete(s.id));
+    this.selectedIds.set(next);
   }
 
   isSelected(id: string): boolean { return this.selectedIds().has(id); }
@@ -446,46 +521,33 @@ export class OutForDelivery implements OnInit, OnDestroy {
     });
   }
 
-  /** Header scan box: a shipment no. (or AWB) + Enter ticks that shipment on the list; if it is not
-   *  ready for DRS at this branch, says why instead of silently ignoring it. */
+  /** Arrow keys in the scan box move the highlight through the filtered rows. */
   moveActive(delta: number): void {
-    const n = this.suggestions().length;
-    if (!n) return;
-    this.activeIdx.set((this.activeIdx() + delta + n) % n);
+    const n = this.visible().length;
+    if (!n || !this.scanText().trim()) return;
+    this.activeIdx.set(this.activeIdx() < 0 ? (delta > 0 ? 0 : n - 1) : (this.activeIdx() + delta + n) % n);
   }
 
+  /** A scanned shipment is ticked and moved to the top, so the latest scan is always in view. */
   pick(s: Shipment): void {
+    if (this.selectedIds().has(s.id)) this.notify.info(`${s.shipmentNumber} is already on this DRS.`);
+    else this.notify.success(`${s.shipmentNumber} added to DRS.`);
     this.selectedIds.update((set) => new Set([...set, s.id]));
-    this.notify.success(`${s.shipmentNumber} added to DRS.`);
+    this.shipments.update((rows) => [s, ...rows.filter((r) => r.id !== s.id)]);
     this.scanControl.reset('');
   }
 
-  /** Enter: the highlighted suggestion; else an exact number; else a lone partial match; else say why not. */
+  /** Enter: the highlighted row; else an exact number; else a lone partial match; else say why not. */
   onScanEnter(): void {
-    const list = this.suggestions();
-    const idx = this.activeIdx();
-    if (idx >= 0 && list[idx]) { this.pick(list[idx]); return; }
-    const q = (this.scanControl.value ?? '').trim().toLowerCase();
-    const exact = this.shipments().find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q);
-    if (!exact && list.length === 1) { this.pick(list[0]); return; }
-    this.addByNumber();
-  }
-
-  addByNumber(): void {
     const n = (this.scanControl.value ?? '').trim();
     if (!n) return;
     const q = n.toLowerCase();
-    const hit = this.shipments().find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q);
-    if (hit) {
-      if (this.selectedIds().has(hit.id)) {
-        this.notify.info(`${hit.shipmentNumber} is already on this DRS.`);
-      } else {
-        this.selectedIds.update((s) => new Set([...s, hit.id]));
-        this.notify.success(`${hit.shipmentNumber} added to DRS.`);
-      }
-      this.scanControl.reset('');
-      return;
-    }
+    const rows = this.visible();
+    const hit = rows[this.activeIdx()]
+      ?? rows.find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q)
+      ?? (rows.length === 1 ? rows[0] : undefined);
+    if (hit) { this.pick(hit); return; }
+    if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}" — pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
       next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} — only received (IN SCAN) shipments at this branch can go on a DRS.`),
       error: () => this.notify.error(`No shipment found for "${n}".`)
@@ -502,7 +564,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.movementService.outForDelivery({
       shipmentIds,
       deliveryPersonName: String(v.deliveryPersonName).trim(), deliveryPersonMobile: String(v.deliveryPersonMobile).trim(),
-      vehicleId: v.vehicleId, vendorId: v.vendorId
+      vehicleId: v.vehicleId, vendorId: v.vendorId,
+      hireCharge: this.isHiredSelected() ? v.hireCharge : null
     }).subscribe({
       next: (r) => {
         this.assigning.set(false);

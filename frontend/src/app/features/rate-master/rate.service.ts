@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
-import { PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 import {
   Rate, RateResponse, CreateRateRequest, UpdateRateRequest,
   RateCalculationRequest, RateCalculationResponse
@@ -25,7 +25,7 @@ export class RateService {
    *  combination — the sibling slabs shown by the Weight Slab Grid. */
   siblings(routeId: string, serviceTypeId: string, packageTypeId: string, paymentModeId: string) {
     return this.api.page<Rate>(API.rates, {
-      page: 0, size: 100, sort: 'minimumWeight,asc',
+      page: 0, size: ALL_ROWS, sort: 'minimumWeight,asc',
       routeId, serviceTypeId, packageTypeId, paymentModeId
     });
   }

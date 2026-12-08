@@ -141,12 +141,12 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
     </div>
   `,
   styles: [`
-    .uv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
+    .uv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .uv__id { display:flex; gap:16px; align-items:center; }
     .uv__av { width:56px; height:56px; border-radius:50%; background:var(--brand-100); color:var(--brand-700);
       display:grid; place-items:center; font:700 23px var(--font-sans); }
     .uv__name { display:flex; align-items:center; gap:12px; }
-    .uv__actions { display:flex; gap:10px; align-items:center; }
+    .uv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:0; background:var(--surface); cursor:pointer; color:var(--content-muted); display:inline-flex;
       padding:8px; border-radius:8px; border:1px solid var(--surface-border); }
     .kebab:hover { background:var(--surface-muted); }
@@ -159,7 +159,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
     .chip { background:var(--brand-50); color:var(--brand-700); border:1px solid var(--brand-100);
       font:600 14px var(--font-sans); padding:2px 8px; border-radius:999px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
-    @media (max-width:860px){ .uv__grid{ grid-template-columns:1fr; } }
+    @media (max-width:860px){ .uv__grid{ grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class UserView implements OnInit {

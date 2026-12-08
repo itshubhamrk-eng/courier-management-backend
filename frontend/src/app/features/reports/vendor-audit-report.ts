@@ -13,6 +13,7 @@ import { excludingCancelled } from './non-cancelled.util';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Vendor Audit Report — one row per company branch (booking-side or delivery-side), the
@@ -339,7 +340,7 @@ export class VendorAuditReport implements OnInit {
       r.deliveryCommission, r.totalBookedOrderCount, r.totalDeliveredOrderCount, r.bookingTotalCommission,
       r.deliveryTotalCommission, r.odaCharges, r.otherCharges,
       r.openingBalance, r.rechargeCount, r.drsChargeCredited, r.closingBalance]);
-    downloadCsv(`vendor-audit-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines,
+    downloadCsv(`vendor-audit-report-${localIsoDate()}.csv`, header, lines,
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }

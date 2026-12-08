@@ -30,7 +30,7 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
   imports: [NgTemplateOutlet, MatIconModule, UiLoader, PackageIllustration, TrackingIllustration],
   template: `
     <div class="app-card tbl__wrap app-scroll">
-      <table class="tbl">
+      <table class="tbl" [class.tbl--dense]="dense()">
         <thead>
           <tr>
             <th class="tbl__sno" style="width:52px">#</th>
@@ -90,6 +90,7 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
     .tbl thead th { position:sticky; top:0; background:var(--th-bg); color:var(--th-fg);
       font:600 15px var(--font-sans); text-transform:uppercase; letter-spacing:.04em;
       padding:14px 16px; border-bottom:2px solid var(--brand-200); white-space:nowrap; }
+    .tbl--dense thead th { padding-left:8px; padding-right:8px; }
     .tbl thead th:first-child { border-top-left-radius:var(--r-card); }
     .tbl thead th:last-child { border-top-right-radius:var(--r-card); }
     .tbl__th { display:inline-flex; align-items:center; gap:4px; }
@@ -112,6 +113,8 @@ export class UiTable<T = Record<string, unknown>> {
   /** 0-based offset of the first row on this page — S.No continues across pages when a
    *  caller passes its own paginator's `page * size`; defaults to per-page 1, 2, 3…​ */
   readonly startIndex = input(0);
+  /** Narrower side padding, for tables with many columns. Cell half is in styles.scss. */
+  readonly dense = input(false);
   readonly emptyTitle = input('No records');
   readonly emptyHint = input('Nothing to show yet.');
   readonly emptyIllustration = input<TableEmptyIllustration>(null);

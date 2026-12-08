@@ -5,7 +5,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService as AccessService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Permission, PermissionSearchRequest, prettyToken } from '@core/models/permission.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -15,6 +15,7 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PermissionFilter } from './components/permission-filter';
 import { PermissionService } from './permission.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const ADMINS = [AppRole.SUPER_ADMIN, AppRole.PLATFORM_ADMIN, AppRole.COMPANY_ADMIN];
 const ASSIGNERS = [AppRole.COMPANY_ADMIN];
@@ -143,7 +144,7 @@ export class PermissionList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(200)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -152,7 +153,7 @@ export class PermissionList implements OnInit {
   private download(rows: Permission[]): void {
     const cols: (keyof Permission)[] = ['module', 'permissionCode', 'permissionName', 'action', 'resource', 'status', 'isSystemPermission', 'requiredFeatureFlag'];
     const lines = rows.map((r) => cols.map((c) => r[c] as string | number | boolean));
-    downloadCsv(`permissions-${new Date().toISOString().slice(0, 10)}.csv`, cols, lines);
+    downloadCsv(`permissions-${localIsoDate()}.csv`, cols, lines);
     this.notify.info(`Exported ${rows.length} permission(s).`);
   }
 }

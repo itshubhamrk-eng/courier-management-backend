@@ -126,9 +126,9 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
               <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd>
               <dt>Branch User</dt><dd>{{ branch()!.branchUserName || '—' }}</dd>
               <dt>Created</dt><dd>{{ branch()!.createdDate ? (branch()!.createdDate | date:'medium') : '—' }}</dd>
-              <dt>Created By</dt><dd class="mono">{{ branch()!.createdBy || '—' }}</dd>
+              <dt>Created By</dt><dd>{{ userName(branch()!.createdBy) }}</dd>
               <dt>Last Updated</dt><dd>{{ branch()!.updatedDate ? (branch()!.updatedDate | date:'medium') : '—' }}</dd>
-              <dt>Updated By</dt><dd class="mono">{{ branch()!.updatedBy || '—' }}</dd>
+              <dt>Updated By</dt><dd>{{ userName(branch()!.updatedBy) }}</dd>
               <dt>Version</dt><dd>{{ branch()!.version }}</dd>
               <dt>Remarks</dt><dd>{{ branch()!.remarks || '—' }}</dd>
             </dl>
@@ -138,8 +138,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
     </div>
   `,
   styles: [`
-    .bv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
-    .bv__actions { display:flex; gap:10px; align-items:center; flex:0 0 auto; }
+    .bv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
+    .bv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:1px solid var(--surface-border); background:var(--surface); cursor:pointer; color:var(--content-muted);
       display:inline-flex; padding:8px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }
@@ -155,7 +155,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
       color:var(--content-muted); border:1px solid var(--surface-border); }
     .cap--on { background:var(--success-bg); color:var(--success); border-color:transparent; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
-    @media (max-width:860px){ .bv__grid { grid-template-columns:1fr; } }
+    @media (max-width:860px){ .bv__grid { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class BranchView implements OnInit {
@@ -186,6 +186,11 @@ export class BranchView implements OnInit {
     if (!id) return 'Unassigned';
     return this.managers().find((m) => m.id === id)?.label ?? '—';
   });
+
+  /** Only active users are loaded, so someone since deactivated has no name here. */
+  protected userName(id?: string | null): string {
+    return id ? this.managers().find((m) => m.id === id)?.label ?? 'Former user' : '—';
+  }
 
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';

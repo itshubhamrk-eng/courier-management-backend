@@ -5,7 +5,7 @@ import { forkJoin } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { Customer, CustomerSearchRequest } from '@core/models/customer.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -15,6 +15,7 @@ import { CustomerFilter } from '../customer/components/customer-filter';
 import { CustomerStatusBadge } from '../customer/components/customer-status-badge';
 import { CustomerService } from '../customer/customer.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Customer Report — read-only (no create/edit/activate — Customer List already owns
@@ -168,7 +169,7 @@ export class CustomerReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -178,7 +179,7 @@ export class CustomerReport implements OnInit {
     const header = ['customerCode', 'displayName', 'customerType', 'mobile', 'email', 'status', 'createdDate'];
     const lines = rows.map((r) => [r.customerCode, r.displayName, r.customerType, r.mobile, r.email,
       r.status, r.createdDate]);
-    downloadCsv(`customer-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    downloadCsv(`customer-report-${localIsoDate()}.csv`, header, lines);
     this.notify.info(`Exported ${rows.length} customer(s).`);
   }
 }

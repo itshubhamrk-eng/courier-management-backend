@@ -18,6 +18,10 @@ export interface PageQuery {
   [filter: string]: string | number | boolean | undefined;
 }
 
+/** Pass as `size` to get every row in one `Page`. The backend returns at most 100 rows per
+ *  request and silently cuts anything bigger, so a large number is not the same thing. */
+export const ALL_ROWS = Infinity;
+
 export const emptyPage = <T>(): Page<T> => ({
   content: [], page: 0, size: 20, totalElements: 0, totalPages: 0,
   first: true, last: true, hasNext: false

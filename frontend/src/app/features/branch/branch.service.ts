@@ -7,7 +7,7 @@ import {
   UpdateBranchRequest
 } from '@core/models/branch.model';
 import { AppUser } from '@core/models/user.model';
-import { PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 
 /** A resolved id → label pair, for the manager dropdown and the id→name map. */
 export interface Lookup { id: string; label: string; hint?: string; }
@@ -56,7 +56,7 @@ export class BranchService {
   /** Active company users, as options for the manager picker and the table's name map. */
   managers() {
     return this.api
-      .page<AppUser>(API.users, { page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' })
+      .page<AppUser>(API.users, { page: 0, size: ALL_ROWS, sort: 'firstName,asc', status: 'ACTIVE' })
       .pipe(map((p): Lookup[] => p.content.map((u) => ({
         id: u.id, label: u.displayName, hint: u.designation || u.email
       }))));
@@ -79,7 +79,7 @@ export class BranchService {
 
   private geography(path: string, filter?: Record<string, string>) {
     return this.api
-      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: 200, status: 'ACTIVE', ...filter })
+      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: ALL_ROWS, status: 'ACTIVE', ...filter })
       .pipe(map((p): GeographyOption[] => p.content.map((r) => ({ id: r.id, name: `${r.name} (${r.code})` }))));
   }
 }

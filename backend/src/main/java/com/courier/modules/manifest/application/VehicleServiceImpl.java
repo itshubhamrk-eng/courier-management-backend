@@ -39,10 +39,10 @@ public class VehicleServiceImpl implements VehicleService {
     @Override
     @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('VEHICLE_CREATE')")
-    public Vehicle createHired(String vehicleNumber, com.courier.modules.manifest.domain.VehicleType vehicleType) {
+    public Vehicle createHired(String vehicleNumber, com.courier.modules.manifest.domain.VehicleType vehicleType, String remarks) {
         Vehicle saved = create(new CreateVehicleCommand(vehicleNumber, null, vehicleType, null, null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                "Added at Manifest Finalization (hired vehicle)"));
+                remarks == null || remarks.isBlank() ? "Added on the spot (hired vehicle)" : remarks));
         saved.setHired(true);
         return repository.save(saved);
     }

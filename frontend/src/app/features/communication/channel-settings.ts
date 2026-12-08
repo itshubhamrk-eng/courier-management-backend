@@ -70,7 +70,7 @@ const CARDS: ChannelCard[] = [
         @for (card of cards; track card.channel) {
           <app-card [title]="card.title">
             <form [formGroup]="forms[card.channel]" (ngSubmit)="save(card)" class="csettings">
-              <label class="flag"><mat-slide-toggle [formControl]="ctl(card.channel, 'enabled')" />
+              <label class="flag"><mat-slide-toggle [aria-label]="card.title + ' enabled'" [formControl]="ctl(card.channel, 'enabled')" />
                 <span><strong>Enabled</strong><em>Master switch for this channel, this company</em></span></label>
 
               <app-input [control]="ctl(card.channel, 'provider')" label="Provider" [placeholder]="card.providerPlaceholder" [maxLength]="50" />

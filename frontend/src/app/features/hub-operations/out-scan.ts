@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
@@ -11,6 +13,7 @@ import { Manifest, MovementOutcome } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { HubOperationsService } from './hub-operations.service';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * Out Scan — before a hub-originated Manifest Creation may dispatch, every shipment on it must
@@ -24,22 +27,25 @@ import { HubOperationsService } from './hub-operations.service';
   selector: 'app-hub-out-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiButton, UiInput, UiLoader],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiButton, UiInput, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Out Scan</h1><p class="text-caption">Confirm shipments physically present before dispatch.</p></div>
-        <app-button variant="stroked" icon="refresh" (pressed)="loadOpenManifests()">Refresh</app-button>
+        <div class="head-actions">
+          <app-act-as-branch />
+          <app-button variant="stroked" icon="refresh" (pressed)="loadOpenManifests()">Refresh</app-button>
+        </div>
       </header>
 
       @if (!myBranchId) {
-        <app-card><p class="empty">No hub assigned — ask an admin.</p></app-card>
+        <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.' }}</p></app-card>
       } @else if (!activeManifest()) {
         <app-card title="Manifest Creations ready for Out Scan">
           @if (loadingManifests()) {
             <app-loader [minHeight]="100" caption="Loading…" />
           } @else if (!openManifests().length) {
-            <p class="empty">No Manifest Creation from your hub is awaiting out-scan.</p>
+            <p class="empty">No Manifest Creation from this hub is awaiting out-scan.</p>
           } @else {
             <div class="ml">
               @for (m of openManifests(); track m.id) {
@@ -83,7 +89,8 @@ import { HubOperationsService } from './hub-operations.service';
     </div>
   `,
   styles: [`
-    .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .ml { display:flex; flex-direction:column; gap:8px; }
     .mrow { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-top:1px solid var(--surface-border); }
@@ -100,11 +107,13 @@ import { HubOperationsService } from './hub-operations.service';
 export class HubOutScan implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
   private readonly manifestService = inject(ManifestService);
   private readonly hubOperationsService = inject(HubOperationsService);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  /** The user's own branch, or the one a user without a branch picked to act as. */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private loadSub?: Subscription;
   readonly loadingManifests = signal(true);
   readonly openManifests = signal<Manifest[]>([]);
   readonly activeManifest = signal<Manifest | null>(null);
@@ -114,16 +123,24 @@ export class HubOutScan implements OnInit {
 
   readonly scanControl = new FormControl('');
 
+  constructor() {
+    effect(() => {
+      this.acting.effectiveId();
+      // A manifest opened for the previous hub must not be scanned as the new one.
+      untracked(() => { this.activeManifest.set(null); this.outcomes.set([]); this.loadOpenManifests(); });
+    });
+  }
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Out Scan' }]);
-    this.loadOpenManifests();
   }
 
   loadOpenManifests(): void {
+    this.loadSub?.unsubscribe();
     if (!this.myBranchId) return;
     this.loadingManifests.set(true);
-    this.manifestService.list({
-      page: 0, size: 50, status: 'CREATED', bookingBranchId: this.myBranchId, sort: 'createdAt,desc',
+    this.loadSub = this.manifestService.list({
+      page: 0, size: ALL_ROWS, status: 'CREATED', bookingBranchId: this.myBranchId, sort: 'createdAt,desc',
       flowType: 'STANDARD'
     }).subscribe({
       next: (p) => { this.openManifests.set(p.content); this.loadingManifests.set(false); },

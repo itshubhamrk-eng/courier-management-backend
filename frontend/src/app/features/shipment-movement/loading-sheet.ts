@@ -25,6 +25,7 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { ManifestCard } from './components/manifest-card';
 import { WarehouseIllustration } from '@shared/components/illustrations/warehouse-illustration';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * Manifest Creation — creating a manifest already is "manifest creation created" (V20, on direct
@@ -289,7 +290,7 @@ export class LoadingSheet implements OnInit {
     });
     this.filterBranchControl.valueChanges.subscribe(() => this.loadOpenManifests());
     this.sortControl.valueChanges.subscribe(() => this.loadOpenManifests());
-    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>
+    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.topayModeIds.set(new Set(p.content
         .filter((r) => r['collectAtDelivery'] === true && r['cashOnDelivery'] !== true)
         .map((r) => r.id))));
@@ -365,7 +366,7 @@ export class LoadingSheet implements OnInit {
     if (!this.myBranchId) { this.loadingBranches.set(false); return; }
     this.loadingBranches.set(true);
     this.shipmentService.list({
-      page: 0, size: 200, currentLocationId: this.myBranchId,
+      page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId,
       status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD'
     }).subscribe({
       next: (p) => {
@@ -392,7 +393,7 @@ export class LoadingSheet implements OnInit {
   loadOpenManifests(): void {
     this.loadingManifests.set(true);
     this.manifestService.list({
-      page: 0, size: 50, status: 'CREATED', sort: this.sortControl.value || 'createdAt,desc',
+      page: 0, size: ALL_ROWS, status: 'CREATED', sort: this.sortControl.value || 'createdAt,desc',
       deliveryBranchId: this.filterBranchControl.value ?? undefined,
       flowType: 'STANDARD'
     }).subscribe({
@@ -408,7 +409,7 @@ export class LoadingSheet implements OnInit {
     this.createForm.get('shipmentIds')!.setValue([]);
     if (!hubId || !this.myBranchId) return;
     this.shipmentService.list({
-      page: 0, size: 100, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
+      page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
       status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD'
     }).subscribe({
       next: (p) => this.bookedShipments.set(p.content),
@@ -425,13 +426,13 @@ export class LoadingSheet implements OnInit {
     // an option, or a crossing shipment picked as "eligible" here would vanish from the list.
     const status = ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string;
     const lane$ = this.shipmentService.list({
-      page: 0, size: 100, currentLocationId: this.myBranchId, nextLocationId: deliveryBranchId,
+      page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, nextLocationId: deliveryBranchId,
       status, flowType: 'STANDARD'
     });
     // At a hub, shipments nobody has routed yet are offered for any branch too.
     const source$ = this.atHub()
       ? forkJoin([lane$, this.shipmentService.list({
-          page: 0, size: 100, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
+          page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
           status, flowType: 'STANDARD'
         })]).pipe(map(([a, b]) => [...a.content, ...b.content]))
       : lane$.pipe(map((p) => p.content));

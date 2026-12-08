@@ -4,7 +4,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { ActivityLogService } from '@core/services/activity-log.service';
 import { UserService } from '@features/users/user.service';
-import { emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, emptyPage } from '@core/models/page.model';
 import { ActivityLog, ActivityStatus } from '@core/models/activity-log.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -169,7 +169,7 @@ export class ActivityLogList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Settings' }, { label: 'Activity Log' }]);
 
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
     });
     this.service.filterOptions().subscribe((o) => {

@@ -11,6 +11,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchWalletService } from '@features/branch-wallet/branch-wallet.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Finance Report — a branch-scoped caller (has `myBranchId`) sees their own wallet's
@@ -160,7 +161,7 @@ export class FinanceReport implements OnInit {
       'totalCredit', 'totalDebit', 'transactionCount'];
     const lines = rows.map((r) => [r.branchName, r.branchCode, r.availableBalance, r.todayCredit,
       r.todayDebit, r.totalCredit, r.totalDebit, r.transactionCount]);
-    downloadCsv(`finance-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [2, 3, 4, 5, 6, 7]);
+    downloadCsv(`finance-report-${localIsoDate()}.csv`, header, lines, [2, 3, 4, 5, 6, 7]);
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }
 }

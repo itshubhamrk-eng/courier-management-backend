@@ -15,6 +15,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const PRIORITY_OPTIONS: SelectOption[] = FOLLOW_UP_PRIORITIES.map((p) => ({ value: p, label: p }));
 const TYPE_OPTIONS: SelectOption[] = FOLLOW_UP_TYPES.map((t) => ({ value: t, label: t.charAt(0) + t.slice(1).toLowerCase() }));
@@ -111,7 +112,7 @@ export class FollowUpCreate implements OnInit {
       this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       if (branchId) this.branchControl.setValue(branchId);
     });
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) =>
+    this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) =>
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName }))));
   }
 

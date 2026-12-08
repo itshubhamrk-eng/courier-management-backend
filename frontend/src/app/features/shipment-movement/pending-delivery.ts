@@ -1,11 +1,12 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Subscription, forkJoin } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -16,6 +17,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** Pending Delivery — this branch's own IN_SCAN / OUT_FOR_DELIVERY shipments, one row per
  *  order. Out For Delivery assigns in place (one click, needs the delivery-user picker
@@ -25,19 +27,22 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   selector: 'app-pending-delivery',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiLoader, UiButton, UiSelect, ShipmentStatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, UiCard, UiLoader, UiButton, UiSelect, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="pending-delivery-head">
         <div><h1 class="text-h1">Pending Delivery</h1>
-          <p class="text-caption">Shipments received at {{ myBranchLabel() }}, waiting to go out or be delivered.</p></div>
-        @if (myBranchId) {
-          <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
-        }
+          <p class="text-caption">Shipments received at {{ acting.canAct() ? 'the branch' : 'your branch' }}, waiting to go out or be delivered.</p></div>
+        <div class="head-actions">
+          <app-act-as-branch />
+          @if (myBranchId) {
+            <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+          }
+        </div>
       </header>
 
       @if (!myBranchId) {
-        <app-card><p class="empty">No branch assigned — ask an admin.</p></app-card>
+        <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No branch assigned — ask an admin.' }}</p></app-card>
       } @else {
         <app-card>
           <app-select [control]="deliveryUserControl" label="Delivery User (for DRS)" [options]="userOptions()" placeholder="Select delivery user" />
@@ -46,7 +51,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
         @if (loading()) {
           <app-loader [minHeight]="120" caption="Loading…" />
         } @else if (!pendingDelivery().length) {
-          <app-card><p class="empty">Nothing pending delivery at your branch.</p></app-card>
+          <app-card><p class="empty">Nothing pending delivery at this branch.</p></app-card>
         } @else {
           <app-card>
             <div class="tbl__wrap">
@@ -84,7 +89,8 @@ import { branchLabel } from '@shared/utils/branch-label.util';
     </div>
   `,
   styles: [`
-    .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
@@ -97,14 +103,15 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 export class PendingDelivery implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
   private readonly router = inject(Router);
   private readonly shipmentService = inject(ShipmentService);
   private readonly masterData = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
-  protected readonly myBranchLabel = () => 'your branch';
+  /** The user's own branch, or the one a user without a branch picked to act as. */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private loadSub?: Subscription;
 
   readonly loading = signal(true);
   readonly pendingDelivery = signal<Shipment[]>([]);
@@ -115,28 +122,34 @@ export class PendingDelivery implements OnInit {
    *  `branchDirectory()` lookup Manifest Creation/Manifest Finalization already use for the same reason. */
   readonly branchNames = signal<Map<string, string>>(new Map());
 
+  constructor() {
+    effect(() => {
+      this.acting.effectiveId();
+      untracked(() => this.load());
+    });
+  }
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Pending Delivery' }]);
-    if (!this.myBranchId) return;
     this.movementService.userOptions().subscribe((u) =>
       this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
     this.masterData.branchDirectory().subscribe((list) =>
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
-    this.load();
   }
 
   load(): void {
-    if (!this.myBranchId) return;
+    this.loadSub?.unsubscribe();
+    if (!this.myBranchId) { this.pendingDelivery.set([]); this.loading.set(false); return; }
     this.loading.set(true);
-    forkJoin([
-      this.shipmentService.list({ page: 0, size: 100, deliveryBranchId: this.myBranchId, status: 'IN_SCAN' }),
-      this.shipmentService.list({ page: 0, size: 100, deliveryBranchId: this.myBranchId, status: 'OUT_FOR_DELIVERY' })
+    this.loadSub = forkJoin([
+      this.shipmentService.list({ page: 0, size: ALL_ROWS, deliveryBranchId: this.myBranchId, status: 'IN_SCAN' }),
+      this.shipmentService.list({ page: 0, size: ALL_ROWS, deliveryBranchId: this.myBranchId, status: 'OUT_FOR_DELIVERY' })
     ]).subscribe({
       next: ([inScan, outForDelivery]) => {
         this.pendingDelivery.set([...inScan.content, ...outForDelivery.content]);
         this.loading.set(false);
       },
-      error: () => { this.pendingDelivery.set([]); this.loading.set(false); }
+      error: () => { this.pendingDelivery.set([]); this.loading.set(false); this.notify.error('Could not load shipments.'); }
     });
   }
 

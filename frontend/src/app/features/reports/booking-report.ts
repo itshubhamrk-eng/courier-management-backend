@@ -7,7 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Shipment, ShipmentSearchRequest, ShipmentSummaryStats } from '@core/models/shipment.model';
 import { totalCommissionOf } from './commission-total.util';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -20,6 +20,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Booking Report — every shipment booked in the date range/branch/status the filter picks,
@@ -54,29 +55,31 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
           <span class="stat__v">{{ totalCommission() != null ? '₹' + (totalCommission()! | number: '1.2-2') : '—' }}</span></div>
       </div>
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
+      <app-table [dense]="true" [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)" (rowClick)="view($event)">
         <ng-template #row let-s>
-          <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-          <td><span class="mono awb">{{ s.trackingNumber }}</span></td>
-          <td>{{ s.bookingDate }}</td>
-          <td>{{ branchLabel(s.bookingBranchId) }}</td>
-          <td>{{ branchLabel(s.deliveryBranchId) }}</td>
-          <td class="mono">{{ s.deliveryPincode || '—' }}</td>
-          <td>{{ s.toCity || '—' }}</td>
-          <td>{{ s.toDistrict || '—' }}</td>
-          <td>{{ s.senderName }}</td>
-          <td>{{ s.receiverName }}</td>
-          <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
-          <td class="num">{{ s.numberOfPackages ?? '—' }}</td>
-          <td class="num">{{ s.chargeableWeight | number: '1.3-3' }} kg</td>
-          <td class="num">{{ isTbb(s.paymentModeId) ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
-          <td class="num">{{ s.commissionOnBasicFreight != null ? ('₹' + (s.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
-          <td class="num">{{ s.branchCommissionOnOtherAmount != null ? ('₹' + (s.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</td>
-          <td class="num">{{ s.companyCommissionOnBasicFreight != null ? ('₹' + (s.companyCommissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
-          <td class="num">{{ s.totalCommission != null ? ('₹' + (s.totalCommission | number: '1.2-2')) : '—' }}</td>
+          <td><span class="main mono">{{ s.shipmentNumber }}</span><span class="sub mono awb">{{ s.trackingNumber }}</span></td>
+          <td class="nowrap">{{ s.bookingDate }}</td>
+          <td><span class="main strong">{{ s.senderName }}</span><span class="sub">{{ branchLabel(s.bookingBranchId) }}</span></td>
+          <td><span class="main strong">{{ s.receiverName }}</span><span class="sub">{{ branchLabel(s.deliveryBranchId) }}</span>
+            <span class="sub">{{ s.toCity || '—' }}</span>
+            <span class="sub">{{ s.toDistrict || '—' }} · {{ s.deliveryPincode || '—' }}</span></td>
+          <td class="num">
+            <span class="main">{{ s.chargeableWeight | number: '1.3-3' }} kg</span>
+            <span class="sub">Qty {{ s.numberOfPackages ?? '—' }}</span>
+          </td>
+          <td class="num">
+            <span class="main">{{ isTbb(s.paymentModeId) ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</span>
+            <span class="sub">{{ paymentModeLabel(s.paymentModeId) }}</span>
+          </td>
+          <td class="num">
+            <span class="main">{{ s.totalCommission != null ? ('₹' + (s.totalCommission | number: '1.2-2')) : '—' }}</span>
+            <span class="sub">Freight {{ s.commissionOnBasicFreight != null ? ('₹' + (s.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</span>
+            <span class="sub">Other {{ s.branchCommissionOnOtherAmount != null ? ('₹' + (s.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</span>
+            <span class="sub">Company {{ s.companyCommissionOnBasicFreight != null ? ('₹' + (s.companyCommissionOnBasicFreight | number: '1.2-2')) : '—' }}</span>
+          </td>
           <td><app-shipment-status-badge [status]="s.status" /></td>
         </ng-template>
       </app-table>
@@ -100,6 +103,11 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
     .stat__v { font:700 23px var(--font-sans); color:var(--content-fg); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
+    .main, .sub { display:block; }
+    .strong { font-weight:600; }
+    .sub { font-size:15px; color:var(--content-muted); }
+    .sub.awb { color:var(--brand-600); }
+    .num .main, .num .sub, .nowrap { white-space:nowrap; }
     .num { text-align:right; }
   `]
 })
@@ -128,25 +136,14 @@ export class BookingReport implements OnInit {
   protected readonly totalCommission = signal<number | null>(null);
 
   protected readonly columns: TableColumn<Shipment>[] = [
-    { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB' },
-    { key: 'bookingDate', header: 'Booking Date', sortable: true },
-    { key: 'bookingBranchId', header: 'Booking Branch' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'deliveryPincode', header: 'Destination Pincode' },
-    { key: 'toCity', header: 'Destination City' },
-    { key: 'toDistrict', header: 'Destination District' },
-    { key: 'senderName', header: 'Sender' },
-    { key: 'receiverName', header: 'Receiver' },
-    { key: 'paymentModeId', header: 'Payment Mode' },
-    { key: 'numberOfPackages', header: 'Qty', align: 'right', width: '70px' },
-    { key: 'chargeableWeight', header: 'Chargeable Wt.', align: 'right' },
+    { key: 'shipmentNumber', header: 'Shipment / AWB', sortable: true },
+    { key: 'bookingDate', header: 'Booked', sortable: true },
+    { key: 'senderName', header: 'Sender / From' },
+    { key: 'receiverName', header: 'Receiver / To' },
+    { key: 'chargeableWeight', header: 'Weight', align: 'right' },
     { key: 'netAmount', header: 'Amount', align: 'right' },
-    { key: 'commissionOnBasicFreight', header: 'Commission on Basic Freight', align: 'right' },
-    { key: 'branchCommissionOnOtherAmount', header: 'Branch Commission on Other Amount', align: 'right' },
-    { key: 'companyCommissionOnBasicFreight', header: 'Company Commission on Basic Freight', align: 'right' },
-    { key: 'totalCommission', header: 'Total Commission', align: 'right' },
-    { key: 'status', header: 'Status', width: '160px' }
+    { key: 'totalCommission', header: 'Commission', align: 'right' },
+    { key: 'status', header: 'Status' }
   ];
 
   private query: PageQuery = { page: 0, size: 20, sort: 'bookingDate,desc' };
@@ -209,7 +206,7 @@ export class BookingReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -228,7 +225,7 @@ export class BookingReport implements OnInit {
       r.numberOfPackages ?? '', r.chargeableWeight, this.isTbb(r.paymentModeId) ? 'Credit' : (r.netAmount ?? ''),
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
       r.companyCommissionOnBasicFreight ?? '', r.status]);
-    downloadCsv(`booking-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [13, 14, 15, 16, 17, 18]);
+    downloadCsv(`booking-report-${localIsoDate()}.csv`, header, lines, [13, 14, 15, 16, 17, 18]);
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }

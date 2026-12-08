@@ -8,7 +8,7 @@ import {
   CreateCompanyRequest, CreatedCompanyResponse, PlatformDashboard, RenewSubscriptionRequest,
   SubscriptionPlanOption
 } from '@core/models/company.model';
-import { PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 
 /** A geography row, reduced to what the cascading Country/State/City picker needs. */
 export interface GeographyOption { id: string; name: string; }
@@ -106,7 +106,7 @@ export class CompanyService {
   /** Active plans for the edit form's plan dropdown. */
   plans() {
     return this.api
-      .page<SubscriptionPlanOption>(API.subscriptionPlans, { page: 0, size: 100, sort: 'planName,asc' })
+      .page<SubscriptionPlanOption>(API.subscriptionPlans, { page: 0, size: ALL_ROWS, sort: 'planName,asc' })
       .pipe(map((p) => p.content.filter((plan) => plan.isActive)));
   }
 
@@ -123,7 +123,7 @@ export class CompanyService {
 
   private geography(path: string, filter?: Record<string, string>): Observable<GeographyOption[]> {
     return this.api
-      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: 200, status: 'ACTIVE', ...filter })
+      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: ALL_ROWS, status: 'ACTIVE', ...filter })
       .pipe(map((p) => p.content.map((r) => ({ id: r.id, name: r.name }))));
   }
 }

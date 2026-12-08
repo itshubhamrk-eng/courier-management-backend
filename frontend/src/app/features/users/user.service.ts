@@ -10,7 +10,7 @@ import {
 import { CompanyRole } from '@core/models/role.model';
 import { Branch, BranchType } from '@core/models/branch.model';
 import { Department } from '@core/models/department.model';
-import { Page, PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery } from '@core/models/page.model';
 
 /** A minimal option for placement/manager/role dropdowns. */
 export interface Lookup { id: string; label: string; hint?: string; branchType?: BranchType; }
@@ -73,7 +73,7 @@ export class UserService {
   }
   branches() {
     return this.api
-      .page<Branch>(API.branches, { page: 0, size: 100, sort: 'branchName,asc' })
+      .page<Branch>(API.branches, { page: 0, size: ALL_ROWS, sort: 'branchName,asc' })
       .pipe(map((p): Lookup[] => p.content.map((b) =>
         ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
   }
@@ -88,7 +88,7 @@ export class UserService {
   /** Active company users as reporting-manager options; excludes `self` when editing. */
   managers(self?: string) {
     return this.api
-      .page<AppUser>(API.users, { page: 0, size: 100, sort: 'firstName,asc', status: 'ACTIVE' })
+      .page<AppUser>(API.users, { page: 0, size: ALL_ROWS, sort: 'firstName,asc', status: 'ACTIVE' })
       .pipe(map((p): Lookup[] => p.content
         .filter((u) => u.id !== self)
         .map((u) => ({ id: u.id, label: u.displayName, hint: u.designation || u.email }))));

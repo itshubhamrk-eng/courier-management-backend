@@ -107,7 +107,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
         @if (data()!.topBranches.length === 0) {
           <div class="co-empty"><mat-icon>store</mat-icon><p class="text-caption">No bookings yet this month</p></div>
         } @else {
-          <table class="co-table">
+          <div class="co-scroll"><table class="co-table">
             <thead><tr><th></th><th>Branch</th><th>Weight (kg)</th><th>Shipments</th><th>Revenue</th></tr></thead>
             <tbody>
               @for (r of data()!.topBranches; track r.branchId ?? r.branchName; let i = $index) {
@@ -120,7 +120,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
         }
       </app-card>
 
@@ -129,7 +129,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
         @if (data()!.topCustomers.length === 0) {
           <div class="co-empty"><mat-icon>groups</mat-icon><p class="text-caption">No bookings yet this month</p></div>
         } @else {
-          <table class="co-table">
+          <div class="co-scroll"><table class="co-table">
             <thead><tr><th></th><th>Customer</th><th>Shipments</th><th>Revenue</th></tr></thead>
             <tbody>
               @for (c of data()!.topCustomers; track c.customerContact ?? c.customerName; let i = $index) {
@@ -141,7 +141,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
         }
       </app-card>
     }
@@ -219,6 +219,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
     .co-link mat-icon { font-size:21px; width:18px; height:18px; }
 
     /* --- Tables: ranked rows, avatars, hover highlight --- */
+    .co-scroll { overflow-x:auto; }
     .co-table { width:100%; border-collapse:collapse; font:500 16px var(--font-sans); }
     .co-table th { text-align:left; color:var(--content-muted); font-weight:600; font-size:14px;
       text-transform:uppercase; letter-spacing:.04em; padding:0 8px 8px; }

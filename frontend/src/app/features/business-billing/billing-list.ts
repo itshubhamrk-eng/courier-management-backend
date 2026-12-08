@@ -18,6 +18,7 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const APPROVAL_OPTS: SelectOption[] = (Object.keys(APPROVAL_LABELS) as ApprovalStatus[]).map((s) => ({ value: s, label: APPROVAL_LABELS[s] }));
 const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as InvoiceStatus[])
@@ -145,7 +146,7 @@ export class BillingList implements OnInit {
   protected readonly fromFilter = new FormControl<string>('', { nonNullable: true });
   protected readonly toFilter = new FormControl<string>('', { nonNullable: true });
   protected readonly genCustomer = new FormControl<string>('', { nonNullable: true });
-  protected readonly genDate = new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true });
+  protected readonly genDate = new FormControl<string>(localIsoDate(), { nonNullable: true });
   /** The autocomplete holds typed text until an option is chosen: only a real customer id counts. */
   protected readonly genCustomerId = signal('');
 

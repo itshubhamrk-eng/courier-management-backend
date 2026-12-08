@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { DrsDetail } from '@core/models/shipment.model';
-import { UiCard } from '@shared/components/ui-card/ui-card';
+import { VehicleService } from '@features/manifest/vehicle.service';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -22,6 +22,7 @@ import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** DRS Report's detail page — every shipment on one DRS run (delivery user + delivery
  *  branch + calendar day), the same fields Out For Delivery's Print DRS renders. */
@@ -29,18 +30,13 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   selector: 'app-drs-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, UiCard, UiLoader, UiButton, ShipmentStatusBadge],
+  imports: [DatePipe, DecimalPipe, UiLoader, UiButton, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
           <h1 class="text-h1">DRS Detail</h1>
-          @if (detail(); as d) {
-            <p class="text-caption">
-              @if (d.drsNumber) { <span class="mono">{{ d.drsNumber }}</span> · }
-              {{ userLabel(d) }} ({{ userContact(d) }}) · From {{ branchLabel(d.deliveryBranchId) }}@if (d.vendorId) { · Vendor {{ branchLabel(d.vendorId) }} } · {{ d.runDate }}
-            </p>
-          }
+          @if (detail()?.drsNumber; as no) { <p class="text-caption">{{ no }}</p> }
         </div>
         <div class="page__actions">
           @if (detail()?.drsNumber) {
@@ -48,8 +44,6 @@ import { branchLabel } from '@shared/utils/branch-label.util';
             @if (printCount()) {
               <app-button variant="stroked" icon="history" (pressed)="history()">Print History</app-button>
             }
-          }
-          @if (detail()?.drsNumber) {
             <app-button variant="stroked" icon="manage_search" (pressed)="activity()">Activity Timeline</app-button>
           }
           <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
@@ -58,57 +52,75 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 
       @if (loading()) {
         <app-loader [minHeight]="160" caption="Loading…" />
-      } @else if (!detail() || !detail()!.shipments.length) {
-        <app-card><p class="empty">No shipments on this DRS run.</p></app-card>
+      } @else if (detail(); as d) {
+        <section class="app-card box" aria-label="DRS details">
+          <dl class="facts">
+            <div><dt>DRS no.</dt><dd>{{ d.drsNumber || '—' }}</dd></div>
+            <div><dt>Date</dt><dd>{{ d.runDate | date: 'dd MMM y' }}</dd></div>
+            <div><dt>Driver</dt><dd>{{ userLabel(d) }}</dd></div>
+            <div><dt>Driver contact</dt><dd>{{ userContact(d) }}</dd></div>
+            <div><dt>Vehicle</dt><dd>{{ vehicleLabel(d) }}</dd></div>
+            <div><dt>Vehicle charge</dt><dd>{{ d.hireCharge != null ? '₹' + (d.hireCharge | number: '1.0-2') : '—' }}</dd></div>
+            <div><dt>Vendor</dt><dd>{{ d.vendorId ? branchLabel(d.vendorId) : '—' }}</dd></div>
+            <div><dt>From branch</dt><dd>{{ d.deliveryBranchId ? branchLabel(d.deliveryBranchId) : '—' }}</dd></div>
+          </dl>
+          <dl class="totals">
+            <div><dt>Shipments</dt><dd>{{ d.shipments.length }}</dd></div>
+            <div><dt>Delivered</dt><dd>{{ totals().delivered }}</dd></div>
+            <div><dt>Total qty</dt><dd>{{ totals().qty }}</dd></div>
+            <div><dt>Total weight</dt><dd>{{ totals().weight | number: '1.0-3' }} kg</dd></div>
+            <div><dt>Total amount</dt><dd>₹{{ totals().amount | number: '1.0-2' }}</dd></div>
+          </dl>
+        </section>
+
+        <h2 class="text-h3">Shipments</h2>
+        @if (!d.shipments.length) {
+          <section class="app-card box"><p class="empty">No shipments on this DRS run.</p></section>
+        }
+        <ul class="cards">
+          @for (s of d.shipments; track s.shipmentId) {
+            <li class="app-card box ship">
+              <div class="ship__head"><h3>{{ s.shipmentNumber }}</h3><app-shipment-status-badge [status]="s.status" /></div>
+              <div>
+                <div class="strong">{{ s.receiverName }}</div>
+                <div>{{ s.receiverContact }}</div>
+                <div class="muted">{{ s.receiverAddress || '—' }}</div>
+              </div>
+              <dl class="facts facts--ship">
+                <div><dt>Qty</dt><dd>{{ s.numberOfPackages ?? '—' }}</dd></div>
+                <div><dt>Actual weight</dt><dd>{{ s.actualWeight != null ? s.actualWeight + ' kg' : '—' }}</dd></div>
+                <div><dt>Payment</dt><dd>{{ paymentModeLabel(s.paymentModeId) }}</dd></div>
+                <div><dt>Amount</dt><dd>{{ s.netAmount != null ? '₹' + (s.netAmount | number: '1.0-2') : '—' }}</dd></div>
+                <div><dt>From</dt><dd>{{ s.fromCity || '—' }}</dd></div>
+                <div><dt>To</dt><dd>{{ s.toCity || '—' }}</dd></div>
+                <div><dt>E-Way Bill</dt><dd>{{ s.ewayBillNumber || '—' }}</dd></div>
+                <div><dt>Delivered at</dt><dd>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</dd></div>
+              </dl>
+            </li>
+          }
+        </ul>
       } @else {
-        <app-card [title]="detail()!.shipments.length + ' shipment(s)'">
-          <div class="tbl__wrap">
-            <table class="tbl">
-              <thead>
-                <tr>
-                  <th>#</th><th>Shipment No.</th><th>E-Way Bill No.</th><th>Receiver</th><th>Address</th><th>Contact</th><th>From</th><th>To</th><th>Payment</th>
-                  <th class="tbl--right">Amount</th><th>Status</th><th>Delivered At</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (s of detail()!.shipments; track s.shipmentId; let i = $index) {
-                  <tr>
-                    <td>{{ i + 1 }}</td>
-                    <td class="mono">{{ s.shipmentNumber }}</td>
-                    <td class="mono">{{ s.ewayBillNumber || '—' }}</td>
-                    <td>{{ s.receiverName }}</td>
-                    <td class="tbl--address">{{ s.receiverAddress || '—' }}</td>
-                    <td class="mono">{{ s.receiverContact }}</td>
-                    <td>{{ s.fromCity || '—' }}</td>
-                    <td>{{ s.toCity || '—' }}</td>
-                    <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
-                    <td class="tbl--right">{{ s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
-                    <td><app-shipment-status-badge [status]="s.status" /></td>
-                    <td>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</td>
-                  </tr>
-                }
-              </tbody>
-              <tfoot>
-                <tr><td colspan="9">Total</td><td class="tbl--right">₹{{ totalAmount() | number: '1.2-2' }}</td><td colspan="2"></td></tr>
-              </tfoot>
-            </table>
-          </div>
-        </app-card>
+        <section class="app-card box"><p class="empty">This DRS could not be loaded.</p></section>
       }
     </div>
   `,
   styles: [`
-    .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
-    .page__actions { display:flex; gap:10px; flex-wrap:wrap; }
-    .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
-    .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
-    .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
-    .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
-    .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
-    .tbl tfoot td { font-weight:600; border-top:2px solid var(--surface-border); }
-    .tbl--right { text-align:right; }
-    .tbl--address { white-space:normal; min-width:200px; }
-    .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .box { padding:20px; }
+    .empty { margin:0; font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
+    h2, h3, dl, dd, ul { margin:0; padding:0; }
+    dt { font:400 14px var(--font-sans); color:var(--content-muted); }
+    dd { font:600 16px/1.35 var(--font-sans); color:var(--content-fg); overflow-wrap:anywhere; }
+    .facts { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:16px 20px; }
+    .totals { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:12px 20px; margin-top:20px; padding-top:16px; border-top:1px solid var(--surface-border); }
+    .totals dd { font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+    .cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:16px; list-style:none; }
+    .ship { display:flex; flex-direction:column; gap:14px; font:400 16px/1.45 var(--font-sans); color:var(--content-fg); }
+    .ship__head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+    .ship__head h3 { font:700 17px var(--font-sans); overflow-wrap:anywhere; }
+    .strong { font-weight:600; }
+    .muted { color:var(--content-muted); }
+    .facts--ship { grid-template-columns:1fr 1fr; gap:10px 16px; margin-top:auto; padding-top:14px; border-top:1px solid var(--surface-border); }
+    .facts--ship dd { font-size:15px; }
   `]
 })
 export class DrsDetailPage implements OnInit {
@@ -135,8 +147,18 @@ export class DrsDetailPage implements OnInit {
   private readonly users = signal<Map<string, string>>(new Map());
   private readonly userContacts = signal<Map<string, { name: string; mobile: string }>>(new Map());
 
-  protected readonly totalAmount = () =>
-    (this.detail()?.shipments ?? []).reduce((sum, s) => sum + (s.netAmount ?? 0), 0);
+  private readonly vehicleService = inject(VehicleService);
+  private readonly vehicles = signal<Map<string, string>>(new Map());
+
+  protected readonly totals = computed(() => {
+    const rows = this.detail()?.shipments ?? [];
+    return {
+      delivered: rows.filter((s) => s.status === 'DELIVERED').length,
+      qty: rows.reduce((sum, s) => sum + (s.numberOfPackages ?? 0), 0),
+      weight: rows.reduce((sum, s) => sum + (s.actualWeight ?? 0), 0),
+      amount: rows.reduce((sum, s) => sum + (s.netAmount ?? 0), 0)
+    };
+  });
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'DRS Report', route: '/reports/drs' }, { label: 'Detail' }]);
@@ -147,8 +169,12 @@ export class DrsDetailPage implements OnInit {
       this.users.set(new Map(list.map((u) => [u.id, u.label]))));
     this.movementService.userDirectory().subscribe((m) => this.userContacts.set(m));
 
+    // Inactive ones too: an old DRS may have used a vehicle since switched off.
+    this.vehicleService.list(false).pipe(catchError(() => of([]))).subscribe((list) =>
+      this.vehicles.set(new Map(list.map((v) => [v.id, v.hired ? `${v.vehicleNumber} (Hired)` : v.vehicleNumber]))));
+
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.letterhead.set(c));
-    this.masters.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>
+    this.masters.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.collectIds.set(new Set(p.content.filter((r) => r['collectAtDelivery'] === true).map((r) => r.id))));
 
     const { deliveryUserId, deliveryBranchId, runDate } = this.route.snapshot.params;
@@ -170,6 +196,9 @@ export class DrsDetailPage implements OnInit {
   protected userContact(d: DrsDetail): string {
     if (d.deliveryPersonName) return d.deliveryPersonMobile || '—';
     return d.deliveryUserId ? (this.userContacts().get(d.deliveryUserId)?.mobile ?? '—') : '—';
+  }
+  protected vehicleLabel(d: DrsDetail): string {
+    return (d.vehicleIds ?? []).map((id) => this.vehicles().get(id) ?? '—').join(', ') || '—';
   }
   protected branchLabel(id: string): string { return this.branches().get(id) ?? id; }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }

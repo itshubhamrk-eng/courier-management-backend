@@ -1975,6 +1975,21 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(WRITERS + " or hasAuthority('DELIVERY_ASSIGN')")
+    public void requireVendor(UUID vendorId) {
+        vendor(vendorId);
+    }
+
+    private com.courier.modules.company.domain.Branch vendor(UUID vendorId) {
+        com.courier.modules.company.domain.Branch vendor = branchService.getById(vendorId);
+        if (vendor.getBranchType() != com.courier.modules.company.domain.BranchType.PICKUP_DELIVERY_PARTNER) {
+            throw new BusinessRuleException("%s is not a vendor.".formatted(vendor.getBranchName()));
+        }
+        return vendor;
+    }
+
+    @Override
     @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('DELIVERY_ASSIGN')")
     public void setDrsVendor(String drsNumber, UUID vendorId) {
@@ -1982,15 +1997,37 @@ public class ShipmentServiceImpl implements ShipmentService {
             return;
         }
         UUID companyId = requireCompany();
-        com.courier.modules.company.domain.Branch vendor = branchService.getById(vendorId);
-        if (vendor.getBranchType() != com.courier.modules.company.domain.BranchType.PICKUP_DELIVERY_PARTNER) {
-            throw new BusinessRuleException("%s is not a vendor.".formatted(vendor.getBranchName()));
-        }
+        com.courier.modules.company.domain.Branch vendor = vendor(vendorId);
         List<DeliveryAssignment> rows = deliveryAssignmentRepository.findByCompanyAndDrsNumber(companyId, drsNumber);
         rows.forEach(r -> r.setVendorId(vendorId));
         deliveryAssignmentRepository.saveAll(rows);
         trailDrs(drsNumber, "DRS_VENDOR_SET", "DRS " + drsNumber + " handed to vendor " + vendor.getBranchName(),
                 null, Map.of("vendorId", vendorId.toString(), "vendor", vendor.getBranchName()));
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('DELIVERY_ASSIGN')")
+    public void setDrsHireCharge(String drsNumber, BigDecimal hireCharge) {
+        if (hireCharge == null || drsNumber == null) {
+            return;
+        }
+        List<DeliveryAssignment> rows = deliveryAssignmentRepository.findByCompanyAndDrsNumber(requireCompany(), drsNumber);
+        if (rows.isEmpty()) {
+            return;
+        }
+        rows.forEach(r -> r.setHireCharge(hireCharge));
+        deliveryAssignmentRepository.saveAll(rows);
+        trailDrs(drsNumber, "DRS_HIRE_CHARGE_SET", "DRS " + drsNumber + " vehicle hire charge " + hireCharge.toPlainString(),
+                null, Map.of("hireCharge", hireCharge));
+    }
+
+    /** One driver's day can span several DRSs: each DRS's charge counts once, however many rows carry it. */
+    private static BigDecimal totalHireCharge(List<DeliveryAssignment> assignments) {
+        Map<String, BigDecimal> perDrs = new java.util.HashMap<>();
+        assignments.stream().filter(a -> a.getHireCharge() != null && a.getDrsNumber() != null)
+                .forEach(a -> perDrs.put(a.getDrsNumber(), a.getHireCharge()));
+        return perDrs.values().stream().reduce(BigDecimal::add).orElse(null);
     }
 
     private MovementOutcome assignOneOutForDelivery(UUID companyId, UUID shipmentId, UUID deliveryUserId,
@@ -2759,12 +2796,15 @@ public class ShipmentServiceImpl implements ShipmentService {
                     return new DrsShipmentRow(s.getId(), s.getShipmentNumber(), s.getTrackingNumber(),
                             s.getReceiverName(), s.getReceiverAddress(), s.getReceiverContact(), s.getPaymentModeId(),
                             netAmounts.get(s.getId()), s.getStatus(), a.getDeliveredAt(),
-                            ewayBillNumbers.get(s.getId()), s.getFromCity(), s.getToCity());
+                            ewayBillNumbers.get(s.getId()), s.getFromCity(), s.getToCity(),
+                            s.getNumberOfPackages(), s.getActualWeight());
                 })
                 .filter(Objects::nonNull)
                 .toList();
         return new DrsDetail(deliveryUserId, personName, personMobile, deliveryBranchId, runDate, representativeDrsNumber(assignments), rows,
-                assignments.stream().map(DeliveryAssignment::getVendorId).filter(Objects::nonNull).findFirst().orElse(null));
+                assignments.stream().map(DeliveryAssignment::getVendorId).filter(Objects::nonNull).findFirst().orElse(null),
+                totalHireCharge(assignments),
+                assignments.stream().map(DeliveryAssignment::getVehicleId).filter(Objects::nonNull).distinct().toList());
     }
 
     /** {@code assignments} is already ordered newest-first (the repository query's own

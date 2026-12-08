@@ -6,7 +6,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { Shipment } from '@core/models/shipment.model';
 import { PdpEarning } from '@core/models/pdp.model';
 import { ShipmentService } from '@features/shipment/shipment.service';
@@ -104,7 +104,7 @@ export class PartnerDeliveries implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Deliveries' }]);
     if (this.isAdmin()) {
-      this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
+      this.pdp.partners({ page: 0, size: ALL_ROWS }).subscribe((r) =>
         this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.partnerCtl.valueChanges.subscribe((id) => { this.partnerId.set(id); this.query = { ...this.query, page: 0 }; this.load(); });
     } else {
@@ -120,7 +120,7 @@ export class PartnerDeliveries implements OnInit {
     this.loading.set(true);
     forkJoin({
       shipments: this.shipments.list({ ...this.query, deliveryBranchId: id, status: this.statusCtl.value || undefined } as PageQuery),
-      earned: this.billing.earnings({ page: 0, size: 200, branchId: id, type: 'DELIVERY' })
+      earned: this.billing.earnings({ page: 0, size: ALL_ROWS, branchId: id, type: 'DELIVERY' })
     }).subscribe({
       next: ({ shipments, earned }) => {
         const m: Record<string, PdpEarning> = {};

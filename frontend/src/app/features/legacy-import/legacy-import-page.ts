@@ -12,6 +12,7 @@ import {
 } from '@core/models/legacy-import.model';
 import { LegacyImportService } from './legacy-import.service';
 import { downloadLegacyReport } from './legacy-csv';
+import { localIsoDate } from '@shared/utils/date.util';
 
 type Stage = 'pick' | 'previewing' | 'ready' | 'committing' | 'done';
 type RowFilter = 'ALL' | LegacyRowOutcome | 'DIFFERS';
@@ -249,7 +250,7 @@ export class LegacyImportPage implements OnInit {
   }
 
   downloadReport(): void {
-    downloadLegacyReport(`legacy-import-${new Date().toISOString().slice(0, 10)}.csv`, this.rows());
+    downloadLegacyReport(`legacy-import-${localIsoDate()}.csv`, this.rows());
   }
 
   reset(): void {

@@ -25,6 +25,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { TicketConversationTimeline } from './components/ticket-conversation-timeline';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const ADMIN_ROLES = [AppRole.COMPANY_ADMIN, AppRole.SUPER_ADMIN];
 const MOVEABLE_STATUSES: TicketStatus[] =
@@ -319,7 +320,7 @@ export class TicketDetailPage implements OnInit {
       this.service.subCategories(categoryId).subscribe((subs) =>
         this.subCategoryOptions.set(subs.filter((s) => s.active).map((s) => ({ value: s.id, label: s.name }))));
     });
-    if (this.perms.canListUsers()) this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    if (this.perms.canListUsers()) this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) => {
       this.agentOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
       this.userNames.update((m) => {
         const next = new Map(m);

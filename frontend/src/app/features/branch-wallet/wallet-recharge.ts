@@ -19,6 +19,7 @@ import { catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { RazorpayService } from '@core/services/razorpay.service';
 import { CompanyLetterhead, CompanyProfileService } from '@features/company/company-profile.service';
+import { WalletBranchPicker } from './components/wallet-branch-picker';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 
@@ -40,7 +41,7 @@ type Phase = 'form' | 'processing' | 'success' | 'failed';
   selector: 'app-wallet-recharge',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, UiCard, UiLoader, UiButton, UiInput],
+  imports: [WalletBranchPicker, ReactiveFormsModule, MatIconModule, UiCard, UiLoader, UiButton, UiInput],
   template: `
     <div class="page">
       <header class="page__head">
@@ -48,7 +49,11 @@ type Phase = 'form' | 'processing' | 'success' | 'failed';
           <p class="text-caption">{{ wallet()?.branchName || 'Branch wallet' }} — top up the prepaid balance.</p></div>
       </header>
 
-      @if (loading()) {
+      @if (!ownBranch() && phase() === 'form') { <app-wallet-branch-picker /> }
+
+      @if (needsBranch()) {
+        <app-card><p class="empty">Select a branch above to recharge its wallet.</p></app-card>
+      } @else if (loading()) {
         <app-loader [minHeight]="320" caption="Loading wallet…" />
       } @else if (!wallet()) {
         <app-card><p class="empty">Wallet not found or outside your scope.</p></app-card>
@@ -179,6 +184,10 @@ export class WalletRecharge implements OnInit {
     { initialValue: null as string | null }
   );
 
+  /** Someone with no branch of their own has no wallet to default to: they pick one first. */
+  protected readonly ownBranch = computed(() => !!this.auth.user()?.branchId);
+  protected readonly needsBranch = computed(() => !this.ownBranch() && !this.branchId());
+
   protected readonly quick = QUICK;
   readonly cur = computed(() => this.wallet()?.currency ?? 'INR');
 
@@ -215,13 +224,16 @@ export class WalletRecharge implements OnInit {
 
   constructor() {
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.company.set(c));
-    effect(() => {
+    effect((onCleanup) => {
       const branchId = this.branchId();
+      this.wallet.set(null);
+      if (this.needsBranch()) return;
       this.loading.set(true);
-      this.service.get(branchId).subscribe({
+      const sub = this.service.get(branchId).subscribe({
         next: (w) => { this.wallet.set(w); this.loading.set(false); },
         error: () => { this.wallet.set(null); this.loading.set(false); }
       });
+      onCleanup(() => sub.unsubscribe());
     });
   }
 

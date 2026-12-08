@@ -8,7 +8,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
 import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -23,6 +23,7 @@ import { excludingCancelled } from '../reports/non-cancelled.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
 
@@ -214,7 +215,7 @@ export class ShipmentList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -235,7 +236,7 @@ export class ShipmentList implements OnInit {
       isTbbLabel(this.paymentModeOptions().find((o) => o.value === r.paymentModeId)?.label) ? 'Credit' : (r.netAmount ?? ''),
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
       ...(withCompany ? [r.companyCommissionOnBasicFreight ?? ''] : []), r.status]);
-    downloadCsv(`shipments-${new Date().toISOString().slice(0, 10)}.csv`, header, lines,
+    downloadCsv(`shipments-${localIsoDate()}.csv`, header, lines,
       withCompany ? [9, 10, 11, 12, 13, 14] : [9, 10, 11, 12, 13]);
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }

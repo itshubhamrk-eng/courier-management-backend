@@ -98,7 +98,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
     </div>
   `,
   styles: [`
-    .rv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
+    .rv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .rv__id { display:flex; gap:16px; align-items:center; }
     .rv__av { width:56px; height:56px; border-radius:14px; background:var(--brand-100); color:var(--brand-700); display:grid; place-items:center; }
     .rv__av mat-icon { font-size:31px; width:28px; height:28px; }
@@ -108,7 +108,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
     .tag { display:inline-block; background:var(--surface-muted); border:1px solid var(--surface-border); color:var(--content-muted);
       font:600 14px var(--font-sans); padding:2px 8px; border-radius:6px; }
     .tag--brand { background:var(--brand-50); color:var(--brand-700); border-color:var(--brand-100); }
-    .rv__actions { display:flex; gap:10px; align-items:center; }
+    .rv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:0; background:var(--surface); cursor:pointer; color:var(--content-muted); display:inline-flex;
       padding:8px; border-radius:8px; border:1px solid var(--surface-border); }
     .kebab:hover { background:var(--surface-muted); }
@@ -123,7 +123,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
       font:600 14px var(--font-sans); padding:3px 9px; border-radius:999px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
     .empty-inline { font:400 16px var(--font-sans); color:var(--content-muted); }
-    @media (max-width:860px){ .rv__grid{ grid-template-columns:1fr; } }
+    @media (max-width:860px){ .rv__grid{ grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class RoleView implements OnInit {

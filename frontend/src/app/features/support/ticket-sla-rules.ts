@@ -52,11 +52,11 @@ function minutesLabel(m: number): string {
                 <tr [formGroup]="r.group">
                   <td><strong>{{ r.priority }}</strong></td>
                   <td>
-                    <input class="tbl__i" type="number" min="1" formControlName="firstResponseMinutes" />
+                    <input class="tbl__i" type="number" min="1" [attr.aria-label]="r.priority + ' first response, minutes'" formControlName="firstResponseMinutes" />
                     <span class="text-caption"> min ({{ minutesLabel(r.group.value.firstResponseMinutes ?? 0) }})</span>
                   </td>
                   <td>
-                    <input class="tbl__i" type="number" min="1" formControlName="resolutionMinutes" />
+                    <input class="tbl__i" type="number" min="1" [attr.aria-label]="r.priority + ' resolution, minutes'" formControlName="resolutionMinutes" />
                     <span class="text-caption"> min ({{ minutesLabel(r.group.value.resolutionMinutes ?? 0) }})</span>
                   </td>
                   <td>

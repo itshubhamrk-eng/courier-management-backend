@@ -108,8 +108,8 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
     </div>
   `,
   styles: [`
-    .cv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
-    .cv__actions { display:flex; gap:10px; align-items:center; flex:0 0 auto; }
+    .cv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
+    .cv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:1px solid var(--surface-border); background:var(--surface); cursor:pointer; color:var(--content-muted);
       display:inline-flex; padding:8px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }
@@ -121,7 +121,7 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
     .kv dd { font:600 17px var(--font-sans); color:var(--content-fg); margin:0; }
     .mono { font-family:var(--font-mono, ui-monospace); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
-    @media (max-width:860px){ .cv__grid { grid-template-columns:1fr; } }
+    @media (max-width:860px){ .cv__grid { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class CustomerView implements OnInit {

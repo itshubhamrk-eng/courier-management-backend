@@ -5,7 +5,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Shipment, ShipmentSearchRequest, ShipmentSummaryStats } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -15,6 +15,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Shipment Exception Report — shipments that ended in `RETURNED` (cancelled ones
@@ -170,7 +171,7 @@ export class ShipmentExceptionReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -183,7 +184,7 @@ export class ShipmentExceptionReport implements OnInit {
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
       r.senderName, r.senderContact, r.receiverName, r.receiverContact,
       r.numberOfPackages ?? '', r.chargeableWeight, r.netAmount ?? '', r.status]);
-    downloadCsv(`shipment-exception-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [9, 10]);
+    downloadCsv(`shipment-exception-report-${localIsoDate()}.csv`, header, lines, [9, 10]);
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }
 }

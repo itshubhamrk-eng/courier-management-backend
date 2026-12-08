@@ -141,7 +141,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           </app-card>
 
           <app-card title="Remarks">
-            <textarea class="ta" rows="2" [formControl]="c('remarks')" maxlength="500"></textarea>
+            <textarea class="ta" rows="2" aria-label="Remarks" [formControl]="c('remarks')" maxlength="500"></textarea>
           </app-card>
 
           @if (appointmentDeliveryReason(); as reason) {

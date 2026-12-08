@@ -6,6 +6,28 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Fixes from the all-pages check (migration V162)
+
+- **Login**: quick-fill buttons and their credentials removed from `login.ts` (they were shipped in the production bundle). The passwords remain in git history and must be changed.
+- **100-row limit**: `size: ALL_ROWS` in a `PageQuery` makes `ApiService.page` fetch every page. Used by CSV exports, DRS / Delivery / Pending Delivery / Manifest Creation lists and branch, user, vendor and customer dropdowns. Delivered on the Delivery page stays at the latest 100; unscoped geography dropdowns stay at 100. Paged endpoints add `id` as the last sort key so tied rows do not move between pages.
+- **DRS**: the vendor is checked before any shipment is assigned (`ShipmentService.requireVendor`).
+- **Admin without a branch**: "Act as" picker on Pending Delivery, Hub Dashboard, Shipments At Hub, Out Scan and Exceptions; branch picker on Wallet Transactions and Recharge.
+- **Dates**: default dates and file names use the local day (`localIsoDate`), not UTC.
+- **To City**: a pincode without its own name gives "Area, District". V162 repairs stored `shipments.to_city` and `manifests.destination_city` that hold a pincode.
+- **Tables**: Shipments and Booking Report group related fields per cell (23 and 19 columns down to 10 and 8) and fit at 1440px; `app-table` has a `dense` input. AWB is no longer a separate sortable column. CSV columns are unchanged.
+- **Other**: phone-width overflow, `--font-mono` defined, names for Created By / Updated By on Branch, accessible names on controls, Delivery search filters while typing.
+
+## 2026-12-08 - DRS page redesign: one list plus a "This DRS" panel (migration V161)
+
+- `/movement/out-for-delivery`: shipment list with a large scan box on the left; count, total actual weight, driver, vehicle, vendor and Generate on the right. The result and Print DRS replace the form in that panel until "Start next DRS". A scanned shipment is ticked and moves to the top of the list.
+- My Branch / Hub Shipments / Direct Company Delivery buttons removed. One list now holds the branch's IN_SCAN shipments, a hub's own received stock, and Direct Company Delivery shipments (tagged "Direct", visible to every branch). Select all skips Direct shipments when the branch has its own. `?tab=hub` is gone from the hub links.
+- Typing part of a shipment no./AWB filters the table (replaces the suggestion dropdown); ticking a match or pressing Enter on a single match adds it and clears the box. Payment mode now sits under the To collect amount.
+- "Vehicle not in list? Add vehicle" (COMPANY_ADMIN, BRANCH_MANAGER or `VEHICLE_CREATE`): vehicle no., optional charge and description. Creates a hired vehicle (`POST /vehicles/hired`, new optional `remarks`); the charge is per DRS: V161 `delivery_assignment.hire_charge`, `OutForDeliveryRequest.hireCharge`, shown in the DRS detail header. Any hired vehicle picked shows the charge field.
+- DRS Detail (`/reports/drs/...`): a DRS details card (driver, vehicle, charge, vendor, branch, totals) and one card per shipment replace the wide table. `DrsDetailResponse.vehicleIds`; `numberOfPackages` and `actualWeight` on its rows.
+- Qty and Actual wt. columns; `actualWeight` added to `ShipmentSummaryResponse` (shipment list rows).
+- "To collect" shows an amount only for collect-at-delivery payment modes; the branch and city route columns were removed from the table (the printed DRS is unchanged). A partly failed load shows a warning instead of an empty list.
+- Printed DRS branch name now follows the "Act as" picker. `ActAsBranch` no longer sends half-typed text as a branch id (400s on every screen using it).
+
 ## 2026-12-08 - DRS: header shipment scan with autocomplete, shorter create form, optional vendor (migration V160)
 
 - DRS generate page (`/movement/out-for-delivery`): header box adds a shipment to the DRS by shipment no./AWB + Enter, with a suggestion dropdown (partial match, arrows/Enter/click; a lone partial match + Enter adds it); a shipment that is not IN_SCAN at the branch, or unknown, gets an explanatory error.

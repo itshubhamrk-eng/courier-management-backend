@@ -7,6 +7,9 @@ import java.util.UUID;
 public record DrsDetailResponse(
         UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, LocalDate runDate,
         String drsNumber, List<DrsShipmentRowResponse> shipments,
-        UUID vendorId
+        UUID vendorId,
+        java.math.BigDecimal hireCharge,
+        /** Vehicles used on the run: normally one, more when the driver's day spans several DRSs. */
+        List<UUID> vehicleIds
 ) {
 }

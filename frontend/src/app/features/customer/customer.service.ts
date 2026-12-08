@@ -7,7 +7,7 @@ import {
   Customer, CustomerAddress, CustomerResponse, CreateCustomerRequest, UpdateCustomerRequest,
   CreateCustomerAddressRequest, UpdateCustomerAddressRequest
 } from '@core/models/customer.model';
-import { PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 
 /** A geography row, reduced to what a cascading address picker needs. */
 export interface GeographyOption { id: string; label: string; }
@@ -62,7 +62,7 @@ export class CustomerService {
 
   private geography(path: string, filter?: Record<string, string>): Observable<GeographyOption[]> {
     return this.api
-      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: 200, status: 'ACTIVE', ...filter })
+      .page<GeographyRow>(`${API.globalMasters}/${path}`, { page: 0, size: ALL_ROWS, status: 'ACTIVE', ...filter })
       .pipe(map((p) => p.content.map((r) => ({ id: r.id, label: `${r.name} (${r.code})` }))));
   }
 }

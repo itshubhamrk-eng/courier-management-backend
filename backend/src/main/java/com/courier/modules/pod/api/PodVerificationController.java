@@ -287,7 +287,8 @@ public class PodVerificationController {
                 })
                 .toList();
         Sort sort = orders.isEmpty() ? Sort.by(Sort.Order.desc("createdAt")) : Sort.by(orders);
-        return org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), size, sort);
+        // id last: rows that tie on the chosen sort must not move between pages.
+        return org.springframework.data.domain.PageRequest.of(pageable.getPageNumber(), size, sort.and(Sort.by("id")));
     }
 
     private PodVerificationResponse toResponse(PodVerification verification) {

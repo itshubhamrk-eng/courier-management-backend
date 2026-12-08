@@ -43,7 +43,7 @@ import { BranchService } from './branch.service';
                     <td class="tbl__code">{{ label(b) }}</td>
                     <td>{{ b.city || '—' }}</td>
                     <td>
-                      <select class="sel" [disabled]="saving().has(b.id)"
+                      <select class="sel" [attr.aria-label]="'Assigned hub for ' + label(b)" [disabled]="saving().has(b.id)"
                         (change)="assign(b, $any($event.target).value)">
                         <option value="" [selected]="!b.assignedHubId">— None —</option>
                         @for (h of hubs(); track h.id) {

@@ -211,6 +211,7 @@ public class DistrictLevelFreightController {
                 })
                 .toList();
         Sort sort = orders.isEmpty() ? Sort.by(Sort.Order.desc("createdAt")) : Sort.by(orders);
-        return PageRequest.of(pageable.getPageNumber(), size, sort);
+        // id last: rows that tie on the chosen sort must not move between pages.
+        return PageRequest.of(pageable.getPageNumber(), size, sort.and(Sort.by("id")));
     }
 }

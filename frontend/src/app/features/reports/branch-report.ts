@@ -13,6 +13,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 interface BranchRow extends BranchPerformanceSummary {
   totalCommission: number;
@@ -165,7 +166,7 @@ export class BranchReport implements OnInit {
     const lines = rows.map((r) => [this.branchLabel(r.bookingBranchId), r.shipmentCount, r.deliveredCount,
       r.inTransitCount, r.returnedCount, r.totalChargeableWeight, r.totalNetAmount,
       r.totalCommission]);
-    downloadCsv(`branch-performance-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines,
+    downloadCsv(`branch-performance-report-${localIsoDate()}.csv`, header, lines,
       [1, 2, 3, 4, 5, 6, 7]);
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }

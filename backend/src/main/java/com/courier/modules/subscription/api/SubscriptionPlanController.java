@@ -221,7 +221,8 @@ public class SubscriptionPlanController {
                 ? Sort.by(Sort.Order.asc("displayOrder"), Sort.Order.asc("planCode"))
                 : Sort.by(orders);
 
-        return PageRequest.of(pageable.getPageNumber(), size, sort);
+        // id last: rows that tie on the chosen sort must not move between pages.
+        return PageRequest.of(pageable.getPageNumber(), size, sort.and(Sort.by("id")));
     }
 
     private static String sortableNames() {

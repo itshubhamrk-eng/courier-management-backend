@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, of, shareReplay } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ApiService } from '@core/services/api.service';
-import { Page, PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery } from '@core/models/page.model';
 import {
   MasterBootstrapResult, MasterOption, MasterRecord, PincodeAreaLookup, PincodeAreaRow, PincodeGeo, ServiceType
 } from '@core/models/master.model';
@@ -163,18 +163,17 @@ export class MasterDataService {
    * and each scoped list is small, that a per-combination cache would cost more than it
    * saves.
    *
-   * The 200 requested here is aspirational, not authoritative — every master-list endpoint
-   * hard-caps at 100 server-side (`MasterSortSupport.MAX_PAGE_SIZE`, deliberate, shared by
-   * all twelve lists), so an unscoped call to a list bigger than that (districts: 637 and
-   * climbing) silently truncates. A `dependsOn`-scoped call never hits this — one state's
-   * districts are always well under 100 — so an unscoped picker over a list that size needs
-   * its own narrowing field (see Cities' Country/State cascade), not a bigger page here.
+   * Scoped geography and a company's own catalogues come back whole. An unscoped geography
+   * call does not: the server returns 100 rows at most, and loading every pincode or district
+   * into a picker is not useful, so such a picker needs its own narrowing field (see Cities'
+   * Country/State cascade).
    */
   masterOptionsScoped(key: MasterKey, params: Record<string, string>): Observable<MasterOption[]> {
     const def = MASTER_DEFINITIONS[key];
     if (!def) return of([]);
+    const unscoped = def.global && !Object.keys(params).length;
     return this.api
-      .page<MasterRecord>(def.apiPath, { page: 0, size: 200, status: 'ACTIVE', ...params })
+      .page<MasterRecord>(def.apiPath, { page: 0, size: unscoped ? 100 : ALL_ROWS, status: 'ACTIVE', ...params })
       .pipe(map((p) => p.content.map((r) => ({ value: r.id, label: `${r.name} (${r.code})` }))));
   }
 
@@ -212,7 +211,7 @@ export class MasterDataService {
   serviceTypeDirectory(): Observable<ServiceType[]> {
     if (!this.serviceTypeDirectory$) {
       this.serviceTypeDirectory$ = this.api
-        .page<ServiceType>('/master/service-types', { page: 0, size: 200, status: 'ACTIVE' })
+        .page<ServiceType>('/master/service-types', { page: 0, size: ALL_ROWS, status: 'ACTIVE' })
         .pipe(map((p) => p.content), shareReplay({ bufferSize: 1, refCount: false }));
     }
     return this.serviceTypeDirectory$;

@@ -12,6 +12,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const MAX_NUMBERS = 200;
 
@@ -34,7 +35,7 @@ const MAX_NUMBERS = 200;
       </header>
 
       <div class="input-card app-card">
-        <textarea rows="4" placeholder="Paste a column from Excel here (one number per line)"
+        <textarea rows="4" aria-label="Tracking or shipment numbers" placeholder="Paste a column from Excel here (one number per line)"
                   [(ngModel)]="rawInput" (keydown.control.enter)="track()"></textarea>
         <div class="input-actions">
           <span class="text-caption">{{ parsedCount() }} number(s) entered @if (parsedCount() > MAX_NUMBERS) { <span class="over">— max {{ MAX_NUMBERS }}</span> }</span>
@@ -186,7 +187,7 @@ export class BulkTrackingReport implements OnInit {
       r.shipment?.numberOfPackages ?? '', r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',
       r.shipment?.receivedAt ?? '', r.shipment?.deliveredAt ?? '', r.shipment?.status ?? ''
     ]);
-    downloadCsv(`bulk-shipment-tracking-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [10, 11]);
+    downloadCsv(`bulk-shipment-tracking-${localIsoDate()}.csv`, header, lines, [10, 11]);
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }

@@ -48,7 +48,7 @@ function label(value: string): string {
             <!-- stopPropagation: flipping the switch must not also open the row. -->
             <span class="sw" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
               <mat-slide-toggle [checked]="t.status === 'ACTIVE'" [disabled]="isBusy(t.id)"
-                [attr.aria-label]="'Sending for ' + eventLabel(t.eventType) + ' ' + t.channel"
+                [aria-label]="'Sending for ' + eventLabel(t.eventType) + ' ' + t.channel"
                 (change)="setSending(t, $event.checked)" />
               <span class="sw__text" [class.on]="t.status === 'ACTIVE'">{{ t.status === 'ACTIVE' ? 'On' : 'Off' }}</span>
             </span>

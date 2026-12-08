@@ -73,9 +73,9 @@ function toOptions(rows: GeographyOption[]): SelectOption[] {
         </div>
 
         <div class="flags">
-          <label class="flag"><mat-slide-toggle [formControl]="c('isDefaultPickup')" />
+          <label class="flag"><mat-slide-toggle aria-label="Default Pickup" [formControl]="c('isDefaultPickup')" />
             <span><strong>Default Pickup</strong><em>Clears the flag on any other address of this customer</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('isDefaultDelivery')" />
+          <label class="flag"><mat-slide-toggle aria-label="Default Delivery" [formControl]="c('isDefaultDelivery')" />
             <span><strong>Default Delivery</strong><em>Clears the flag on any other address of this customer</em></span></label>
         </div>
 

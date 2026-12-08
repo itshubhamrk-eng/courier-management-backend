@@ -7,7 +7,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { UserService } from '@features/users/user.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { TicketService } from '@core/services/ticket.service';
-import { PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery, emptyPage } from '@core/models/page.model';
 import {
   SlaStatus, Ticket, TicketCategory, TicketPriority, TicketStatus, TICKET_PRIORITIES, TICKET_STATUSES
 } from '@core/models/ticket.model';
@@ -162,7 +162,7 @@ export class TicketList implements OnInit {
       this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       this.branchNames.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`])));
     });
-    if (this.perms.canListUsers()) this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    if (this.perms.canListUsers()) this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) => {
       this.agentOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
       this.agentNames.set(new Map(p.content.map((u) => [u.id, u.displayName])));
     });

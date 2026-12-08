@@ -5,7 +5,7 @@ import { map } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { MasterRecord } from '@core/models/master.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -20,6 +20,7 @@ import { MasterAction, MasterPerms, MasterTable } from './components/master-tabl
 import {
   MASTER_PERMISSIONS, MASTER_WRITERS, MasterDefinition, writeAccessFor, readAccessFor, findMaster
 } from './master.config';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * One list screen for all twelve masters, selected by the `:master` route parameter.
@@ -271,7 +272,7 @@ export class MasterList {
   exportCsv(): void {
     const def = this.def()!;
     this.exporting.set(true);
-    this.service.list(def, this.buildQuery(100)).subscribe({
+    this.service.list(def, this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(def, p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -284,7 +285,7 @@ export class MasterList {
     const numericCols = def.exportColumns
       .map((key, i) => (rows.some((row) => typeof row[key] === 'number') ? i : -1))
       .filter((i) => i >= 0);
-    downloadCsv(`${def.key}-${new Date().toISOString().slice(0, 10)}.csv`, def.exportColumns, lines, numericCols);
+    downloadCsv(`${def.key}-${localIsoDate()}.csv`, def.exportColumns, lines, numericCols);
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }

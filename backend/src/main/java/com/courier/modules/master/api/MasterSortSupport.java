@@ -64,7 +64,8 @@ public final class MasterSortSupport {
         Sort sort = orders.isEmpty()
                 ? Sort.by(Sort.Order.asc("displayOrder"), Sort.Order.asc("name"))
                 : Sort.by(orders);
-        return PageRequest.of(pageable.getPageNumber(), size, sort);
+        // id last: rows that tie on the chosen sort must not move between pages.
+        return PageRequest.of(pageable.getPageNumber(), size, sort.and(Sort.by("id")));
     }
 
     /** {@link #COMMON} plus one more pair. */

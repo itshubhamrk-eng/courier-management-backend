@@ -19,6 +19,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** Slabs are half-open [min,max): sorted by min, no overlap, only the last may be open-ended. */
 function slabsValid(array: AbstractControl): ValidationErrors | null {
@@ -242,7 +243,7 @@ export class PartnerRateEdit implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Rates', route: '/pdp/rates' }, { label: 'Rates' }]);
-    this.service.partners({ page: 0, size: 200 }).subscribe((p) => {
+    this.service.partners({ page: 0, size: ALL_ROWS }).subscribe((p) => {
       const b = p.content.find((x) => x.id === this.branchId);
       if (b) this.partnerName.set(`${branchLabel(b)}`);
     });

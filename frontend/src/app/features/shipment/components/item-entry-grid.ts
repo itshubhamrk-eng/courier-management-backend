@@ -55,14 +55,14 @@ function emptyRow(weightKg: number = FALLBACK_DEFAULT_WEIGHT_KG): ItemRow {
         </div>
         @for (row of rows(); track $index) {
           <div class="ieg__row">
-            <input class="ieg__i" placeholder="Package" [value]="row.itemName" (input)="patch($index, { itemName: input($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" min="1" [value]="row.quantity" (input)="patch($index, { quantity: num($event) || 1 })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.001" min="0.001" [value]="row.weight"
+            <input class="ieg__i" placeholder="Package" [attr.aria-label]="'Item, row ' + ($index + 1)" [value]="row.itemName" (input)="patch($index, { itemName: input($event) })" />
+            <input class="ieg__i ieg__i--n" type="number" min="1" [attr.aria-label]="'Quantity, row ' + ($index + 1)" [value]="row.quantity" (input)="patch($index, { quantity: num($event) || 1 })" />
+            <input class="ieg__i ieg__i--n" type="number" step="0.001" min="0.001" [attr.aria-label]="'Weight (kg), row ' + ($index + 1)" [value]="row.weight"
                    (input)="patch($index, { weight: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.lengthCm" (input)="patch($index, { lengthCm: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.widthCm" (input)="patch($index, { widthCm: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [value]="row.heightCm" (input)="patch($index, { heightCm: num($event) })" />
-            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" [value]="row.declaredValue" (input)="patch($index, { declaredValue: num($event) })" />
+            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [attr.aria-label]="'Length (cm), row ' + ($index + 1)" [value]="row.lengthCm" (input)="patch($index, { lengthCm: num($event) })" />
+            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [attr.aria-label]="'Width (cm), row ' + ($index + 1)" [value]="row.widthCm" (input)="patch($index, { widthCm: num($event) })" />
+            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0.01" [attr.aria-label]="'Height (cm), row ' + ($index + 1)" [value]="row.heightCm" (input)="patch($index, { heightCm: num($event) })" />
+            <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" [attr.aria-label]="'Value, row ' + ($index + 1)" [value]="row.declaredValue" (input)="patch($index, { declaredValue: num($event) })" />
             <button type="button" class="ieg__del" (click)="remove($index)" [disabled]="rows().length === 1" aria-label="Remove item">
               <mat-icon>delete</mat-icon>
             </button>

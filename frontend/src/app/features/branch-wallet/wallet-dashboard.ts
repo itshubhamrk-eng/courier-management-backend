@@ -30,6 +30,7 @@ import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
@@ -219,7 +220,7 @@ export class WalletDashboard implements OnInit {
   }
 
   private loadBranches(): void {
-    this.branches.list({ page: 0, size: 100, sort: 'branchName,asc' }).subscribe({
+    this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
       next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
       error: () => this.branchOptions.set([])
     });

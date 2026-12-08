@@ -6,7 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Rate, RateSearchRequest } from '@core/models/rate.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -19,6 +19,7 @@ import { RateFilter } from './components/rate-filter';
 import { RateCalculatorDialog } from './components/rate-calculator-dialog';
 import { RateService } from './rate.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN];
@@ -163,7 +164,7 @@ export class RateList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -176,7 +177,7 @@ export class RateList implements OnInit {
       this.packageTypeNames().get(r.packageTypeId), this.paymentModeNames().get(r.paymentModeId),
       r.minimumWeight, r.maximumWeight, r.weightUnit, r.baseRate, r.status
     ]);
-    downloadCsv(`rates-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [6, 7, 9]);
+    downloadCsv(`rates-${localIsoDate()}.csv`, header, lines, [6, 7, 9]);
     this.notify.info(`Exported ${rows.length} rate(s).`);
   }
 }

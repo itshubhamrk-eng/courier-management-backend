@@ -16,6 +16,9 @@ public record DrsShipmentRowResponse(
         /** The booking branch's own city. */
         String fromCity,
         /** The destination pincode/area's resolved city. */
-        String toCity
+        String toCity,
+        Integer numberOfPackages,
+        /** Actual (not chargeable) weight in kg. */
+        BigDecimal actualWeight
 ) {
 }

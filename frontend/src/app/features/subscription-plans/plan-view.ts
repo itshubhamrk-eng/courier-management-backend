@@ -109,7 +109,7 @@ const WRITERS = [AppRole.SUPER_ADMIN];
     </div>
   `,
   styles: [`
-    .pv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
+    .pv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .pv__id { display:flex; gap:16px; align-items:center; }
     .pv__av { width:56px; height:56px; border-radius:14px; background:var(--brand-100); color:var(--brand-700); display:grid; place-items:center; }
     .pv__av mat-icon { font-size:31px; width:28px; height:28px; }
@@ -119,7 +119,7 @@ const WRITERS = [AppRole.SUPER_ADMIN];
     .tag { display:inline-block; background:var(--surface-muted); border:1px solid var(--surface-border); color:var(--content-muted);
       font:600 14px var(--font-sans); padding:2px 8px; border-radius:6px; }
     .tag--brand { background:var(--brand-50); color:var(--brand-700); border-color:var(--brand-100); }
-    .pv__actions { display:flex; gap:10px; align-items:center; }
+    .pv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:0; background:var(--surface); cursor:pointer; color:var(--content-muted); display:inline-flex;
       padding:8px; border-radius:8px; border:1px solid var(--surface-border); }
     .kebab:hover { background:var(--surface-muted); }

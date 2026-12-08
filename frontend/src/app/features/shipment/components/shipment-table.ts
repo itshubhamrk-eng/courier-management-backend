@@ -18,7 +18,7 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, UiTable, ShipmentStatusBadge, MatMenuModule, MatIconModule],
   template: `
-    <app-table [columns]="visibleColumns()" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
+    <app-table [dense]="true" [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No shipments" emptyHint="Book your first shipment to get started."
                emptyIllustration="package"
                (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
@@ -31,28 +31,27 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
           <input type="checkbox" class="sel" [attr.aria-label]="'Select ' + s.shipmentNumber"
                  [checked]="selectedIds().has(s.id)" (change)="toggle(s, $any($event.target).checked)" />
         </td>
-        <td><span class="mono">{{ s.shipmentNumber }}</span></td>
-        <td><span class="mono awb">{{ s.trackingNumber }}</span></td>
-        <td>{{ s.bookingDate }}</td>
-        <td>{{ branchLabel(s.bookingBranchId) }}</td>
-        <td>{{ branchLabel(s.deliveryBranchId) }}</td>
-        <td>{{ s.fromCity || '—' }}</td>
-        <td>{{ s.toCity || '—' }}</td>
-        <td>{{ s.senderName }}</td>
-        <td class="mono">{{ s.senderContact }}</td>
-        <td>{{ s.receiverName }}</td>
-        <td class="mono">{{ s.receiverContact }}</td>
-        <td>{{ paymentModeLabel(s.paymentModeId) }}</td>
-        <td>{{ s.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</td>
-        <td class="num">{{ s.numberOfPackages ?? '—' }}</td>
-        <td class="num">{{ s.chargeableWeight | number: '1.3-3' }} kg</td>
-        <td class="num">{{ isTbb(s.paymentModeId) ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</td>
-        <td class="num">{{ s.commissionOnBasicFreight != null ? ('₹' + (s.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
-        <td class="num">{{ s.branchCommissionOnOtherAmount != null ? ('₹' + (s.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</td>
-        @if (showCompanyCommission()) {
-          <td class="num">{{ s.companyCommissionOnBasicFreight != null ? ('₹' + (s.companyCommissionOnBasicFreight | number: '1.2-2')) : '—' }}</td>
-        }
-        <td class="num">{{ s.totalCommission != null ? ('₹' + (s.totalCommission | number: '1.2-2')) : '—' }}</td>
+        <td><span class="main mono">{{ s.shipmentNumber }}</span><span class="sub mono awb">{{ s.trackingNumber }}</span></td>
+        <td><span class="main nowrap">{{ s.bookingDate }}</span>
+          <span class="sub">{{ s.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</span></td>
+        <td><span class="main strong">{{ s.senderName }}</span><span class="sub mono">{{ s.senderContact }}</span>
+          <span class="sub">{{ branchLabel(s.bookingBranchId) }}</span><span class="sub">{{ s.fromCity || '—' }}</span></td>
+        <td><span class="main strong">{{ s.receiverName }}</span><span class="sub mono">{{ s.receiverContact }}</span>
+          <span class="sub">{{ branchLabel(s.deliveryBranchId) }}</span><span class="sub">{{ s.toCity || '—' }}</span></td>
+        <td class="num">
+          <span class="main">{{ s.chargeableWeight | number: '1.3-3' }} kg</span>
+          <span class="sub">Qty {{ s.numberOfPackages ?? '—' }}</span>
+        </td>
+        <td class="num">
+          <span class="main">{{ isTbb(s.paymentModeId) ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</span>
+          <span class="sub">{{ paymentModeLabel(s.paymentModeId) }}</span>
+        </td>
+        <td class="num">
+          <span class="main">{{ s.totalCommission != null ? ('₹' + (s.totalCommission | number: '1.2-2')) : '—' }}</span>
+          <span class="sub">Freight {{ s.commissionOnBasicFreight != null ? ('₹' + (s.commissionOnBasicFreight | number: '1.2-2')) : '—' }}</span>
+          <span class="sub">Other {{ s.branchCommissionOnOtherAmount != null ? ('₹' + (s.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</span>
+          @if (showCompanyCommission()) { <span class="sub">Company {{ s.companyCommissionOnBasicFreight != null ? ('₹' + (s.companyCommissionOnBasicFreight | number: '1.2-2')) : '—' }}</span> }
+        </td>
         <td><app-shipment-status-badge [status]="s.status" /></td>
         <td class="col-actions" (click)="$event.stopPropagation()">
           <button class="kebab" [matMenuTriggerFor]="menu" aria-label="Actions"><mat-icon>more_vert</mat-icon></button>
@@ -72,6 +71,11 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
   styles: [`
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
+    .main, .sub { display:block; }
+    .strong { font-weight:600; }
+    .sub { font-size:15px; color:var(--content-muted); }
+    .sub.awb { color:var(--brand-600); }
+    .num .main, .num .sub, .nowrap { white-space:nowrap; }
     .num { text-align:right; }
     .col-sel { width:44px; }
     .sel { width:18px; height:18px; cursor:pointer; accent-color:var(--brand-600); }
@@ -105,33 +109,16 @@ export class ShipmentTable {
 
   readonly columns: TableColumn<Shipment>[] = [
     { key: 'select', header: '', width: '44px' },
-    { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
-    { key: 'trackingNumber', header: 'AWB', sortable: true },
-    { key: 'bookingDate', header: 'Booking Date', sortable: true },
-    { key: 'bookingBranchId', header: 'Booking Branch' },
-    { key: 'deliveryBranchId', header: 'Delivery Branch' },
-    { key: 'fromCity', header: 'From City' },
-    { key: 'toCity', header: 'To City' },
-    { key: 'senderName', header: 'Sender' },
-    { key: 'senderContact', header: 'Sender Contact' },
-    { key: 'receiverName', header: 'Receiver' },
-    { key: 'receiverContact', header: 'Receiver Contact' },
-    { key: 'paymentModeId', header: 'Payment Mode' },
-    { key: 'deliveryType', header: 'Delivery Type' },
-    { key: 'numberOfPackages', header: 'Qty', align: 'right', width: '70px' },
-    { key: 'chargeableWeight', header: 'Chargeable Wt.', sortable: true, align: 'right' },
-    { key: 'netAmount', header: 'Total Amount', align: 'right' },
-    { key: 'commissionOnBasicFreight', header: 'Commission on Basic Freight', align: 'right' },
-    { key: 'branchCommissionOnOtherAmount', header: 'Branch Commission on Other Amount', align: 'right' },
-    { key: 'companyCommissionOnBasicFreight', header: 'Company Commission on Basic Freight', align: 'right' },
-    { key: 'totalCommission', header: 'Total Commission', align: 'right' },
-    { key: 'status', header: 'Status', sortable: true, width: '160px' },
+    { key: 'shipmentNumber', header: 'Shipment / AWB', sortable: true },
+    { key: 'bookingDate', header: 'Booked', sortable: true },
+    { key: 'senderName', header: 'Sender / From' },
+    { key: 'receiverName', header: 'Receiver / To' },
+    { key: 'chargeableWeight', header: 'Weight', sortable: true, align: 'right' },
+    { key: 'netAmount', header: 'Amount', align: 'right' },
+    { key: 'totalCommission', header: 'Commission', align: 'right' },
+    { key: 'status', header: 'Status', sortable: true },
     { key: 'actions', header: '', width: '56px', align: 'right' }
   ];
-
-  readonly visibleColumns = computed(() => this.showCompanyCommission()
-    ? this.columns
-    : this.columns.filter((c) => c.key !== 'companyCommissionOnBasicFreight'));
 
   readonly allSelected = computed(() => this.rows().length > 0 && this.rows().every((r) => this.selectedIds().has(r.id)));
   toggle(s: Shipment, selected: boolean): void { this.selectionChange.emit({ ids: [s.id], selected }); }

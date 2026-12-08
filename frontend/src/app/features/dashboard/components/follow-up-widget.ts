@@ -4,6 +4,7 @@ import { catchError, of } from 'rxjs';
 import { FollowUpService } from '@core/services/follow-up.service';
 import { FollowUpDashboardStats } from '@core/models/follow-up.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
+import { localIsoDate } from '@shared/utils/date.util';
 
 interface Tile { key: keyof FollowUpDashboardStats; label: string; icon: string; tone: 'danger' | 'warning' | 'info' | 'success'; filter: Record<string, string>; }
 
@@ -14,7 +15,7 @@ const TILES: Tile[] = [
   { key: 'upcoming', label: 'Upcoming', icon: 'event_upcoming', tone: 'success', filter: {} }
 ];
 
-function today(): string { return new Date().toISOString().substring(0, 10); }
+function today(): string { return localIsoDate(); }
 
 /** Operations Dashboard's Follow-up widget — four live buckets (overdue/urgent/due
  *  today/upcoming), each clicking through to the filtered Follow-up list. Self-contained:

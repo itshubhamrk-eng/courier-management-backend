@@ -10,7 +10,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { AppUser, UserSearchRequest } from '@core/models/user.model';
 import { CompanyRole } from '@core/models/role.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -25,6 +25,7 @@ import { AssignHubDialog } from './components/assign-hub-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
 import { Lookup, UserService } from './user.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const ADMIN = [AppRole.COMPANY_ADMIN];
 // A branch manager staffs their own branch: create/update/assign-role, scoped server-side
@@ -269,7 +270,7 @@ export class UserList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -278,7 +279,7 @@ export class UserList implements OnInit {
   private download(rows: AppUser[]): void {
     const cols: (keyof AppUser)[] = ['employeeCode', 'displayName', 'email', 'username', 'mobile', 'designation', 'department', 'status'];
     const lines = rows.map((r) => cols.map((c) => r[c] as string | number | boolean));
-    downloadCsv(`users-${new Date().toISOString().slice(0, 10)}.csv`, cols, lines);
+    downloadCsv(`users-${localIsoDate()}.csv`, cols, lines);
     this.notify.info(`Exported ${rows.length} user(s).`);
   }
 }

@@ -49,11 +49,11 @@ public class VehicleController {
 
     @PostMapping("/hired")
     @Operation(summary = "Add a hired vehicle on the spot",
-            description = "Manifest Finalization's \"vehicle not found\" path: vehicle number + type only. "
+            description = "The \"vehicle not found\" path of Manifest Finalization and Generate DRS: vehicle number, type, optional remarks. "
                     + "The vehicle is flagged `hired` so lists can tell it apart from the own fleet.")
     public ResponseEntity<ApiResponse<VehicleResponse>> createHired(
             @Valid @RequestBody com.courier.modules.manifest.api.dto.CreateHiredVehicleRequest request) {
-        Vehicle created = vehicleService.createHired(request.vehicleNumber(), request.vehicleType());
+        Vehicle created = vehicleService.createHired(request.vehicleNumber(), request.vehicleType(), request.remarks());
         return ResponseEntity
                 .created(UriComponentsBuilder.fromPath("/api/v1/vehicles/{id}")
                         .buildAndExpand(created.getId()).toUri())

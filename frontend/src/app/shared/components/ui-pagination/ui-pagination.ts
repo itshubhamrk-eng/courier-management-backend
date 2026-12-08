@@ -14,9 +14,9 @@ import { Page } from '@core/models/page.model';
         {{ from() }}–{{ to() }} of {{ page().totalElements }}
       </span>
       <div class="pg__ctrls">
-        <button class="pg__btn" [disabled]="page().first" (click)="go(page().page - 1)"><mat-icon>chevron_left</mat-icon></button>
+        <button class="pg__btn" aria-label="Previous page" [disabled]="page().first" (click)="go(page().page - 1)"><mat-icon>chevron_left</mat-icon></button>
         <span class="pg__cur">Page {{ page().page + 1 }} / {{ Math.max(1, page().totalPages) }}</span>
-        <button class="pg__btn" [disabled]="page().last" (click)="go(page().page + 1)"><mat-icon>chevron_right</mat-icon></button>
+        <button class="pg__btn" aria-label="Next page" [disabled]="page().last" (click)="go(page().page + 1)"><mat-icon>chevron_right</mat-icon></button>
       </div>
     </div>
   `,

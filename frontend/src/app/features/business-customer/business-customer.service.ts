@@ -6,6 +6,7 @@ import {
   CalculateRateRequest, CalculateRateResponse, CopyPricingSetupRequest, CopyPricingSetupResponse, CreateZoneRequest, CustomerRate, LocationRequest,
   BusinessDashboard, RevenuePoint, PricingZone, SaveRateRequest, UpdateZoneRequest, ZoneStatus
 } from '@core/models/pricing-zone.model';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** Pricing zones and per-zone rate cards — mirrors the backend endpoints one-to-one. */
 @Injectable({ providedIn: 'root' })
@@ -16,7 +17,7 @@ export class BusinessCustomerService {
   /** Active BUSINESS customers for the customer dropdowns. */
   businessCustomers() {
     return this.api.page<Customer>(API.customers, {
-      page: 0, size: 100, sort: 'customerCode,asc',
+      page: 0, size: ALL_ROWS, sort: 'customerCode,asc',
       customerType: ['BUSINESS'] as unknown as string, status: ['ACTIVE'] as unknown as string
     });
   }

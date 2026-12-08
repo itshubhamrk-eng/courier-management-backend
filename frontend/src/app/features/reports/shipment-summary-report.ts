@@ -18,6 +18,7 @@ import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { EMPTY, expand, map, reduce } from 'rxjs';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Shipment Summary Report — a compact seven-column view (shipment no, booking date, from/to
@@ -191,7 +192,7 @@ export class ShipmentSummaryReport implements OnInit {
     const header = ['shipmentNumber', 'bookingDate', 'fromCity', 'toCity', 'receiver', 'paymentMode', 'quantity', 'status'];
     const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, r.fromCity ?? '', r.toCity ?? '',
       r.receiverName, this.paymentModeLabel(r.paymentModeId), r.numberOfPackages ?? '', r.status]);
-    downloadCsv(`shipment-summary-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    downloadCsv(`shipment-summary-report-${localIsoDate()}.csv`, header, lines);
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }
 }

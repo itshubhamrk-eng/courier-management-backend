@@ -8,7 +8,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { DistrictLevelFreight, WEIGHT_SLABS } from '@core/models/district-level-freight.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -19,6 +19,7 @@ import { DistrictFreightTable, DistrictFreightPerms, DistrictFreightAction } fro
 import { DistrictFreightImportDialog } from './components/district-freight-import-dialog';
 import { DistrictFreightCopyDialog } from './components/district-freight-copy-dialog';
 import { DistrictLevelFreightService } from './district-level-freight.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
@@ -199,7 +200,7 @@ export class DistrictFreightList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -214,7 +215,7 @@ export class DistrictFreightList implements OnInit {
       ...WEIGHT_SLABS.map((s) => (r as unknown as Record<string, unknown>)[s.key] as string | number),
       r.odaApplicable, r.odaCharge, r.status
     ]);
-    downloadCsv(`district-level-freight-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [...slabCols, odaChargeCol]);
+    downloadCsv(`district-level-freight-${localIsoDate()}.csv`, header, lines, [...slabCols, odaChargeCol]);
     this.notify.info(`Exported ${rows.length} rate(s).`);
   }
 }

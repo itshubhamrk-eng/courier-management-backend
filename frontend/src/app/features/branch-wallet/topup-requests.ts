@@ -8,7 +8,7 @@ import { PermissionService } from '@core/auth/permission.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { AppRole } from '@core/models/role.model';
 import { TopupRequest, TopupRequestStatus, formatMoney } from '@core/models/wallet.model';
-import { PageQuery } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 import { BranchService } from '@features/branch/branch.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -141,7 +141,7 @@ export class TopupRequests implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' }, { label: 'Top-up Requests' }]);
     if (this.isAdmin()) {
-      this.branches.list({ page: 0, size: 100, sort: 'branchName,asc' }).subscribe({
+      this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
         next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
         error: () => this.branchOptions.set([])
       });
@@ -167,7 +167,7 @@ export class TopupRequests implements OnInit {
     const status = this.statusControl.value;
     const branchId = this.branchControl.value;
     const query: PageQuery = {
-      page: 0, size: 100, sort: 'createdAt,desc',
+      page: 0, size: ALL_ROWS, sort: 'createdAt,desc',
       ...(status ? { status } : {}),
       ...(branchId ? { branchId } : {})
     };

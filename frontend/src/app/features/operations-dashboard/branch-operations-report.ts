@@ -7,6 +7,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 interface StageCount { stage: string; label: string; count: number; }
 interface BranchRow { branchId: string | null; branchCode: string | null; branchName: string; counts: Record<string, number>; }
@@ -252,7 +253,7 @@ export class BranchOperationsReport implements OnInit {
               }
             }
           }
-          downloadCsv(`branch-operations-shipments-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [11]);
+          downloadCsv(`branch-operations-shipments-${localIsoDate()}.csv`, header, lines, [11]);
           this.exportingShipments.set(false);
           this.notify.info(`Exported ${lines.length} shipment row(s) across ${stages.length} stage(s).`);
         },
@@ -266,7 +267,7 @@ export class BranchOperationsReport implements OnInit {
     const header = ['branch', 'branchCode', ...s.stages.map((x) => x.label)];
     const rows = s.branches.map((b) => [b.branchName, b.branchCode ?? '', ...s.stages.map((x) => b.counts[x.stage] ?? 0)]);
     rows.push(['Total', '', ...s.stages.map((x) => x.count)]);
-    downloadCsv(`branch-operations-report-${new Date().toISOString().slice(0, 10)}.csv`, header, rows);
+    downloadCsv(`branch-operations-report-${localIsoDate()}.csv`, header, rows);
     this.notify.info(`Exported ${s.branches.length} branch(es).`);
   }
 }

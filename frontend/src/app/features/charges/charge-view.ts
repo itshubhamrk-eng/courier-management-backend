@@ -126,10 +126,10 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
     }
   `,
   styles: [`
-    .cv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
+    .cv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .cv__id { display:flex; flex-direction:column; gap:6px; }
     .cv__name { font:600 21px var(--font-sans); color:var(--content-fg); }
-    .cv__actions { display:flex; gap:10px; align-items:center; flex:0 0 auto; }
+    .cv__actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .kebab { border:1px solid var(--surface-border); background:var(--surface); cursor:pointer; color:var(--content-muted);
       display:inline-flex; padding:8px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }
@@ -144,7 +144,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
     .tbl th { text-align:left; padding:10px 12px; color:var(--content-muted); font-weight:600; border-bottom:1px solid var(--surface-border); }
     .tbl td { padding:10px 12px; border-bottom:1px solid var(--surface-border); }
     .tbl__actions { display:flex; gap:4px; justify-content:flex-end; }
-    @media (max-width:860px){ .cv__grid { grid-template-columns:1fr; } }
+    @media (max-width:860px){ .cv__grid { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class ChargeView implements OnInit {

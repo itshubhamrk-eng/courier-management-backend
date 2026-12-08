@@ -5,10 +5,11 @@ import {
   FreightFactor, CreateFreightFactorRequest, UpdateFreightFactorRequest,
   FreightCalculationRequest, FreightCalculationResponse
 } from '@core/models/freight-factor.model';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * Freight Factor administration — talks to /api/v1/freight-factors via ApiService,
- * mirroring FreightFactorController one-to-one; no mock data. `size: 100` on `list` is a
+ * mirroring FreightFactorController one-to-one; no mock data. `ALL_ROWS` on `list` is a
  * deliberate simplification, not pagination support — this is an admin-maintained grid,
  * expected to stay small, so no pager UI is built for it (same call `RateService.siblings`
  * makes). The optimistic-lock `version` travels in the PUT body. Status (activate/
@@ -19,7 +20,7 @@ export class FreightFactorService {
   private readonly api = inject(ApiService);
 
   list() {
-    return this.api.page<FreightFactor>(API.freightFactors, { page: 0, size: 100, sort: 'fromKm,asc' });
+    return this.api.page<FreightFactor>(API.freightFactors, { page: 0, size: ALL_ROWS, sort: 'fromKm,asc' });
   }
 
   create(body: CreateFreightFactorRequest) {

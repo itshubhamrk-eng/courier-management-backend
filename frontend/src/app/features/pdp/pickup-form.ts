@@ -13,6 +13,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { PickupService } from './pickup.service';
 import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const SLOTS: SelectOption[] = ['Morning (9-12)', 'Afternoon (12-4)', 'Evening (4-8)'].map((s) => ({ value: s, label: s }));
 
@@ -97,7 +98,7 @@ export class PickupForm implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Pickup Requests', route: '/pdp/pickups' }, { label: this.id ? 'Edit' : 'New' }]);
-    this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
+    this.pdp.partners({ page: 0, size: ALL_ROWS }).subscribe((r) =>
       this.partners.set(r.content.filter((b) => b.status === 'ACTIVE').map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
     if (this.id) {
       this.svc.get(this.id).subscribe({

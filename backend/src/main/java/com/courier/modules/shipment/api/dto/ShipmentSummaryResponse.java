@@ -48,6 +48,8 @@ public record ShipmentSummaryResponse(
          *  E-WAY BILL NO column. */
         String ewayBillNumber,
         /** Package count — the THC's own QTY column. */
-        Integer numberOfPackages
+        Integer numberOfPackages,
+        /** Actual (not chargeable) weight in kg — the DRS page's own weight column. */
+        BigDecimal actualWeight
 ) {
 }

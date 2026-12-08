@@ -10,6 +10,7 @@ import { CreateUserRequest, UpdateUserRequest, UserProfile } from '@core/models/
 import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { Lookup } from '../user.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const USERNAME = /^[A-Za-z0-9._-]{3,100}$/;
@@ -161,7 +162,7 @@ export class UserForm {
   readonly cancelled = output<void>();
 
   protected readonly genders = GENDERS;
-  protected readonly today = new Date().toISOString().slice(0, 10);
+  protected readonly today = localIsoDate();
   protected readonly isCreate = computed(() => this.mode() === 'create');
   private hydrated = signal(false);
 

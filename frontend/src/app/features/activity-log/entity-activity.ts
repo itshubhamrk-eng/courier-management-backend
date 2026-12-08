@@ -10,6 +10,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 interface Row {
   log: ActivityLog;
@@ -107,7 +108,7 @@ export class EntityActivity implements OnInit {
     this.typeLabel = this.entityType === 'Drs' ? 'DRS' : this.entityType;
     this.label = this.route.snapshot.queryParams['label'] ?? this.entityId;
     this.breadcrumb.set([{ label: 'Activity Timeline' }]);
-    this.service.search({ entityType: this.entityType, entityId: this.entityId, page: 0, size: 500, sort: 'occurredAt,asc' }).subscribe({
+    this.service.search({ entityType: this.entityType, entityId: this.entityId, page: 0, size: ALL_ROWS, sort: 'occurredAt,asc' }).subscribe({
       next: (page) => { this.rows.set(page.content.map((log) => ({ log, changes: this.changesOf(log) }))); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Could not load the activity.'); }
     });

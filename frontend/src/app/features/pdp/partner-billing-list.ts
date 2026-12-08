@@ -6,7 +6,7 @@ import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { PdpBillingFrequency, PdpBillingSchedule, PdpStatement, PdpStatementStatus } from '@core/models/pdp.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -62,7 +62,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
             @for (r of schedule(); track r.branchId) {
               <tr>
                 <td>{{ r.branchName }}<div class="text-caption">{{ r.branchCode }}</div><app-branch-user [code]="r.branchCode" /></td>
-                <td><select class="sched__sel" [value]="r.frequency" (change)="setFrequency(r, $any($event.target).value)">
+                <td><select class="sched__sel" [attr.aria-label]="'Billing frequency for ' + r.branchName" [value]="r.frequency" (change)="setFrequency(r, $any($event.target).value)">
                   @for (f of frequencies; track f.value) { <option [value]="f.value" [selected]="f.value === r.frequency">{{ f.label }}</option> }
                 </select></td>
                 <td>{{ r.lastBilledTo ?? '—' }}</td>
@@ -140,7 +140,7 @@ export class PartnerBillingList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Billing' }]);
     if (this.isAdmin()) {
-      this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
+      this.pdp.partners({ page: 0, size: ALL_ROWS }).subscribe((r) =>
         this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.loadSchedule();
     }

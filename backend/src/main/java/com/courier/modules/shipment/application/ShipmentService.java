@@ -624,18 +624,25 @@ public interface ShipmentService {
                       UUID vendorId) {
     }
 
+    /** Refuses a branch that is not a vendor. Called before a DRS is generated for one. */
+    void requireVendor(UUID vendorId);
+
     /** Stamps the optional vendor on every row of a DRS just generated. Refuses a branch that is not a vendor. */
     void setDrsVendor(String drsNumber, UUID vendorId);
+
+    /** Stamps the hired vehicle's charge on every row of a DRS just generated. */
+    void setDrsHireCharge(String drsNumber, BigDecimal hireCharge);
 
     record DrsShipmentRow(UUID shipmentId, String shipmentNumber, String trackingNumber,
                           String receiverName, String receiverAddress, String receiverContact, UUID paymentModeId,
                           BigDecimal netAmount, com.courier.modules.shipment.domain.ShipmentStatus status,
                           java.time.Instant deliveredAt, String ewayBillNumber,
-                          String fromCity, String toCity) {
+                          String fromCity, String toCity, Integer numberOfPackages, BigDecimal actualWeight) {
     }
 
     record DrsDetail(UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, java.time.LocalDate runDate,
-                     String drsNumber, List<DrsShipmentRow> shipments, UUID vendorId) {
+                     String drsNumber, List<DrsShipmentRow> shipments, UUID vendorId, BigDecimal hireCharge,
+                     List<UUID> vehicleIds) {
     }
 
     record DeliverCommand(String receiverName, String remarks, String otp, String signatureUrl,

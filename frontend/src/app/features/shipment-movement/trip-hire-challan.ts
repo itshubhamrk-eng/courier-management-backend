@@ -29,6 +29,7 @@ import { ManifestCard } from './components/manifest-card';
 import { TruckIllustration } from '@shared/components/illustrations/truck-illustration';
 import { SettingsService } from '@features/settings/settings.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /** Manifest Finalization — renamed from "Dispatch" on direct request; the dispatch
  *  action itself is unchanged. A worklist of every open ("manifest creation created")
@@ -435,7 +436,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
         [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));
       this.branchCodes.set(new Map(list.map((b) => [b.id, b.branchCode])));
     });
-    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: 100, status: 'ACTIVE' }).subscribe((p) =>
+    this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.topayModeIds.set(new Set(p.content
         .filter((r) => r['collectAtDelivery'] === true && r['cashOnDelivery'] !== true)
         .map((r) => r.id))));
@@ -470,7 +471,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   loadOpenManifests(): void {
     this.loadingManifests.set(true);
-    this.manifestService.list({ page: 0, size: 50, status: 'CREATED', sort: 'createdAt,desc', ...this.branchScope() }).subscribe({
+    this.manifestService.list({ page: 0, size: ALL_ROWS, status: 'CREATED', sort: 'createdAt,desc', ...this.branchScope() }).subscribe({
       next: (p) => { this.openManifests.set(p.content); this.loadingManifests.set(false); },
       error: () => { this.openManifests.set([]); this.loadingManifests.set(false); }
     });

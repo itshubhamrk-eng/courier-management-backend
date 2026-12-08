@@ -58,7 +58,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <label class="fld__l">Credit Client <b>*</b></label>
           <div class="row">
             <div class="grow pick">
-              <input class="in" data-qb autocomplete="off" placeholder="Type the client's name or code…"
+              <input class="in" data-qb aria-label="Credit Client" autocomplete="off" placeholder="Type the client's name or code…"
                      [value]="clientText()" (input)="onClientInput($event)" (focus)="clientOpen.set(true)"
                      (blur)="closeClient()" />
               @if (clientOpen() && clientMatches().length) {
@@ -76,7 +76,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
         <div class="fld">
           <label class="fld__l">Consignor Name <b>*</b></label>
           <div class="row">
-            <input class="in grow" data-qb [value]="consignor()" (input)="consignor.set(val($event))" />
+            <input class="in grow" data-qb aria-label="Consignor Name" [value]="consignor()" (input)="consignor.set(val($event))" />
             <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'consignor' }" />
           </div>
         </div>
@@ -84,7 +84,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
         <div class="fld">
           <label class="fld__l">Sender Pincode <b>*</b></label>
           <div class="row">
-            <input class="in grow" data-qb inputmode="numeric" maxlength="6" [value]="senderPincode()"
+            <input class="in grow" data-qb aria-label="Sender Pincode" inputmode="numeric" maxlength="6" [value]="senderPincode()"
                    (input)="senderPincode.set(digits($event))" />
             <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'senderPincode' }" />
           </div>
@@ -119,21 +119,21 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Shipment No</label>
             <div class="row">
-              <input class="in grow" data-qb placeholder="Auto if empty" maxlength="30" [value]="shipmentNo()"
+              <input class="in grow" data-qb aria-label="Shipment No" placeholder="Auto if empty" maxlength="30" [value]="shipmentNo()"
                      (input)="shipmentNo.set(val($event))" />
             </div>
           </div>
           <div class="fld">
             <label class="fld__l">Pieces <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb inputmode="numeric" [value]="pieces()" (input)="pieces.set(digits($event))" />
+              <input class="in grow" data-qb aria-label="Pieces" inputmode="numeric" [value]="pieces()" (input)="pieces.set(digits($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'pieces' }" />
             </div>
           </div>
           <div class="fld">
             <label class="fld__l">Weight (g) <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb inputmode="decimal" [value]="weight()" (input)="weight.set(num($event))" />
+              <input class="in grow" data-qb aria-label="Weight (g)" inputmode="decimal" [value]="weight()" (input)="weight.set(num($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'weight' }" />
             </div>
           </div>
@@ -143,14 +143,14 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Consignee Name <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb [value]="consignee()" (input)="consignee.set(val($event))" />
+              <input class="in grow" data-qb aria-label="Consignee Name" [value]="consignee()" (input)="consignee.set(val($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'consignee' }" />
             </div>
           </div>
           <div class="fld">
             <label class="fld__l">Receiver Pincode <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb inputmode="numeric" maxlength="6" [value]="receiverPincode()"
+              <input class="in grow" data-qb aria-label="Receiver Pincode" inputmode="numeric" maxlength="6" [value]="receiverPincode()"
                      (input)="onReceiverPincode($event)" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'receiverPincode' }" />
             </div>
@@ -160,7 +160,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Address <b>*</b></label>
             <div class="row row--top">
-              <textarea class="in in--area grow" data-qb data-multiline placeholder="Shift+Enter for a new line"
+              <textarea class="in in--area grow" data-qb aria-label="Address" data-multiline placeholder="Shift+Enter for a new line"
                         [value]="address()" (input)="address.set(val($event))"></textarea>
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'address' }" />
             </div>
@@ -168,7 +168,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Phone <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb inputmode="tel" maxlength="15" [value]="phone()" (input)="phone.set(digits($event))" />
+              <input class="in grow" data-qb aria-label="Phone" inputmode="tel" maxlength="15" [value]="phone()" (input)="phone.set(digits($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'phone' }" />
             </div>
           </div>
@@ -176,7 +176,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Declared Value (₹) <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb inputmode="decimal" [value]="declared()" (input)="declared.set(num($event))" />
+              <input class="in grow" data-qb aria-label="Declared Value (₹)" inputmode="decimal" [value]="declared()" (input)="declared.set(num($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'declared' }" />
             </div>
           </div>

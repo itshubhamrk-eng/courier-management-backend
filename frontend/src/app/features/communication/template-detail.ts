@@ -59,7 +59,7 @@ const MAX_CALLS = 1;
             @if (!isNew()) {
             <label class="send" [class.send--on]="t.status === 'ACTIVE'"
               [title]="t.status === 'ACTIVE' ? 'Messages are being sent' : 'Nothing is sent from this template'">
-              <mat-slide-toggle [checked]="t.status === 'ACTIVE'" [disabled]="switching()"
+              <mat-slide-toggle aria-label="Send messages from this template" [checked]="t.status === 'ACTIVE'" [disabled]="switching()"
                 (change)="toggleSending($event.checked)" />
               <span class="send__text">
                 <strong>Sending {{ t.status === 'ACTIVE' ? 'ON' : 'OFF' }}</strong>

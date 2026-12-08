@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -28,12 +30,15 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
   selector: 'app-hub-exceptions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, UiTable, UiPagination, UiCard, UiButton, UiInput, UiSelect, StatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, DatePipe, UiTable, UiPagination, UiCard, UiButton, UiInput, UiSelect, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Exceptions</h1><p class="text-caption">{{ page().totalElements }} exception(s) at your hub.</p></div>
-        <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        <div><h1 class="text-h1">Exceptions</h1><p class="text-caption">{{ page().totalElements }} exception(s) at {{ acting.canAct() ? 'the hub' : 'your hub' }}.</p></div>
+        <div class="head-actions">
+          <app-act-as-branch />
+          <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        </div>
       </header>
 
       <app-card title="Raise Exception">
@@ -41,13 +46,14 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
           <app-input [control]="c('trackingNumber')" label="AWB / Tracking Number" placeholder="Scan or type…" />
           <app-select [control]="c('exceptionType')" label="Type" [options]="typeOptions" placeholder="Select type…" />
           <app-input [control]="c('remarks')" label="Remarks" placeholder="Optional" />
-          <app-button type="submit" icon="report_problem" [loading]="raising()">Raise</app-button>
+          <app-button type="submit" icon="report_problem" [loading]="raising()" [disabled]="!myBranchId">Raise</app-button>
         </form>
       </app-card>
 
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
-                 emptyTitle="No exceptions" emptyHint="Nothing raised at your hub." (sortChange)="onSort($event)" idKey="id">
+                 [emptyTitle]="myBranchId ? 'No exceptions' : 'No hub selected'"
+                 [emptyHint]="myBranchId ? 'Nothing raised at this hub.' : acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.'" (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-e>
           <td>{{ e.exceptionType.replace('_', ' ') }}</td>
           <td class="mono">{{ e.shipmentId }}</td>
@@ -67,7 +73,8 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
     </div>
   `,
   styles: [`
-    .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
     .row app-input, .row app-select { flex:1; min-width:180px; }
     .mono { font-family:monospace; font-size:15px; }
@@ -76,12 +83,14 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
 export class HubExceptions implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
   private readonly fb = inject(FormBuilder);
   private readonly shipmentService = inject(ShipmentService);
   private readonly hubOperationsService = inject(HubOperationsService);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  /** The user's own branch, or the one a user without a branch picked to act as. */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private loadSub?: Subscription;
   readonly loading = signal(true);
   readonly raising = signal(false);
   readonly resolvingId = signal<string | null>(null);
@@ -106,9 +115,15 @@ export class HubExceptions implements OnInit {
     { key: 'actions', header: '', width: '120px' }
   ];
 
+  constructor() {
+    effect(() => {
+      this.acting.effectiveId();
+      untracked(() => { this.query = { ...this.query, page: 0 }; this.load(); });
+    });
+  }
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Exceptions' }]);
-    this.load();
   }
 
   c(name: 'trackingNumber' | 'exceptionType' | 'remarks') {
@@ -116,9 +131,10 @@ export class HubExceptions implements OnInit {
   }
 
   load(): void {
-    if (!this.myBranchId) return;
+    this.loadSub?.unsubscribe();
+    if (!this.myBranchId) { this.page.set(emptyPage()); this.loading.set(false); return; }
     this.loading.set(true);
-    this.hubOperationsService.listExceptions({ ...this.query, hubBranchId: this.myBranchId }).subscribe({
+    this.loadSub = this.hubOperationsService.listExceptions({ ...this.query, hubBranchId: this.myBranchId }).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => this.loading.set(false)
     });

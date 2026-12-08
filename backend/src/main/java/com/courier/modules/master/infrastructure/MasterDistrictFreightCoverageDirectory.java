@@ -75,7 +75,7 @@ public class MasterDistrictFreightCoverageDirectory implements PincodeCoverageLo
             }
             return Optional.of(new CoverageRef(pincode.getId(), pincode.getCode(), pincode.isServiceable(),
                     pincode.isOdaApplicable(), district.getId(), district.getCode(), district.getName(),
-                    district.isActive(), pincode.getName(), city.getId(),
+                    district.isActive(), placeName(pincode, area, district), city.getId(),
                     district.getStateId(), stateName(district), stateActive(district)));
         });
     }
@@ -125,6 +125,14 @@ public class MasterDistrictFreightCoverageDirectory implements PincodeCoverageLo
                     district.isActive(), area.getName() + ", " + district.getName(), city.getId(),
                     district.getStateId(), stateName(district), stateActive(district)));
         });
+    }
+
+    /** Some pincode rows carry their own code as the name; "411005" is not a city, so those use the area. */
+    private static String placeName(Pincode pincode, Area area, District district) {
+        String name = pincode.getName();
+        return name == null || name.isBlank() || name.trim().equals(pincode.getCode())
+                ? area.getName() + ", " + district.getName()
+                : name;
     }
 
     /** Called inside {@code runAs(PLATFORM)}: the state of a district, which every district has. */

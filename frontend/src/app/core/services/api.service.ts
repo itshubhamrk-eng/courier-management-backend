@@ -1,10 +1,10 @@
 import { HttpClient, HttpContext, HttpResponse, HttpContextToken, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { Observable, of, range } from 'rxjs';
+import { map, mergeMap, switchMap, toArray } from 'rxjs/operators';
 import { environment } from '@env/environment';
 import { ApiResponse } from '../models/api-response.model';
-import { Page, PageQuery } from '../models/page.model';
+import { ALL_ROWS, Page, PageQuery } from '../models/page.model';
 
 /**
  * Opt-in per-request marker: the error interceptor still rethrows (so a caller's own
@@ -12,6 +12,9 @@ import { Page, PageQuery } from '../models/page.model';
  * miss is an expected, silently-handled case — not a real error the user needs to see.
  */
 export const SILENT_ERRORS = new HttpContextToken<boolean>(() => false);
+
+/** The backend's own per-request limit. */
+const MAX_PAGE_SIZE = 100;
 
 /**
  * The single HTTP seam. Every feature service goes through here, so the ApiResponse
@@ -29,11 +32,25 @@ export class ApiService {
       .pipe(map((r) => r.data));
   }
 
-  /** Paged list — returns the Page<T> envelope for tables. */
+  /** Paged list — returns the Page<T> envelope for tables. `size: ALL_ROWS` returns every row. */
   page<T>(path: string, query?: PageQuery): Observable<Page<T>> {
+    if (query?.size === ALL_ROWS) return this.allPages<T>(path, query);
     return this.http
       .get<ApiResponse<Page<T>>>(this.base + path, { params: toParams(query) })
       .pipe(map((r) => r.data));
+  }
+
+  private allPages<T>(path: string, query: PageQuery): Observable<Page<T>> {
+    const fetch = (page: number) => this.page<T>(path, { ...query, page, size: MAX_PAGE_SIZE });
+    return fetch(0).pipe(switchMap((first) => first.totalPages <= 1 ? of(first) :
+      range(1, first.totalPages - 1).pipe(
+        mergeMap(fetch, 4),
+        toArray(),
+        map((rest): Page<T> => {
+          const content = [first, ...rest.sort((a, b) => a.page - b.page)].flatMap((p) => p.content);
+          return { ...first, content, size: content.length, totalPages: 1, last: true, hasNext: false };
+        })
+      )));
   }
 
   post<T>(path: string, body: unknown, query?: Record<string, unknown>): Observable<T> {

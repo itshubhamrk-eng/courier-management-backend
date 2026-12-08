@@ -35,6 +35,9 @@ export class ActAsBranch implements OnInit {
       this.options.set(list
         .map((b) => ({ value: b.id, label: `${branchLabel(b)}${b.branchType === 'HUB' ? ' — HUB' : ''}` }))
         .sort((a, b) => a.label.localeCompare(b.label))));
-    this.control.valueChanges.subscribe((id) => this.acting.set(id || null));
+    // While typing, the control holds the typed text — only a picked option (or clearing) counts.
+    this.control.valueChanges.subscribe((id) => {
+      if (!id || this.options().some((o) => o.value === id)) this.acting.set(id || null);
+    });
   }
 }

@@ -6,7 +6,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { UserService } from '@features/users/user.service';
 import { FollowUpService } from '@core/services/follow-up.service';
-import { PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, PageQuery, emptyPage } from '@core/models/page.model';
 import {
   FollowUp, FollowUpPriority, FollowUpStatus, FollowUpType,
   FOLLOW_UP_PRIORITIES, FOLLOW_UP_STATUSES, FOLLOW_UP_TYPES
@@ -163,7 +163,7 @@ export class FollowUpList implements OnInit {
       this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
       this.branchNames.set(new Map(branches.map((b) => [b.id, `${branchLabel(b)}`])));
     });
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
       this.userNames.set(new Map(p.content.map((u) => [u.id, u.displayName])));
     });

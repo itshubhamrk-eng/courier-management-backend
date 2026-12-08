@@ -499,7 +499,7 @@ const TIMELINE_ICONS: Record<string, string> = {
     .rel__row:last-child { border-bottom:0; }
     .rel__row:hover .rel__title { color:var(--brand-600); }
     .rel__title { font:500 16px var(--font-sans); }
-    @media (max-width:860px){ .sv__grid-parties { grid-template-columns:1fr; } .sv__grid { grid-template-columns:1fr; } .sv__grid app-card:nth-child(3) { grid-column:auto; } .sv__grid2 { grid-template-columns:1fr; } }
+    @media (max-width:860px){ .sv__grid-parties { grid-template-columns:minmax(0,1fr); } .sv__grid { grid-template-columns:minmax(0,1fr); } .sv__grid app-card:nth-child(3) { grid-column:auto; } .sv__grid2 { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class ShipmentView implements OnInit {

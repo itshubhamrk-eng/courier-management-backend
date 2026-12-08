@@ -152,19 +152,19 @@ function emailish(control: AbstractControl): ValidationErrors | null {
 
       <app-card title="Operations" subtitle="Which capabilities this branch is allowed.">
         <div class="flags">
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowBooking')" />
+          <label class="flag"><mat-slide-toggle aria-label="Booking" [formControl]="c('allowBooking')" />
             <span><strong>Booking</strong><em>Accept new shipment bookings</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowDelivery')" />
+          <label class="flag"><mat-slide-toggle aria-label="Delivery" [formControl]="c('allowDelivery')" />
             <span><strong>Delivery</strong><em>Deliver shipments to consignees</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowPickup')" />
+          <label class="flag"><mat-slide-toggle aria-label="Pickup" [formControl]="c('allowPickup')" />
             <span><strong>Pickup</strong><em>Field pickups from senders</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowManifest')" />
+          <label class="flag"><mat-slide-toggle aria-label="Manifest" [formControl]="c('allowManifest')" />
             <span><strong>Manifest</strong><em>Build outbound manifests</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowCashCollection')" />
+          <label class="flag"><mat-slide-toggle aria-label="Cash Collection" [formControl]="c('allowCashCollection')" />
             <span><strong>Cash Collection</strong><em>Collect COD at counter</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('allowWallet')" />
+          <label class="flag"><mat-slide-toggle aria-label="Wallet" [formControl]="c('allowWallet')" />
             <span><strong>Wallet</strong><em>Prepaid wallet billing</em></span></label>
-          <label class="flag"><mat-slide-toggle [formControl]="c('instantCommission')" />
+          <label class="flag"><mat-slide-toggle aria-label="Instant Commission" [formControl]="c('instantCommission')" />
             <span><strong>Instant Commission</strong><em>Credit branch commission the moment a PREPAID booking debits</em></span></label>
         </div>
       </app-card>

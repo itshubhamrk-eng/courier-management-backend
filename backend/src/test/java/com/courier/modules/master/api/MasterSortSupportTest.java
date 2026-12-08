@@ -43,13 +43,13 @@ class MasterSortSupportTest {
     }
 
     @Test
-    @DisplayName("no sort at all falls back to display order then name")
+    @DisplayName("no sort at all falls back to display order then name, with id breaking ties")
     void defaultsToPickerOrder() {
         // The order an administrator arranged the picker in is the one they expect to see.
         Pageable sanitised = MasterSortSupport.sanitise(PageRequest.of(0, 20));
 
         assertThat(sanitised.getSort()).containsExactly(
-                Sort.Order.asc("displayOrder"), Sort.Order.asc("name"));
+                Sort.Order.asc("displayOrder"), Sort.Order.asc("name"), Sort.Order.asc("id"));
     }
 
     @Test

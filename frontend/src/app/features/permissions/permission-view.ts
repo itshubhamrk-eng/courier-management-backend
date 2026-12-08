@@ -69,7 +69,7 @@ import { PermissionService } from './permission.service';
     </div>
   `,
   styles: [`
-    .pv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; padding:20px 24px; margin-bottom:16px; }
+    .pv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .pv__id { display:flex; gap:16px; align-items:center; }
     .pv__av { width:56px; height:56px; border-radius:14px; background:var(--brand-100); color:var(--brand-700); display:grid; place-items:center; }
     .pv__av mat-icon { font-size:31px; width:28px; height:28px; }
@@ -86,7 +86,7 @@ import { PermissionService } from './permission.service';
     .kv dt { font:500 16px var(--font-sans); color:var(--content-muted); }
     .kv dd { font:600 17px var(--font-sans); color:var(--content-fg); margin:0; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
-    @media (max-width:860px){ .pv__grid { grid-template-columns:1fr; } }
+    @media (max-width:860px){ .pv__grid { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class PermissionView implements OnInit {

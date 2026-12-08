@@ -218,7 +218,7 @@ function dayFromLabel(label: string): string | null {
         radial-gradient(680px 340px at 50% 100%, rgba(251,191,36,.08), transparent 60%);
     }
     .dash__hero { display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:stretch; }
-    @media (max-width:900px){ .dash__hero { grid-template-columns:1fr; } }
+    @media (max-width:900px){ .dash__hero { grid-template-columns:minmax(0,1fr); } }
     .dash__welcome { display:flex; align-items:center; justify-content:space-between; gap:16px;
       flex-wrap:nowrap; padding:20px 26px; }
     .dash__welcome-text { display:flex; flex-direction:column; gap:8px; align-items:flex-start; flex:1; min-width:0; }
@@ -238,16 +238,16 @@ function dayFromLabel(label: string): string | null {
     /* A lone odd-one-out in the final row (3 cards in a 2-up grid, say) spans both
        columns instead of sitting alone at half width with empty track beside it. */
     .dash__charts > *:last-child:nth-child(odd) { grid-column:1 / -1; }
-    @media (max-width:640px){ .dash__charts{ grid-template-columns:1fr !important; } }
+    @media (max-width:640px){ .dash__charts{ grid-template-columns:minmax(0,1fr) !important; } }
     .dash__overview { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; align-items:start; }
-    @media (max-width:900px){ .dash__overview{ grid-template-columns:1fr; } }
+    @media (max-width:900px){ .dash__overview{ grid-template-columns:minmax(0,1fr); } }
     /* Stacked full-width, not a grid — only two cards of very different natural height
        (a short stepper, a variable-length backlog list), so pairing them side by side
        risks the exact same dead-space-under-the-shorter-card issue .dash__overview's
        own 2-column layout was built to avoid. */
     .dash__branch-overview { display:flex; flex-direction:column; gap:18px; }
     .dash__cols { display:grid; grid-template-columns:1.6fr 1fr; gap:18px; align-items:start; }
-    .dash__cols--single { grid-template-columns:1fr; }
+    .dash__cols--single { grid-template-columns:minmax(0,1fr); }
     .dash__main, .dash__side { display:flex; flex-direction:column; gap:18px; min-width:0; }
     .dash__error { display:flex; align-items:center; gap:16px; padding:8px; }
     .dash__error mat-icon { font-size:39px; width:36px; height:36px; color:var(--danger); }
@@ -256,8 +256,8 @@ function dayFromLabel(label: string): string | null {
       background:linear-gradient(155deg, var(--brand-500), var(--brand-600)); color:#fff; font:600 16px var(--font-sans);
       box-shadow:var(--shadow-clay-sm); }
     .dash__retry:active { box-shadow:var(--shadow-clay-inset); }
-    @media (max-width:1100px){ .dash__grid{grid-template-columns:repeat(2,1fr)} .dash__cols{grid-template-columns:1fr} }
-    @media (max-width:560px){ .dash__grid{grid-template-columns:1fr} }
+    @media (max-width:1100px){ .dash__grid{grid-template-columns:repeat(2,1fr)} .dash__cols{grid-template-columns:minmax(0,1fr)} }
+    @media (max-width:560px){ .dash__grid{grid-template-columns:minmax(0,1fr)} }
   `]
 })
 export class Dashboard implements OnInit {

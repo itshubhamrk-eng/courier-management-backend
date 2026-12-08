@@ -178,16 +178,26 @@ public class ShipmentMovementController {
                     + "row this call touches. Delivery user OTP verification (delivery-otp/verify) is "
                     + "optional and not required here.")
     public ApiResponse<BulkMovementResponse> outForDelivery(@Valid @RequestBody OutForDeliveryRequest request) {
+        if (request.hireCharge() != null && request.vehicleId() == null) {
+            throw new BusinessRuleException("Select the vehicle the hire charge is for.");
+        }
         if (request.vehicleId() != null) {
             Vehicle vehicle = vehicleService.getById(request.vehicleId());
             if (!vehicle.isActive()) {
                 throw new BusinessRuleException("Vehicle %s is not active.".formatted(vehicle.getVehicleNumber()));
             }
         }
+        // Checked before anything is assigned: a bad vendor must not leave a half-made DRS.
+        if (request.vendorId() != null) {
+            shipmentService.requireVendor(request.vendorId());
+        }
         var result = shipmentService.assignOutForDelivery(request.shipmentIds(), request.deliveryUserId(),
                 request.deliveryPersonName(), request.deliveryPersonMobile(), request.vehicleId(), request.fuelCost(), request.deliveryCharge());
         if (request.vendorId() != null) {
             shipmentService.setDrsVendor(result.drsNumber(), request.vendorId());
+        }
+        if (request.hireCharge() != null) {
+            shipmentService.setDrsHireCharge(result.drsNumber(), request.hireCharge());
         }
         return ApiResponse.success(shipmentMapper.toResponse(result));
     }

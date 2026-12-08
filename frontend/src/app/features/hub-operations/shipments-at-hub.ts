@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
-import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { Shipment, ShipmentStatus } from '@core/models/shipment.model';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
@@ -33,13 +35,16 @@ const STATUS_OPTIONS: SelectOption[] = [
   selector: 'app-shipments-at-hub',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, UiTable, UiPagination, UiSearch, UiButton, UiSelect, ShipmentStatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, DatePipe, UiTable, UiPagination, UiSearch, UiButton, UiSelect, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Shipments At Hub</h1>
-          <p class="text-caption">{{ page().totalElements }} shipment(s) at or inbound to your hub.</p></div>
-        <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+          <p class="text-caption">{{ page().totalElements }} shipment(s) at or inbound to {{ acting.canAct() ? 'the hub' : 'your hub' }}.</p></div>
+        <div class="head-actions">
+          <app-act-as-branch />
+          <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        </div>
       </header>
 
       <div class="filters">
@@ -50,7 +55,8 @@ const STATUS_OPTIONS: SelectOption[] = [
 
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
-                 emptyTitle="Nothing here" emptyHint="No shipment matches these filters." (sortChange)="onSort($event)" idKey="id">
+                 [emptyTitle]="myBranchId ? 'Nothing here' : 'No hub selected'"
+                 [emptyHint]="myBranchId ? 'No shipment matches these filters.' : acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.'" (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-s>
           <td><div class="cs">{{ s.trackingNumber }}</div><div class="text-caption">{{ s.shipmentNumber }}</div></td>
           <td>{{ branchNames().get(s.bookingBranchId) || '—' }}</td>
@@ -74,7 +80,8 @@ const STATUS_OPTIONS: SelectOption[] = [
     </div>
   `,
   styles: [`
-    .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .filters { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px; }
     .dfld { display:flex; flex-direction:column; gap:4px; font:500 16px var(--font-sans); }
     .dfld input { padding:8px 10px; border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -85,12 +92,14 @@ const STATUS_OPTIONS: SelectOption[] = [
 })
 export class ShipmentsAtHub implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
-  private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
   private readonly router = inject(Router);
   private readonly shipmentService = inject(ShipmentService);
   private readonly masterData = inject(MasterDataService);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  /** The user's own branch, or the one a user without a branch picked to act as. */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private loadSub?: Subscription;
   readonly loading = signal(true);
   readonly page = signal<Page<Shipment>>(emptyPage());
   readonly sort = signal<SortState | null>(null);
@@ -115,6 +124,13 @@ export class ShipmentsAtHub implements OnInit {
     { key: 'actions', header: 'Next', width: '220px' }
   ];
 
+  constructor() {
+    effect(() => {
+      this.acting.effectiveId();
+      untracked(() => { this.query = { ...this.query, page: 0 }; this.load(); });
+    });
+  }
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Shipments At Hub' }]);
     this.masterData.branchDirectory().subscribe((list) =>
@@ -123,13 +139,13 @@ export class ShipmentsAtHub implements OnInit {
       this.query = { ...this.query, status: v ?? undefined, page: 0 };
       this.load();
     });
-    this.load();
   }
 
   load(): void {
-    if (!this.myBranchId) return;
+    this.loadSub?.unsubscribe();
+    if (!this.myBranchId) { this.page.set(emptyPage()); this.loading.set(false); return; }
     this.loading.set(true);
-    this.shipmentService.list({ ...this.query, currentLocationId: this.myBranchId }).subscribe({
+    this.loadSub = this.shipmentService.list({ ...this.query, currentLocationId: this.myBranchId }).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => this.loading.set(false)
     });
@@ -137,7 +153,7 @@ export class ShipmentsAtHub implements OnInit {
 
   protected goLoadingSheet(): void { this.router.navigate(['/hub-operations/load-sheet']); }
 
-  protected goDrs(): void { this.router.navigate(['/movement/out-for-delivery'], { queryParams: { tab: 'hub' } }); }
+  protected goDrs(): void { this.router.navigate(['/movement/out-for-delivery']); }
 
   onSearch(t: string): void {
     this.query = { ...this.query, search: t || undefined, page: 0 };

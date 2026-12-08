@@ -16,6 +16,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PdpBillingService } from './pdp-billing.service';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * One partner billing statement: a pickup section and a delivery section, totals, net payable.
@@ -121,7 +122,7 @@ export class PartnerStatement implements OnInit {
   protected readonly detail = signal<PdpStatementDetail | null>(null);
   protected readonly pickups = computed(() => (this.detail()?.lines ?? []).filter((l) => l.earningType === 'PICKUP'));
   protected readonly deliveries = computed(() => (this.detail()?.lines ?? []).filter((l) => l.earningType === 'DELIVERY'));
-  protected readonly paidOn = new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true, validators: [Validators.required] });
+  protected readonly paidOn = new FormControl<string>(localIsoDate(), { nonNullable: true, validators: [Validators.required] });
   protected readonly payRef = new FormControl<string>('', { nonNullable: true });
 
   ngOnInit(): void {

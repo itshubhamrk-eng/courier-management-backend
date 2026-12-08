@@ -223,7 +223,7 @@ public class ShipmentMapper {
                 charge == null ? null : charge.getBranchCommissionOnOtherAmount(),
                 charge == null ? null : charge.getCompanyCommissionOnBasicFreight(),
                 s.getStatus(), deliveredAt, s.getCreatedAt(), s.getVersion(), invoiceNumber, receivedAt,
-                ewayBillNumber, s.getNumberOfPackages());
+                ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight());
     }
 
     public ShipmentItemResponse toResponse(ShipmentItem i) {
@@ -298,7 +298,7 @@ public class ShipmentMapper {
     public com.courier.modules.shipment.api.dto.DrsDetailResponse toResponse(ShipmentService.DrsDetail d) {
         return new com.courier.modules.shipment.api.dto.DrsDetailResponse(
                 d.deliveryUserId(), d.deliveryPersonName(), d.deliveryPersonMobile(), d.deliveryBranchId(), d.runDate(), d.drsNumber(),
-                d.shipments().stream().map(this::toResponse).toList(), d.vendorId());
+                d.shipments().stream().map(this::toResponse).toList(), d.vendorId(), d.hireCharge(), d.vehicleIds());
     }
 
     private com.courier.modules.shipment.api.dto.DrsShipmentRowResponse toResponse(
@@ -306,7 +306,8 @@ public class ShipmentMapper {
         return new com.courier.modules.shipment.api.dto.DrsShipmentRowResponse(
                 r.shipmentId(), r.shipmentNumber(), r.trackingNumber(),
                 r.receiverName(), r.receiverAddress(), r.receiverContact(), r.paymentModeId(),
-                r.netAmount(), r.status(), r.deliveredAt(), r.ewayBillNumber(), r.fromCity(), r.toCity());
+                r.netAmount(), r.status(), r.deliveredAt(), r.ewayBillNumber(), r.fromCity(), r.toCity(),
+                r.numberOfPackages(), r.actualWeight());
     }
 
     public ShipmentDocumentResponse toResponse(ShipmentDocument d) {

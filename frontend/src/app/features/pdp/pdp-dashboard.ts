@@ -16,6 +16,7 @@ import { PdpBillingService } from './pdp-billing.service';
 import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const EMPTY: PdpDashboard = {
   branchId: null, branchName: null,
@@ -146,7 +147,7 @@ const PICKUP_STAGES: { key: string; label: string }[] = [
   `,
   styles: [`
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; }
-    .head__actions { display:flex; align-items:flex-end; gap:12px; }
+    .head__actions { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
     .head__actions app-select { min-width:240px; }
     .sec { font:600 17px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.05em; margin:24px 0 10px; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:16px; margin-bottom:16px; }
@@ -185,7 +186,7 @@ export class PdpDashboardPage implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Dashboard' }]);
     if (this.isAdmin()) {
-      this.pdp.partners({ page: 0, size: 200 }).subscribe((r) =>
+      this.pdp.partners({ page: 0, size: ALL_ROWS }).subscribe((r) =>
         this.partnerOpts.set(r.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
       this.partnerCtl.valueChanges.subscribe(() => this.load());
     }

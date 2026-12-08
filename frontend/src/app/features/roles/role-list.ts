@@ -4,7 +4,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole, CompanyRole, RoleSearchRequest } from '@core/models/role.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -15,6 +15,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { RoleTable, RolePerms, RoleAction } from './components/role-table';
 import { RoleFilter } from './components/role-filter';
 import { RoleService } from './role.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
@@ -155,7 +156,7 @@ export class RoleList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -164,7 +165,7 @@ export class RoleList implements OnInit {
   private download(rows: CompanyRole[]): void {
     const cols: (keyof CompanyRole)[] = ['roleCode', 'roleName', 'roleType', 'status', 'isSystemRole', 'isDefault', 'permissionCount'];
     const lines = rows.map((r) => cols.map((c) => r[c] as string | number | boolean));
-    downloadCsv(`roles-${new Date().toISOString().slice(0, 10)}.csv`, cols, lines, [6]);
+    downloadCsv(`roles-${localIsoDate()}.csv`, cols, lines, [6]);
     this.notify.info(`Exported ${rows.length} role(s).`);
   }
 }

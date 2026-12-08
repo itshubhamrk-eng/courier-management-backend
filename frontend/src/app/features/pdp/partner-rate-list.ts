@@ -8,6 +8,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { PdpService } from './pdp.service';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { ALL_ROWS } from '@core/models/page.model';
 
 interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
 
@@ -55,7 +56,7 @@ export class PartnerRateList implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vendor Management' }, { label: 'Vendor Rates' }]);
-    forkJoin({ partners: this.service.partners({ page: 0, size: 200 }), rates: this.service.rates() }).subscribe({
+    forkJoin({ partners: this.service.partners({ page: 0, size: ALL_ROWS }), rates: this.service.rates() }).subscribe({
       next: ({ partners, rates }) => {
         const count = (id: string, t: PdpRate['rateType']) => (rates ?? []).filter((r) => r.branchId === id && r.rateType === t && r.status === 'ACTIVE').length;
         this.rows.set(partners.content.map((partner) => ({ partner, pickup: count(partner.id, 'PICKUP'), delivery: count(partner.id, 'DELIVERY') })));

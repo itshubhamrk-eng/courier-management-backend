@@ -21,6 +21,8 @@ public record OutForDeliveryRequest(
         @DecimalMin(value = "0") BigDecimal fuelCost,
         @DecimalMin(value = "0") BigDecimal deliveryCharge,
         /** Optional — a vendor (pickup/delivery partner) this DRS is handed to. */
-        UUID vendorId
+        UUID vendorId,
+        /** Optional — what the hired vehicle costs for this DRS. Needs a vehicleId. */
+        @DecimalMin(value = "0") BigDecimal hireCharge
 ) {
 }

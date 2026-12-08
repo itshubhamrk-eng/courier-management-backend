@@ -9,7 +9,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { PICKUP_STATUS_LABEL, PickupRequest, PickupStats, PickupStatus } from '@core/models/pdp.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -184,7 +184,7 @@ export class PickupList implements OnInit {
       .open(PickupAssignDialog, { data: { pickup: p, partners: opts, suggested }, autoFocus: false, panelClass: 'app-dialog' })
       .afterClosed().subscribe((id: string | undefined) => { if (id) this.run(this.svc.assign(p.id, id), 'Pickup assigned.'); });
     const suggestion$ = this.svc.suggestedPartner(p.id).pipe(catchError(() => of(undefined)));
-    const partners$ = this.partnerOpts().length ? of(this.partnerOpts()) : this.pdp.partners({ page: 0, size: 200 }).pipe(
+    const partners$ = this.partnerOpts().length ? of(this.partnerOpts()) : this.pdp.partners({ page: 0, size: ALL_ROWS }).pipe(
       map((r) => r.content.filter((b) => b.status === 'ACTIVE').map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
     forkJoin({ opts: partners$, suggested: suggestion$ }).subscribe(({ opts, suggested }) => {
       this.partnerOpts.set(opts);

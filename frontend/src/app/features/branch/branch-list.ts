@@ -6,7 +6,7 @@ import { PermissionService } from '@core/auth/permission.service';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
 import { Branch, BranchSearchRequest } from '@core/models/branch.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -19,6 +19,7 @@ import { BranchFilter } from './components/branch-filter';
 import { AssignManagerDialog } from './components/assign-manager-dialog';
 import { BranchService, Lookup } from './branch.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 const WRITERS = [AppRole.COMPANY_ADMIN];
@@ -197,7 +198,7 @@ export class BranchList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -209,7 +210,7 @@ export class BranchList implements OnInit {
       r.branchCode, r.branchName, r.branchType, r.city, r.state, r.postalCode, r.mobile ?? '',
       r.managerId ? (this.managerNames().get(r.managerId) ?? r.managerId) : '', r.allowBooking, r.allowDelivery, r.status
     ]);
-    downloadCsv(`branches-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    downloadCsv(`branches-${localIsoDate()}.csv`, header, lines);
     this.notify.info(`Exported ${rows.length} branch(es).`);
   }
 }

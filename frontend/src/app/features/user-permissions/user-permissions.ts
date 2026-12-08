@@ -20,6 +20,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MenuPermissionTree } from './components/menu-permission-tree';
 import { PermissionToggle, PermissionToggleMany } from './components/menu-permission-node';
 import { UserPermissionService } from './user-permission.service';
+import { ALL_ROWS } from '@core/models/page.model';
 
 const EMPTY_ROOT: MenuPermissionNode = {
   id: '', code: 'root', title: 'Menu', icon: null, route: null, module: null, displayOrder: 0,
@@ -153,7 +154,7 @@ export class UserPermissions implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Access Control' }, { label: 'User Permissions' }]);
 
-    this.userService.list({ size: 200 }).subscribe({
+    this.userService.list({ size: ALL_ROWS }).subscribe({
       next: (page) => {
         this.users.set(page.content);
         this.loadingUsers.set(false);

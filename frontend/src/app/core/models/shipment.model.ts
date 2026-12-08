@@ -103,6 +103,8 @@ export interface Shipment {
   ewayBillNumber?: string | null;
   /** Package count — the THC's own QTY column. */
   numberOfPackages?: number | null;
+  /** Actual (not chargeable) weight in kg. */
+  actualWeight?: number | null;
 }
 
 /** One row of a bulk-track result — mirrors backend `BulkTrackRowResponse`. `shipment` is
@@ -972,6 +974,8 @@ export interface OutForDeliveryRequest {
   deliveryCharge?: number | null;
   /** Optional vendor (pickup/delivery partner branch) the DRS is handed to. */
   vendorId?: string | null;
+  /** What the hired vehicle costs for this DRS. */
+  hireCharge?: number | null;
 }
 
 /** Body of POST /shipment-movement/deliver. */
@@ -1054,6 +1058,9 @@ export interface DrsShipmentRow {
   fromCity?: string | null;
   /** The destination pincode/area's resolved city. */
   toCity?: string | null;
+  numberOfPackages?: number | null;
+  /** Actual (not chargeable) weight in kg. */
+  actualWeight?: number | null;
 }
 
 /** Body of GET /shipment-movement/drs/detail — mirrors `DrsDetailResponse`. */
@@ -1066,6 +1073,10 @@ export interface DrsDetail {
   drsNumber: string | null;
   shipments: DrsShipmentRow[];
   vendorId?: string | null;
+  /** Vehicle hire for the run, each DRS counted once. */
+  hireCharge?: number | null;
+  /** Vehicles used on the run — normally one. */
+  vehicleIds?: string[] | null;
 }
 
 /** Admin-side PAID / TO_PAY switch state for one BOOKED shipment — see

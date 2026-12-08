@@ -650,6 +650,46 @@ class ShipmentMovementServiceImplTest {
         verify(eventPublisher, never()).publishEvent(any(ShipmentEvent.InScanCommissionEarned.class));
     }
 
+    // -------------------------------------------------------------------- setDrsHireCharge
+
+    @Test
+    @DisplayName("a DRS hire charge is stamped on every row but counted once per DRS in the detail")
+    void hireChargeCountsOncePerDrs() {
+        UUID user = UUID.randomUUID();
+        UUID branch = UUID.randomUUID();
+        java.util.function.Function<String, DeliveryAssignment> row = drs -> DeliveryAssignment.builder()
+                .shipmentId(UUID.randomUUID()).deliveryUserId(user).deliveryBranchId(branch).drsNumber(drs).build();
+        List<DeliveryAssignment> first = List.of(row.apply("DRS1"), row.apply("DRS1"));
+        List<DeliveryAssignment> second = List.of(row.apply("DRS2"));
+        when(deliveryAssignmentRepository.findByCompanyAndDrsNumber(COMPANY, "DRS1")).thenReturn(first);
+        when(deliveryAssignmentRepository.findByCompanyAndDrsNumber(COMPANY, "DRS2")).thenReturn(second);
+
+        service.setDrsHireCharge("DRS1", new BigDecimal("500"));
+        service.setDrsHireCharge("DRS2", new BigDecimal("200"));
+
+        assertThat(first).allSatisfy(r -> assertThat(r.getHireCharge()).isEqualByComparingTo("500"));
+        when(deliveryAssignmentRepository.findByCompanyAndAssignedAtBetween(eq(COMPANY), any(), any()))
+                .thenReturn(java.util.stream.Stream.concat(first.stream(), second.stream()).toList());
+        assertThat(service.getDrsDetail(user, null, null, branch, java.time.LocalDate.now()).hireCharge())
+                .isEqualByComparingTo("700");
+    }
+
+    // -------------------------------------------------------------------- requireVendor
+
+    @Test
+    @DisplayName("requireVendor refuses an ordinary branch and accepts a vendor")
+    void requireVendorChecksBranchType() {
+        UUID branch = UUID.randomUUID();
+        UUID vendor = UUID.randomUUID();
+        when(branchService.getById(branch)).thenReturn(Branch.builder().branchName("Pune Main")
+                .branchType(com.courier.modules.company.domain.BranchType.BRANCH).build());
+        when(branchService.getById(vendor)).thenReturn(Branch.builder().branchName("Speedy")
+                .branchType(com.courier.modules.company.domain.BranchType.PICKUP_DELIVERY_PARTNER).build());
+
+        assertThatThrownBy(() -> service.requireVendor(branch)).hasMessageContaining("Pune Main is not a vendor");
+        service.requireVendor(vendor);
+    }
+
     // -------------------------------------------------------------------- assignOutForDelivery
 
     @Test

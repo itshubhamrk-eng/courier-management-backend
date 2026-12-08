@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { Subscription, of } from 'rxjs';
 import { CompanyLetterhead, CompanyProfileService } from '@features/company/company-profile.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { environment } from '@env/environment';
@@ -13,17 +13,19 @@ import { AppRole } from '@core/models/role.model';
 import {
   WalletResponse, WalletTransaction, WalletTransactionSearchRequest, subTypeLabel
 } from '@core/models/wallet.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
+import { WalletBranchPicker } from './components/wallet-branch-picker';
 import { TransactionTable } from './components/transaction-table';
 import { TransactionFilter } from './components/transaction-filter';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 
@@ -37,28 +39,32 @@ const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANA
   selector: 'app-wallet-transactions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiPagination, UiSearch, UiButton, UiDrawer, TransactionTable, TransactionFilter],
+  imports: [WalletBranchPicker, UiPagination, UiSearch, UiButton, UiDrawer, TransactionTable, TransactionFilter],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
           <h1 class="text-h1">Wallet Transactions</h1>
-          <p class="text-caption">{{ wallet()?.branchName || 'Branch wallet' }} — {{ page().totalElements }} entries.</p>
+          <p class="text-caption">@if (needsBranch()) { Select a branch to see its transactions. } @else { {{ wallet()?.branchName || 'Branch wallet' }} — {{ page().totalElements }} entries. }</p>
         </div>
         <div class="page__actions">
           <app-search placeholder="Search transaction no, reference…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="needsBranch()" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
 
+      @if (!ownBranch()) { <app-wallet-branch-picker /> }
+
+      @if (!needsBranch()) {
       <app-transaction-table [rows]="page().content" [loading]="loading()" [sort]="sort()" [currency]="cur()"
         [startIndex]="page().page * page().size"
                              (sortChange)="onSort($event)" (receipt)="receipt($event)" />
 
       <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      }
 
       <app-drawer [open]="filterOpen()" title="Advanced filters" subtitle="Narrow the ledger." (closed)="filterOpen.set(false)">
         <app-transaction-filter (changed)="onFilter($event)" />
@@ -93,6 +99,11 @@ export class WalletTransactions implements OnInit {
     { initialValue: null as string | null }
   );
 
+  /** Someone with no branch of their own has no wallet to default to: they pick one first. */
+  protected readonly ownBranch = computed(() => !!this.auth.user()?.branchId);
+  protected readonly needsBranch = computed(() => !this.ownBranch() && !this.branchId());
+
+  private loadSub?: Subscription;
   private query: PageQuery = { page: 0, size: 20, sort: 'createdAt,desc' };
   private readonly filters = signal<WalletTransactionSearchRequest>({});
   readonly activeFilters = computed(() =>
@@ -101,9 +112,13 @@ export class WalletTransactions implements OnInit {
 
   constructor() {
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.company.set(c));
-    effect(() => {
+    effect((onCleanup) => {
       const branchId = this.branchId();
-      this.service.get(branchId).subscribe({ next: (w) => this.wallet.set(w), error: () => this.wallet.set(null) });
+      this.wallet.set(null);
+      this.query = { ...this.query, page: 0 };
+      if (this.needsBranch()) return;
+      const sub = this.service.get(branchId).subscribe({ next: (w) => this.wallet.set(w), error: () => this.wallet.set(null) });
+      onCleanup(() => sub.unsubscribe());
       this.load(branchId);
     });
   }
@@ -129,10 +144,17 @@ export class WalletTransactions implements OnInit {
   }
 
   private load(branchId: string | null): void {
+    // A slow reply for the previous branch must not land under the new one's name.
+    this.loadSub?.unsubscribe();
+    if (this.needsBranch()) return;
     this.loading.set(true);
-    this.service.transactions(this.buildQuery(branchId)).subscribe({
+    this.loadSub = this.service.transactions(this.buildQuery(branchId)).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      error: (e) => {
+        this.page.set(emptyPage<WalletTransaction>());
+        this.loading.set(false);
+        this.notify.error(e?.error?.message ?? 'Could not load transactions.');
+      }
     });
   }
 
@@ -149,7 +171,7 @@ export class WalletTransactions implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.transactions(this.buildQuery(this.branchId(), 200)).subscribe({
+    this.service.transactions(this.buildQuery(this.branchId(), ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -162,7 +184,7 @@ export class WalletTransactions implements OnInit {
       t.referenceId, t.paymentGateway ?? ''
     ]);
     // balanceAfter (index 5) is a running balance, not additive — excluded from the total.
-    downloadCsv(`wallet-transactions-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [4]);
+    downloadCsv(`wallet-transactions-${localIsoDate()}.csv`, header, lines, [4]);
     this.notify.info(`Exported ${rows.length} transaction(s).`);
   }
 }

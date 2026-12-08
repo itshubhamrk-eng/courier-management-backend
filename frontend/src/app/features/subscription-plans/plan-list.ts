@@ -5,7 +5,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { SubscriptionPlan, SubscriptionPlanSearchRequest } from '@core/models/subscription-plan.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -16,6 +16,7 @@ import { PlanTable, PlanPerms, PlanAction } from './components/plan-table';
 import { PlanFilter } from './components/plan-filter';
 import { SubscriptionPlanService } from './subscription-plan.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.SUPER_ADMIN];
 
@@ -155,7 +156,7 @@ export class PlanList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -165,7 +166,7 @@ export class PlanList implements OnInit {
     const cols: (keyof SubscriptionPlan)[] = ['planCode', 'planName', 'planType', 'monthlyPrice', 'yearlyPrice', 'currency', 'trialDays', 'isActive', 'displayOrder'];
     const lines = rows.map((r) => cols.map((c) => r[c] as string | number | boolean));
     // displayOrder (index 8) is an ordinal rank, not additive — excluded from the total.
-    downloadCsv(`subscription-plans-${new Date().toISOString().slice(0, 10)}.csv`, cols, lines, [3, 4, 6]);
+    downloadCsv(`subscription-plans-${localIsoDate()}.csv`, cols, lines, [3, 4, 6]);
     this.notify.info(`Exported ${rows.length} plan(s).`);
   }
 }

@@ -97,6 +97,10 @@ public class DeliveryAssignment extends CompanyOwnedEntity {
     @Column(name = "vendor_id", columnDefinition = "BINARY(16)")
     private UUID vendorId;
 
+    /** Optional hire charge for this DRS's hired vehicle — one amount per DRS, stamped on every row. */
+    @Column(name = "hire_charge", precision = 12, scale = 2)
+    private BigDecimal hireCharge;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default

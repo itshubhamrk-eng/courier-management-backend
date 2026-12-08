@@ -38,7 +38,7 @@ import { MasterDataService } from '../master-data.service';
                   <td>{{ row.cityName ?? '—' }}</td>
                   <td>@if (row.primary) { <span class="pa__badge">Primary</span> }</td>
                   <td>
-                    <mat-slide-toggle color="primary" [checked]="row.odaApplicable"
+                    <mat-slide-toggle color="primary" [aria-label]="'ODA for ' + (row.areaName ?? 'area')" [checked]="row.odaApplicable"
                                        [disabled]="!canWrite() || isSaving(row.id)"
                                        (change)="toggleOda(row, $event.checked)" />
                   </td>

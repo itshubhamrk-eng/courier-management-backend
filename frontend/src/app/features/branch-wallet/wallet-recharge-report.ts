@@ -7,7 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { RechargeAttempt, RechargeAttemptStatus, RechargeMode, formatMoney } from '@core/models/wallet.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -17,6 +17,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const VIEWERS = [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.BRANCH_MANAGER];
 /** Same gate as the Recharge button on Branch Wallet. */
@@ -267,7 +268,7 @@ export class WalletRechargeReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.rechargeAttempts(this.buildQuery(200)).subscribe({
+    this.service.rechargeAttempts(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -283,7 +284,7 @@ export class WalletRechargeReport implements OnInit {
       a.bankSettlementStatus ?? '', a.bankSettlementId ?? '', a.bankSettlementUtr ?? '', a.bankSettledAt ?? ''
     ]);
     // amount is column index 5.
-    downloadCsv(`wallet-recharge-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [5]);
+    downloadCsv(`wallet-recharge-report-${localIsoDate()}.csv`, header, lines, [5]);
     this.notify.info(`Exported ${rows.length} attempt(s).`);
   }
 }

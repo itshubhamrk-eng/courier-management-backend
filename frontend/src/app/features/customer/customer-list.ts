@@ -5,7 +5,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { Customer, CustomerSearchRequest } from '@core/models/customer.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
@@ -15,6 +15,7 @@ import { CustomerTable, CustomerPerms, CustomerAction } from './components/custo
 import { CustomerFilter } from './components/customer-filter';
 import { CustomerService } from './customer.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -137,7 +138,7 @@ export class CustomerList implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -147,7 +148,7 @@ export class CustomerList implements OnInit {
     const header = ['customerCode', 'displayName', 'customerType', 'contactPerson', 'mobile', 'email', 'paymentMode', 'billingFrequency', 'status'];
     const lines = rows.map((r) => [r.customerCode, r.displayName, r.customerType, r.contactPerson, r.mobile, r.email,
       r.defaultPaymentMode, r.billingFrequency, r.status]);
-    downloadCsv(`customers-${new Date().toISOString().slice(0, 10)}.csv`, header, lines);
+    downloadCsv(`customers-${localIsoDate()}.csv`, header, lines);
     this.notify.info(`Exported ${rows.length} customer(s).`);
   }
 }

@@ -84,7 +84,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
             <app-card [title]="s.title" [subtitle]="s.desc">
               @if (editableSections.has(s.key)) {
                 <div card-actions>
-                  <button class="edit" type="button" (click)="editSection(s.key)"><mat-icon>edit</mat-icon></button>
+                  <button class="edit" type="button" [attr.aria-label]="'Edit ' + s.title" (click)="editSection(s.key)"><mat-icon>edit</mat-icon></button>
                 </div>
               }
               <div class="kv">
@@ -249,10 +249,10 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   <label class="text-caption">Net Amount edit bounds (Shipment Booking's editable preview)</label>
                   <div class="dcw__row">
                     <input class="dcw__i" type="number" min="0" max="100" step="0.01"
-                           placeholder="Max decrease %"
+                           placeholder="Max decrease %" aria-label="Net amount max decrease %"
                            [value]="netAmountMaxDecreaseInput() ?? ''" (input)="onNetAmountMaxDecreaseInput($event)" />
                     <input class="dcw__i" type="number" min="0" max="999.99" step="0.01"
-                           placeholder="Max increase %"
+                           placeholder="Max increase %" aria-label="Net amount max increase %"
                            [value]="netAmountMaxIncreaseInput() ?? ''" (input)="onNetAmountMaxIncreaseInput($event)" />
                     <button type="button" class="dcw__save" [disabled]="savingNetAmountBounds()"
                             (click)="saveNetAmountBounds()">{{ savingNetAmountBounds() ? 'Saving…' : 'Save' }}</button>
@@ -273,7 +273,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     .edit{border:1px solid var(--surface-border);background:var(--surface);border-radius:8px;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;color:var(--content-muted)}
     .dcw{margin-top:12px;padding-top:12px;border-top:1px solid var(--surface-border);display:flex;flex-direction:column;gap:6px}
     .dcw__row{display:flex;gap:8px;flex-wrap:wrap}
-    .dcw__i{flex:1;height:36px;padding:0 10px;background:var(--surface);border:1px solid var(--surface-border);border-radius:8px;font:400 16px var(--font-sans);color:var(--content-fg)}
+    .dcw__i{flex:1;min-width:0;max-width:100%;height:36px;padding:0 10px;background:var(--surface);border:1px solid var(--surface-border);border-radius:8px;font:400 16px var(--font-sans);color:var(--content-fg)}
     .dcw__i:focus{outline:0;border-color:var(--brand-500)}
     .dcw__save{height:36px;padding:0 14px;border:0;border-radius:8px;background:var(--brand-600);color:#fff;font:600 16px var(--font-sans);cursor:pointer}
     .dcw__save:disabled{opacity:.5;cursor:not-allowed}
@@ -289,7 +289,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     .rzp__toggle{display:inline-flex;padding:2px;border:1px solid var(--surface-border);border-radius:8px;background:var(--surface);width:fit-content}
     .rzp__toggle-btn{height:30px;padding:0 16px;border:0;border-radius:6px;background:transparent;color:var(--content-muted);font:600 16px var(--font-sans);cursor:pointer}
     .rzp__toggle-btn--active{background:var(--brand-600);color:#fff}
-    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+    @media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
   `]
 })
 export class SettingsPage implements OnInit {

@@ -10,6 +10,7 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * User Activity screen (requirement 7): pick a user, see their login history, logout
@@ -122,7 +123,7 @@ export class UserActivity implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Settings' }, { label: 'User Activity' }]);
 
-    this.users.list({ page: 0, size: 200, sort: 'displayName,asc' }).subscribe((p) => {
+    this.users.list({ page: 0, size: ALL_ROWS, sort: 'displayName,asc' }).subscribe((p) => {
       this.userOptions.set(p.content.map((u) => ({ value: u.id, label: u.displayName })));
     });
 

@@ -7,7 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Shipment, ShipmentSearchRequest, ShipmentStatus, ShipmentSummaryStats } from '@core/models/shipment.model';
 import { totalCommissionOf } from './commission-total.util';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -20,6 +20,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { downloadCsv } from '@shared/utils/csv-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
 
 /** The delivery-flow statuses a Delivery Report opens on — same worklist the delivery
  *  desk itself works off (see delivery.ts), plus DELIVERED/RETURNED as terminal outcomes.
@@ -203,7 +204,7 @@ export class DeliveryReport implements OnInit {
 
   exportCsv(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(100)).subscribe({
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
@@ -218,7 +219,7 @@ export class DeliveryReport implements OnInit {
       r.numberOfPackages ?? '', this.isTbb(r.paymentModeId) ? 'Credit' : (r.netAmount ?? ''), r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
       r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',
       r.status, r.deliveredAt ?? '']);
-    downloadCsv(`delivery-report-${new Date().toISOString().slice(0, 10)}.csv`, header, lines, [6, 7, 8, 9, 10]);
+    downloadCsv(`delivery-report-${localIsoDate()}.csv`, header, lines, [6, 7, 8, 9, 10]);
     this.notify.info(`Exported ${rows.length} delivery record(s).`);
   }
 }

@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { AuthService } from '@core/auth/auth.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatisticCard } from '@shared/components/statistic-card/statistic-card';
@@ -13,6 +15,7 @@ import { Manifest, Shipment } from '@core/models/shipment.model';
 import { HubOperationsService } from './hub-operations.service';
 import { HubDashboardStats } from './hub-operations.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 /**
  * Hub Dashboard — the nine figures `HubOperationsService.dashboard()` returns, plus the
@@ -24,16 +27,19 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   selector: 'app-hub-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiButton, StatisticCard],
+  imports: [ActAsBranch, UiCard, UiButton, StatisticCard],
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Hub Dashboard</h1><p class="text-caption">Today's figures for your hub.</p></div>
-        <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        <div><h1 class="text-h1">Hub Dashboard</h1><p class="text-caption">Today's figures for {{ acting.canAct() ? 'the hub' : 'your hub' }}.</p></div>
+        <div class="head-actions">
+          <app-act-as-branch />
+          <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        </div>
       </header>
 
       @if (!myBranchId) {
-        <app-card><p class="empty">No hub assigned — ask an admin.</p></app-card>
+        <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.' }}</p></app-card>
       } @else {
         <div class="grid">
           <app-statistic-card label="Today's Inbound" icon="call_received" tone="info" [value]="s().todaysInbound" [loading]="loading()" />
@@ -110,9 +116,10 @@ import { branchLabel } from '@shared/utils/branch-label.util';
     </div>
   `,
   styles: [`
-    .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
+    .page__head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+    .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:16px; }
-    .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(420px, 1fr)); gap:16px; }
+    .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap:16px; }
     .tbl__wrap { overflow-x:auto; }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
     .tbl th { text-align:left; font:500 14px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:0 10px 8px; }
@@ -127,14 +134,16 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 export class HubDashboard implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly auth = inject(AuthService);
+  protected readonly acting = inject(ActingBranchService);
   private readonly router = inject(Router);
   private readonly service = inject(HubOperationsService);
   private readonly shipmentService = inject(ShipmentService);
   private readonly manifestService = inject(ManifestService);
   private readonly masterData = inject(MasterDataService);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  /** The user's own branch, or the one a user without a branch picked to act as. */
+  protected get myBranchId(): string | null { return this.acting.effectiveId(); }
+  private loads = new Subscription();
   readonly loading = signal(true);
   readonly s = signal<HubDashboardStats>({
     todaysInbound: 0, pendingInScan: 0, shipmentsAtHub: 0, pendingSorting: 0,
@@ -150,37 +159,46 @@ export class HubDashboard implements OnInit {
 
   protected name(id?: string | null): string { return (id && this.names().get(id)) || '—'; }
 
+  constructor() {
+    effect(() => {
+      this.acting.effectiveId();
+      untracked(() => this.load());
+    });
+  }
+
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Dashboard' }]);
     this.masterData.branchDirectory().subscribe((list) =>
       this.names.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
-    this.load();
   }
 
   load(): void {
-    if (!this.myBranchId) return;
+    // Dropping the previous load keeps a slow reply for the old hub from replacing the new one's.
+    this.loads.unsubscribe();
+    this.loads = new Subscription();
+    const hub = this.myBranchId;
+    if (!hub) return;
     this.loading.set(true);
-    this.service.dashboard(this.myBranchId).subscribe({
+    this.loads.add(this.service.dashboard(hub).subscribe({
       next: (stats) => { this.s.set(stats); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Could not load the hub dashboard.'); }
-    });
-    const hub = this.myBranchId;
-    this.shipmentService.list({ page: 0, size: 8, nextLocationId: hub, status: 'DISPATCHED' }).subscribe({
+    }));
+    this.loads.add(this.shipmentService.list({ page: 0, size: 8, nextLocationId: hub, status: 'DISPATCHED' }).subscribe({
       next: (p) => { this.incoming.set(p.content); this.incomingTotal.set(p.totalElements); },
       error: () => { this.incoming.set([]); this.incomingTotal.set(0); }
-    });
-    this.shipmentService.list({ page: 0, size: 8, currentLocationId: hub, status: 'READY_FOR_MANIFEST' }).subscribe({
+    }));
+    this.loads.add(this.shipmentService.list({ page: 0, size: 8, currentLocationId: hub, status: 'READY_FOR_MANIFEST' }).subscribe({
       next: (p) => { this.atHub.set(p.content); this.atHubTotal.set(p.totalElements); },
       error: () => { this.atHub.set([]); this.atHubTotal.set(0); }
-    });
-    this.manifestService.list({ page: 0, size: 50, status: 'CREATED', sort: 'createdAt,desc', flowType: 'STANDARD' }).subscribe({
+    }));
+    this.loads.add(this.manifestService.list({ page: 0, size: ALL_ROWS, status: 'CREATED', sort: 'createdAt,desc', flowType: 'STANDARD' }).subscribe({
       next: (p) => this.openSheets.set(p.content.filter((m) => m.bookingBranchId === hub)),
       error: () => this.openSheets.set([])
-    });
+    }));
   }
 
   protected goDrs(): void {
-    this.router.navigate(['/movement/out-for-delivery'], { queryParams: { tab: 'hub' } });
+    this.router.navigate(['/movement/out-for-delivery']);
   }
 
   protected go(path: string): void {

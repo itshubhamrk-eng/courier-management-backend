@@ -70,6 +70,16 @@ class VehicleServiceImplTest {
     }
 
     @Test
+    @DisplayName("createHired flags the vehicle hired and keeps the description, defaulting a blank one")
+    void createHiredKeepsDescription() {
+        Vehicle described = service.createHired("mh12ab1234", VehicleType.OTHER, " Ramesh's tempo ");
+        assertThat(described.isHired()).isTrue();
+        assertThat(described.getRemarks()).isEqualTo("Ramesh's tempo");
+        assertThat(service.createHired("MH12AB1235", VehicleType.OTHER, " ").getRemarks())
+                .isEqualTo("Added on the spot (hired vehicle)");
+    }
+
+    @Test
     @DisplayName("create refuses a duplicate vehicle number within the company")
     void createRefusesDuplicateNumber() {
         when(repository.existsByCompanyIdAndVehicleNumber(COMPANY, "MH12AB1234")).thenReturn(true);

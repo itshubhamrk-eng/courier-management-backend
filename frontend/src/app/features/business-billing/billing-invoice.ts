@@ -22,6 +22,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { PRINT_HEADER_CSS, companyAddressLine, renderPrintHeader } from '@features/shipment/consignment-print.util';
 import { BusinessBillingService } from './business-billing.service';
+import { localIsoDate } from '@shared/utils/date.util';
 
 const METHOD_OPTS: SelectOption[] = PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
 
@@ -316,7 +317,7 @@ export class BillingInvoice implements OnInit {
   });
   protected readonly methodOpts = METHOD_OPTS;
   protected readonly amount = new FormControl<number | null>(null, [Validators.required, Validators.min(0.01)]);
-  protected readonly paidOn = new FormControl<string>(new Date().toISOString().slice(0, 10), { nonNullable: true });
+  protected readonly paidOn = new FormControl<string>(localIsoDate(), { nonNullable: true });
   protected readonly method = new FormControl<string>('BANK_TRANSFER', { nonNullable: true });
   protected readonly reference = new FormControl<string>('', { nonNullable: true });
   protected readonly statusLabel = computed(() => INVOICE_STATUS_LABELS[this.inv()!.status]);

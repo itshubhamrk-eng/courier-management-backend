@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, com
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import jsQR from 'jsqr';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -28,6 +29,7 @@ import { PaymentMode } from '@core/models/master.model';
 import { PodService } from '@core/services/pod.service';
 import { PodVerification } from '@core/models/pod.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { ALL_ROWS } from '@core/models/page.model';
 
 type StatusFilter = 'ALL' | 'IN_SCAN' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
 const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVERED'];
@@ -232,7 +234,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
   `,
   styles: [`
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
-    .head-actions { display:flex; align-items:center; gap:8px; }
+    .head-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .filters { display:flex; gap:16px; flex-wrap:wrap; }
     .filters app-input { flex:1; min-width:220px; }
     .filters app-select { min-width:200px; }
@@ -329,15 +331,16 @@ export class Delivery implements OnInit {
    *  `branchDirectory()` lookup Manifest Creation/Manifest Finalization already use for the same reason. */
   readonly branchNames = signal<Map<string, string>>(new Map());
   readonly searchControl = new FormControl('');
+  private readonly searchText = toSignal(this.searchControl.valueChanges, { initialValue: '' });
   readonly statusControl = new FormControl<StatusFilter>('ALL');
   readonly statusOptions: SelectOption[] = [
     { value: 'ALL', label: 'In Scan + DRS + Delivered' },
     { value: 'IN_SCAN', label: 'In Scan' },
     { value: 'OUT_FOR_DELIVERY', label: 'DRS' },
-    { value: 'DELIVERED', label: 'Delivered' }
+    { value: 'DELIVERED', label: 'Delivered (latest 100)' }
   ];
   protected readonly filteredShipments = computed(() => {
-    const q = (this.searchControl.value ?? '').trim().toLowerCase();
+    const q = (this.searchText() ?? '').trim().toLowerCase();
     if (!q) return this.shipments();
     const awb = scanCandidates(q)[1];
     return this.shipments().filter((s) =>
@@ -362,7 +365,6 @@ export class Delivery implements OnInit {
       if (first) { first = false; return; }
       untracked(() => {
         this.directMode.set(!id);
-        
         this.load();
       });
     });
@@ -410,10 +412,14 @@ export class Delivery implements OnInit {
     // A hub's DRS shipments never get a delivery branch, so besides the ones addressed to this
     // branch, also list those physically here with none assigned — otherwise a hub (or a branch
     // that made a DRS for a hub-sorted shipment) could never capture their POD.
-    const requests = statuses.flatMap((status) => this.directMode()
-      ? [this.shipmentService.list({ page: 0, size: 100, unassignedDeliveryBranch: true, status })]
-      : [this.shipmentService.list({ page: 0, size: 100, deliveryBranchId: this.myBranchId!, status }),
-         this.shipmentService.list({ page: 0, size: 100, currentLocationId: this.myBranchId!, unassignedDeliveryBranch: true, status })]);
+    const requests = statuses.flatMap((status) => {
+      // Work still to do is listed in full. Delivered only grows, so it stays at the latest 100.
+      const page = { page: 0, size: status === 'DELIVERED' ? 100 : ALL_ROWS, status };
+      return this.directMode()
+      ? [this.shipmentService.list({ ...page, unassignedDeliveryBranch: true })]
+      : [this.shipmentService.list({ ...page, deliveryBranchId: this.myBranchId! }),
+         this.shipmentService.list({ ...page, currentLocationId: this.myBranchId!, unassignedDeliveryBranch: true })];
+    });
     forkJoin(requests).subscribe({
       next: (pages) => {
         const seen = new Set<string>();

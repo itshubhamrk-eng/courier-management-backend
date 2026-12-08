@@ -9,7 +9,7 @@ type Tone = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<span class="badge" [attr.data-tone]="resolvedTone()">{{ label() || value() }}</span>`,
   styles: [`
-    .badge { display:inline-flex; align-items:center; height:24px; padding:0 11px;
+    .badge { display:inline-flex; align-items:center; min-height:24px; padding:2px 11px;
       border-radius:var(--r-pill); font:700 15px/1 var(--font-sans); text-transform:capitalize; }
     .badge[data-tone="success"] { background:var(--success-bg); color:var(--success); }
     .badge[data-tone="warning"] { background:var(--warning-bg); color:var(--warning); }
