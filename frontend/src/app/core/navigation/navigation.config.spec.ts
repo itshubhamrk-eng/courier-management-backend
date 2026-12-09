@@ -135,3 +135,16 @@ describe('NAVIGATION — security incidents', () => {
     expect(leaf('security-incidents').route).toBe('/security/incidents');
   });
 });
+
+describe('NAVIGATION — Consignment Booking', () => {
+  // Head-office booking: the admin picks the Branch inline. Branch staff keep their own
+  // Shipment Booking page and must not see this one.
+  it('is for company admins only, under Operations next to Shipment Booking', () => {
+    const node = leaf('consignment-booking');
+    expect(node.route).toBe('/shipments/consignment');
+    expect(node.roles).toContain(AppRole.COMPANY_ADMIN);
+    for (const role of [AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.DELIVERY_OPERATOR]) {
+      expect(node.roles).not.toContain(role);
+    }
+  });
+});

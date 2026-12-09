@@ -242,6 +242,8 @@ export const NAVIGATION: NavNode[] = [
       // branch (OPS_DELIVERY_DESK) — see MEMORY/modules/shipment-movement.md.
       // 'sorting' has no module behind it yet and stays aspirational.
       { id: 'booking', title: 'Shipment Booking', icon: 'add_box', route: '/shipments/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
+      // Head-office booking in the old one-page layout; the admin picks the Branch inline.
+      { id: 'consignment-booking', title: 'Consignment Booking', icon: 'post_add', route: '/shipments/consignment', permission: 'SHIPMENT_CREATE', roles: COMPANY_ONLY },
       { id: 'quick-booking', title: 'Quick Booking', icon: 'bolt', route: '/shipments/quick', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
       { id: 'business-booking', title: 'TBB Customer Booking', icon: 'business_center', route: '/business-customer/booking', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },

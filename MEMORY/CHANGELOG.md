@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Consignment Booking for head office (migration V166)
+
+- New admin page Operations > Consignment Booking (`/shipments/consignment`, COMPANY_ADMIN), laid out like the old software's "Add New Consignment": General Information (Consignment No., inline Branch picker, Date, Service Type, Mode of Payment), Consignor / Consignee Details, From / Destination Pincode / Area / To, Items beside a Charges Summary, Invoice & Instructions (invoice/e-way bill, special instructions), Insurance (FOV), Save / Discard. A "Still needed: ..." line names the fields keeping Save disabled.
+- `ConsignmentBooking extends ShipmentCreate`: only the template and styles are new; form, pricing, validation and save are the booking page's own, so the two never diverge.
+- Old fields with nowhere to store them in this system were left out: Cluster, Logistics Type, Vehicle No. at booking, Method of Packing, Mathadi/Docket charges, Policy No. / Insurance Company, and the receiver date/time (that is the POD step).
+- V166 adds the `consignment-booking` menu item so it can be assigned on the role menu screen.
+- "Still needed" also names blockers outside the form controls (item value, item weight, destination without a rate, crossing branch).
+- Narrow screens: the item grid scrolls inside its own column instead of pushing the page sideways.
+- Checked live as admin acting for Nagpur Main (to 411005): NAGPUR_MAIN-000005 (Paid, Rs 1,500) and NAGPUR_MAIN-000006 (TBB customer Beta Biz, TBB payment, Rs 60,000 with mandatory e-way bill; `eway_bill` row saved with invoice INV-TEST-78). Discard reloads an empty form; dark mode and 341px width checked. Nav spec pins the menu to company admins.
+
 ## 2026-12-09 - Option lists see-through on old Chrome (no migration)
 
 - On Windows 7 (Chrome 109 at most) search-box option lists, menus and dialogs were see-through, so the form behind showed through the list. Material 3 emitted every color through CSS `light-dark()`, which needs Chrome 123+. `styles.scss` now emits the Material theme twice with plain colors (`theme-type: light` on `html`, `theme-type: dark` on `html[data-theme='dark']`); the built CSS has no `light-dark()` left.

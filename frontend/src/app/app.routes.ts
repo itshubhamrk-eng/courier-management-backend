@@ -548,6 +548,12 @@ export const routes: Routes = [
         path: 'shipments/new', title: 'New Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
+      // Consignment Booking: head-office booking in the old software's one-page layout, over the
+      // same booking logic as Shipment Booking. Company admins only; they pick the Branch inline.
+      {
+        path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/shipment/consignment-booking').then((m) => m.ConsignmentBooking)
+      },
       // Quick Booking: rapid-entry counter screen (locked batch fields + per-parcel fields).
       {
         path: 'shipments/quick', title: 'Quick Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
