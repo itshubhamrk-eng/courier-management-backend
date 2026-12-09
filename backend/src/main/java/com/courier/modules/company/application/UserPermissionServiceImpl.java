@@ -331,6 +331,25 @@ public class UserPermissionServiceImpl implements UserPermissionService {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> menuAssignedRoleCodes(UUID userId) {
+        List<UserRole> roles = userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(userId);
+        if (roles.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> withMenus = roleMenuRepository.findAllByRoleIdIn(
+                        roles.stream().map(UserRole::getRoleId).toList()).stream()
+                .filter(RoleMenu::isCanRead)
+                .map(RoleMenu::getRoleId)
+                .collect(Collectors.toSet());
+        return roles.stream()
+                .filter(r -> withMenus.contains(r.getRoleId()))
+                .map(UserRole::getRoleCode)
+                .distinct()
+                .toList();
+    }
+
     // -------------------------------------------------------------------- helpers
 
     /** Sentinel key for top-level nodes in the parent-grouped map — {@code null} cannot be a map key. */

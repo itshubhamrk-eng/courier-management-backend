@@ -344,6 +344,23 @@ class UserPermissionServiceImplTest {
     }
 
     @Test
+    void menuAssignedRoleCodes_listsOnlyRolesThatHoldMenus() {
+        withTwoMenusAndTwoRoles();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(
+                roleMenu(ROLE_ID, bookingLeaf, true), roleMenu(ROLE_TWO, second, false)));
+
+        assertThat(service.menuAssignedRoleCodes(USER_ID)).containsExactly("A");
+    }
+
+    @Test
+    void menuAssignedRoleCodes_emptyWhenNoRoleHasMenus() {
+        withTwoMenusAndTwoRoles();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of());
+
+        assertThat(service.menuAssignedRoleCodes(USER_ID)).isEmpty();
+    }
+
+    @Test
     void allowedMenuCodes_emptyWhenUserHasNoRoles() {
         when(userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(USER_ID)).thenReturn(List.of());
 

@@ -58,6 +58,10 @@ public interface UserPermissionService {
      */
     List<String> allowedMenuCodes(UUID userId);
 
+    /** Codes of the user's roles that have menus assigned on the role menu screen. The sidebar
+     *  of a user holding such a role follows those menus instead of the built-in role rules. */
+    List<String> menuAssignedRoleCodes(UUID userId);
+
     record MenuPermissionUpdateItem(UUID menuItemId, boolean create, boolean read,
                                     boolean update, boolean delete) {
     }

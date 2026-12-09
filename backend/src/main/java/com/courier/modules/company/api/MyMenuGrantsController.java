@@ -24,16 +24,19 @@ public class MyMenuGrantsController {
 
     private final UserPermissionService service;
 
-    public record MyMenusResponse(List<String> deniedMenus, List<String> allowedMenus) { }
+    public record MyMenusResponse(List<String> deniedMenus, List<String> allowedMenus,
+                                  List<String> menuAssignedRoles) { }
 
     @GetMapping("/me")
     @Operation(summary = "The caller's menus",
             description = "deniedMenus: node ids unticked for the caller personally (hide them). "
                     + "allowedMenus: node ids their roles hold, minus those denied; "
-                    + "the sidebar of a custom-role user is exactly this list.")
+                    + "menuAssignedRoles: the caller's roles that have menus assigned; "
+                    + "for those roles the sidebar is allowedMenus, not the built-in role rules.")
     public ApiResponse<MyMenusResponse> mine() {
         UUID userId = SecurityUtils.requireCurrentUser().userId();
         return ApiResponse.success(new MyMenusResponse(
-                service.deniedMenuCodes(userId), service.allowedMenuCodes(userId)));
+                service.deniedMenuCodes(userId), service.allowedMenuCodes(userId),
+                service.menuAssignedRoleCodes(userId)));
     }
 }

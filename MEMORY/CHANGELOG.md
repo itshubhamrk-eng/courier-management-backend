@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Sidebar follows menus assigned to a role (migration V164)
+
+- Menus assigned on the role menu screen only drove the sidebar for custom roles. A built-in role (Branch Manager, Hub Manager, ...) kept the authored `roles` rules in navigation.config.ts, so its sidebar differed from what was ticked. Now any role with menus assigned shows exactly those menus; a built-in role with none assigned keeps the built-in rules; Company/Super/Platform Admin are never narrowed.
+- `GET /menu-grants/me` returns `menuAssignedRoles`. `MenuGrantService.drivesSidebar` / `defaultRuleRoles` decide; `roleGuard` admits a page under a visible assigned menu for those roles too.
+- V164 lines `menu_items` up with the sidebar: titles (e.g. Dispatch -> Manifest Finalization), Manifest Creation / Finalization / In Scan moved under Operations, Address Distance top level, sidebar order, added Quick Booking, Operations Dashboard, Branch Operations Report, Shipment Summary Report and Vendors Dashboard, and turned off menus with no page (Manifest group, Manifest List, Hub Wallet, Invoice, Payment).
+- Tests: `menu-grant.service.spec.ts`, `navigation.service.spec.ts`, `role.guard.spec.ts`, `UserPermissionServiceImplTest`.
+
 ## 2026-12-09 - Stay signed in after a reload (no migration)
 
 - `authGuard` sent the user to /login whenever the 15-minute access token had expired, even with a valid 7-day refresh token. Clicks inside the app already renewed through the 401 interceptor, so this hit only a reload, a new tab or a bookmark. The guard now renews through `TokenRefreshService` first and goes to /login (keeping `returnUrl`) only if that fails. New `AuthService.reloadFromTokens()`. The 2-hour idle sign-out is unchanged.

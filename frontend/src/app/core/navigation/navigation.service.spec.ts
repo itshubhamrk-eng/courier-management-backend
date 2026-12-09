@@ -20,11 +20,14 @@ const TREE: NavNode[] = [
 ];
 
 interface Setup {
-  customOnly: boolean;
+  /** Some role follows assigned menus (custom role, or built-in role with menus assigned). */
+  drives: boolean;
+  /** Roles still on the built-in rules. */
+  fallback?: string[];
   allowed?: string[];
   denied?: string[];
-  loaded?: boolean;
   canAccess?: (id: string) => boolean;
+  permissions?: string[];
 }
 
 function leaves(nav: NavigationService): string[] {
@@ -39,15 +42,16 @@ function build(s: Setup): NavigationService {
     providers: [
       provideRouter([]),
       { provide: PermissionService, useValue: {
-        isCustomOnly: () => s.customOnly,
-        canAccess: (req: { roles?: string[] }) => (s.canAccess ? s.canAccess(String(req.roles)) : true)
+        canAccess: (req: { roles?: string[] }) => (s.canAccess ? s.canAccess(String(req.roles)) : true),
+        hasPermission: (code: string) => (s.permissions ?? []).includes(code)
       } },
       { provide: PartnerContextService, useValue: { isPartner: () => false } },
       { provide: MenuLockService, useValue: { locked: () => new Set<string>() } },
       { provide: MenuGrantService, useValue: {
         denied: () => new Set(s.denied ?? []),
         allowed: () => new Set(s.allowed ?? []),
-        loaded: signal(s.loaded ?? true)
+        drivesSidebar: signal(s.drives),
+        defaultRuleRoles: signal(s.fallback ?? [])
       } }
     ]
   });
@@ -70,27 +74,32 @@ function flat(tree: NavNode[]): NavNode[] {
 
 describe('NavigationService role-menu visibility', () => {
   it('shows a custom-role user only the allowed leaves', () => {
-    expect(leaves(build({ customOnly: true, allowed: ['tickets'] }))).toEqual(['dashboard', 'tickets']);
+    expect(leaves(build({ drives: true, allowed: ['tickets'] }))).toEqual(['dashboard', 'tickets']);
   });
 
   it('shows a custom-role user with no allowed menus only the public nodes', () => {
-    expect(leaves(build({ customOnly: true, allowed: [] }))).toEqual(['dashboard']);
+    expect(leaves(build({ drives: true, allowed: [] }))).toEqual(['dashboard']);
   });
 
-  it('falls back to the permission rule when the menus fetch has not succeeded', () => {
-    expect(leaves(build({ customOnly: true, allowed: [], loaded: false }))).toEqual(['dashboard', 'tickets', 'logs']);
+  it('uses the built-in rules when no role has menus assigned or the fetch failed', () => {
+    expect(leaves(build({ drives: false, allowed: [], canAccess: () => true }))).toEqual(['dashboard', 'tickets', 'logs']);
   });
 
-  it('leaves a built-in-role user unaffected by allowed', () => {
-    expect(leaves(build({ customOnly: false, allowed: [], canAccess: () => true }))).toEqual(['dashboard', 'tickets', 'logs']);
+  it('ignores allowed menus while the built-in rules decide', () => {
+    expect(leaves(build({ drives: false, allowed: ['logs'], canAccess: () => false }))).toEqual(['dashboard']);
   });
 
-  it('keeps a user with any built-in role on the permission rule, ignoring allowed', () => {
-    const nav = build({ customOnly: false, allowed: ['logs'], canAccess: () => false });
-    expect(leaves(nav)).toEqual(['dashboard']);
+  it('shows a built-in role with menus assigned exactly those menus, whatever its built-in rule says', () => {
+    // Branch Manager is not in the authored roles of either leaf, and holds only Logs.
+    expect(leaves(build({ drives: true, fallback: [], allowed: ['logs'] }))).toEqual(['dashboard', 'logs']);
+  });
+
+  it('adds the built-in rule of a second role that has no menus assigned', () => {
+    const nav = build({ drives: true, fallback: ['COMPANY_ADMIN'], allowed: ['logs'] });
+    expect(leaves(nav)).toEqual(['dashboard', 'tickets', 'logs']);
   });
 
   it('hides a menu denied for this user even when their role allows it', () => {
-    expect(leaves(build({ customOnly: true, allowed: ['tickets', 'logs'], denied: ['logs'] }))).toEqual(['dashboard', 'tickets']);
+    expect(leaves(build({ drives: true, allowed: ['tickets', 'logs'], denied: ['logs'] }))).toEqual(['dashboard', 'tickets']);
   });
 });

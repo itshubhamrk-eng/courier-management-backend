@@ -12,7 +12,7 @@ const ROUTE = '/support/tickets';
 const MENU_WITH_ROUTE: NavNode[] = [{ id: 'tickets', title: 'Tickets', icon: 't', route: ROUTE }];
 
 describe('roleGuard for custom-role users', () => {
-  function setup(opts: { roles: string[]; settled: boolean; menu: () => NavNode[] }) {
+  function setup(opts: { roles: string[]; settled: boolean; menu: () => NavNode[]; drives?: boolean }) {
     const settled = signal(opts.settled);
     TestBed.configureTestingModule({
       providers: [
@@ -21,7 +21,7 @@ describe('roleGuard for custom-role users', () => {
           roles: () => opts.roles,
           hasAnyRole: (req: string[]) => req.length === 0 || req.some((r) => opts.roles.includes(r)) } },
         { provide: NavigationService, useValue: { menu: opts.menu } },
-        { provide: MenuGrantService, useValue: { settled } }
+        { provide: MenuGrantService, useValue: { settled, drivesSidebar: () => opts.drives ?? true } }
       ]
     });
     const route = { data: { roles: ['COMPANY_ADMIN'] } } as unknown as ActivatedRouteSnapshot;
@@ -43,6 +43,16 @@ describe('roleGuard for custom-role users', () => {
     const { result } = setup({ roles: ['CRM'], settled: true, menu: () => [] });
     const resolved = isObservable(result) ? await firstValueFrom(result) : result;
     expect(target(resolved)).toBe('/unauthorized');
+  });
+
+  it('admits a built-in role whose assigned menus include a page its built-in rule does not', async () => {
+    const { result } = setup({ roles: ['BRANCH_MANAGER'], settled: true, menu: () => MENU_WITH_ROUTE });
+    expect(result).toBe(true);
+  });
+
+  it('refuses a built-in role with no menus assigned on a page its rule does not allow', async () => {
+    const { result } = setup({ roles: ['BRANCH_MANAGER'], settled: true, menu: () => MENU_WITH_ROUTE, drives: false });
+    expect(target(result)).toBe('/unauthorized');
   });
 
   it('admits a built-in role synchronously', () => {

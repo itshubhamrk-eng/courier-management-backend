@@ -110,11 +110,16 @@ export class NavigationService {
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
     if (!node.permission && !node.roles?.length) return true;
-    // A user whose roles are all company-defined is shown exactly the menus those roles hold.
-    // Built-in roles keep the authored `roles` rule (their scoping is deliberate), and so does
-    // everyone while the menus fetch has not succeeded.
-    if (this.perm.isCustomOnly() && this.menuGrants.loaded()) {
-      return this.menuGrants.allowed().has(node.id);
+    // A role with menus assigned (every custom role, and a built-in role once an admin assigns
+    // it menus) shows exactly those menus. Built-in roles with none assigned, and admin roles,
+    // keep the authored `roles` rule; so does everyone while the menus fetch has not succeeded.
+    if (this.menuGrants.drivesSidebar()) {
+      if (this.menuGrants.allowed().has(node.id)) return true;
+      const fallback = this.menuGrants.defaultRuleRoles();
+      if (!fallback.length) return false;
+      const roleOk = !node.roles?.length || node.roles.some((r) => fallback.includes(r));
+      const permOk = !node.permission || this.perm.hasPermission(node.permission);
+      return roleOk && permOk;
     }
     return this.perm.canAccess({
       permissions: node.permission ? [node.permission] : [],

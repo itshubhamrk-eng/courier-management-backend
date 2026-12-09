@@ -7,32 +7,27 @@ import { MenuGrantService } from '../navigation/menu-grant.service';
 import { AuthService } from '../auth/auth.service';
 import { NavigationService } from '../navigation/navigation.service';
 import { NavNode } from '../navigation/navigation.model';
-import { AppRole } from '../models/role.model';
 
-const BUILT_IN_ROLES = new Set<string>(Object.values(AppRole));
 
 /** Permission-based routing: a route lists `data.roles`; the guard admits any-of.
  *  Empty or missing means "any authenticated user".
  *
- *  A user whose roles are all company-defined custom roles can never match a built-in role
- *  name, so for them the route is admitted when it sits under a menu leaf they can see —
- *  that leaf already passed the permission check, so their grants decide, not role names. */
+ *  A role whose menus come from the role menu screen (any custom role, or a built-in role an
+ *  admin assigned menus to) may hold a menu whose route names other roles, so the route is
+ *  also admitted when it sits under a menu leaf the user can see: the assignment decides. */
 export const roleGuard: CanActivateFn = (route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const nav = inject(NavigationService);
+  const grants = inject(MenuGrantService);
   const required = (route.data?.['roles'] as string[] | undefined) ?? [];
   if (auth.hasAnyRole(required)) return true;
 
-  const roles = auth.roles();
-  const customOnly = roles.length > 0 && roles.every((r) => !BUILT_IN_ROLES.has(r));
   const path = state.url.split(/[?#]/)[0];
-  const decide = () => customOnly && underVisibleLeaf(nav.menu(), path) ? true : router.createUrlTree(['/unauthorized']);
-  if (!customOnly) return decide();
-
-  // A custom-role user's sidebar comes from /menu-grants/me; on a cold page load (refresh, typed
-  // URL) the guard runs before it answers, so wait for it rather than bounce to /unauthorized.
-  const grants = inject(MenuGrantService);
+  const decide = () => grants.drivesSidebar() && underVisibleLeaf(nav.menu(), path)
+    ? true : router.createUrlTree(['/unauthorized']);
+  // On a cold page load (refresh, typed URL) the guard runs before /menu-grants/me answers,
+  // so wait for it rather than bounce to /unauthorized.
   if (grants.settled()) return decide();
   return toObservable(grants.settled).pipe(
     filter(Boolean), take(1), timeout(8000), map(decide), catchError(() => of(decide()))
