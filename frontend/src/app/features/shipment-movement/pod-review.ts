@@ -65,31 +65,27 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
-                  <tr><th>#</th><th>Shipment No.</th><th>Receiver</th><th>From</th><th>To</th><th>Received</th><th>Delivered</th><th>POD</th><th>AI Status</th><th>Score</th><th></th></tr>
+                  <tr><th>Shipment No.</th><th>POD</th><th>Receiver</th><th>From / To</th><th>Dates</th><th>Status</th><th></th></tr>
                 </thead>
                 <tbody>
-                  @for (row of page().content; track row.shipmentId; let i = $index) {
+                  @for (row of page().content; track row.shipmentId) {
                     <tr class="tbl__row--actionable" (click)="select(row)">
-                      <td>{{ page().page * page().size + i + 1 }}</td>
-                      <td>{{ row.shipmentNumber }}</td>
-                      <td>{{ row.receiverName || '—' }}</td>
-                      <td>{{ branchLabel(row.bookingBranchId) }}</td>
-                      <td>{{ branchLabel(row.deliveryBranchId) }}</td>
-                      <td>{{ row.receivedAt ? (row.receivedAt | date: 'mediumDate') : '—' }}</td>
-                      <td>{{ row.deliveredAt ? (row.deliveredAt | date: 'mediumDate') : '—' }}</td>
+                      <td><strong>{{ row.shipmentNumber }}</strong></td>
                       <td>
                         @if (row.photoUrl) {
-                          <button class="pod-thumb--sm" type="button" (click)="preview($event, row.photoUrl, row)">
-                            <img [src]="row.photoUrl" alt="POD photo" />
+                          <button class="pod-thumb--sm" type="button" [attr.aria-label]="'Open POD of ' + row.shipmentNumber" (click)="preview($event, row.photoUrl, row)">
+                            <img [src]="row.photoUrl" alt="" loading="lazy" /><span>View POD</span>
                           </button>
                         } @else {
                           <span class="text-caption">No photo</span>
                         }
                       </td>
+                      <td class="wrap">{{ row.receiverName || '—' }}</td>
+                      <td class="wrap">{{ branchLabel(row.bookingBranchId) }}<span class="sub">To {{ branchLabel(row.deliveryBranchId) }}</span></td>
+                      <td><span class="sub">Received {{ row.receivedAt ? (row.receivedAt | date: 'mediumDate') : '—' }}</span><span class="sub">Delivered {{ row.deliveredAt ? (row.deliveredAt | date: 'mediumDate') : '—' }}</span></td>
                       <td><span class="status-badge" [class]="'status-badge--' + (row.verificationStatus || 'none')">
                         {{ row.verificationStatus || '—' }}
-                      </span></td>
-                      <td>{{ row.verificationScore != null ? row.verificationScore + '/100' : '—' }}</td>
+                      </span>@if (row.verificationScore != null) { <span class="sub">Score {{ row.verificationScore }}/100</span> }</td>
                       <td class="tbl--right"><app-button variant="stroked" icon="visibility" (pressed)="select(row)">View</app-button></td>
                     </tr>
                   }
@@ -183,13 +179,16 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
-    .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
-    .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
+    .tbl th { text-align:left; padding:10px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
+    .tbl td { padding:10px; border-top:1px solid var(--surface-border); white-space:nowrap; }
     .tbl--right { text-align:right; }
+    .tbl td.wrap { white-space:normal; min-width:110px; overflow-wrap:anywhere; }
+    .sub { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
     .tbl__row--actionable { cursor:pointer; }
     .tbl__row--actionable:hover { background:var(--surface-muted); }
-    .pod-thumb--sm { border:0; background:none; padding:0; cursor:pointer; width:40px; height:40px; border-radius:8px; overflow:hidden; }
-    .pod-thumb--sm img { width:100%; height:100%; object-fit:cover; display:block; }
+    .pod-thumb--sm { display:flex; align-items:center; gap:10px; border:1px solid var(--surface-border); background:var(--surface); padding:4px 12px 4px 4px; cursor:pointer; border-radius:var(--r-field); color:var(--link); font:600 15px var(--font-sans); }
+    .pod-thumb--sm:hover { border-color:var(--brand-600); }
+    .pod-thumb--sm img { width:56px; height:56px; object-fit:cover; display:block; border-radius:8px; background:var(--surface-muted); }
     .status-badge { display:inline-block; padding:2px 10px; border-radius:999px; font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; }
     .status-badge--PASS { background:var(--success-bg, #e6f6ec); color:var(--success, #1a7f4a); }
     .status-badge--PENDING { background:var(--warning-bg, #fff4e0); color:var(--warning, #a15c00); }
@@ -233,9 +232,10 @@ export class PodReview implements OnInit {
    *  Delivery worklist and Shipment list already apply. */
   private readonly myBranchId = this.auth.user()?.branchId ?? null;
 
-  /** The POD Overview buckets, in the dashboard pie's own order. Empty = every delivered order. */
+  /** Empty = every delivered order; UPLOADED = every order with a POD photo, whatever its review
+   *  status; the rest are the POD Overview buckets, in the dashboard pie's own order. */
   readonly podFilters: { value: string; label: string }[] = [
-    { value: '', label: 'All delivered' }, { value: 'NONE', label: 'Pending Upload' },
+    { value: '', label: 'All delivered' }, { value: 'UPLOADED', label: 'Uploaded' }, { value: 'NONE', label: 'Pending Upload' },
     { value: 'PENDING', label: 'Pending Verification' }, { value: 'PASS', label: 'Approved' },
     { value: 'FAIL', label: 'Rejected' }
   ];

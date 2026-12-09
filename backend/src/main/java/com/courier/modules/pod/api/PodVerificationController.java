@@ -69,6 +69,14 @@ public class PodVerificationController {
 
     private static final int MAX_PAGE_SIZE = 100;
 
+    private static final String UPLOADED = "UPLOADED";
+
+    /** Every status a shipment with a POD can be in: a failed attempt puts it back to IN_SCAN or
+     *  READY_FOR_MANIFEST, or ends in RETURNED, and its photo stays. */
+    private static final Set<ShipmentStatus> POD_CAPABLE = Set.of(ShipmentStatus.OUT_FOR_DELIVERY,
+            ShipmentStatus.DELIVERED, ShipmentStatus.IN_SCAN, ShipmentStatus.READY_FOR_MANIFEST,
+            ShipmentStatus.RETURNED);
+
     private final PodVerificationService podVerificationService;
     private final ShipmentService shipmentService;
     private final PodVerificationMapper mapper;
@@ -187,6 +195,7 @@ public class PodVerificationController {
                     + "podStatus (NONE, PENDING, PASS or FAIL) is given: then the list is the POD "
                     + "Overview's own population (OUT_FOR_DELIVERY and DELIVERED) narrowed to that "
                     + "bucket, so it always matches the dashboard pie slice it was opened from. "
+                    + "podStatus UPLOADED lists every shipment that has a POD photo. "
                     + "Every delivered shipment appears exactly once, whether or not POD Auto "
                     + "Verification ever ran against it.")
     public ApiResponse<PageResponse<DeliveredShipmentPodResponse>> delivered(
@@ -219,21 +228,23 @@ public class PodVerificationController {
 
     /** The POD Overview pie's buckets as a list: every OUT_FOR_DELIVERY/DELIVERED shipment
      *  (the pie's own population) whose latest verification is in the requested bucket —
-     *  {@code NONE} meaning no POD run yet ("Pending Upload"). Filtered in memory over the
+     *  {@code NONE} meaning no POD run yet ("Pending Upload"). {@code UPLOADED} is not a pie bucket:
+     *  every shipment with a POD photo, whatever its review status. Filtered in memory over the
      *  caller's already-scoped candidates, then sliced to the requested page. */
     private PageResponse<DeliveredShipmentPodResponse> deliveredByPodStatus(
             ShipmentSearchRequest search, Pageable pageable, String podStatus) {
+        boolean uploaded = UPLOADED.equals(podStatus);
         com.courier.modules.pod.domain.PodVerificationStatus wanted = null;
-        if (!"NONE".equals(podStatus)) {
+        if (!uploaded && !"NONE".equals(podStatus)) {
             try {
                 wanted = com.courier.modules.pod.domain.PodVerificationStatus.valueOf(podStatus);
             } catch (IllegalArgumentException e) {
-                throw new BusinessRuleException("podStatus must be one of NONE, PENDING, PASS, FAIL.");
+                throw new BusinessRuleException("podStatus must be one of UPLOADED, NONE, PENDING, PASS, FAIL.");
             }
         }
         ShipmentCriteria base = shipmentMapper.toCriteria(search);
         ShipmentCriteria criteria = new ShipmentCriteria(
-                Set.of(ShipmentStatus.DELIVERED, ShipmentStatus.OUT_FOR_DELIVERY),
+                uploaded ? POD_CAPABLE : Set.of(ShipmentStatus.DELIVERED, ShipmentStatus.OUT_FOR_DELIVERY),
                 base.bookingBranchId(), base.deliveryBranchId(), base.currentLocationId(), base.nextLocationId(),
                 base.manifestId(), base.bookingDateFrom(), base.bookingDateTo(),
                 base.deliveredDateFrom(), base.deliveredDateTo(), base.paymentModeId(), base.search(),
@@ -245,7 +256,14 @@ public class PodVerificationController {
         Page<Shipment> chunkPage;
         do {
             chunkPage = shipmentService.search(criteria, chunk);
-            candidates.addAll(chunkPage.getContent());
+            List<Shipment> rows = chunkPage.getContent();
+            if (uploaded) {
+                Map<UUID, List<ShipmentAsset>> assets = shipmentService.podAssetsFor(
+                        rows.stream().map(Shipment::getId).toList());
+                rows = rows.stream().filter(s -> assets.getOrDefault(s.getId(), List.of()).stream()
+                        .anyMatch(a -> "PHOTO".equals(a.getKind()))).toList();
+            }
+            candidates.addAll(rows);
             chunk = chunk.next();
         } while (chunkPage.hasNext());
 
@@ -254,6 +272,9 @@ public class PodVerificationController {
         final com.courier.modules.pod.domain.PodVerificationStatus bucket = wanted;
         List<Shipment> matching = candidates.stream()
                 .filter(s -> {
+                    if (uploaded) {
+                        return true;
+                    }
                     PodVerification v = latest.get(s.getId());
                     return bucket == null ? v == null : v != null && v.getVerificationStatus() == bucket;
                 })
