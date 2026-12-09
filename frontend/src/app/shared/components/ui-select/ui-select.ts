@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
+import { MatAutocompleteModule, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -31,7 +31,7 @@ export interface SelectOption { value: string; label: string; }
           <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto"
                  [disabled]="disabled()"
                  (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-          <mat-autocomplete #auto="matAutocomplete" (optionSelected)="onPick($event)">
+          <mat-autocomplete #auto="matAutocomplete" (optionSelected)="onPick($event)" (closed)="restoreText()">
             @if (allowEmpty()) { <mat-option [value]="null">{{ emptyLabel() }}</mat-option> }
             @for (opt of filtered(); track opt.value) {
               <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
@@ -66,6 +66,7 @@ export class UiSelect {
   readonly emptyLabel = input('All');
 
   private readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
+  private readonly trigger = viewChild(MatAutocompleteTrigger);
   private readonly query = signal('');
   protected readonly disabled = signal(false);
   /** Bumped on every control change so the displayed text re-syncs. */
@@ -119,11 +120,23 @@ export class UiSelect {
     ctrl.setValue(e.option.value);
     ctrl.markAsDirty();
     const el = this.inputEl()?.nativeElement;
-    if (el) el.value = this.labelOf(e.option.value);
+    if (!el) return;
+    el.value = this.labelOf(e.option.value);
+    // Show the chosen name from its start, not highlighted: the box refocuses after a pick,
+    // which selected the whole text and scrolled long names to their end.
+    setTimeout(() => { el.setSelectionRange(0, 0); el.scrollLeft = 0; });
   }
 
+  /** Pressing an option takes focus off the box before its click arrives. Resetting the search
+   *  here would put the full list back under the pointer, and the click would land on another
+   *  row or none, so while the list is open the reset waits for it to close. */
   protected onBlur(): void {
     this.control().markAsTouched();
+    if (!this.trigger()?.panelOpen) this.restoreText();
+  }
+
+  /** Shows the chosen option's label again and ends the search. */
+  protected restoreText(): void {
     const el = this.inputEl()?.nativeElement;
     if (el) el.value = this.labelOf(this.control().value);
     this.query.set('');

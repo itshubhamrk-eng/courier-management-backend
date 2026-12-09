@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { MatAutocompleteModule } from '@angular/material/autocomplete';
+import { FormControl } from '@angular/forms';
+import { MatAutocompleteModule, MatAutocompleteSelectedEvent, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { SelectOption } from '../ui-select/ui-select';
@@ -10,19 +10,20 @@ const MAX_VISIBLE_OPTIONS = 10;
 /** Labelled type-to-filter combobox over a FormControl — same {value,label} options shape
  *  as `UiSelect`, for fields with a long enough option list that scrolling a dropdown is
  *  slower than typing a few letters (e.g. Package Type in the item grid). The control's
- *  value is the option `value` (a string), not the typed label. */
+ *  value is the option `value` (a string), never the typed text: an unmatched entry snaps back
+ *  to the current choice when the box is left. Shows at most 10 matches. */
 @Component({
   selector: 'app-autocomplete',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatAutocompleteModule, MatFormFieldModule, MatInputModule],
+  imports: [MatAutocompleteModule, MatFormFieldModule, MatInputModule],
   template: `
     <label class="ac">
       @if (label()) { <span class="ac__label">{{ label() }}</span> }
       <mat-form-field appearance="outline" class="ac__field" subscriptSizing="dynamic">
-        <input #inputEl matInput [formControl]="control()" [placeholder]="placeholder()" [matAutocomplete]="auto"
-               (focus)="query.set('')" (input)="query.set(input($event))" />
-        <mat-autocomplete #auto="matAutocomplete" [displayWith]="displayWith" [panelWidth]="panelW()">
+        <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto" [disabled]="disabled()"
+               (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
+        <mat-autocomplete #auto="matAutocomplete" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
           @for (opt of filtered(); track opt.value) {
             <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
           }
@@ -55,6 +56,9 @@ export class UiAutocomplete {
   protected readonly panelW = computed(() => (this.panelWidth() || undefined) as unknown as string);
 
   protected readonly query = signal('');
+  protected readonly disabled = signal(false);
+  /** Bumped on every control change so the displayed text re-syncs. */
+  private readonly tick = signal(0);
 
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
@@ -63,31 +67,70 @@ export class UiAutocomplete {
     return matches.slice(0, MAX_VISIBLE_OPTIONS);
   });
 
-  protected readonly displayWith = (value: string | null): string =>
-    this.options().find((o) => o.value === value)?.label ?? '';
-
   private readonly inputEl = viewChild<ElementRef<HTMLInputElement>>('inputEl');
+  private readonly trigger = viewChild(MatAutocompleteTrigger);
 
-  /**
-   * `MatAutocompleteTrigger`'s own `writeValue` re-renders the input's text from
-   * `displayWith` on every control value change — except when that change comes from a
-   * program setting the control *before* this component's `options` have propagated down
-   * as an input signal, which leaves the field blank forever despite holding a real value
-   * underneath (`ShipmentCreate`'s package-type default hit this). Subscribing directly
-   * covers that case: it re-applies `displayWith` against whatever `options` holds *now*,
-   * independent of when the value was set relative to the options load.
-   */
+  private labelOf(value: unknown): string {
+    return this.options().find((o) => o.value === value)?.label ?? '';
+  }
+
+  /** The control only ever holds an option's value: typing searches, picking sets it. The text
+   *  is re-rendered from the control and options, which often arrive after the value. */
   constructor() {
     effect((onCleanup) => {
-      const el = this.inputEl()?.nativeElement;
       const ctrl = this.control();
-      if (!el) return;
-      const sync = () => { if (document.activeElement !== el) el.value = this.displayWith(ctrl.value); };
-      sync();
-      const sub = ctrl.valueChanges.subscribe(sync);
-      onCleanup(() => sub.unsubscribe());
+      this.disabled.set(ctrl.disabled);
+      const subs = [
+        ctrl.valueChanges.subscribe(() => this.tick.update((n) => n + 1)),
+        ctrl.statusChanges.subscribe(() => this.disabled.set(ctrl.disabled))
+      ];
+      onCleanup(() => subs.forEach((x) => x.unsubscribe()));
+    });
+    effect(() => {
+      this.tick(); this.options();
+      const el = this.inputEl()?.nativeElement;
+      if (el && document.activeElement !== el) el.value = this.labelOf(this.control().value);
     });
   }
 
-  protected input(e: Event): string { return (e.target as HTMLInputElement).value; }
+  protected onFocus(): void {
+    this.query.set('');
+    this.inputEl()?.nativeElement.select();
+  }
+
+  protected onType(e: Event): void {
+    const text = (e.target as HTMLInputElement).value;
+    this.query.set(text);
+    // Clearing the text clears the choice.
+    if (!text && this.control().value != null && this.control().value !== '') {
+      this.control().setValue(null);
+      this.control().markAsDirty();
+    }
+  }
+
+  protected onPick(e: MatAutocompleteSelectedEvent): void {
+    const ctrl = this.control();
+    ctrl.setValue(e.option.value);
+    ctrl.markAsDirty();
+    const el = this.inputEl()?.nativeElement;
+    if (!el) return;
+    el.value = this.labelOf(e.option.value);
+    // Show the chosen name from its start, not highlighted: the box refocuses after a pick,
+    // which selected the whole text and scrolled long names to their end.
+    setTimeout(() => { el.setSelectionRange(0, 0); el.scrollLeft = 0; });
+  }
+
+  /** Pressing an option takes focus off the box before its click arrives, so while the list is
+   *  open the text is reset when it closes instead. */
+  protected onBlur(): void {
+    this.control().markAsTouched();
+    if (!this.trigger()?.panelOpen) this.restoreText();
+  }
+
+  /** Shows the chosen option's label again and ends the search. */
+  protected restoreText(): void {
+    const el = this.inputEl()?.nativeElement;
+    if (el) el.value = this.labelOf(this.control().value);
+    this.query.set('');
+  }
 }
