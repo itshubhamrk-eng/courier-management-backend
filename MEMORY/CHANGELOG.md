@@ -6,6 +6,22 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Stay signed in after a reload (no migration)
+
+- `authGuard` sent the user to /login whenever the 15-minute access token had expired, even with a valid 7-day refresh token. Clicks inside the app already renewed through the 401 interceptor, so this hit only a reload, a new tab or a bookmark. The guard now renews through `TokenRefreshService` first and goes to /login (keeping `returnUrl`) only if that fails. New `AuthService.reloadFromTokens()`. The 2-hour idle sign-out is unchanged.
+- Test: `core/guards/auth.guard.spec.ts`.
+
+## 2026-12-09 - Search boxes: picking a searched option works (no migration)
+
+- `app-select` (single) cleared the search when focus left the box. Pressing an option moves focus first, so the full list came back under the pointer and the click landed on another row or none. The search now resets when the option list closes.
+- `app-autocomplete` saved every typed letter as the field's value, so pages reacted on each key (Manifest Creation reloaded and cleared its shipment list) and half-typed text could be submitted. It now works like `app-select`: typing only searches, picking sets the value, unmatched text snaps back on leaving the box, and clearing the text clears the choice.
+- After a pick, both boxes left the whole name highlighted and scrolled long names to their end, hiding the start. The name now shows from its start, not highlighted.
+- Tests: `ui-select.spec.ts`, `ui-autocomplete.spec.ts`.
+
+## 2026-12-09 - POD Review: "Uploaded" list (no migration)
+
+- `/movement/pod-review`: new "Uploaded" button lists every shipment with a POD photo in one table, whatever its review status, including ones not delivered yet or returned (`GET /pod/delivered?podStatus=UPLOADED`). The photo is now the column after the shipment no. (it was off-screen at 1440px), larger and labelled "View POD"; it opens the pop-up. From/to, dates and status/score share cells so the table fits. Backend restart needed.
+
 ## 2026-12-09 - Hub Manifest Creation in the DRS layout (migration V163)
 
 - `/hub-operations/load-sheet` is a new page, `HubManifest`: scan box and the hub's stock on the left; branch/hub or vendor (one is required, choosing one clears the other), driver, vehicle (with Add vehicle and hire charge) on the right. Create does not dispatch. Other branches and Hub > Sorting keep `LoadingSheet`.

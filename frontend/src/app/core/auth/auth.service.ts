@@ -119,6 +119,11 @@ export class AuthService {
     this._user.set(this.hydrate());
   }
 
+  /** Rebuilds the signed-in user from the stored tokens, after a silent refresh. */
+  reloadFromTokens(): void {
+    this._user.set(this.hydrate());
+  }
+
   hasAnyRole(roles: string[]): boolean {
     if (roles.length === 0) return true;
     const held = new Set(this.roles());
