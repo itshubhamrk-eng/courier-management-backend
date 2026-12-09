@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Branch wallet Recharge button back for branch logins (migration V167)
+
+- Live: branch (CP) managers saw Branch Wallet but no Recharge button. The old role-menu save (fixed in 2883fec) kept only create/read/update/delete of each module it touched, soft-deleting WALLET_RECHARGE / WALLET_SEARCH / WALLET_EXPORT; V165 had only given back the manifest codes.
+- V167 revives those soft-deleted rows for every role still holding WALLET_READ, and adds them to COMPANY_ADMIN / BRANCH_MANAGER / ACCOUNTS (their default set) where no row ever existed. The UPDATE uses a derived-table join (MySQL error 1093 otherwise).
+- Checked locally by soft-deleting Branch Manager's three codes first: V167 brought all three back. Users must sign out and in again, since permissions ride in the login token.
+
 ## 2026-12-09 - Consignment Booking for head office (migration V166)
 
 - New admin page Operations > Consignment Booking (`/shipments/consignment`, COMPANY_ADMIN), laid out like the old software's "Add New Consignment": General Information (Consignment No., inline Branch picker, Date, Service Type, Mode of Payment), Consignor / Consignee Details, From / Destination Pincode / Area / To, Items beside a Charges Summary, Invoice & Instructions (invoice/e-way bill, special instructions), Insurance (FOV), Save / Discard. A "Still needed: ..." line names the fields keeping Save disabled.
