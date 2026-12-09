@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Saving role menus no longer removes Dispatch (migration V165)
+
+- `RoleMenuServiceImpl` rewrote a role's permissions on save keeping only CREATE/READ/UPDATE/DELETE of every module it touched, so it soft-deleted MANIFEST_DISPATCH, MANIFEST_RECEIVE, *_SEARCH, *_PRINT, *_ASSIGN and the like. Manifest Finalization then answered "You do not have permission to perform this action". A save now only manages those four actions and keeps the rest; holding the `dispatch` menu grants MANIFEST_DISPATCH and `receive` grants MANIFEST_RECEIVE.
+- V165 gives MANIFEST_DISPATCH / MANIFEST_RECEIVE back to every role holding the matching menu (revives the soft-deleted row or inserts one). Other codes an earlier save removed are not restored: re-grant them on the Permissions screen.
+- Test: `RoleMenuServiceImplTest`. Checked live: ticking Manifest Finalization for a role granted MANIFEST_DISPATCH, and a later save kept it.
+
 ## 2026-12-09 - Sidebar follows menus assigned to a role (migration V164)
 
 - Menus assigned on the role menu screen only drove the sidebar for custom roles. A built-in role (Branch Manager, Hub Manager, ...) kept the authored `roles` rules in navigation.config.ts, so its sidebar differed from what was ticked. Now any role with menus assigned shows exactly those menus; a built-in role with none assigned keeps the built-in rules; Company/Super/Platform Admin are never narrowed.

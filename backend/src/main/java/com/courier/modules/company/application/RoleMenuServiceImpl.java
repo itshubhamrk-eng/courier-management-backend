@@ -32,14 +32,25 @@ import java.util.stream.Collectors;
 
 /**
  * Stores a role's menus in {@code role_menu}. Saving also syncs the role's module permissions:
- * every ticked action grants {@code <MODULE>_<ACTION>}, and a module's permission is removed
- * only when no remaining ticked menu of the role needs it. Modules the role never had a menu
- * for are never touched, so permissions with no menu (e.g. {@code ROLE_UPDATE}) survive.
+ * every ticked action grants {@code <MODULE>_<ACTION>}, and a module's create/read/update/delete
+ * permission is removed only when no remaining ticked menu of the role needs it. Only those four
+ * actions are managed here: a module's other permissions (e.g. {@code MANIFEST_DISPATCH},
+ * {@code MANIFEST_RECEIVE}, {@code SHIPMENT_SEARCH}) have no tick on this screen and are always
+ * kept, and modules the role never had a menu for are never touched.
  */
 @Service
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('" + Roles.COMPANY_ADMIN + "')")
 public class RoleMenuServiceImpl implements RoleMenuService {
+
+    /** The actions this screen ticks; the only ones a save may take away. */
+    private static final Set<String> MANAGED_ACTIONS = Set.of("CREATE", "READ", "UPDATE", "DELETE");
+
+    /** A page whose main action is not create/read/update/delete: holding the menu grants it,
+     *  or the page opens and its button answers "You do not have permission". */
+    private static final Map<String, List<String>> MENU_ACTION_CODES = Map.of(
+            "dispatch", List.of("MANIFEST_DISPATCH"),
+            "receive", List.of("MANIFEST_RECEIVE"));
 
     private final CompanyRoleRepository roleRepository;
     private final RoleMenuRepository roleMenuRepository;
@@ -125,6 +136,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
             if (item.canRead()) wanted.add(module + "_READ");
             if (item.canUpdate()) wanted.add(module + "_UPDATE");
             if (item.canDelete()) wanted.add(module + "_DELETE");
+            wanted.addAll(MENU_ACTION_CODES.getOrDefault(menus.get(item.menuItemId()).getCode(), List.of()));
         });
         // Only codes the catalogue really has: a module may lack e.g. a DELETE action.
         Set<String> needed = permissionRepository.findAllByPermissionCodeIn(wanted).stream()
@@ -133,7 +145,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
 
         Set<String> finalCodes = rolePermissionRepository.findAllByRoleIdOrderByPermissionCodeAsc(roleId).stream()
                 .map(RolePermission::getPermissionCode)
-                .filter(code -> !touchedModules.contains(moduleOf(code)))
+                .filter(code -> !touchedModules.contains(moduleOf(code)) || !MANAGED_ACTIONS.contains(actionOf(code)))
                 .collect(Collectors.toCollection(TreeSet::new));
         finalCodes.addAll(needed);
 
@@ -144,6 +156,12 @@ public class RoleMenuServiceImpl implements RoleMenuService {
     private static String moduleOf(String permissionCode) {
         int cut = permissionCode.lastIndexOf('_');
         return cut < 0 ? permissionCode : permissionCode.substring(0, cut);
+    }
+
+    /** {@code MANIFEST_DISPATCH} -> {@code DISPATCH}. */
+    private static String actionOf(String permissionCode) {
+        int cut = permissionCode.lastIndexOf('_');
+        return cut < 0 ? "" : permissionCode.substring(cut + 1);
     }
 
     private static RoleMenuItem toItem(RoleMenu row) {

@@ -62,6 +62,10 @@ class RoleMenuServiceImplTest {
     private Permission notifRead;
     private Permission notifCreate;
     private Permission shipmentRead;
+    private Permission notifExport;
+    private Permission manifestRead;
+    private Permission manifestDispatch;
+    private MenuItem dispatch;
     private final List<RoleMenu> stored = new ArrayList<>();
     private final List<RolePermission> held = new ArrayList<>();
 
@@ -79,18 +83,22 @@ class RoleMenuServiceImplTest {
         tickets = menu("support-tickets", PermissionModule.NOTIFICATION);
         communication = menu("communication-logs", PermissionModule.NOTIFICATION);
         group = menu("support", null);
+        dispatch = menu("dispatch", PermissionModule.MANIFEST);
         when(menuItemRepository.findAllById(any())).thenAnswer(i -> {
             Collection<UUID> ids = i.getArgument(0);
-            return List.of(tickets, communication, group).stream()
+            return List.of(tickets, communication, group, dispatch).stream()
                     .filter(m -> ids.contains(m.getId())).toList();
         });
 
         notifRead = permission(PermissionModule.NOTIFICATION, PermissionAction.READ);
         notifCreate = permission(PermissionModule.NOTIFICATION, PermissionAction.CREATE);
         shipmentRead = permission(PermissionModule.SHIPMENT, PermissionAction.READ);
+        notifExport = permission(PermissionModule.NOTIFICATION, PermissionAction.EXPORT);
+        manifestRead = permission(PermissionModule.MANIFEST, PermissionAction.READ);
+        manifestDispatch = permission(PermissionModule.MANIFEST, PermissionAction.DISPATCH);
         when(permissionRepository.findAllByPermissionCodeIn(any())).thenAnswer(i -> {
             Collection<String> codes = i.getArgument(0);
-            return List.of(notifRead, notifCreate, shipmentRead).stream()
+            return List.of(notifRead, notifCreate, shipmentRead, notifExport, manifestRead, manifestDispatch).stream()
                     .filter(p -> codes.contains(p.getPermissionCode())).toList();
         });
 
@@ -156,6 +164,26 @@ class RoleMenuServiceImplTest {
         service.replace(role.getId(), List.of());
 
         assertThat(finalCodes()).containsExactly("SHIPMENT_READ");
+    }
+
+    @Test
+    void replace_keepsPermissionsThisScreenHasNoTickFor() {
+        // Saving used to drop e.g. MANIFEST_DISPATCH, and Manifest Finalization then answered
+        // "You do not have permission".
+        stored(communication, true, false, false, false);
+        held.add(RolePermission.grant(role.getId(), notifRead));
+        held.add(RolePermission.grant(role.getId(), notifExport));
+
+        service.replace(role.getId(), List.of());
+
+        assertThat(finalCodes()).containsExactly("NOTIFICATION_EXPORT");
+    }
+
+    @Test
+    void replace_grantsDispatchWithTheManifestFinalizationMenu() {
+        service.replace(role.getId(), List.of(item(dispatch, true, false, false, false)));
+
+        assertThat(finalCodes()).contains("MANIFEST_READ", "MANIFEST_DISPATCH");
     }
 
     @Test
