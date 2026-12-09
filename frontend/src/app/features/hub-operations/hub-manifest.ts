@@ -186,7 +186,7 @@ import { HubOperationsService } from './hub-operations.service';
     .tbl tbody td { padding:10px 12px; border-top:1px solid var(--surface-border); border-bottom:0; }
     .tbl tbody tr { cursor:pointer; }
     .tbl tbody tr:hover { background:var(--surface-muted); }
-    .tbl tbody tr.on { background:color-mix(in srgb, var(--brand-600) 8%, var(--surface)); }
+    .tbl tbody tr.on { background:var(--surface-muted); background:color-mix(in srgb, var(--brand-600) 8%, var(--surface)); }
     .tbl tbody tr.active { box-shadow:inset 0 0 0 2px var(--brand-600); }
     .tbl .tbl--right { text-align:right; font-variant-numeric:tabular-nums; }
     .tbl__check { width:20px; }

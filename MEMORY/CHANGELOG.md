@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-09 - Option lists see-through on old Chrome (no migration)
+
+- On Windows 7 (Chrome 109 at most) search-box option lists, menus and dialogs were see-through, so the form behind showed through the list. Material 3 emitted every color through CSS `light-dark()`, which needs Chrome 123+. `styles.scss` now emits the Material theme twice with plain colors (`theme-type: light` on `html`, `theme-type: dark` on `html[data-theme='dark']`); the built CSS has no `light-dark()` left.
+- The few app `color-mix()` tints (Chrome 111+) got a plain fallback first: scanned-row highlight on DRS and hub Manifest Creation, POD bulk-upload chips.
+- Material's own state colors (hover, ripple, disabled buttons/checkboxes/menus: 39 tokens) are `color-mix()` fallbacks too. `src/theme/_legacy-material-colors.scss` sets them as plain rgba for light and dark; it is generated from a production build by `frontend/scripts/gen-legacy-material-colors.py` and must be regenerated after a Material upgrade or palette change.
+- Checked: built CSS/JS has no `light-dark()`, no unguarded `color-mix()` outside ApexCharts' own runtime opacity helper, and no JS built-ins newer than Chrome 109 (toSorted, Object.groupBy, Promise.withResolvers, Set methods). Booking Service Type list and Manifest Finalization Vehicle list are solid in dark mode.
+
 ## 2026-12-09 - Saving role menus no longer removes Dispatch (migration V165)
 
 - `RoleMenuServiceImpl` rewrote a role's permissions on save keeping only CREATE/READ/UPDATE/DELETE of every module it touched, so it soft-deleted MANIFEST_DISPATCH, MANIFEST_RECEIVE, *_SEARCH, *_PRINT, *_ASSIGN and the like. Manifest Finalization then answered "You do not have permission to perform this action". A save now only manages those four actions and keeps the rest; holding the `dispatch` menu grants MANIFEST_DISPATCH and `receive` grants MANIFEST_RECEIVE.

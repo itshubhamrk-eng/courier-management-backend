@@ -120,9 +120,9 @@ import { PinIllustration } from '@shared/components/illustrations/pin-illustrati
     .tbl__msg { color:var(--content-muted); font-size:15px; max-width:280px; white-space:normal; }
     .tbl__wrap { overflow-x:auto; }
     .chip { display:inline-block; padding:2px 10px; border-radius:999px; font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.02em; }
-    .chip--matched { background:color-mix(in srgb, var(--success) 15%, transparent); color:var(--success); }
-    .chip--no_match, .chip--error { background:color-mix(in srgb, var(--danger) 15%, transparent); color:var(--danger); }
-    .chip--ambiguous, .chip--invalid_status { background:color-mix(in srgb, var(--warning) 18%, transparent); color:var(--warning); }
+    .chip--matched { background:var(--surface-muted); background:color-mix(in srgb, var(--success) 15%, transparent); color:var(--success); }
+    .chip--no_match, .chip--error { background:var(--surface-muted); background:color-mix(in srgb, var(--danger) 15%, transparent); color:var(--danger); }
+    .chip--ambiguous, .chip--invalid_status { background:var(--surface-muted); background:color-mix(in srgb, var(--warning) 18%, transparent); color:var(--warning); }
   `]
 })
 export class PodBulkUpload {

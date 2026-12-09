@@ -188,7 +188,7 @@ import { ALL_ROWS } from '@core/models/page.model';
     .tbl tbody td { padding:10px 12px; border-top:1px solid var(--surface-border); border-bottom:0; }
     .tbl tbody tr { cursor:pointer; }
     .tbl tbody tr:hover { background:var(--surface-muted); }
-    .tbl tbody tr.on { background:color-mix(in srgb, var(--brand-600) 8%, var(--surface)); }
+    .tbl tbody tr.on { background:var(--surface-muted); background:color-mix(in srgb, var(--brand-600) 8%, var(--surface)); }
     .tbl tbody tr.active { box-shadow:inset 0 0 0 2px var(--brand-600); }
     .tbl .tbl--right { text-align:right; font-variant-numeric:tabular-nums; }
     .tbl__check { width:20px; }
@@ -205,7 +205,7 @@ import { ALL_ROWS } from '@core/models/page.model';
     .wide { display:block; }
     .wide ::ng-deep .app-btn { width:100%; height:50px; justify-content:center; }
     .ol { display:flex; flex-direction:column; gap:8px; max-height:240px; overflow:auto; font:500 16px var(--font-sans); }
-    .ok { color:color-mix(in srgb, var(--success) 70%, var(--content-fg)); }
+    .ok { color:var(--success); color:color-mix(in srgb, var(--success) 70%, var(--content-fg)); }
     .bad { color:var(--danger); }
     .mono { font:600 16px var(--font-mono, ui-monospace, monospace); color:var(--content-fg); }
   `]

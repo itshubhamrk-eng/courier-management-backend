@@ -1,25 +1,30 @@
 @use 'tokens';
 @use 'typography';
+@use 'legacy-material-colors';
 // Angular Material 3 — must be a @use, so it sits with the others before any rules.
 @use '@angular/material' as mat;
 
 @tailwind components;
 @tailwind utilities;
 
+// Material's colors are emitted as plain values per theme, not through CSS light-dark():
+// that function needs Chrome 123+, and on older browsers (e.g. Chrome 109, the last on
+// Windows 7) every Material color was dropped, so option lists, menus and dialogs came out
+// see-through over the page. ThemeService always stamps [data-theme] on <html>.
 html {
-  color-scheme: light dark;
+  color-scheme: light;
   @include mat.theme((
-    color: (primary: mat.$red-palette, tertiary: mat.$orange-palette),
+    color: (primary: mat.$red-palette, tertiary: mat.$orange-palette, theme-type: light),
     typography: Inter,
     density: -1
   ));
 }
-// Material's M3 tokens resolve via CSS light-dark(), which follows this
-// property. Pin it to our own [data-theme] toggle (set by ThemeService) so
-// unstyled Material surfaces — e.g. the mat-menu panel — match the app's
-// theme instead of the OS's prefers-color-scheme.
-html[data-theme='light'] { color-scheme: light; }
-html[data-theme='dark'] { color-scheme: dark; }
+html[data-theme='dark'] {
+  color-scheme: dark;
+  @include mat.theme((
+    color: (primary: mat.$red-palette, tertiary: mat.$orange-palette, theme-type: dark)
+  ));
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
