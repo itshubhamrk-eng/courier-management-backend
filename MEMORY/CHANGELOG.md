@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-10 - Import a firm's locations as TBB customers (Customers > Import Locations)
+
+- New Customers page button "Import Locations" (COMPANY_ADMIN): upload the firm's own address sheet, enter company name, code prefix, one shared mobile, payment mode (default TBB/CREDIT, monthly). Preview first, then Import. Each row becomes a BUSINESS customer `{PREFIX}-{code}`, named `{Company} - {code} {City}`, billing address from the row.
+- `POST /customers/import/preview` and `/customers/import` (multipart), `CustomerExcelImportService`. Columns found by header text (code, Address, Pin Code required; GSTIN, City, State, Mobile, Contact Person, Email optional). Every sheet read; a later sheet replaces an earlier one for the same code ("Replaces Sheet1 #48"). Pin code cleaned of stray characters ("641002,"). Address naming a different pincode than the column is flagged in the note, column used. Code already on file is skipped, so a re-run adds only what is missing. Each row commits on its own.
+- Mobile rule relaxed: BUSINESS customers of the same PAN (PAN field, else GSTIN chars 3-12) may share a mobile. Anyone else still needs a unique mobile. `findByCompanyIdAndMobile` returns the earliest customer on a shared number.
+- Checked locally with WELMADE PAN INDIA ADDRESS (1).xlsx: 107 locations, 107 created, 0 errors; 2717 taken from OUR LOCATION (Pimpri); pin flags on 2717 (address 411018 vs 411026) and 2303 (462016 vs 462022). No migration.
+
 ## 2026-12-10 - Booking no longer loops on a stale released shipment number
 
 - Live: every booking at CP-SGMNR failed with `Duplicate entry ... CP-SGMNR-000012 for key uk_shipments_company_number`. `released_shipment_numbers` still held serial 12 although 000012 was re-issued (BOOKED). `take()` hands the serial out inside the booking transaction; the insert failed, the rollback undid the pool DELETE, so the same serial came back on every attempt.

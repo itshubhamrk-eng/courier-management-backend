@@ -5,7 +5,7 @@ import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
   Customer, CustomerAddress, CustomerResponse, CreateCustomerRequest, UpdateCustomerRequest,
-  CreateCustomerAddressRequest, UpdateCustomerAddressRequest
+  CreateCustomerAddressRequest, UpdateCustomerAddressRequest, CustomerImportOptions, CustomerImportSummary
 } from '@core/models/customer.model';
 import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 
@@ -33,6 +33,26 @@ export class CustomerService {
 
   // ---- writes -----------------------------------------------------------------
   create(body: CreateCustomerRequest) { return this.api.post<CustomerResponse>(API.customers, body); }
+
+  // ---- location import (one firm's depots -> TBB customers) -------------------
+  previewImport(file: File, options: CustomerImportOptions) {
+    return this.api.post<CustomerImportSummary>(API.customersImportPreview, this.importBody(file, options));
+  }
+
+  commitImport(file: File, options: CustomerImportOptions) {
+    return this.api.post<CustomerImportSummary>(API.customersImport, this.importBody(file, options));
+  }
+
+  private importBody(file: File, o: CustomerImportOptions): FormData {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('companyName', o.companyName);
+    body.append('codePrefix', o.codePrefix);
+    body.append('mobile', o.mobile);
+    body.append('paymentMode', o.paymentMode);
+    body.append('billingFrequency', o.billingFrequency);
+    return body;
+  }
   update(id: string, body: UpdateCustomerRequest) {
     return this.api.put<CustomerResponse>(`${API.customers}/${id}`, body);
   }

@@ -25,8 +25,14 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>,
 
     /** Exact match, not the {@code search} LIKE — used to find-or-create a customer by the
      *  number typed at booking, so a repeat customer is reused rather than duplicated. */
-    @Query("select c from Customer c where c.companyId = :companyId and c.mobile = :mobile")
-    Optional<Customer> findByCompanyIdAndMobile(@Param("companyId") UUID companyId, @Param("mobile") String mobile);
+    @Query("select c from Customer c where c.companyId = :companyId and c.mobile = :mobile order by c.createdAt asc")
+    java.util.List<Customer> findAllByCompanyIdAndMobile(@Param("companyId") UUID companyId, @Param("mobile") String mobile);
+
+    /** The earliest customer on this number. Usually the only one, but the depots of one
+     *  business (same PAN) may share a number — see {@link #isMobileTakenOutsidePan}. */
+    default Optional<Customer> findByCompanyIdAndMobile(UUID companyId, String mobile) {
+        return findAllByCompanyIdAndMobile(companyId, mobile).stream().findFirst();
+    }
 
     long countByCompanyId(UUID companyId);
 
@@ -41,6 +47,17 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>,
      */
     default boolean isMobileTaken(UUID companyId, String mobile, UUID excludeId) {
         return countByMobile(TimeOrderedUuid.toBytes(companyId), mobile,
+                excludeId == null ? null : TimeOrderedUuid.toBytes(excludeId)) > 0;
+    }
+
+    /**
+     * Mobile check for a business customer with PAN {@code pan}: the depots/branches of one
+     * business (e.g. 100 Welmade depots, one GSTIN per state but the same PAN) may share one
+     * contact number. Taken only when some other customer on the number is not a business
+     * customer of that same PAN.
+     */
+    default boolean isMobileTakenOutsidePan(UUID companyId, String mobile, String pan, UUID excludeId) {
+        return countByMobileOutsidePan(TimeOrderedUuid.toBytes(companyId), mobile, pan,
                 excludeId == null ? null : TimeOrderedUuid.toBytes(excludeId)) > 0;
     }
 
@@ -61,4 +78,17 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>,
     long countByMobile(@Param("companyId") byte[] companyId,
                        @Param("mobile") String mobile,
                        @Param("excludeId") byte[] excludeId);
+
+    /** PAN of a customer = its PAN field, else characters 3-12 of its GSTIN. */
+    @Query(value = """
+            SELECT COUNT(*) FROM customers
+            WHERE company_id = :companyId AND mobile = :mobile AND deleted = FALSE
+              AND (:excludeId IS NULL OR id <> :excludeId)
+              AND (customer_type <> 'BUSINESS'
+                   OR COALESCE(NULLIF(pan_number, ''), SUBSTRING(gst_number, 3, 10), '') <> :pan)
+            """, nativeQuery = true)
+    long countByMobileOutsidePan(@Param("companyId") byte[] companyId,
+                                 @Param("mobile") String mobile,
+                                 @Param("pan") String pan,
+                                 @Param("excludeId") byte[] excludeId);
 }

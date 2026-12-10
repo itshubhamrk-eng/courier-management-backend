@@ -19,6 +19,35 @@ export const ADDRESS_TYPES: AddressType[] = ['HOME', 'OFFICE', 'WAREHOUSE'];
 export const ADDRESS_USAGES: AddressUsage[] = ['PICKUP', 'DELIVERY', 'BOTH'];
 export const CUSTOMER_PAYMENT_MODES: CustomerPaymentMode[] = ['CREDIT', 'PAID', 'TOPAY'];
 export const BILLING_FREQUENCIES: BillingFrequency[] = ['WEEKLY', 'FIFTEEN_DAYS', 'MONTHLY'];
+
+/** Shared settings of a location import (POST /customers/import). */
+export interface CustomerImportOptions {
+  companyName: string;
+  codePrefix: string;
+  mobile: string;
+  paymentMode: CustomerPaymentMode;
+  billingFrequency: BillingFrequency;
+}
+
+export interface CustomerImportRowResult {
+  source: string;
+  locationCode: string;
+  customerCode: string;
+  customerName: string;
+  city: string;
+  pincode: string;
+  outcome: 'WOULD_CREATE' | 'CREATED' | 'SKIPPED' | 'ERROR';
+  message: string | null;
+}
+
+export interface CustomerImportSummary {
+  dryRun: boolean;
+  totalLocations: number;
+  succeeded: number;
+  skipped: number;
+  failed: number;
+  rows: CustomerImportRowResult[];
+}
 export const BILLING_FREQUENCY_LABELS: Record<BillingFrequency, string> = {
   WEEKLY: 'Weekly', FIFTEEN_DAYS: '15 Days', MONTHLY: 'Monthly'
 };

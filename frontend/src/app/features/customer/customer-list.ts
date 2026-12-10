@@ -16,6 +16,8 @@ import { CustomerFilter } from './components/customer-filter';
 import { CustomerService } from './customer.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { MatDialog } from '@angular/material/dialog';
+import { CustomerImportDialog } from './components/customer-import-dialog';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -40,6 +42,7 @@ const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
           <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (can().importLocations) { <app-button variant="stroked" icon="upload_file" (pressed)="importLocations()">Import Locations</app-button> }
           @if (can().create) { <app-button icon="add" (pressed)="create()">New Customer</app-button> }
         </div>
       </header>
@@ -66,6 +69,7 @@ export class CustomerList implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
   /** Set by the TBB Customer menu route: the list is pinned to BUSINESS customers. */
   protected readonly businessOnly = !!inject(ActivatedRoute).snapshot.data['businessOnly'];
 
@@ -82,6 +86,8 @@ export class CustomerList implements OnInit {
 
   readonly can = computed(() => ({
     create: this.perms.canAccess({ roles: WRITERS, permissions: ['CUSTOMER_CREATE'] }),
+    // The import endpoint is COMPANY_ADMIN-only (one firm's whole location list at once).
+    importLocations: this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] }),
     update: this.perms.canAccess({ roles: WRITERS, permissions: ['CUSTOMER_UPDATE'] }),
     lifecycle: this.perms.canAccess({ roles: LIFECYCLE, permissions: ['CUSTOMER_ACTIVATE', 'CUSTOMER_DEACTIVATE'] })
   }));
@@ -111,6 +117,12 @@ export class CustomerList implements OnInit {
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => this.loading.set(false)
     });
+  }
+
+  /** One firm's depots/branches from its address sheet, each a separate TBB customer. */
+  importLocations(): void {
+    this.dialog.open(CustomerImportDialog, { autoFocus: false, panelClass: 'app-dialog', width: '920px', maxWidth: '95vw' })
+      .afterClosed().subscribe((changed) => { if (changed) this.load(); });
   }
 
   onSearch(t: string) { this.query = { ...this.query, search: t || undefined, page: 0 }; this.load(); }

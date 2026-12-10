@@ -10,6 +10,11 @@ import com.courier.modules.customer.api.dto.UpdateCustomerAddressRequest;
 import com.courier.modules.customer.api.dto.UpdateCustomerRequest;
 import com.courier.modules.customer.application.CustomerAddressService;
 import com.courier.modules.customer.application.CustomerService;
+import com.courier.modules.customer.application.CustomerExcelImportService;
+import com.courier.modules.customer.application.command.CustomerImportOptions;
+import com.courier.modules.customer.api.dto.CustomerImportSummaryResponse;
+import com.courier.modules.customer.domain.BillingFrequency;
+import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.Customer;
 import com.courier.modules.customer.domain.CustomerAddress;
 import com.courier.shared.api.ApiResponse;
@@ -28,6 +33,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +43,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -75,6 +83,43 @@ public class CustomerController {
     private final CustomerService customerService;
     private final CustomerAddressService addressService;
     private final CustomerMapper mapper;
+    private final CustomerExcelImportService importService;
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview a location import", description = "`COMPANY_ADMIN`. Reads a business's "
+            + "location sheet (columns found by header: a code column such as 'Depot Code', Address and "
+            + "Pin Code required; GSTIN, City, State, Mobile, Contact Person, Email optional), every "
+            + "sheet in the workbook, a later sheet replacing an earlier one for the same code. Each "
+            + "location would become a BUSINESS (TBB) customer '{companyName} - {code} {city}' with "
+            + "code '{codePrefix}-{code}'. Writes nothing: rows are WOULD_CREATE, SKIPPED (code exists) or ERROR.")
+    public ApiResponse<CustomerImportSummaryResponse> previewImport(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("companyName") String companyName,
+            @RequestParam("codePrefix") String codePrefix,
+            @RequestParam(value = "mobile", required = false) String mobile,
+            @RequestParam(value = "paymentMode", required = false) CustomerPaymentMode paymentMode,
+            @RequestParam(value = "billingFrequency", required = false) BillingFrequency billingFrequency) {
+        return ApiResponse.success(importService.preview(file,
+                new CustomerImportOptions(companyName, codePrefix, mobile, paymentMode, billingFrequency)),
+                "Import preview ready");
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import locations as customers", description = "`COMPANY_ADMIN`. Same as the "
+            + "preview, but creates each customer. The locations may share one mobile (same PAN). "
+            + "Each row commits on its own; a code already on file is skipped, so a re-run only adds what is missing.")
+    public ApiResponse<CustomerImportSummaryResponse> commitImport(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("companyName") String companyName,
+            @RequestParam("codePrefix") String codePrefix,
+            @RequestParam(value = "mobile", required = false) String mobile,
+            @RequestParam(value = "paymentMode", required = false) CustomerPaymentMode paymentMode,
+            @RequestParam(value = "billingFrequency", required = false) BillingFrequency billingFrequency) {
+        CustomerImportSummaryResponse result = importService.commit(file,
+                new CustomerImportOptions(companyName, codePrefix, mobile, paymentMode, billingFrequency));
+        return ApiResponse.success(result, "Import complete: %d created, %d skipped, %d failed"
+                .formatted(result.succeeded(), result.skipped(), result.failed()));
+    }
 
     @PostMapping
     @Operation(summary = "Create a customer",

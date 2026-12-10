@@ -31,6 +31,8 @@ export const API = {
   userMenuPermissions: (userId: string) => `/users/${userId}/menu-permissions`,
   branches: '/branches',
   customers: '/customers',
+  customersImportPreview: '/customers/import/preview',
+  customersImport: '/customers/import',
   /** TBB Customer pricing: a customer's zones (districts/cities) and per-zone rate cards. */
   pricingZones: '/pricing-zones',
   /** MSRTC bus depot / station master. */

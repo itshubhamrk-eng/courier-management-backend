@@ -70,7 +70,8 @@ public class CustomerServiceImpl implements CustomerService {
         } else {
             requireCodeAvailable(companyId, code, null);
         }
-        requireMobileAvailable(companyId, trimOrNull(command.mobile()), null);
+        requireMobileAvailable(companyId, trimOrNull(command.mobile()), null,
+                businessPan(command.customerType(), command.gstNumber(), command.panNumber()));
 
         Customer customer = Customer.builder()
                 .customerCode(code)
@@ -167,7 +168,8 @@ public class CustomerServiceImpl implements CustomerService {
         requireCurrentVersion(customer, command.expectedVersion());
 
         String mobile = trimOrNull(command.mobile());
-        requireMobileAvailable(companyId, mobile, id);
+        requireMobileAvailable(companyId, mobile, id,
+                businessPan(command.customerType(), command.gstNumber(), command.panNumber()));
 
         Map<String, Object> before = snapshot(customer);
 
@@ -268,10 +270,34 @@ public class CustomerServiceImpl implements CustomerService {
         }
     }
 
-    private void requireMobileAvailable(UUID companyId, String mobile, UUID excludeId) {
-        if (mobile != null && repository.isMobileTaken(companyId, mobile, excludeId)) {
+    /**
+     * Mobile is unique within the company, except that business (TBB) customers of one PAN —
+     * the depots of one firm — may share a number. {@code pan} is null for anyone else.
+     */
+    private void requireMobileAvailable(UUID companyId, String mobile, UUID excludeId, String pan) {
+        if (mobile == null) {
+            return;
+        }
+        boolean taken = pan == null
+                ? repository.isMobileTaken(companyId, mobile, excludeId)
+                : repository.isMobileTakenOutsidePan(companyId, mobile, pan, excludeId);
+        if (taken) {
             throw new DuplicateResourceException(ENTITY, "mobile", mobile);
         }
+    }
+
+    /** A business customer's PAN: its PAN field, else characters 3-12 of its GSTIN. */
+    static String businessPan(CustomerType type, String gstNumber, String panNumber) {
+        if (type != CustomerType.BUSINESS) {
+            return null;
+        }
+        if (panNumber != null && !panNumber.isBlank()) {
+            return panNumber.trim().toUpperCase();
+        }
+        if (gstNumber != null && gstNumber.trim().length() >= 12) {
+            return gstNumber.trim().toUpperCase().substring(2, 12);
+        }
+        return null;
     }
 
     private UUID requireCompany() {

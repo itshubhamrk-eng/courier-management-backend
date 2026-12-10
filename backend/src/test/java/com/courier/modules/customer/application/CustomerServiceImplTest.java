@@ -109,6 +109,35 @@ class CustomerServiceImplTest {
     }
 
     @Test
+    @DisplayName("TBB customers of one PAN (a firm's depots) may share a mobile")
+    void businessOfSamePanMayShareMobile() {
+        when(repository.isMobileTakenOutsidePan(COMPANY, "9876543210", "AAACW1588J", null)).thenReturn(false);
+
+        Customer created = service.create(command("WELMADE-2701", CustomerType.BUSINESS, "9876543210", "27AAACW1588J1ZY"));
+
+        assertThat(created.getMobile()).isEqualTo("9876543210");
+        verify(repository, never()).isMobileTaken(any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("a TBB customer cannot take a mobile used by anyone outside its PAN")
+    void businessMobileUsedOutsidePanRefused() {
+        when(repository.isMobileTakenOutsidePan(COMPANY, "9876543210", "AAACW1588J", null)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(command("WELMADE-2702", CustomerType.BUSINESS, "9876543210", "27AAACW1588J1ZY")))
+                .isInstanceOf(DuplicateResourceException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("the PAN is the PAN field, else characters 3-12 of the GSTIN")
+    void businessPanSource() {
+        assertThat(CustomerServiceImpl.businessPan(CustomerType.BUSINESS, "27AAACW1588J1ZY", null)).isEqualTo("AAACW1588J");
+        assertThat(CustomerServiceImpl.businessPan(CustomerType.BUSINESS, "27AAACW1588J1ZY", "abcde1234f")).isEqualTo("ABCDE1234F");
+        assertThat(CustomerServiceImpl.businessPan(CustomerType.INDIVIDUAL, "27AAACW1588J1ZY", null)).isNull();
+    }
+
+    @Test
     @DisplayName("a TBB customer without GST is refused")
     void businessWithoutGstRejected() {
         assertThatThrownBy(() -> service.create(command(null, CustomerType.BUSINESS, "9876543210", null)))
