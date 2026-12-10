@@ -47,7 +47,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
 
       <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No commission" emptyHint="No shipments booked in this month."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-r>
           <td><span class="branch">{{ branchLabel(r.bookingBranchId) }}</span></td>
           <td class="num">{{ r.shipmentCount }}</td>

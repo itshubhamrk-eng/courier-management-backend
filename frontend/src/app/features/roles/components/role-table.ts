@@ -25,7 +25,7 @@ export type RoleAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'clone' |
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No roles" emptyHint="Create your first role to get started."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
         <td><span class="mono">{{ r.roleCode }}</span></td>
         <td><div class="cs">{{ r.roleName }}</div></td>

@@ -6,6 +6,23 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Consignment Booking is credit (TBB) only, and shows the charges
+
+- Route `/shipments/consignment` opens in business-booking mode (`data.businessBooking`): the Consignor field is the TBB customer picker (walk-in checkbox removed), Mode of Payment is a locked "To Be Billed (TBB)" box (re-set to TBB even when the customer's default mode differs), Save stays disabled until a TBB customer is picked ("Still needed: Consignor (TBB customer)"). Error shown if the company has no TBB payment mode.
+- Charges Summary is shown for these credit bookings (as the old screen did), priced from the customer's zone rate card, falling back to District Level Freight. Other booking screens still hide TBB amounts.
+- Checked against the old software (read only, nothing saved): it prices Credit bookings per consignor cluster + city (rate/kg, 25 kg minimum, FOV % per city), the same model as our customer pricing zones. Local WELMADE customers have zones but no rates.
+
+## 2026-12-10 - Consignment Booking restyled like the old "Add New Consignment" screen
+
+- Layout only (`consignment-booking.ts`, frontend): one white card with the title in its header and sections separated by rules; "Label:" above tall white boxes (pickers too); General Information = Consignment No, Branch, Date, Service Type; Consignment Information = Consignor (walk-in / TBB customer), Pickup Address, Mode of Payment, then full-width Consignor Details and Consignee Details boxes (Name, Mobile, Pincode / Address); Consignment Item Information shows QTY, Actual Weight, Volumetric, Chargeable Weight, Declared Value above the item grid (the grid's own summary line hidden here); Charges Summary as label-left / amount-box-right rows ending in "Grand Total", with the FOV checkbox under it (Insurance panel removed); Invoice & Instructions full width.
+- `ChargeSummary` gained a `totalLabel` input (default "Net Amount").
+- Same fields, pricing, checks and save as before. Not added (asked: layout only): Cluster, Logistics Type, Vehicle No, Method of Packing, Docket/DOD/COD/Mathadi/Packaging charges.
+
+## 2026-12-10 - Customer list opens a customer only from the customer code; same for every list
+
+- `customer-table.ts`: row click removed; Customer Code is a `routerLink` to `/customers/:id` (same as the shipment list's Shipment No/AWB). Kebab "View" still works.
+- Same rule for every list that opened a record on row click: `app-table` has a new `rowLink` flag; with it only the first column (code / number / name) opens the record, shown in the brand colour with underline on hover, and clicks elsewhere in the row do nothing. Applied to all 38 `(rowClick)` lists (branches, users, roles, permissions, charges, rate cards, masters, District Level Freight, bus depot/division/crossing/timetable, tickets, follow-ups, activity log, security incidents, vendors, vendor rates/deliveries/billing, hubs, companies, plans, pricing zones, customer rates, communication templates, the shipment/branch reports). Hand-built tables: TBB invoice list (invoice no is a link) and Pending Delivery (shipment no opens the deliver screen; the row button still works). Selection tables (hub manifest, POD review, delivery) unchanged: there a row click selects, it does not open a page.
+
 ## 2026-12-10 - Vendors no longer show as branches
 
 - Vendors (Pickup-Delivery Partners) are stored as `branches` rows with `branchType = PICKUP_DELIVERY_PARTNER`, so they appeared in the Branches page and in every branch dropdown. Frontend only, no backend/DB change.

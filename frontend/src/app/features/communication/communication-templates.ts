@@ -34,7 +34,7 @@ function label(value: string): string {
       <app-table
         [columns]="columns" [rows]="templates()" [loading]="loading()"
         emptyTitle="No templates" emptyHint="Templates seed automatically on first load."
-        (rowClick)="edit($event)">
+        rowLink (rowClick)="edit($event)">
         <ng-template #row let-t>
           <td>{{ eventLabel(t.eventType) }}</td>
           <td>{{ t.channel }}</td>

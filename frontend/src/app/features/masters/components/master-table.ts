@@ -35,7 +35,7 @@ export type MasterAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'delete
     <app-table [columns]="tableColumns()" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                [emptyTitle]="'No ' + def().plural.toLowerCase()"
                [emptyHint]="emptyHint()"
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
         @for (col of def().columns; track col.key) {
           <td [style.text-align]="col.align || 'left'">

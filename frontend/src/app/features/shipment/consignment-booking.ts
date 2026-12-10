@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { isTbbLabel } from '@core/utils/tbb.util';
 import { MatIconModule } from '@angular/material/icon';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -13,7 +15,9 @@ import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCreate } from './shipment-create';
 
 /**
- * Consignment Booking: the company's head-office booking screen, laid out like the old
+ * Consignment Booking: the company's head-office booking screen for credit (TBB) shipments
+ * only (route data `businessBooking`: the consignor is a TBB customer, Mode of Payment is
+ * fixed to TBB), laid out like the old
  * software's "Add New Consignment" page (one long form: General Information, Consignment
  * Information, From / To, Items beside a Charges Summary, Invoice & Instructions, then Save /
  * Discard).
@@ -30,23 +34,20 @@ import { ShipmentCreate } from './shipment-create';
   imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary],
   template: `
     <div class="cb">
-      <h1 class="cb__title">Add New Consignment</h1>
+      <header class="cb__head"><h1 class="cb__title">Add New Consignment</h1></header>
 
       <!-- General Information -->
       <section class="sec">
         <h2 class="sec__h">General Information</h2>
-        <div class="row row--5">
-          <label class="f"><span class="f__l">Consignment No.</span>
+        <div class="row row--gen">
+          <label class="f"><span class="f__l">Consignment No:</span>
             <input class="f__i" [formControl]="c('manualShipmentNumber')" placeholder="Auto" maxlength="30" /></label>
-          <div class="f f--branch"><app-act-as-branch label="Branch" /></div>
-          <label class="f"><span class="f__l">Date</span>
+          <div class="f f--branch"><app-act-as-branch label="Branch:" /></div>
+          <label class="f"><span class="f__l">Date:</span>
             <input class="f__i" type="date" [formControl]="c('bookingDate')" /></label>
           <div class="f">
-            <app-select [control]="c('serviceTypeId')" label="Service Type" [options]="serviceTypeOptions()" placeholder="Select" />
+            <app-select [control]="c('serviceTypeId')" label="Service Type:" [options]="serviceTypeOptions()" placeholder="Select" />
             @if (expectedDeliveryPreview(); as edp) { <p class="hint">Expected delivery: {{ edp | date: 'mediumDate' }}</p> }
-          </div>
-          <div class="f">
-            <app-select [control]="c('paymentModeId')" label="Mode of Payment" [options]="paymentModeOptions()" placeholder="Select" />
           </div>
         </div>
         @if (!myBranchIdPresent()) {
@@ -57,25 +58,28 @@ import { ShipmentCreate } from './shipment-create';
       <!-- Consignment Information -->
       <section class="sec">
         <h2 class="sec__h">Consignment Information</h2>
-        <label class="chk">
-          <input type="checkbox" [checked]="businessMode()" (change)="toggleBusinessMode($any($event.target).checked)" />
-          <span>Consignor is a TBB (credit) customer</span>
-        </label>
-        @if (businessMode()) {
-          <div class="row row--2 gap-top">
-            <app-autocomplete [control]="businessCustomerCtl" label="TBB Customer" [options]="businessCustomerOptions()"
-              placeholder="Search TBB customer by name or code…" />
+        <div class="row row--info">
+          <div class="f">
+            <app-autocomplete [control]="businessCustomerCtl" label="Consignor:" [options]="businessCustomerOptions()"
+              placeholder="Search TBB (credit) customer by name or code…" />
+          </div>
+          <div class="f">
             @if (businessPickupOptions().length > 1) {
-              <app-select [control]="businessPickupCtl" label="Pickup Address" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
+              <app-select [control]="businessPickupCtl" label="Pickup Address:" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
             }
           </div>
+          <label class="f"><span class="f__l">Mode of Payment:</span>
+            <input class="f__i" [value]="creditModeLabel() ?? 'Credit (TBB)'" disabled /></label>
+        </div>
+        @if (paymentModeOptions().length && !creditModeLabel()) {
+          <p class="err">No TBB (credit) payment mode is set up — add one under Masters › Payment Modes before booking here.</p>
         }
 
-        <div class="row row--2 gap-top">
+        <div class="stack gap-top">
           <div class="box">
             <h3 class="box__h">Consignor Details</h3>
-            <div class="row row--2">
-              <label class="f lookup"><span class="f__l">Consignor Name *</span>
+            <div class="row row--3">
+              <label class="f lookup"><span class="f__l">Consignor Name<b class="req">*</b>:</span>
                 <input class="f__i" [formControl]="c('senderName')" placeholder="Name, or search by name / mobile" maxlength="150"
                   (focus)="openSuggest('sender', 'name')" (blur)="closeSuggest('sender')" />
                 @if (senderSuggestOpen() === 'name' && senderSuggestions().length) {
@@ -86,7 +90,7 @@ import { ShipmentCreate } from './shipment-create';
                   </ul>
                 }
               </label>
-              <label class="f lookup"><span class="f__l">Mobile *</span>
+              <label class="f lookup"><span class="f__l">Mobile<b class="req">*</b>:</span>
                 <input class="f__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile, or search" maxlength="20"
                   (focus)="openSuggest('sender', 'contact')" (blur)="closeSuggest('sender')" />
                 @if (senderSuggestOpen() === 'contact' && senderSuggestions().length) {
@@ -97,17 +101,17 @@ import { ShipmentCreate } from './shipment-create';
                   </ul>
                 }
               </label>
-              <label class="f"><span class="f__l">Pincode</span>
+              <label class="f"><span class="f__l">Pincode:</span>
                 <input class="f__i" [formControl]="c('pickupPincode')" placeholder="e.g. 411001" maxlength="10" /></label>
-              <label class="f f--wide"><span class="f__l">Address *</span>
+              <label class="f f--wide"><span class="f__l">Address<b class="req">*</b>:</span>
                 <textarea class="ta" rows="2" [formControl]="c('senderAddress')" placeholder="Pickup address" maxlength="500"></textarea></label>
             </div>
           </div>
 
           <div class="box">
             <h3 class="box__h">Consignee Details</h3>
-            <div class="row row--2">
-              <label class="f lookup"><span class="f__l">Contact Person *</span>
+            <div class="row row--3">
+              <label class="f lookup"><span class="f__l">Contact Person<b class="req">*</b>:</span>
                 <input class="f__i" [formControl]="c('receiverName')" placeholder="Name, or search by name / mobile" maxlength="150"
                   (focus)="openSuggest('receiver', 'name')" (blur)="closeSuggest('receiver')" />
                 @if (receiverSuggestOpen() === 'name' && receiverSuggestions().length) {
@@ -118,7 +122,7 @@ import { ShipmentCreate } from './shipment-create';
                   </ul>
                 }
               </label>
-              <label class="f lookup"><span class="f__l">Mobile *</span>
+              <label class="f lookup"><span class="f__l">Mobile<b class="req">*</b>:</span>
                 <input class="f__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile, or search" maxlength="20"
                   (focus)="openSuggest('receiver', 'contact')" (blur)="closeSuggest('receiver')" />
                 @if (receiverSuggestOpen() === 'contact' && receiverSuggestions().length) {
@@ -129,9 +133,9 @@ import { ShipmentCreate } from './shipment-create';
                   </ul>
                 }
               </label>
-              <label class="f"><span class="f__l">Pincode</span>
+              <label class="f"><span class="f__l">Pincode:</span>
                 <input class="f__i" [formControl]="c('deliveryPincode')" placeholder="e.g. 400008" maxlength="10" /></label>
-              <label class="f f--wide"><span class="f__l">Address *</span>
+              <label class="f f--wide"><span class="f__l">Address<b class="req">*</b>:</span>
                 <textarea class="ta" rows="2" [formControl]="c('receiverAddress')" placeholder="Delivery address" maxlength="500"></textarea></label>
             </div>
           </div>
@@ -139,12 +143,12 @@ import { ShipmentCreate } from './shipment-create';
 
         <!-- From / To -->
         <div class="row row--4 gap-top">
-          <label class="f"><span class="f__l">From</span>
+          <label class="f"><span class="f__l">From:</span>
             <input class="f__i" [value]="myBranchCity() ?? '—'" disabled /></label>
-          <label class="f"><span class="f__l">Destination Pincode</span>
+          <label class="f"><span class="f__l">Destination Pincode:</span>
             <input class="f__i" [formControl]="c('destinationPincode')" placeholder="e.g. 411001" maxlength="10" /></label>
           <div class="f">
-            <span class="f__l">Destination Area</span>
+            <span class="f__l">Destination Area:</span>
             @if (destinationAreaLoading()) {
               <span class="f__i f__i--hint">Looking up areas…</span>
             } @else if (destinationAreaOptions().length) {
@@ -153,7 +157,7 @@ import { ShipmentCreate } from './shipment-create';
               <span class="f__i f__i--hint">{{ destinationAreaError() ?? 'Enter the pincode first' }}</span>
             }
           </div>
-          <label class="f"><span class="f__l">To</span>
+          <label class="f"><span class="f__l">To:</span>
             <input class="f__i" [value]="freightCalc()?.destinationCityName ?? (freightCalcLoading() ? 'Resolving…' : '—')" disabled /></label>
         </div>
         <label class="chk gap-top">
@@ -170,7 +174,7 @@ import { ShipmentCreate } from './shipment-create';
                 }
               </div>
             }
-            <label class="f"><span class="f__l">Crossing Charge</span>
+            <label class="f"><span class="f__l">Crossing Charge:</span>
               <input class="f__i" type="number" min="0" step="0.01" [formControl]="c('crossingCharge')" /></label>
           </div>
           <div class="gap-top"><app-button variant="stroked" (pressed)="addCrossingBranch()">+ Add another crossing branch</app-button></div>
@@ -182,23 +186,23 @@ import { ShipmentCreate } from './shipment-create';
         <div class="split">
           <div class="split__main">
             <h2 class="sec__h">Consignment Item Information</h2>
-            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
-              <label class="f f--sm"><span class="f__l">QTY (packages)</span>
+            <div class="row row--3">
+              <label class="f"><span class="f__l">QTY:</span>
                 <input class="f__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
-              <label class="f f--sm"><span class="f__l">Declared Value</span>
-                <input class="f__i" type="number" [value]="c('declaredValue').value ?? 0" readonly /></label>
-            </app-item-entry-grid>
-            <div class="row row--3 gap-top">
-              <label class="f"><span class="f__l">Actual Weight (kg)</span>
+              <label class="f"><span class="f__l">Actual Weight:</span>
                 <input class="f__i" [value]="weight().actual | number: '1.3-3'" disabled /></label>
-              <label class="f"><span class="f__l">Volumetric (kg)</span>
+              <label class="f"><span class="f__l">Volumetric:</span>
                 <input class="f__i" [value]="weight().volumetric | number: '1.3-3'" disabled /></label>
-              <label class="f"><span class="f__l">Chargeable Weight (kg)</span>
+              <label class="f"><span class="f__l">Chargeable Weight:</span>
                 <input class="f__i" [value]="weight().chargeable | number: '1.3-3'" disabled /></label>
+              <label class="f"><span class="f__l">Declared Value:</span>
+                <input class="f__i" type="number" [value]="c('declaredValue').value ?? 0" readonly /></label>
             </div>
+            <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
+            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
             <div class="row row--3 gap-top">
               <div class="f">
-                <span class="f__l">Delivery Type</span>
+                <span class="f__l">Delivery Type:</span>
                 <div class="radios">
                   @for (type of deliveryTypes; track type) {
                     <label class="radio"><input type="radio" name="cbDeliveryType" [value]="type" [formControl]="c('deliveryType')" />
@@ -207,7 +211,7 @@ import { ShipmentCreate } from './shipment-create';
                 </div>
               </div>
               @if (c('deliveryType').value === 'DOOR') {
-                <label class="f"><span class="f__l">Door Delivery Charge</span>
+                <label class="f"><span class="f__l">Door Delivery Charge:</span>
                   <input class="f__i" type="number" min="0" step="0.01" [value]="doorDeliveryCharge()"
                     (input)="doorDeliveryCharge.set($any($event.target).valueAsNumber || 0)" /></label>
               }
@@ -218,11 +222,11 @@ import { ShipmentCreate } from './shipment-create';
             </div>
             @if (c('appointmentDelivery').value) {
               <div class="row row--3 gap-top">
-                <label class="f"><span class="f__l">Appointment Date</span>
+                <label class="f"><span class="f__l">Appointment Date:</span>
                   <input class="f__i" type="date" [formControl]="c('appointmentDate')" /></label>
-                <label class="f"><span class="f__l">Time Slot</span>
+                <label class="f"><span class="f__l">Time Slot:</span>
                   <input class="f__i" [formControl]="c('appointmentTimeSlot')" placeholder="e.g. 1:00-2:00" maxlength="20" /></label>
-                <label class="f"><span class="f__l">Appointment Charge (no GST)</span>
+                <label class="f"><span class="f__l">Appointment Charge (no GST):</span>
                   <input class="f__i" type="number" min="0" step="0.01" [value]="appointmentDeliveryCharge()"
                     (input)="appointmentDeliveryCharge.set($any($event.target).valueAsNumber || 0)" /></label>
               </div>
@@ -235,10 +239,9 @@ import { ShipmentCreate } from './shipment-create';
               @if (freightCalcLoading()) { <p class="hint">Calculating freight…</p> }
               @else if (freightCalcError()) { <p class="err">{{ freightCalcError() }}</p> }
             }
-            @if (isTbbMode()) {
-              <p class="hint">Credit customer (TBB) — billed later, not charged at booking.</p>
-            }
-            <div [hidden]="isTbbMode()">
+            <!-- Credit (TBB) bookings show their charges here, as the old screen did; the
+                 amount goes on the customer's bill, nothing is collected at booking. -->
+            <div>
               @if (freightCalc(); as f) {
                 <div class="factor">
                   <span class="f__l">Rate / KG <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }})</span></span>
@@ -247,7 +250,7 @@ import { ShipmentCreate } from './shipment-create';
                 </div>
               } @else if (freightFactorApplicable()) {
                 <div class="factor">
-                  <span class="f__l">Freight Factor</span>
+                  <span class="f__l">Freight Factor:</span>
                   <input class="factor__i" type="number" step="0.01" [min]="matchedFreightFactor()"
                          [value]="freightFactorOverride() ?? matchedFreightFactor()" (input)="onFreightFactorInput($event)" />
                 </div>
@@ -276,12 +279,19 @@ import { ShipmentCreate } from './shipment-create';
                   doorDeliveryCharge: c('deliveryType').value === 'DOOR' ? doorDeliveryCharge() : undefined,
                   toPayCharge: toPayCharge(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
-                }" [editable]="true" (netAmountChange)="onManualNetAmountChange($event)"
+                }" [editable]="true" totalLabel="Grand Total" (netAmountChange)="onManualNetAmountChange($event)"
                   (otherChargesChange)="otherCharges.set($event)"
                   [minOdaCharge]="odaFloor()" (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
               }
+            </div>
+            <div class="fov">
+              <label class="chk">
+                <input type="checkbox" [formControl]="c('insuranceApplicable')" />
+                <span>FOV / insurance applicable</span>
+              </label>
+              <p class="hint">2% of Invoice Value, added to the charges.</p>
             </div>
           </aside>
         </div>
@@ -289,14 +299,14 @@ import { ShipmentCreate } from './shipment-create';
 
       <!-- Invoice & Instructions + Insurance -->
       <section class="sec">
-        <div class="split">
-          <div class="split__main">
+        <div>
+          <div>
             <h2 class="sec__h">Invoice &amp; Instructions</h2>
             <div class="row row--3">
-              <label class="f"><span class="f__l">Invoice Value</span>
+              <label class="f"><span class="f__l">Invoice Value:</span>
                 <input class="f__i" type="number" [value]="c('invoiceValue').value ?? 0" readonly title="Sum of every item's Value" /></label>
               <div class="f">
-                <span class="f__l">E-Way Bill</span>
+                <span class="f__l">E-Way Bill:</span>
                 @if (ewayBillMandatory()) { <span class="chip chip--bad">Mandatory</span> } @else { <span class="chip">Optional</span> }
               </div>
               @if (!ewayBillOpen()) {
@@ -305,34 +315,27 @@ import { ShipmentCreate } from './shipment-create';
             </div>
             @if (ewayBillOpen()) {
               <div class="row row--3 gap-top">
-                <label class="f"><span class="f__l">Invoice No.</span>
+                <label class="f"><span class="f__l">Invoice No:</span>
                   <input class="f__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
-                <label class="f"><span class="f__l">Invoice Date</span>
+                <label class="f"><span class="f__l">Invoice Date:</span>
                   <input class="f__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
                 <div class="f f--btn"><app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button></div>
-                <label class="f"><span class="f__l">Consignor GSTIN (optional)</span>
+                <label class="f"><span class="f__l">Consignor GSTIN (optional):</span>
                   <input class="f__i" [formControl]="c('ewayBillConsignorGstin')" placeholder="e.g. 27AAAAA0000A1Z5" maxlength="15" /></label>
-                <label class="f"><span class="f__l">Consignee GSTIN (optional)</span>
+                <label class="f"><span class="f__l">Consignee GSTIN (optional):</span>
                   <input class="f__i" [formControl]="c('ewayBillConsigneeGstin')" placeholder="e.g. 27BBBBB0000B1Z5" maxlength="15" /></label>
               </div>
               <p class="hint gap-top">The E-Way Bill number is issued automatically after booking.</p>
             }
             @if (ewayBillReason(); as reason) { <p class="err gap-top">{{ reason }}</p> }
-            <label class="f gap-top"><span class="f__l">Special Instructions</span>
+            <label class="f gap-top"><span class="f__l">Special Instructions:</span>
               <textarea class="ta" rows="3" [formControl]="c('remarks')" placeholder="Handle with care, deliver before noon…" maxlength="500"></textarea></label>
           </div>
-          <aside class="split__side">
-            <h2 class="sec__h">Insurance Information</h2>
-            <label class="chk">
-              <input type="checkbox" [formControl]="c('insuranceApplicable')" />
-              <span>FOV / insurance applicable</span>
-            </label>
-            <p class="hint">2% of Invoice Value, added to the charges.</p>
-          </aside>
         </div>
       </section>
 
       <footer class="foot">
+        <p class="hint">This screen books credit (TBB) shipments only — the charges go on the customer's bill, nothing is collected at booking.</p>
         @if (appointmentDeliveryReason(); as reason) { <p class="err">{{ reason }}</p> }
         @if (missingFields().length) {
           <p class="hint">Still needed: {{ missingFields().join(', ') }}</p>
@@ -341,7 +344,8 @@ import { ShipmentCreate } from './shipment-create';
           <app-button icon="check" [loading]="submitting()"
             [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
               || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
-              || !c('declaredValue').value || busCrossingIncomplete()"
+              || !c('declaredValue').value || busCrossingIncomplete()
+              || !selectedBusinessCustomer() || !isTbbMode()"
             (pressed)="book()">Save Consignment</app-button>
           <app-button variant="stroked" (pressed)="discard()">Discard</app-button>
         </div>
@@ -349,76 +353,125 @@ import { ShipmentCreate } from './shipment-create';
     </div>
   `,
   styles: [`
-    .cb { display:flex; flex-direction:column; gap:14px; }
-    .cb__title { margin:0; font:700 24px var(--font-sans); color:var(--content-fg); }
-    .sec { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-card); padding:16px 20px; }
-    .sec__h { margin:0 0 12px; padding-bottom:10px; border-bottom:1px solid var(--surface-border);
-      font:700 18px var(--font-sans); color:var(--content-fg); }
-    .row { display:grid; gap:12px 16px; align-items:start; }
+    /* One card, sections separated by rules, label above a tall white box — the old
+       "Add New Consignment" look. */
+    .cb { display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--surface-border);
+      border-radius:var(--r-card); box-shadow:0 1px 3px rgba(15,23,42,.06); }
+    .cb__head { padding:18px 24px; border-bottom:1px solid var(--surface-border); }
+    .cb__title { margin:0; font:600 26px var(--font-sans); color:var(--content-fg); }
+    .sec { padding:20px 24px 24px; border-bottom:1px solid var(--surface-border); }
+    .sec__h { margin:0 0 18px; padding-bottom:12px; border-bottom:1px solid var(--surface-border);
+      font:600 20px var(--font-sans); color:var(--content-fg); }
+    .sub-h { margin:0 0 8px; font:600 16px var(--font-sans); color:var(--content-fg); }
+    .row { display:grid; gap:18px 28px; align-items:start; }
     .row--2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .row--3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .row--4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
-    .row--5 { grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr) minmax(0,.9fr) minmax(0,1fr) minmax(0,1fr); }
+    .row--gen { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.8fr); }
+    .row--info { grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr); }
+    .stack { display:flex; flex-direction:column; gap:18px; }
     /* The shared branch picker has its own 260px minimum, sized for page headers. */
     .f--branch ::ng-deep .act { min-width:0; max-width:none; }
-    .gap-top { margin-top:12px; }
-    .f { display:flex; flex-direction:column; gap:4px; min-width:0; }
+    .gap-top { margin-top:18px; }
+    .f { display:flex; flex-direction:column; gap:6px; min-width:0; }
     .f--wide { grid-column:1 / -1; }
-    .f--sm { width:160px; }
-    .f--btn { justify-content:flex-end; padding-top:22px; }
-    .f__l { font:500 15px var(--font-sans); color:var(--content-fg); }
-    .f__i { height:38px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
-      border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); min-width:0; }
+    .f--btn { justify-content:flex-end; padding-top:28px; }
+    .f__l { font:500 16px var(--font-sans); color:var(--content-fg); }
+    .f__i { height:46px; padding:0 14px; background:var(--surface); border:1px solid var(--surface-border);
+      border-radius:6px; font:400 17px var(--font-sans); color:var(--content-fg); min-width:0; }
+    .f__i:focus, .ta:focus { outline:0; border-color:var(--brand-500); }
     .f__i:disabled, .f__i[readonly] { background:var(--surface-muted); }
     .f__i--hint { display:flex; align-items:center; color:var(--content-muted); background:var(--surface-muted); }
-    .ta { width:100%; padding:8px 12px; background:var(--surface); border:1px solid var(--surface-border);
-      border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); resize:vertical; }
-    .box { border:1px solid var(--surface-border); border-radius:var(--r-field); padding:12px 14px; background:var(--surface-muted); }
-    .box__h { margin:0 0 10px; font:700 16px var(--font-sans); color:var(--content-fg); }
+    .ta { width:100%; padding:10px 14px; background:var(--surface); border:1px solid var(--surface-border);
+      border-radius:6px; font:400 17px var(--font-sans); color:var(--content-fg); resize:vertical; }
+    .box { border:1px solid var(--surface-border); border-radius:8px; padding:16px 20px 20px; background:var(--surface-muted); }
+    .box__h { margin:0 0 12px; font:600 18px var(--font-sans); color:var(--content-fg); }
     .box .f__i, .box .ta { background:var(--surface); }
-    .split { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:24px; align-items:start; }
-    .split__side { border-left:1px solid var(--surface-border); padding-left:20px; }
+    /* Shared pickers (app-select / app-autocomplete / branch) as plain white boxes here. */
+    .cb ::ng-deep .mat-mdc-text-field-wrapper { background:var(--surface) !important; box-shadow:none !important;
+      border:1px solid var(--surface-border); border-radius:6px !important; }
+    .cb ::ng-deep .mat-mdc-form-field-flex { min-height:44px !important; }
+    .cb ::ng-deep .mat-focused .mat-mdc-text-field-wrapper { border-color:var(--brand-500); }
+    .split { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:32px; align-items:start; }
     .split__main, .split__side { min-width:0; }
-    /* The item grid has a fixed minimum width; on narrow screens it scrolls inside its column. */
-    .split__main app-item-entry-grid { display:block; overflow-x:auto; }
-    .factor { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
-    .factor__i { width:96px; height:34px; text-align:right; font:700 16px var(--font-sans); color:var(--brand-600);
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:6px; padding:0 8px; }
+    .items { display:block; overflow-x:auto; }
+    /* The grid's own weight summary repeats the boxes above it on this page. */
+    .items ::ng-deep .ieg__summary { display:none; }
+    .items ::ng-deep .ieg__head { background:var(--surface-muted); color:var(--content-fg); }
+    /* Charges Summary as the old screen: label on the left, amount in a box on the right. */
+    .split__side ::ng-deep .kv { grid-template-columns:1fr 170px; gap:12px 16px; align-items:center; }
+    .split__side ::ng-deep .kv dt { font:500 16px var(--font-sans); color:var(--content-fg); text-align:right; }
+    .split__side ::ng-deep .kv dd { height:44px; display:flex; align-items:center; padding:0 14px; text-align:left;
+      background:var(--surface-muted); border:1px solid var(--surface-border); border-radius:6px; font:500 16px var(--font-sans); }
+    .split__side ::ng-deep .kv .net-input { width:100%; border:0; padding:0; text-align:left; background:transparent;
+      font:500 16px var(--font-sans); color:var(--content-fg); }
+    .split__side ::ng-deep .kv dd:has(.net-input) { background:var(--surface); }
+    .split__side ::ng-deep .kv dt.total { font-weight:700; color:var(--content-fg); border:0; padding-top:0; margin-top:0; }
+    .split__side ::ng-deep .kv dd.total { margin-top:0; padding-top:0; }
+    .split__side ::ng-deep .kv dd.total .net-input { font-weight:700; color:var(--brand-600); }
+    .split__side .err, .split__side .hint { position:relative; z-index:1; margin:0 0 14px; }
+    .fov { margin-top:16px; padding-top:14px; border-top:1px solid var(--surface-border); display:flex; flex-direction:column; gap:4px; }
+    .factor { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+    .factor__i { width:170px; height:44px; text-align:left; font:700 16px var(--font-sans); color:var(--brand-600);
+      background:var(--surface); border:1px solid var(--surface-border); border-radius:6px; padding:0 14px; }
     .chk { display:flex; gap:10px; align-items:center; font:400 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
+    .chk--sm { font-size:15px; margin-top:4px; }
     .chk input, .radio input { width:16px; height:16px; accent-color:var(--brand-600); }
-    .chk--field { padding-top:26px; }
-    .radios { display:flex; gap:16px; height:38px; align-items:center; }
+    .chk--field { padding-top:34px; }
+    .radios { display:flex; gap:16px; height:46px; align-items:center; }
     .radio { display:flex; gap:6px; align-items:center; font:400 16px var(--font-sans); color:var(--content-fg); cursor:pointer; }
     .hop { display:flex; align-items:flex-end; gap:8px; }
     .hop app-autocomplete { flex:1; }
-    .hop__x { height:38px; width:38px; border:1px solid var(--surface-border); border-radius:var(--r-field);
+    .hop__x { height:46px; width:46px; border:1px solid var(--surface-border); border-radius:6px;
       background:var(--surface); color:var(--content-muted); cursor:pointer; }
     .lookup { position:relative; }
     .lookup__list { position:absolute; top:100%; left:0; right:0; z-index:20; margin:2px 0 0; max-height:220px; overflow-y:auto;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field);
+      background:var(--surface); border:1px solid var(--surface-border); border-radius:6px;
       box-shadow:0 4px 14px rgba(0,0,0,.12); list-style:none; padding:4px; }
     .lookup__item { display:flex; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:6px; cursor:pointer; font:400 15px var(--font-sans); }
     .lookup__item:hover { background:var(--brand-50); }
     .muted { color:var(--content-muted); }
-    .chip { display:inline-flex; align-items:center; height:38px; padding:0 12px; border-radius:var(--r-field); width:fit-content;
+    .req { color:var(--danger); font-weight:600; margin-left:2px; }
+    .chip { display:inline-flex; align-items:center; height:46px; padding:0 14px; border-radius:6px; width:fit-content;
       font:600 15px var(--font-sans); background:var(--brand-50); color:var(--brand-700); }
     .chip--bad { background:var(--danger-bg); color:var(--danger); }
     .hint { font:400 15px var(--font-sans); color:var(--content-muted); margin:0; }
     .err { font:500 15px var(--font-sans); color:var(--danger); padding:8px 12px; background:var(--danger-bg);
-      border-radius:var(--r-field); margin:10px 0 0; }
-    .foot { display:flex; flex-direction:column; gap:8px; padding:4px 0 12px; }
+      border-radius:6px; margin:12px 0 0; }
+    .foot { display:flex; flex-direction:column; gap:8px; padding:18px 24px 22px; }
     .foot__btns { display:flex; gap:12px; }
-    @media (max-width:1100px){ .row--5 { grid-template-columns:repeat(3,minmax(0,1fr)); } .split { grid-template-columns:minmax(0,1fr); }
-      .split__side { border-left:0; padding-left:0; border-top:1px solid var(--surface-border); padding-top:14px; } }
-    @media (max-width:760px){ .row--2, .row--3, .row--4, .row--5 { grid-template-columns:1fr; } }
+    @media (max-width:1200px){ .split { grid-template-columns:minmax(0,1fr); }
+      .split__side { border-top:1px solid var(--surface-border); padding-top:16px; } }
+    @media (max-width:1000px){ .row--gen, .row--info, .row--4 { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:760px){ .row--2, .row--3, .row--4, .row--gen, .row--info { grid-template-columns:1fr; } }
   `]
 })
 export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   private readonly cbRouter = inject(Router);
+
+  /** The TBB (credit) payment mode's label, or null when the company has none. */
+  protected readonly creditModeLabel = computed(() =>
+    this.paymentModeOptions().find((o) => isTbbLabel(o.label))?.label ?? null);
+
+  /** Credit only: Mode of Payment is always TBB here. Picking a customer copies their default
+   *  payment mode into the form (shared booking logic), so this puts TBB back each time. */
+  private readonly keepCredit = effect(() => {
+    const tbb = this.paymentModeOptions().find((o) => isTbbLabel(o.label));
+    if (!tbb) return;
+    untracked(() => {
+      const ctrl = this.c('paymentModeId');
+      if (ctrl.value !== tbb.value) ctrl.setValue(tbb.value);
+    });
+  });
   private readonly cbBreadcrumb = inject(BreadcrumbService);
+  private readonly cbDestroyRef = inject(DestroyRef);
 
   override ngOnInit(): void {
     super.ngOnInit();
+    this.c('paymentModeId').valueChanges.pipe(takeUntilDestroyed(this.cbDestroyRef)).subscribe((id) => {
+      const tbb = this.paymentModeOptions().find((o) => isTbbLabel(o.label));
+      if (tbb && id !== tbb.value) this.c('paymentModeId').setValue(tbb.value);
+    });
     this.cbBreadcrumb.set([{ label: 'Operations' }, { label: 'Consignment Booking' }]);
   }
 
@@ -442,6 +495,7 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
       missing.push('Destination Pincode / Area with a rate');
     }
     if (this.busCrossingIncomplete()) missing.push('Crossing Branch');
+    if (!this.selectedBusinessCustomer()) missing.unshift('Consignor (TBB customer)');
     return missing;
   }
 

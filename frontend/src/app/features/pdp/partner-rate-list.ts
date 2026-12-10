@@ -26,7 +26,7 @@ interface PartnerRateRow { partner: Branch; pickup: number; delivery: number; }
       </header>
       <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No vendors" emptyHint="Create a Vendor first, then set its rates here."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-r>
           <td><strong>{{ r.partner.branchName }}</strong><div class="text-caption">{{ r.partner.branchCode }}</div><app-branch-user [code]="r.partner.branchCode" /></td>
           <td>{{ r.pickup ? r.pickup + ' active' : 'Not set' }}</td>

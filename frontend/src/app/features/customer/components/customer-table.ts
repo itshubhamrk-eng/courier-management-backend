@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
@@ -12,18 +13,19 @@ export interface CustomerPerms { update: boolean; lifecycle: boolean; }
 
 export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate';
 
-/** Customer directory table. Columns follow the backend list projection (CustomerSummaryResponse). */
+/** Customer directory table. Only the customer code opens the customer (rows are not
+ *  clickable, so selecting text in a row does nothing). Columns follow the backend list projection (CustomerSummaryResponse). */
 @Component({
   selector: 'app-customer-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiTable, CustomerStatusBadge, MatMenuModule, MatIconModule],
+  imports: [UiTable, CustomerStatusBadge, MatMenuModule, MatIconModule, RouterLink],
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No customers" emptyHint="Register your first customer to get started."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)">
       <ng-template #row let-c>
-        <td><span class="mono">{{ c.customerCode }}</span></td>
+        <td><a class="mono link" [routerLink]="['/customers', c.id]">{{ c.customerCode }}</a></td>
         <td><div class="cs">{{ c.displayName }}</div></td>
         <td>{{ pretty(c.customerType) }}</td>
         <td>{{ c.mobile }}</td>
@@ -53,6 +55,8 @@ export type CustomerAction = 'view' | 'edit' | 'activate' | 'deactivate';
   styles: [`
     .cs { font:600 17px var(--font-sans); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
+    .link { text-decoration:none; cursor:pointer; width:fit-content; }
+    .link:hover, .link:focus-visible { text-decoration:underline; color:var(--brand-700); }
     .col-actions { text-align:right; width:56px; }
     .kebab { border:0; background:transparent; cursor:pointer; color:var(--content-muted); display:inline-flex; padding:4px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }

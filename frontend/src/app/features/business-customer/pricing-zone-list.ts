@@ -45,7 +45,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
 
       <app-table [columns]="columns" [rows]="zones()" [loading]="loading()"
                  emptyTitle="No pricing zones" emptyHint="Create a zone for a TBB customer to start pricing by destination."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-z>
           <td><div class="zn">{{ z.zoneName }}@if (z.fallbackScope && z.zoneName !== scopeLabel(z)) { <span class="sub"> · {{ scopeLabel(z) }}</span> }</div>@if (z.description) { <div class="sub">{{ z.description }}</div> }</td>
           <td>{{ z.customerName || '—' }}</td>

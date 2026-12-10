@@ -123,7 +123,7 @@ export interface ChargeSummaryData {
       @if (charges().roundOff) {
         <dt>Round Off</dt><dd class="mono">{{ charges().roundOff | number: '1.2-2' }}</dd>
       }
-      <dt class="total">Net Amount</dt>
+      <dt class="total">{{ totalLabel() }}</dt>
       @if (editable()) {
         <dd class="mono total">
           <input class="net-input" type="number" step="0.01" min="0"
@@ -152,6 +152,8 @@ export class ChargeSummary {
   /** When true, Net Amount becomes a typeable override — display only, never sent to the
    *  server; the caller decides whether/how to use the edited value. */
   readonly editable = input<boolean>(false);
+  /** Label of the last row; Consignment Booking calls it "Grand Total" like the old screen. */
+  readonly totalLabel = input('Net Amount');
   readonly netAmountChange = output<number>();
   /** Emits the typed Other Charges amount — unlike {@link netAmountChange}, this one IS
    *  sent to the server (see `ShipmentCreate.otherCharges` form control). */

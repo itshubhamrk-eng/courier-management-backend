@@ -48,7 +48,7 @@ const TYPE_OPTS: SelectOption[] = [
 
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [startIndex]="page().page * page().size"
                  emptyTitle="No bus depots or stations" emptyHint="Add the MSRTC depots and stations your cargo moves through."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-d>
           <td><div class="nm">{{ d.depotName }}</div><div class="sub">{{ d.depotCode }}</div></td>
           <td>{{ typeLabel(d.depotType) }}</td>

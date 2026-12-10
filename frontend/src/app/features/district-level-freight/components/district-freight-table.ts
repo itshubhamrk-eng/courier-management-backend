@@ -24,7 +24,7 @@ export type DistrictFreightAction = 'view' | 'edit' | 'activate' | 'deactivate' 
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No District Level Freight rates" emptyHint="Add a rate for a From Station + District (or a whole State) to get started."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
         <td><div class="cs">{{ r.branchName || '—' }}</div><span class="mono muted">{{ r.branchCode }}</span><app-branch-user [code]="r.branchCode" /></td>
         <td>

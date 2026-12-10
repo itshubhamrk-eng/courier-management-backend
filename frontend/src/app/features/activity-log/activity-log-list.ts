@@ -65,7 +65,7 @@ const STATUS_OPTIONS: SelectOption[] = [
         [columns]="columns" [rows]="page().content" [loading]="loading()"
         [startIndex]="page().page * page().size"
         emptyTitle="No activity" emptyHint="Nothing matches these filters yet."
-        (rowClick)="open($event)">
+        rowLink (rowClick)="open($event)">
         <ng-template #row let-a>
           <td class="text-caption">{{ a.occurredAt | date: 'medium' }}</td>
           <td>{{ a.userFullName || a.username || '—' }}</td>

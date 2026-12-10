@@ -59,12 +59,14 @@ describe('PendingDelivery', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
-  it('opens a DRS shipment for POD, and explains why an In Scan one cannot be opened', () => {
+  it('opens a DRS shipment for POD from its shipment no, and explains why an In Scan one cannot be opened', () => {
     const rows = create(true).nativeElement.querySelectorAll('tbody tr');
-    rows[1].click();
+    rows[0].querySelectorAll('td')[2].click();              // receiver cell: rows do not navigate
+    expect(navigate).not.toHaveBeenCalled();
+    rows[1].querySelector('a.link').click();
     expect(navigate).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledWith(expect.stringContaining('not on a DRS'));
-    rows[0].click();
+    rows[0].querySelector('a.link').click();
     expect(navigate).toHaveBeenCalledWith(['/movement/delivery'], { queryParams: { trackingNumber: 'T-AAA1', from: 'pending' } });
   });
 

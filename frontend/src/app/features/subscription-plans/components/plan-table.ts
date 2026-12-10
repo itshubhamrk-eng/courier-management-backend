@@ -25,7 +25,7 @@ export type PlanAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'delete';
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No subscription plans" emptyHint="Create your first plan to get started."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
         <td><span class="mono">{{ r.planCode }}</span></td>
         <td><div class="cs">{{ r.planName }}</div></td>

@@ -48,7 +48,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 
       <app-table [columns]="columns" [rows]="visibleRows()" [loading]="loading()"
                  emptyTitle="No DRS runs" [emptyHint]="pendingOnly() ? 'Nothing pending.' : 'Nothing generated in this date range yet.'"
-                 (rowClick)="view($event)">
+                 rowLink (rowClick)="view($event)">
         <ng-template #row let-r>
           <td class="mono">{{ r.drsNumber ?? '—' }}</td>
           <td>{{ userLabel(r) }}</td>

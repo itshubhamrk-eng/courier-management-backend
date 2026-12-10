@@ -52,7 +52,7 @@ import { localIsoDate } from '@shared/utils/date.util';
 
       @if (!myBranchId) {
         <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
-                   emptyTitle="No branches" emptyHint="No active branch has a wallet yet." (rowClick)="view($event)">
+                   emptyTitle="No branches" emptyHint="No active branch has a wallet yet." rowLink (rowClick)="view($event)">
           <ng-template #row let-w>
             <td>{{ w.branchName || '—' }}</td>
             <td class="mono">{{ w.branchCode || '—' }}<app-branch-user [code]="w.branchCode" /></td>

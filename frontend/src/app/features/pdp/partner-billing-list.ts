@@ -80,7 +80,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
         <app-select [control]="statusCtl" label="Status" [options]="statuses" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
       </div>
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [startIndex]="page().page * page().size"
-                 emptyTitle="No statements yet" emptyHint="Generate one above once a vendor has earnings." idKey="id" (rowClick)="open($event)">
+                 emptyTitle="No statements yet" emptyHint="Generate one above once a vendor has earnings." idKey="id" rowLink (rowClick)="open($event)">
         <ng-template #row let-s>
           <td><strong>{{ s.statementNo }}</strong><div class="text-caption">{{ s.createdDate?.slice(0, 10) }}</div></td>
           <td>{{ s.branchName }}<div class="text-caption">{{ s.branchCode }}</div><app-branch-user [code]="s.branchCode" /></td>

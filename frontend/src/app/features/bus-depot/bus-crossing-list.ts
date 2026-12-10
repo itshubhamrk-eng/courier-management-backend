@@ -29,7 +29,7 @@ import { BusDepotService } from './bus-depot.service';
 
       <app-table [columns]="columns" [rows]="routes()" [loading]="loading()"
                  emptyTitle="No crossings yet" emptyHint="Crossings are saved the first time a booking uses one, or add one here."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-r>
           <td><div class="nm">{{ r.from.depotName }}</div><div class="sub">{{ r.from.depotCode }} · {{ typeLabel(r.from) }}</div></td>
           <td><div class="nm">{{ r.to.depotName }}</div><div class="sub">{{ r.to.depotCode }} · {{ typeLabel(r.to) }}</div></td>

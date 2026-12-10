@@ -48,7 +48,7 @@ const ASSIGNERS = [AppRole.COMPANY_ADMIN];
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No permissions" emptyHint="Adjust your filters or search."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)" idKey="id">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="view($event)" idKey="id">
         <ng-template #row let-p>
           <td>{{ pretty(p.module) }}</td>
           <td><code class="code">{{ p.permissionCode }}</code></td>

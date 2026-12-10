@@ -49,7 +49,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No THCs" emptyHint="No manifest has been dispatched yet."
-                 (rowClick)="view($event)">
+                 rowLink (rowClick)="view($event)">
         <ng-template #row let-m>
           <td class="mono">{{ m.manifestNumber }}</td>
           <td>{{ branchLabel(m.bookingBranchId) }}</td>

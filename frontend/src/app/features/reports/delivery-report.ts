@@ -66,7 +66,7 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No deliveries" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
           <td><span class="mono awb">{{ s.trackingNumber }}</span></td>

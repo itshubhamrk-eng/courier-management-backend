@@ -74,7 +74,7 @@ function statusTone(s: FollowUpStatus): 'success' | 'warning' | 'danger' | 'info
         [columns]="columns" [rows]="page().content" [loading]="loading()"
         [startIndex]="page().page * page().size"
         emptyTitle="No follow-ups" emptyHint="Nothing matches these filters yet."
-        (rowClick)="open($event)">
+        rowLink (rowClick)="open($event)">
         <ng-template #row let-f>
           <td><strong>{{ f.title }}</strong></td>
           <td>{{ label(f.followUpType) }}</td>

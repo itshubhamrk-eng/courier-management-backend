@@ -26,7 +26,7 @@ export type BranchAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'assign
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No branches" emptyHint="Create your first branch to get started."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-b>
         <td><span class="mono">{{ b.branchCode }}</span></td>
         <td><div class="cs">{{ b.branchName }}</div>@if (b.branchUserName) { <span class="muted">{{ b.branchUserName }}</span> }</td>

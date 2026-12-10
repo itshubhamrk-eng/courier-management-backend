@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -33,7 +33,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
   selector: 'app-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge],
+  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge, RouterLink],
   template: `
     <div class="page">
       <header class="page__head">
@@ -85,8 +85,8 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
               <th class="n">Received</th><th class="n">Balance</th><th>Approval</th><th>Payment</th></tr></thead>
             <tbody>
               @for (r of rows(); track r.id) {
-                <tr (click)="open(r)">
-                  <td><strong>{{ r.invoiceNumber }}</strong><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
+                <tr>
+                  <td><a class="link" [routerLink]="['/business-customer/billing', r.id]"><strong>{{ r.invoiceNumber }}</strong></a><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
                   <td>{{ r.customerName || '—' }}</td>
                   <td>{{ r.periodFrom | date: 'dd MMM' }} – {{ r.periodTo | date: 'dd MMM yyyy' }}</td>
                   <td class="n">{{ r.shipmentsCount }}</td>
@@ -116,7 +116,8 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
     .tw { overflow-x:auto; } .t { width:100%; border-collapse:collapse; font:400 17px var(--font-sans); }
     .t th { text-align:left; font:600 15px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--surface-border); }
     .t td { padding:10px; border-bottom:1px solid var(--surface-border); vertical-align:top; } .t .n { text-align:right; }
-    .t tbody tr { cursor:pointer; } .t tbody tr:hover { background:var(--surface-muted); }
+        .link { color:var(--brand-600); text-decoration:none; cursor:pointer; } .link:hover, .link:focus-visible { text-decoration:underline; color:var(--brand-700); }
+    .t tbody tr:hover { background:var(--surface-muted); }
     .sub { font:400 15px var(--font-sans); color:var(--content-muted); } .due { color:var(--danger); font-weight:700; }
     @media (max-width:860px){ .sums, .filters, .gen { grid-template-columns:1fr; } }
   `]

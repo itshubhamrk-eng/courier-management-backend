@@ -58,7 +58,7 @@ const MAX_NUMBERS = 200;
         </div>
 
         <app-table [columns]="columns" [rows]="rows" [loading]="loading()" [idKey]="'number'"
-                   emptyTitle="No results" emptyHint="Track some numbers to see results here." (rowClick)="view($event)">
+                   emptyTitle="No results" emptyHint="Track some numbers to see results here." rowLink (rowClick)="view($event)">
           <ng-template #row let-r>
             <td><span class="mono">{{ r.number }}</span></td>
             @if (r.found) {

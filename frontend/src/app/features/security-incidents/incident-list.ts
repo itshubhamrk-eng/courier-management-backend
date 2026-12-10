@@ -56,7 +56,7 @@ const PAGE_SIZE = 20;
         [columns]="columns" [rows]="page().content" [loading]="loading()"
         [startIndex]="page().page * page().size"
         emptyTitle="No incidents" emptyHint="Nothing matches these filters."
-        (rowClick)="open($event)">
+        rowLink (rowClick)="open($event)">
         <ng-template #row let-i>
           <td class="text-caption"><a [routerLink]="['/security/incidents', i.id]">{{ i.detectedAt | date: 'medium' }}</a></td>
           <td>

@@ -34,7 +34,7 @@ import { BusDepotService } from './bus-depot.service';
 
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [startIndex]="page().page * page().size"
                  emptyTitle="No timetables yet" emptyHint="Pick a depot or station above to enter its board."
-                 (rowClick)="open($event.depot.id)">
+                 rowLink (rowClick)="open($event.depot.id)">
         <ng-template #row let-b>
           <td><div class="nm">{{ b.depot.depotName }}</div><div class="sub">{{ b.depot.depotCode }} · {{ typeLabel(b.depot.depotType) }}</div></td>
           <td>{{ b.places }}</td>

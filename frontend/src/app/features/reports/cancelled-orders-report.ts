@@ -51,7 +51,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No cancelled orders" emptyHint="No cancelled order in this range."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="view($event)">
         <ng-template #row let-s>
           <td><span class="mono">{{ s.shipmentNumber }}</span></td>
           <td><span class="mono awb">{{ s.trackingNumber }}</span></td>

@@ -73,9 +73,9 @@ const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
                 </thead>
                 <tbody>
                   @for (s of page().content; track s.id; let i = $index) {
-                    <tr class="tbl__row" (click)="goToDeliver(s)">
+                    <tr class="tbl__row">
                       <td>{{ page().page * page().size + i + 1 }}</td>
-                      <td>{{ s.shipmentNumber }}</td>
+                      <td><a class="link" href="" (click)="$event.preventDefault(); goToDeliver(s)">{{ s.shipmentNumber }}</a></td>
                       <td class="wrap">{{ s.receiverName }}</td>
                       <td class="wrap">{{ branchNames().get(s.bookingBranchId) || '—' }}<span class="sub">{{ s.fromCity || '—' }}</span></td>
                       <td class="wrap">{{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }}<span class="sub">{{ s.toCity || '—' }}</span></td>
@@ -106,7 +106,7 @@ const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
     .head-actions { display:flex; align-items:flex-end; gap:8px; flex-wrap:wrap; }
     .filters { display:flex; gap:16px; flex-wrap:wrap; }
     .filters > * { flex:1 1 200px; min-width:0; }
-    .tbl__row { cursor:pointer; }
+    .link { color:var(--brand-600); text-decoration:none; cursor:pointer; } .link:hover, .link:focus-visible { text-decoration:underline; color:var(--brand-700); }
     .tbl__row:hover { background:var(--surface-muted); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; }
     .tbl__wrap { overflow-x:auto; border:1px solid var(--surface-border); border-radius:var(--r-field); }

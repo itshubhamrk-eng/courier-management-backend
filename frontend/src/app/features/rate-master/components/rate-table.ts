@@ -22,7 +22,7 @@ export type RateAction = 'view' | 'edit' | 'activate' | 'deactivate';
   template: `
     <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No rates" emptyHint="Create your first rate card to start pricing shipments."
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
         <td><span class="mono">{{ r.rateCode }}</span></td>
         <td><div class="cs">{{ r.rateName }}</div></td>

@@ -130,6 +130,13 @@ table thead th { background: var(--th-bg); color: var(--th-fg); }
   color: var(--content-fg);
 }
 .tbl--dense tbody td { padding-left:8px; padding-right:8px; }
+// app-table `rowLink`: only the first data column (after #) opens the record. Its main text
+// reads as a link; sub-lines (codes, dates, badges) keep their own colours.
+.tbl .tbl__row--link > td:nth-child(2) { cursor: pointer; }
+.tbl .tbl__row--link > td:nth-child(2),
+.tbl .tbl__row--link > td:nth-child(2) > :first-child { color: var(--brand-600); }
+.tbl .tbl__row--link > td:nth-child(2):hover,
+.tbl .tbl__row--link > td:nth-child(2):hover > :first-child { color: var(--brand-700); text-decoration: underline; }
 .app-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .app-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.5); border-radius: 999px; }
 

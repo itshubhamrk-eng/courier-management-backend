@@ -53,7 +53,7 @@ import { localIsoDate } from '@shared/utils/date.util';
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No customers" emptyHint="Nothing matches this filter yet."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="view($event)">
         <ng-template #row let-c>
           <td class="mono">{{ c.customerCode }}</td>
           <td>{{ c.displayName }}</td>

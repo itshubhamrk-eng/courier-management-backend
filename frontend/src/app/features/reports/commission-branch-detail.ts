@@ -45,7 +45,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No shipments" emptyHint="No shipments booked by this branch in this month."
-                 (sortChange)="onSort($event)" (rowClick)="view($event)">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="view($event)">
         <ng-template #row let-x>
           <td><span class="mono">{{ x.shipmentNumber }}</span></td>
           <td><span class="mono awb">{{ x.trackingNumber }}</span></td>

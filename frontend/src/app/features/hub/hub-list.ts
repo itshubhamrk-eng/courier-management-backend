@@ -31,7 +31,7 @@ import { BranchUser } from '@shared/components/branch-user/branch-user';
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
                  emptyTitle="No hubs yet" emptyHint="Create a branch with type Hub to get started."
-                 (sortChange)="onSort($event)" (rowClick)="openHub($event)" idKey="id">
+                 (sortChange)="onSort($event)" rowLink (rowClick)="openHub($event)" idKey="id">
         <ng-template #row let-h>
           <td><div class="cs">{{ h.branchName }}</div><div class="text-caption">{{ h.branchCode }}</div><app-branch-user [code]="h.branchCode" /></td>
           <td>{{ h.city || '—' }}</td>

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, TemplateRef, contentChild, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, TemplateRef, booleanAttribute, contentChild, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { UiLoader } from '../ui-loader/ui-loader';
@@ -68,7 +68,7 @@ export interface SortState { active: string; direction: 'asc' | 'desc'; }
             </td></tr>
           } @else {
             @for (row of rows(); track trackId(row); let i = $index) {
-              <tr class="tbl__row" (click)="rowClick.emit(row)">
+              <tr class="tbl__row" [class.tbl__row--link]="rowLink()" (click)="onRowClick(row, $event)">
                 <td class="tbl__sno">{{ startIndex() + i + 1 }}</td>
                 @if (rowTpl()) {
                   <ng-container [ngTemplateOutlet]="rowTpl()!" [ngTemplateOutletContext]="{ $implicit: row }" />
@@ -125,6 +125,20 @@ export class UiTable<T = Record<string, unknown>> {
 
   readonly sortChange = output<SortState>();
   readonly rowClick = output<T>();
+  /** With `rowLink`, only the first column (the record's code/number/name) opens the row,
+   *  styled as a link; clicks anywhere else in the row do nothing, so reading, selecting or
+   *  copying text in a row never navigates away. Without it the whole row emits `rowClick`. */
+  readonly rowLink = input(false, { transform: booleanAttribute });
+
+  onRowClick(row: T, e: MouseEvent): void {
+    if (!this.rowLink()) { this.rowClick.emit(row); return; }
+    const target = e.target as Element | null;
+    if (target?.closest('a, button')) return;          // the cell's own link/button handles it
+    const cell = target?.closest('td');
+    if (cell && cell.parentElement === e.currentTarget && (cell as HTMLTableCellElement).cellIndex === 1) {
+      this.rowClick.emit(row);
+    }
+  }
 
   value(row: T, key: string): unknown { return (row as Record<string, unknown>)[key]; }
   trackId(row: T): unknown { return (row as Record<string, unknown>)[this.idKey()]; }

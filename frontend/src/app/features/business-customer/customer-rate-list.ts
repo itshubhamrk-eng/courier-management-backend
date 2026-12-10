@@ -42,7 +42,7 @@ interface RateRow { zone: PricingZone; rate?: CustomerRate; }
 
       <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
                  emptyTitle="No pricing zones" emptyHint="Create a pricing zone first, then set its rates here."
-                 (rowClick)="open($event)">
+                 rowLink (rowClick)="open($event)">
         <ng-template #row let-r>
           <td>{{ r.zone.customerName || '—' }}</td>
           <td><strong>{{ r.zone.zoneName }}</strong></td>

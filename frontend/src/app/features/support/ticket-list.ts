@@ -86,7 +86,7 @@ function slaLabel(s: SlaStatus): string {
         [columns]="columns" [rows]="page().content" [loading]="loading()"
         [startIndex]="page().page * page().size"
         emptyTitle="No tickets" emptyHint="Nothing matches these filters yet."
-        (rowClick)="open($event)">
+        rowLink (rowClick)="open($event)">
         <ng-template #row let-t>
           <td><strong>{{ t.ticketNumber }}</strong></td>
           <td>{{ t.subject }}</td>

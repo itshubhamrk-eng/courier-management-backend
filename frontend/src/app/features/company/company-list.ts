@@ -31,7 +31,7 @@ import { ImpersonateDialog } from './components/impersonate-dialog';
       </header>
       <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
                  [startIndex]="page().page * page().size"
-                 emptyTitle="No companies" (sortChange)="onSort($event)" (rowClick)="open($event)">
+                 emptyTitle="No companies" (sortChange)="onSort($event)" rowLink (rowClick)="open($event)">
         <ng-template #row let-c>
           <td><div class="cs">{{ c.companyName }}</div><div class="text-caption">{{ c.companyCode }}</div></td>
           <td>{{ c.email }}<div class="text-caption">{{ c.mobile }}</div></td>

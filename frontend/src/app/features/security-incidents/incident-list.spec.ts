@@ -76,12 +76,15 @@ describe('IncidentList', () => {
     expect(f.nativeElement.querySelectorAll('tr.tbl__row').length).toBe(1);
   });
 
-  it('opens the report when a row is clicked', () => {
+  it('opens the report from the first column only, not from anywhere in the row', () => {
     list.mockReturnValue(of(pageOf([incident()])));
     const f = create();
     const nav = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     f.detectChanges();
-    (f.nativeElement.querySelector('tr.tbl__row') as HTMLElement).click();
+    const cells = (f.nativeElement.querySelector('tr.tbl__row') as HTMLElement).querySelectorAll('td');
+    (cells[2] as HTMLElement).click();
+    expect(nav).not.toHaveBeenCalled();
+    (cells[1] as HTMLElement).click();
     expect(nav).toHaveBeenCalledWith(['/security/incidents', 'i-1']);
   });
 });
