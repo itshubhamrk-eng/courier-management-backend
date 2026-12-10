@@ -1,24 +1,16 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin, of } from 'rxjs';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { downloadXlsx } from '@shared/utils/xlsx-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import {
+  LrCard, OperationsSummary as Summary, StageCount, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook
+} from './operations-export';
 
-interface StageCount { stage: string; label: string; count: number; }
-interface BranchRow { branchId: string | null; branchCode: string | null; branchName: string; counts: Record<string, number>; }
-interface Summary { stages: StageCount[]; branches: BranchRow[]; }
-interface LrCard {
-  id: string; shipmentNumber: string; trackingNumber: string; bookingDate: string; status: string;
-  senderName: string | null; receiverName: string | null; fromCity: string | null; toCity: string | null;
-  numberOfPackages: number | null;
-}
-interface BranchGroup { branchId: string | null; branchName: string; count: number; truncated: boolean; lrs: LrCard[]; }
-interface StageDetail { stage: string; label: string; total: number; groups: BranchGroup[]; }
 interface LrRow extends LrCard { branch: string; }
 
 /**
@@ -41,8 +33,8 @@ interface LrRow extends LrCard { branch: string; }
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
           @if (from() || to()) { <button type="button" class="clear" (click)="clear()">Clear</button> }
           <a class="link" routerLink="/reports/operations-dashboard">← Operations Dashboard</a>
-          <app-button variant="stroked" icon="download" [disabled]="!summary()" (pressed)="exportCsv()">Export Counts</app-button>
-          <app-button variant="stroked" icon="download" [loading]="exportingShipments()" [disabled]="!summary()" (pressed)="exportShipments()">Export Shipments</app-button>
+          <app-button variant="stroked" icon="download" [disabled]="!summary()" (pressed)="exportCounts()">Counts (Excel)</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exportingShipments()" [disabled]="!summary()" (pressed)="exportShipments()">Counts + Shipments (Excel)</app-button>
         </div>
       </header>
 
@@ -230,44 +222,28 @@ export class BranchOperationsReport implements OnInit {
   onTo(e: Event): void { this.to.set((e.target as HTMLInputElement).value); this.load(); }
   clear(): void { this.from.set(''); this.to.set(''); this.load(); }
 
-  /** Every shipment behind every count (no 100-per-branch cap), one row each, with the stage and
-   *  branch totals alongside so the Excel sheet carries the counts too. */
+  /** Excel: counts sheets plus every shipment behind every count (no 100-per-branch cap), one row
+   *  each with its stage and current branch. */
   exportShipments(): void {
     const s = this.summary();
     if (!s) { return; }
     this.exportingShipments.set(true);
-    const q = { ...this.dateQuery(), all: 'true' };
-    const stages = s.stages.filter((st) => st.count > 0);
-    (stages.length ? forkJoin(stages.map((st) => this.api.get<StageDetail>(`${API.operationsDashboard}/${st.stage}/shipments`, q))) : of([] as StageDetail[]))
-      .subscribe({
-        next: (details) => {
-          const header = ['stage', 'stageCount', 'branch', 'branchCount', 'shipmentNumber', 'trackingNumber', 'bookingDate',
-            'fromCity', 'toCity', 'sender', 'receiver', 'quantity', 'status'];
-          const lines: (string | number)[][] = [];
-          for (const d of details) {
-            for (const g of d.groups) {
-              for (const l of g.lrs) {
-                lines.push([d.label, d.total, g.branchName, g.count, l.shipmentNumber, l.trackingNumber, l.bookingDate,
-                  l.fromCity ?? '', l.toCity ?? '', l.senderName ?? '', l.receiverName ?? '',
-                  l.numberOfPackages ?? '', l.status.split('_').join(' ')]);
-              }
-            }
-          }
-          downloadCsv(`branch-operations-shipments-${localIsoDate()}.csv`, header, lines, [11]);
-          this.exportingShipments.set(false);
-          this.notify.info(`Exported ${lines.length} shipment row(s) across ${stages.length} stage(s).`);
-        },
-        error: () => { this.exportingShipments.set(false); this.notify.error('Export failed.'); }
-      });
+    loadAllStageDetails(this.api, s, this.dateQuery()).subscribe({
+      next: (details) => {
+        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to()));
+        downloadXlsx(`branch-operations-shipments-${localIsoDate()}.xlsx`, sheets);
+        this.exportingShipments.set(false);
+        this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${details.length} stage(s).`);
+      },
+      error: () => { this.exportingShipments.set(false); this.notify.error('Download failed.'); }
+    });
   }
 
-  exportCsv(): void {
+  /** Excel: the table on screen (branch x stage) plus the stage totals. */
+  exportCounts(): void {
     const s = this.summary();
     if (!s) { return; }
-    const header = ['branch', 'branchCode', ...s.stages.map((x) => x.label)];
-    const rows = s.branches.map((b) => [b.branchName, b.branchCode ?? '', ...s.stages.map((x) => b.counts[x.stage] ?? 0)]);
-    rows.push(['Total', '', ...s.stages.map((x) => x.count)]);
-    downloadCsv(`branch-operations-report-${localIsoDate()}.csv`, header, rows);
-    this.notify.info(`Exported ${s.branches.length} branch(es).`);
+    downloadXlsx(`branch-operations-report-${localIsoDate()}.xlsx`, operationsWorkbook(s, null, filterLines(this.from(), this.to())));
+    this.notify.info(`Downloaded ${s.branches.length} branch(es).`);
   }
 }

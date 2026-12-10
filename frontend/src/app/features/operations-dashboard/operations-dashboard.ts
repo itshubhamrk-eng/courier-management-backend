@@ -8,17 +8,11 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { StatisticCard } from '@shared/components/statistic-card/statistic-card';
-
-interface StageCount { stage: string; label: string; count: number; }
-interface BranchRow { branchId: string | null; branchCode: string | null; branchName: string; counts: Record<string, number>; }
-interface Summary { stages: StageCount[]; branches: BranchRow[]; }
-interface LrCard {
-  id: string; shipmentNumber: string; trackingNumber: string; bookingDate: string; status: string;
-  senderName: string | null; receiverName: string | null; fromCity: string | null; toCity: string | null;
-  numberOfPackages: number | null;
-}
-interface BranchGroup { branchId: string | null; branchCode: string | null; branchName: string; count: number; truncated: boolean; lrs: LrCard[]; }
-interface StageDetail { stage: string; label: string; total: number; groups: BranchGroup[]; }
+import { UiButton } from '@shared/components/ui-button/ui-button';
+import { NotificationService } from '@core/services/notification.service';
+import { downloadXlsx } from '@shared/utils/xlsx-export.util';
+import { localIsoDate } from '@shared/utils/date.util';
+import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook } from './operations-export';
 
 /**
  * Operations Dashboard — all-time pipeline counts (no date filter). Click a count to see its
@@ -29,7 +23,7 @@ interface StageDetail { stage: string; label: string; total: number; groups: Bra
   selector: 'app-operations-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatisticCard, RouterLink, UiAutocomplete, MatIconModule],
+  imports: [StatisticCard, RouterLink, UiAutocomplete, MatIconModule, UiButton],
   template: `
     <div class="page">
       <header class="page__head">
@@ -41,6 +35,7 @@ interface StageDetail { stage: string; label: string; total: number; groups: Bra
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
           @if (branchId() || from() || to()) { <button type="button" class="clear" (click)="clear()">Clear</button> }
           <a class="link" routerLink="/reports/branch-operations">Branch Operations Report →</a>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="!summary()" (pressed)="exportXlsx()">Download Excel</app-button>
         </div>
       </header>
 
@@ -177,6 +172,8 @@ export class OperationsDashboard implements OnInit {
   private readonly router = inject(Router);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly masters = inject(MasterDataService);
+  private readonly notify = inject(NotificationService);
+  protected readonly exporting = signal(false);
 
   protected readonly look: Record<string, { icon: string; tone: 'brand' | 'success' | 'warning' | 'danger' | 'info' }> = {
     BOOKED: { icon: 'inventory_2', tone: 'info' },
@@ -258,4 +255,21 @@ export class OperationsDashboard implements OnInit {
   }
 
   open(id: string): void { this.router.navigate(['/shipments', id]); }
+
+  /** Excel workbook of what the page shows, for the filters in force: stage counts, counts per
+   *  branch, and every pending shipment (no 100-per-branch cap). */
+  exportXlsx(): void {
+    const s = this.summary();
+    if (!s) { return; }
+    this.exporting.set(true);
+    loadAllStageDetails(this.api, s, this.query()).subscribe({
+      next: (details) => {
+        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to(), this.branchLabel()));
+        downloadXlsx(`operations-dashboard-${localIsoDate()}.xlsx`, sheets);
+        this.exporting.set(false);
+        this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${s.stages.filter((x) => x.count > 0).length} stage(s).`);
+      },
+      error: () => { this.exporting.set(false); this.notify.error('Download failed.'); }
+    });
+  }
 }

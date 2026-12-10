@@ -6,6 +6,25 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-10 - Operations Dashboard and Branch Operations Report download as Excel (.xlsx)
+
+- Operations Dashboard: new "Download Excel" button. Branch Operations Report: "Export Counts"/"Export Shipments" (CSV) became "Counts (Excel)" and "Counts + Shipments (Excel)". Downloads follow the filters on screen (dates; branch on the dashboard).
+- Workbook sheets: Summary (pending per stage + Total), Branch Counts (branch x stage + Total column/row, as the report table), Shipments (every pending shipment, no 100-per-branch cap: stage, current branch, shipment no, AWB, booking date, from/to, sender, receiver, pkgs, status). Each sheet has a title + filter lines, bold frozen header, numbers stored as numbers.
+- New `shared/utils/xlsx-export.util.ts`: small built-in .xlsx writer (SpreadsheetML + stored zip), no new npm dependency; Unicode (Marathi) safe. `operations-dashboard/operations-export.ts` builds the workbook for both pages and holds the shared types.
+- Checked locally: all three downloads opened with Apache POI; counts match the screen (9 = 2 + 3 + 4 across 3 branches, 9 shipment rows). 4 new unit tests for the writer.
+
+## 2026-12-10 - Shipment list: only Shipment No / AWB open the shipment
+
+- Shipment list rows no longer open the shipment on any click, so text can be selected and copied. The Shipment No and AWB are now links to the shipment page (Ctrl/Cmd-click opens a new tab); the row menu "View" still works.
+- Checked locally: clicking sender name stays on the list; clicking NAGPUR_MAIN-000006 or AWB 26120000006 opens its details.
+
+## 2026-12-10 - Customer code editable on Edit Customer
+
+- Edit Customer now has an editable Customer Code field (was read-only "Immutable"). `PUT /customers/{id}` takes optional `customerCode`: blank keeps the current code; a new one is normalised (upper case, space to underscore) and must not be used by any other customer of the company, including soft-deleted ones. Audited as a field change.
+- `customers.customer_code` was mapped `updatable = false`, so a changed code was silently dropped; now updatable. Other tables link a customer by id, never by code, so renaming is safe.
+- Edit page: a 409 for a duplicate code or mobile now shows the server message and keeps what was typed; only a stale-version 409 reloads.
+- Checked locally: WELMADE-2701 to WELMADE-2702 refused ("already exists"); to wlm-pune-2701 saved as WLM-PUNE-2701, version 1.
+
 ## 2026-12-10 - Import a firm's locations as TBB customers (Customers > Import Locations)
 
 - New Customers page button "Import Locations" (COMPANY_ADMIN): upload the firm's own address sheet, enter company name, code prefix, one shared mobile, payment mode (default TBB/CREDIT, monthly). Preview first, then Import. Each row becomes a BUSINESS customer `{PREFIX}-{code}`, named `{Company} - {code} {City}`, billing address from the row.
