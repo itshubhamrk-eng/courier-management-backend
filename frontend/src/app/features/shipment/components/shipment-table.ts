@@ -1,5 +1,6 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,12 +17,12 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
   selector: 'app-shipment-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiTable, ShipmentStatusBadge, MatMenuModule, MatIconModule],
+  imports: [DecimalPipe, RouterLink, UiTable, ShipmentStatusBadge, MatMenuModule, MatIconModule],
   template: `
     <app-table [dense]="true" [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()" [startIndex]="startIndex()"
                emptyTitle="No shipments" emptyHint="Book your first shipment to get started."
                emptyIllustration="package"
-               (sortChange)="sortChange.emit($event)" (rowClick)="act('view', $event)">
+               (sortChange)="sortChange.emit($event)">
       <ng-template #head>
         <input type="checkbox" class="sel" aria-label="Select all on this page" [checked]="allSelected()"
                (click)="$event.stopPropagation()" (change)="toggleAll($any($event.target).checked)" />
@@ -31,7 +32,12 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
           <input type="checkbox" class="sel" [attr.aria-label]="'Select ' + s.shipmentNumber"
                  [checked]="selectedIds().has(s.id)" (change)="toggle(s, $any($event.target).checked)" />
         </td>
-        <td><span class="main mono">{{ s.shipmentNumber }}</span><span class="sub mono awb">{{ s.trackingNumber }}</span></td>
+        <!-- Only the shipment no / AWB open the shipment (a real link: Ctrl/Cmd-click opens a new tab);
+             clicking elsewhere in the row does nothing, so text can be selected and copied. -->
+        <td><a class="main mono link" [routerLink]="['/shipments', s.id]" [attr.title]="'Open ' + s.shipmentNumber">{{ s.shipmentNumber }}</a>
+          @if (s.trackingNumber) {
+            <a class="sub mono awb link" [routerLink]="['/shipments', s.id]" [attr.title]="'Open AWB ' + s.trackingNumber">{{ s.trackingNumber }}</a>
+          }</td>
         <td><span class="main nowrap">{{ s.bookingDate }}</span>
           <span class="sub">{{ s.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</span></td>
         <td><span class="main strong">{{ s.senderName }}</span><span class="sub mono">{{ s.senderContact }}</span>
@@ -71,6 +77,8 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
   styles: [`
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
+    .link { text-decoration:none; cursor:pointer; width:fit-content; }
+    .link:hover, .link:focus-visible { text-decoration:underline; color:var(--brand-700); }
     .main, .sub { display:block; }
     .strong { font-weight:600; }
     .sub { font-size:15px; color:var(--content-muted); }
