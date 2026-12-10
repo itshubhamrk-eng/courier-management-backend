@@ -99,7 +99,7 @@ public class CompanySettingsController {
     @PatchMapping("/eway-bill")
     @Operation(summary = "Update the E-Way Bill mandatory-value threshold",
             description = "Invoice value above which com.courier.modules.ewaybill requires "
-                    + "an E-Way Bill before AWB generation (default 50000.00).")
+                    + "an E-Way Bill before AWB generation (default 49000.00).")
     public ApiResponse<CompanySettingsResponse> ewayBill(
             @Valid @RequestBody CompanySettingsRequest request) {
         return ApiResponse.success(

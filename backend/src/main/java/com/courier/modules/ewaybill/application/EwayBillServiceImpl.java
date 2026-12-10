@@ -94,7 +94,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     }
 
     /** Exact wording the brief specifies, with the company's own threshold interpolated —
-     *  the default (50000.00) renders identically to the brief's own example text. */
+     *  e.g. the default (49000.00) renders as "exceeds ₹49,000." */
     private String mandatoryMessage() {
         NumberFormat format = NumberFormat.getIntegerInstance(Locale.US);
         return "E-Way Bill is mandatory because invoice value exceeds ₹"

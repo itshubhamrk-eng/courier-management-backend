@@ -70,7 +70,7 @@ class EwayBillServiceImplTest {
 
         CompanySettings settings = CompanySettings.builder().build();
         settings.setCompanyId(COMPANY);
-        when(companySettingsService.get()).thenReturn(settings); // default threshold 50000.0000
+        when(companySettingsService.get()).thenReturn(settings); // default threshold 49000.0000
 
         when(repository.save(any(EwayBill.class))).thenAnswer(inv -> {
             EwayBill b = inv.getArgument(0);
@@ -92,7 +92,7 @@ class EwayBillServiceImplTest {
     @Test
     @DisplayName("E-Way Bill not required: invoice value at or under the threshold")
     void notRequiredAtOrUnderThreshold() {
-        assertThat(service.isRequired(new BigDecimal("50000.00"))).isFalse();
+        assertThat(service.isRequired(new BigDecimal("49000.00"))).isFalse();
         assertThat(service.isRequired(new BigDecimal("100.00"))).isFalse();
         assertThat(service.isRequired(null)).isFalse();
 
@@ -103,7 +103,7 @@ class EwayBillServiceImplTest {
     @Test
     @DisplayName("E-Way Bill required: invoice value over the threshold")
     void requiredOverThreshold() {
-        assertThat(service.isRequired(new BigDecimal("50000.01"))).isTrue();
+        assertThat(service.isRequired(new BigDecimal("49000.01"))).isTrue();
     }
 
     @Test
@@ -111,7 +111,7 @@ class EwayBillServiceImplTest {
     void mandatoryMissingDataRefused() {
         assertThatThrownBy(() -> service.requireBookingData(new BigDecimal("60000"), null))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("E-Way Bill is mandatory because invoice value exceeds ₹50,000.");
+                .hasMessage("E-Way Bill is mandatory because invoice value exceeds ₹49,000.");
     }
 
     @Test

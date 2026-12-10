@@ -837,12 +837,12 @@ export class ShipmentCreate implements OnInit {
   /**
    * E-Way Bill Management (`com.courier.modules.ewaybill`), integrated inline: invoice
    * value over the company's own configurable threshold (`ewayBillThreshold`, from
-   * `GET /company-settings`'s `ewayBill` section, default 50000) makes an E-Way Bill
+   * `GET /company-settings`'s `ewayBill` section, default 49000) makes an E-Way Bill
    * mandatory before AWB generation. The backend re-checks and enforces this itself
    * inside `POST /shipments` — `ewayBillReason()` below is UX only, never the real gate;
    * see `MEMORY/modules/eway-bill.md`.
    */
-  protected readonly ewayBillThreshold = signal(50000);
+  protected readonly ewayBillThreshold = signal(49000);
   /** Shown/hidden by "Add E-Way Bill"/"Remove" — auto-opens once invoice value crosses
    *  the threshold, see `ngOnInit`. */
   protected readonly ewayBillOpen = signal(false);

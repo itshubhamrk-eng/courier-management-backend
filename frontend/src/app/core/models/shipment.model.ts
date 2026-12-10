@@ -195,7 +195,7 @@ export interface ShipmentResponse {
 /**
  * E-Way Bill Management (`com.courier.modules.ewaybill`) — integrated into Shipment
  * Booking: an invoice value over the company's own configurable threshold
- * (`CompanySettings.ewayBillMandatoryValue`, default 50000.00, see
+ * (`CompanySettings.ewayBillMandatoryValue`, default 49000.00, see
  * `GET /company-settings`'s `ewayBill` section) makes an E-Way Bill mandatory. Once
  * mandatory, Part-A (invoice/consignor/consignee) is generated automatically through
  * `EwayBillProvider` right after booking, and Part-B (vehicle/transport) automatically

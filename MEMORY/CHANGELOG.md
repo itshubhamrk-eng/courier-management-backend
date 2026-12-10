@@ -12,6 +12,13 @@ All notable changes to this project. Format based on
 - `nextShipmentNumber` now skips and drops a pooled serial whose number already exists in `shipments` (loop, max 100), then falls back to the branch counter. Two new tests in ShipmentServiceImplTest.
 - Prod data: deleted the one stale row (CP-SGMNR, 12); the other pool rows were valid. Backup `courier_db_pre_poolfix_20261210_0759.sql.gz`. How serial 12 re-entered the pool is not known.
 
+## 2026-12-10 - E-Way Bill mandatory above Rs 49,000, editable in Settings (migration V168)
+
+- E-Way Bill is now mandatory when invoice value is more than Rs 49,000 (was Rs 50,000). V168 changes the column default and moves companies still on 50,000 to 49,000; a company's own custom limit is kept. Entity default, booking-page fallback, docs and EwayBillServiceImplTest follow.
+- Settings > Shipment has a new "E-Way Bill mandatory above (Rs)" field with its own Save, using the existing `PATCH /company-settings/eway-bill`. Booking page and server both read it.
+- Company settings sit in Redis for 10 minutes (`companyConfig`), so after deploy the new limit applies within 10 minutes, or at once when an admin saves the field.
+- Checked locally: limit 50,000 -> 49,000 by V168; set 45,000 on Settings and the booking page made 45,001 mandatory and 45,000 optional; set back to 49,000.
+
 ## 2026-12-09 - Branch wallet Recharge button back for branch logins (migration V167)
 
 - Live: branch (CP) managers saw Branch Wallet but no Recharge button. The old role-menu save (fixed in 2883fec) kept only create/read/update/delete of each module it touched, soft-deleting WALLET_RECHARGE / WALLET_SEARCH / WALLET_EXPORT; V165 had only given back the manifest codes.

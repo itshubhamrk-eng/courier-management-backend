@@ -275,7 +275,7 @@ public class CompanySettings extends CompanyOwnedEntity {
 
     @Column(name = "eway_bill_mandatory_value", precision = 19, scale = 4, nullable = false)
     @Builder.Default
-    private BigDecimal ewayBillMandatoryValue = new BigDecimal("50000.0000");
+    private BigDecimal ewayBillMandatoryValue = new BigDecimal("49000.0000");
 
     // === Notification =======================================================
 

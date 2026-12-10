@@ -130,6 +130,15 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </div>
                 </div>
                 <div class="dcw">
+                  <label class="text-caption" for="ewb-input">E-Way Bill mandatory above (₹) — a booking whose invoice value is more than this needs an E-Way Bill</label>
+                  <div class="dcw__row">
+                    <input id="ewb-input" class="dcw__i" type="number" step="1" min="1"
+                           [value]="ewayBillLimitInput() ?? ''" (input)="onEwayBillLimitInput($event)" />
+                    <button type="button" class="dcw__save" [disabled]="savingEwayBillLimit() || !(ewayBillLimitInput()! > 0)"
+                            (click)="saveEwayBillLimit()">{{ savingEwayBillLimit() ? 'Saving…' : 'Save' }}</button>
+                  </div>
+                </div>
+                <div class="dcw">
                   <label class="rzp__check">
                     <input type="checkbox" [checked]="manualStatusOverrideInput()" [disabled]="savingManualOverride()"
                            (change)="onManualStatusOverrideToggle($event)" />
@@ -314,6 +323,8 @@ export class SettingsPage implements OnInit {
   readonly savingToPayCharge = signal(false);
   readonly minOdaChargeInput = signal<number | null>(null);
   readonly savingMinOdaCharge = signal(false);
+  readonly ewayBillLimitInput = signal<number | null>(null);
+  readonly savingEwayBillLimit = signal(false);
 
   /** Shipment's third inline field — a plain toggle, saved immediately on change (no
    *  separate Save button, unlike the two numeric fields above). Gates whether a
@@ -379,6 +390,8 @@ export class SettingsPage implements OnInit {
         }
         if (shipment?.toPayCharge != null) this.toPayChargeInput.set(Number(shipment.toPayCharge));
         if (shipment?.minOdaCharge != null) this.minOdaChargeInput.set(Number(shipment.minOdaCharge));
+        const ewayBill = (d as { ewayBill?: { ewayBillMandatoryValue?: number } })?.ewayBill;
+        if (ewayBill?.ewayBillMandatoryValue != null) this.ewayBillLimitInput.set(Number(ewayBill.ewayBillMandatoryValue));
         this.manualStatusOverrideInput.set(shipment?.manualStatusOverrideEnabled === true);
         const finance = (d as { finance?: {
           gstPercentage?: number; roundOffRule?: string; commissionCreditTrigger?: string; netAmountMaxDecreasePercent?: number; netAmountMaxIncreasePercent?: number;
@@ -494,6 +507,31 @@ export class SettingsPage implements OnInit {
         this.notify.success('Minimum ODA charge updated');
       },
       error: () => this.savingMinOdaCharge.set(false)
+    });
+  }
+
+  onEwayBillLimitInput(e: Event): void {
+    const v = (e.target as HTMLInputElement).value;
+    this.ewayBillLimitInput.set(v === '' ? null : Number(v));
+  }
+
+  /** The invoice value above which booking needs an E-Way Bill; the booking page and the
+   *  server both read it from this setting. */
+  saveEwayBillLimit(): void {
+    const value = this.ewayBillLimitInput();
+    if (value == null || !(value > 0)) return;
+    this.savingEwayBillLimit.set(true);
+    this.service.patchSection('eway-bill', { ewayBillMandatoryValue: value }).subscribe({
+      next: (d) => {
+        const ewayBill = (d as { ewayBill?: unknown })?.ewayBill;
+        if (ewayBill) this.data.update((prev) => ({ ...prev, ewayBill }));
+        this.savingEwayBillLimit.set(false);
+        this.notify.success('E-Way Bill limit updated');
+      },
+      error: (err) => {
+        this.savingEwayBillLimit.set(false);
+        this.notify.error(err?.error?.message ?? 'Could not update the E-Way Bill limit.');
+      }
     });
   }
 

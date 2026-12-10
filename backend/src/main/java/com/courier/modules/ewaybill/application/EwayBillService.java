@@ -21,7 +21,7 @@ import java.util.UUID;
  * booking time, Part-B at Manifest dispatch (vehicle assignment). Business rule this
  * module exists for: a shipment whose invoice value exceeds the company's own
  * configurable threshold ({@code CompanySettings.ewayBillMandatoryValue}, default
- * 50000.00) is mandatory; at or under it, one is optional. See {@code
+ * 49000.00) is mandatory; at or under it, one is optional. See {@code
  * MEMORY/modules/eway-bill.md}.
  *
  * <p><b>Three entry points create/advance a row:</b> {@link #requireBookingData}/
@@ -59,7 +59,7 @@ public interface EwayBillService {
      * to attempt one exists at all.
      *
      * @throws com.courier.shared.exception.BusinessRuleException exactly "E-Way Bill is
-     *         mandatory because invoice value exceeds ₹50,000." (rendered with the actual
+     *         mandatory because invoice value exceeds ₹49,000." (rendered with the actual
      *         threshold) when the minimum data is missing
      */
     void requireBookingData(BigDecimal invoiceValue, EwayBillDataCommand ewayBill);

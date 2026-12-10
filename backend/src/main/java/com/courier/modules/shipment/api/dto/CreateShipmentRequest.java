@@ -91,7 +91,7 @@ public record CreateShipmentRequest(
         @DecimalMin(value = "0") BigDecimal crossingCharge,
         @Schema(description = "Drives whether an E-Way Bill is mandatory before AWB "
                 + "generation — see GET /company-settings for the company's own threshold "
-                + "(default 50000.00). Null is never mandatory.")
+                + "(default 49000.00). Null is never mandatory.")
         @DecimalMin(value = "0") BigDecimal invoiceValue,
         @Valid
         @Schema(description = "Required when invoiceValue exceeds the mandatory threshold "

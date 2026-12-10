@@ -29,7 +29,7 @@ import java.util.UUID;
  * {@code EwayBillProvider}: Part-A at booking time (invoice/consignor/consignee), Part-B
  * at Manifest dispatch time (vehicle/transport), once the invoice value exceeds the
  * company's own configurable {@code CompanySettings.ewayBillMandatoryValue} (default
- * 50000.00). See {@link EwayBillStatus} for the full lifecycle.
+ * 49000.00). See {@link EwayBillStatus} for the full lifecycle.
  *
  * <p>Consignor/consignee/product fields are a snapshot taken at Part-A generation time,
  * not a live join to the shipment — an E-Way Bill is a legal document as issued, and a
