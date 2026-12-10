@@ -62,7 +62,10 @@ export class UiAutocomplete {
 
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
-    const opts = this.options();
+    this.tick();
+    const v = this.control().value;
+    // `hidden` options (e.g. vendor branches) are not offered, unless already the value.
+    const opts = this.options().filter((o) => !o.hidden || o.value === v);
     const matches = q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
     return matches.slice(0, MAX_VISIBLE_OPTIONS);
   });

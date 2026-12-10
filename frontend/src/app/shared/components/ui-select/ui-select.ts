@@ -5,7 +5,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 
-export interface SelectOption { value: string; label: string; }
+/** `hidden`: still used to show the label of a value already chosen, but not offered in the
+ *  list (e.g. vendor branches in an ordinary branch picker). */
+export interface SelectOption { value: string; label: string; hidden?: boolean; }
 
 /** Labelled field over a FormControl. Options are plain {value,label}. Single-select is a
  *  type-to-filter autocomplete (the control holds the option `value`, never the typed text:
@@ -23,7 +25,7 @@ export interface SelectOption { value: string; label: string; }
         @if (multiple()) {
           <mat-select [formControl]="control()" [placeholder]="placeholder()" [multiple]="true">
             @if (allowEmpty()) { <mat-option [value]="null">{{ emptyLabel() }}</mat-option> }
-            @for (opt of options(); track opt.value) {
+            @for (opt of offered(); track opt.value) {
               <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
             }
           </mat-select>
@@ -72,9 +74,17 @@ export class UiSelect {
   /** Bumped on every control change so the displayed text re-syncs. */
   private readonly tick = signal(0);
 
+  /** Options shown in the list: all but `hidden` ones, unless one is the current value. */
+  protected readonly offered = computed(() => {
+    this.tick();
+    const v = this.control().value;
+    const chosen = (x: string) => (Array.isArray(v) ? v.includes(x) : v === x);
+    return this.options().filter((o) => !o.hidden || chosen(o.value));
+  });
+
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
-    const opts = this.options();
+    const opts = this.offered();
     return q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
   });
 

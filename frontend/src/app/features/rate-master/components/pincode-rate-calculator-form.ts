@@ -12,7 +12,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { FreightCalculationService } from '@features/shipment/freight-calculation.service';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
 
 /**
  * Prices a lane by From Pincode -> To Pincode with the same District Level Freight call
@@ -133,7 +133,7 @@ export class PincodeRateCalculatorForm {
 
     this.masters.branchDirectory().subscribe((list) => {
       this.branches = list;
-      this.branchOptions.set(list.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
+      this.branchOptions.set(list.map((b) => branchOption(b)));
     });
 
     // From Pincode -> the branch whose own postal code it is.

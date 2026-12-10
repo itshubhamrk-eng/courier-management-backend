@@ -118,7 +118,7 @@ export class DistrictFreightImportDialog implements OnInit {
   readonly canPreview = computed(() => !!this.file() && this.pickedBranches().length > 0);
 
   ngOnInit(): void {
-    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.masters.branchOptionsWithVendors().subscribe((o) => this.branchOptions.set(o));
   }
 
   onFile(event: Event): void {

@@ -26,7 +26,7 @@ describe('DistrictFreightImportDialog — branches picked before importing', () 
         { provide: MatDialogRef, useValue: { close: vi.fn() } },
         { provide: DistrictLevelFreightService, useValue: { previewImport, commitImport } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
-        { provide: MasterDataService, useValue: { options: () => of([
+        { provide: MasterDataService, useValue: { branchOptionsWithVendors: () => of([
           { value: 'a', label: 'A' }, { value: 'b', label: 'B' }]) } }
       ]
     });

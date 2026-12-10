@@ -8,7 +8,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { CreateVehicleRequest, UpdateVehicleRequest } from '@core/models/shipment.model';
 import { VehicleForm } from './components/vehicle-form';
 import { VehicleService } from './vehicle.service';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
 
 /** Create Vehicle — a routed page, not a dialog (see `VehicleForm`'s own note). */
 @Component({
@@ -39,7 +39,7 @@ export class VehicleCreate implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Vehicles', route: '/masters/vehicles' }, { label: 'New' }]);
     this.masters.branchDirectory().subscribe((branches) =>
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
+      this.branchOptions.set(branches.map((b) => branchOption(b))));
   }
 
   save(body: CreateVehicleRequest | UpdateVehicleRequest): void {

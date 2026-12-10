@@ -4,7 +4,10 @@ import { catchError } from 'rxjs/operators';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { Page } from '@core/models/page.model';
-import { Branch } from '@core/models/branch.model';
+import { BRANCH_TYPES, Branch } from '@core/models/branch.model';
+
+/** Vendors are stored as branches but are not counted or listed as branches. */
+const NON_VENDOR_TYPES = BRANCH_TYPES.filter((t) => t !== 'PICKUP_DELIVERY_PARTNER') as unknown as string;
 import { DashboardProfile } from './dashboard.roles';
 import {
   BranchSummaryRow, DashboardStatistics, DashboardSummary,
@@ -34,13 +37,13 @@ export class DashboardService {
       .pipe(catchError(() => of({} as RawSummary)));
 
     const branches$ = this.api
-      .page<Branch>(API.branches, { page: 0, size: 6, sort: 'branchCode,asc' })
+      .page<Branch>(API.branches, { page: 0, size: 6, sort: 'branchCode,asc', branchType: NON_VENDOR_TYPES })
       .pipe(catchError(() => of(emptyPage<Branch>())));
 
     // separate, size:1 count-only calls — branches$ above is capped to 6 rows for the
     // summary list, too few to also double as an accurate active-branch total
     const activeBranches$ = this.api
-      .page<Branch>(API.branches, { page: 0, size: 1, status: 'ACTIVE' })
+      .page<Branch>(API.branches, { page: 0, size: 1, status: 'ACTIVE', branchType: NON_VENDOR_TYPES })
       .pipe(map((p) => p.totalElements), catchError(() => of(0)));
 
     // hub module not built yet — /api/v1/hubs doesn't exist; hub tiles/section stay empty

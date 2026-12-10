@@ -5,7 +5,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AuthService } from '@core/auth/auth.service';
 import { AppRole } from '@core/models/role.model';
-import { Branch, BranchSearchRequest } from '@core/models/branch.model';
+import { BRANCH_TYPES, Branch, BranchSearchRequest } from '@core/models/branch.model';
 import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -37,7 +37,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Branches</h1><p class="text-caption">Your company's booking &amp; delivery offices — {{ page().totalElements }} in all.</p></div>
+        <div><h1 class="text-h1">Branches</h1><p class="text-caption">Your company's booking &amp; delivery offices — {{ page().totalElements }} in all. Vendors are on the Vendors page.</p></div>
         <div class="page__actions">
           <app-search placeholder="Search code, name, email, city…" (changed)="onSearch($event)" />
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
@@ -111,7 +111,9 @@ export class BranchList implements OnInit {
     const f = this.filters();
     return {
       ...this.query, ...(size ? { size, page: 0 } : {}),
-      branchType: f.branchType as unknown as string | undefined,
+      // Vendors are branches in the data but have their own Vendors page: listed here only
+      // when the Vendor type is picked in the filter.
+      branchType: (f.branchType?.length ? f.branchType : BRANCH_TYPES.filter((t) => t !== 'PICKUP_DELIVERY_PARTNER')) as unknown as string,
       status: f.status as unknown as string | undefined,
       city: f.city, state: f.state, postalCode: f.postalCode,
       allowBooking: f.allowBooking, allowDelivery: f.allowDelivery, allowPickup: f.allowPickup

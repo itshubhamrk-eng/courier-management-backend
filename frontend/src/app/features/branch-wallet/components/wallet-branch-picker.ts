@@ -6,7 +6,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchOption } from '@shared/utils/branch-label.util';
 
 /** Branch choice for a wallet page opened by someone with no branch of their own. Writes it to
  *  `?branchId=`, which is where every wallet page already reads it from. */
@@ -37,7 +37,7 @@ export class WalletBranchPicker implements OnInit {
 
   ngOnInit(): void {
     this.masters.branchDirectory().subscribe((list) => this.options.set(list
-      .map((b) => ({ value: b.id, label: branchLabel(b) }))
+      .map((b) => branchOption(b, true))
       .sort((a, b) => a.label.localeCompare(b.label))));
     // The control holds typed text until an option is picked; only a real branch (or clearing) counts.
     this.control.valueChanges.subscribe((id) => {

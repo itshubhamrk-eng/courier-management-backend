@@ -13,7 +13,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
 
 const PRIORITY_OPTIONS: SelectOption[] = FOLLOW_UP_PRIORITIES.map((p) => ({ value: p, label: p }));
 const TYPE_OPTIONS: SelectOption[] = FOLLOW_UP_TYPES.map((t) => ({ value: t, label: t.charAt(0) + t.slice(1).toLowerCase() }));
@@ -98,7 +98,7 @@ export class FollowUpEdit implements OnInit {
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
     this.masters.branchDirectory().subscribe((branches) =>
-      this.branchOptions.set(branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
+      this.branchOptions.set(branches.map((b) => branchOption(b))));
     this.load();
   }
 

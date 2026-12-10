@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-10 - Vendors no longer show as branches
+
+- Vendors (Pickup-Delivery Partners) are stored as `branches` rows with `branchType = PICKUP_DELIVERY_PARTNER`, so they appeared in the Branches page and in every branch dropdown. Frontend only, no backend/DB change.
+- Branches page lists CP/Branch/Hub by default; vendors show only when "Vendor" is picked in the Type filter. Main dashboard branch count/list exclude vendors too. Vendors page unchanged.
+- `MasterDataService.options('branches')` now marks vendors `hidden`: `app-select`/`app-autocomplete` do not offer hidden options but still show the label when one is already the value (old shipments booked at a vendor keep the vendor name). New `branchOptionsWithVendors()` for pickers where a vendor is a valid choice (District Level Freight), labelled "— Vendor".
+- Directory-based pickers (freight calculator, pincode rate calculator, vehicles, address distance, tickets, follow-ups) hide vendors the same way. Kept with vendors, labelled: branch pincode mapping, wallet branch picker, Act as branch. Vendor flows (Send to Vendor manifest, DRS vendor, bus depot, partner context) and Users screens unchanged.
+- New `branchOption()` / `isVendorBranch()` in `shared/utils/branch-label.util.ts` + spec.
+
 ## 2026-12-10 - Operations Dashboard and Branch Operations Report download as Excel (.xlsx)
 
 - Operations Dashboard: new "Download Excel" button. Branch Operations Report: "Export Counts"/"Export Shipments" (CSV) became "Counts (Excel)" and "Counts + Shipments (Excel)". Downloads follow the filters on screen (dates; branch on the dashboard).

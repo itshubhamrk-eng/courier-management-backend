@@ -193,6 +193,8 @@ export interface MasterBootstrapResult {
 export interface MasterOption {
   value: string;
   label: string;
+  /** Kept for label lookups, not offered in pickers (see SelectOption.hidden). */
+  hidden?: boolean;
 }
 
 export const MASTER_STATUSES: readonly MasterStatus[] = ['ACTIVE', 'INACTIVE'];

@@ -11,7 +11,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { CreateVehicleRequest, UpdateVehicleRequest, Vehicle } from '@core/models/shipment.model';
 import { VehicleForm } from './components/vehicle-form';
 import { VehicleService } from './vehicle.service';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
 
 /** Edit Vehicle — loads the vehicle + branch directory, PUTs a full replacement, handles 409. */
 @Component({
@@ -60,7 +60,7 @@ export class VehicleEdit implements OnInit {
     forkJoin({ vehicle: this.service.get(this.id), branches: this.masters.branchDirectory() }).subscribe({
       next: (l) => {
         this.vehicle.set(l.vehicle);
-        this.branchOptions.set(l.branches.map((b) => ({ value: b.id, label: `${branchLabel(b)}` })));
+        this.branchOptions.set(l.branches.map((b) => branchOption(b)));
         this.breadcrumb.set([{ label: 'Vehicles', route: '/masters/vehicles' }, { label: l.vehicle.vehicleNumber }, { label: 'Edit' }]);
         this.loading.set(false);
       },

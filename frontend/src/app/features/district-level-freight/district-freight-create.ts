@@ -40,7 +40,7 @@ export class DistrictFreightCreate {
 
   constructor() {
     this.breadcrumb.set([{ label: 'District Level Freight', route: '/district-level-freight' }, { label: 'New' }]);
-    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.masters.branchOptionsWithVendors().subscribe((o) => this.branchOptions.set(o));
     this.masters.options('states').subscribe((o) => this.stateOptions.set(o));
   }
 

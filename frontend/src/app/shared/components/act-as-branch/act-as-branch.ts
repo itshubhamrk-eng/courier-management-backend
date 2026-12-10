@@ -33,7 +33,7 @@ export class ActAsBranch implements OnInit {
   ngOnInit(): void {
     this.masterData.branchDirectory().subscribe((list) =>
       this.options.set(list
-        .map((b) => ({ value: b.id, label: `${branchLabel(b)}${b.branchType === 'HUB' ? ' — HUB' : ''}` }))
+        .map((b) => ({ value: b.id, label: `${branchLabel(b)}${b.branchType === 'HUB' ? ' — HUB' : b.branchType === 'PICKUP_DELIVERY_PARTNER' ? ' — Vendor' : ''}` }))
         .sort((a, b) => a.label.localeCompare(b.label))));
     // While typing, the control holds the typed text — only a picked option (or clearing) counts.
     this.control.valueChanges.subscribe((id) => {

@@ -7,7 +7,7 @@ import {
   MasterBootstrapResult, MasterOption, MasterRecord, PincodeAreaLookup, PincodeAreaRow, PincodeGeo, ServiceType
 } from '@core/models/master.model';
 import { LookupSource, MASTER_DEFINITIONS, MasterDefinition, MasterKey } from './master.config';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchOption } from '@shared/utils/branch-label.util';
 
 /** The branch fields this module reads — the two ends of a route, the postal code a
  *  booking screen defaults its pincode fields from, and the GST% (V25) it mirrors for its
@@ -199,9 +199,17 @@ export class MasterDataService {
     return this.api.get<BranchSummary>(`/branches/by-pincode/${pincodeId}`);
   }
 
+  /** Vendors (Pickup-Delivery Partners) are stored as branches but are not offered in
+   *  ordinary branch pickers: they come back `hidden`, so a vendor already on a record (a
+   *  shipment booked at a vendor) still shows its name. */
   private branchOptions(): Observable<MasterOption[]> {
-    return this.branchDirectory()
-      .pipe(map((list) => list.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))));
+    return this.branchDirectory().pipe(map((list) => list.map((b) => branchOption(b))));
+  }
+
+  /** Every active branch including vendors (labelled "— Vendor") — for pickers where a vendor
+   *  is a valid choice, e.g. District Level Freight rows a vendor's customers pay. */
+  branchOptionsWithVendors(): Observable<MasterOption[]> {
+    return this.branchDirectory().pipe(map((list) => list.map((b) => branchOption(b, true))));
   }
 
   private serviceTypeDirectory$: Observable<ServiceType[]> | null = null;

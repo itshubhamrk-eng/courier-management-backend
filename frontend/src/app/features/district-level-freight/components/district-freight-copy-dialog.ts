@@ -78,7 +78,7 @@ export class DistrictFreightCopyDialog implements OnInit {
   readonly canSubmit = computed(() => !!this.sourceId() && this.targetIds().filter((t) => t !== this.sourceId()).length > 0);
 
   ngOnInit(): void {
-    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.masters.branchOptionsWithVendors().subscribe((o) => this.branchOptions.set(o));
     this.source.valueChanges.subscribe((id) => {
       if (id) this.targets.setValue(this.targets.value.filter((t) => t !== id));
     });

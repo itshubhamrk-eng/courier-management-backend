@@ -114,7 +114,7 @@ export class DistrictFreightList implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'District Level Freight' }]);
-    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.masters.branchOptionsWithVendors().subscribe((o) => this.branchOptions.set(o));
     this.masters.options('states').subscribe((o) => this.stateOptions.set(o));
     this.branchFilter.valueChanges.subscribe(() => { this.query = { ...this.query, page: 0 }; this.load(); });
     // District is a plain list of 637 nationally — larger than the 100-row page cap every

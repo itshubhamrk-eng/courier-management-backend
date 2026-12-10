@@ -56,7 +56,7 @@ export class DistrictFreightEdit implements OnInit {
 
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
-    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.masters.branchOptionsWithVendors().subscribe((o) => this.branchOptions.set(o));
     this.masters.options('states').subscribe((o) => this.stateOptions.set(o));
     this.load();
   }
