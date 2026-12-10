@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-10 - Booking no longer loops on a stale released shipment number
+
+- Live: every booking at CP-SGMNR failed with `Duplicate entry ... CP-SGMNR-000012 for key uk_shipments_company_number`. `released_shipment_numbers` still held serial 12 although 000012 was re-issued (BOOKED). `take()` hands the serial out inside the booking transaction; the insert failed, the rollback undid the pool DELETE, so the same serial came back on every attempt.
+- `nextShipmentNumber` now skips and drops a pooled serial whose number already exists in `shipments` (loop, max 100), then falls back to the branch counter. Two new tests in ShipmentServiceImplTest.
+- Prod data: deleted the one stale row (CP-SGMNR, 12); the other pool rows were valid. Backup `courier_db_pre_poolfix_20261210_0759.sql.gz`. How serial 12 re-entered the pool is not known.
+
 ## 2026-12-09 - Branch wallet Recharge button back for branch logins (migration V167)
 
 - Live: branch (CP) managers saw Branch Wallet but no Recharge button. The old role-menu save (fixed in 2883fec) kept only create/read/update/delete of each module it touched, soft-deleting WALLET_RECHARGE / WALLET_SEARCH / WALLET_EXPORT; V165 had only given back the manifest codes.

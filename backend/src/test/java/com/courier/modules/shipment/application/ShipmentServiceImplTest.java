@@ -784,6 +784,34 @@ class ShipmentServiceImplTest {
     }
 
     @Test
+    @DisplayName("a pooled serial whose number is already in use is dropped, not re-issued")
+    void stalePooledSerialIsSkipped() {
+        when(releasedShipmentNumberRepository.take(any()))
+                .thenReturn(Optional.of(12L), Optional.of(15L));
+        when(shipmentRepository.countNumberRaw(any(), org.mockito.ArgumentMatchers.eq("PUNE-000012")))
+                .thenReturn(1L);
+
+        Shipment created = service.create(command());
+
+        assertThat(created.getShipmentNumber()).isEqualTo("PUNE-000015");
+        verify(branchShipmentSequenceRepository, never()).advance(any());
+    }
+
+    @Test
+    @DisplayName("when every pooled serial is stale the branch counter issues the number")
+    void exhaustedPoolFallsBackToCounter() {
+        when(releasedShipmentNumberRepository.take(any()))
+                .thenReturn(Optional.of(12L), Optional.empty());
+        when(shipmentRepository.countNumberRaw(any(), org.mockito.ArgumentMatchers.eq("PUNE-000012")))
+                .thenReturn(1L);
+
+        Shipment created = service.create(command());
+
+        assertThat(created.getShipmentNumber()).isEqualTo("PUNE-000001");
+        verify(branchShipmentSequenceRepository).advance(any());
+    }
+
+    @Test
     @DisplayName("a manual shipment number already used by this company is refused")
     void manualShipmentNumberDuplicateRejected() {
         when(shipmentRepository.existsByCompanyIdAndShipmentNumber(COMPANY, "MANUAL-001")).thenReturn(true);

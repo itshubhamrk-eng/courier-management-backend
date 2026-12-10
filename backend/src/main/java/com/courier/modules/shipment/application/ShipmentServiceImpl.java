@@ -316,7 +316,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment shipment = Shipment.builder()
                 .shipmentNumber(manualShipmentNumber != null && !manualShipmentNumber.isEmpty()
                         ? manualShipmentNumber
-                        : nextShipmentNumber(command.bookingBranchId(), bookingBranch.getBranchCode()))
+                        : nextShipmentNumber(companyId, command.bookingBranchId(), bookingBranch.getBranchCode()))
                 .trackingNumber(nextTrackingNumber(companyId))
                 .bookingDate(bookingDate)
                 .bookingBranchId(command.bookingBranchId())
@@ -3478,12 +3478,23 @@ public class ShipmentServiceImpl implements ShipmentService {
      * lock, so no existence-check-and-retry is needed, the same as {@link
      * #nextTrackingNumber}.
      */
-    private String nextShipmentNumber(UUID bookingBranchId, String branchCode) {
+    private String nextShipmentNumber(UUID companyId, UUID bookingBranchId, String branchCode) {
         byte[] branchIdBytes = TimeOrderedUuid.toBytes(bookingBranchId);
-        // A cancelled shipment's number is handed out again before the counter moves.
-        java.util.Optional<Long> released = releasedShipmentNumberRepository.take(branchIdBytes);
-        if (released.isPresent()) {
-            return "%s-%06d".formatted(branchCode, released.get());
+        byte[] companyBytes = TimeOrderedUuid.toBytes(companyId);
+        // A cancelled shipment's number is handed out again before the counter moves. A pooled
+        // serial whose number is already in use (the pool row outlived a re-issue) is dropped,
+        // not returned: handing it out would hit uk_shipments_company_number, roll the booking
+        // back, and put the row back in the pool, failing every later booking of the branch.
+        for (int i = 0; i < 100; i++) {
+            java.util.Optional<Long> released = releasedShipmentNumberRepository.take(branchIdBytes);
+            if (released.isEmpty()) {
+                break;
+            }
+            String candidate = "%s-%06d".formatted(branchCode, released.get());
+            if (shipmentRepository.countNumberRaw(companyBytes, candidate) == 0) {
+                return candidate;
+            }
+            log.warn("Dropping stale released shipment number {}: already in use", candidate);
         }
         branchShipmentSequenceRepository.advance(branchIdBytes);
         long serial = branchShipmentSequenceRepository.nextValue();
