@@ -68,6 +68,9 @@ export interface ChargeSummaryData {
       } @else if (charges().applicableCharges) {
         <dt>Applicable Charges</dt><dd class="mono">{{ charges().applicableCharges | number: '1.2-2' }}</dd>
       }
+      @for (line of extraLines(); track line.label) {
+        <dt>{{ line.label }}</dt><dd class="mono">{{ line.amount | number: '1.2-2' }}</dd>
+      }
       <dt>Other Charges</dt>
       @if (editable()) {
         <dd class="mono">
@@ -152,6 +155,9 @@ export class ChargeSummary {
   /** When true, Net Amount becomes a typeable override — display only, never sent to the
    *  server; the caller decides whether/how to use the edited value. */
   readonly editable = input<boolean>(false);
+  /** Read-only rows shown just above Other Charges (e.g. a TBB customer's Docket / Mathadi /
+   *  Packaging charges, listed separately on Consignment Booking). Display only. */
+  readonly extraLines = input<{ label: string; amount: number }[]>([]);
   /** Label of the last row; Consignment Booking calls it "Grand Total" like the old screen. */
   readonly totalLabel = input('Net Amount');
   readonly netAmountChange = output<number>();

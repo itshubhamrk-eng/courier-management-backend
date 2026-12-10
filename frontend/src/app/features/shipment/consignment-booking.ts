@@ -274,13 +274,14 @@ import { ShipmentCreate } from './shipment-create';
                   gstAmount: p.chargeBreakup.gstAmount + gstOnOtherCharges() + gstOnOdaChargeDelta() + gstOnFreightDelta()
                     + gstOnInsuranceChargeDelta() + gstOnDoorDeliveryCharge() + gstOnToPayCharge(),
                   discountAmount: p.chargeBreakup.discount, roundOff: computedRoundOff(),
-                  otherCharges: otherCharges(),
+                  otherCharges: ownOtherCharges(),
                   appointmentDeliveryCharge: c('appointmentDelivery').value ? appointmentDeliveryCharge() : undefined,
                   doorDeliveryCharge: c('deliveryType').value === 'DOOR' ? doorDeliveryCharge() : undefined,
                   toPayCharge: toPayCharge(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
                 }" [editable]="true" totalLabel="Grand Total" (netAmountChange)="onManualNetAmountChange($event)"
-                  (otherChargesChange)="otherCharges.set($event)"
+                  [extraLines]="customerChargeLines()"
+                  (otherChargesChange)="setOwnOtherCharges($event)"
                   [minOdaCharge]="odaFloor()" (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
@@ -448,6 +449,31 @@ import { ShipmentCreate } from './shipment-create';
 })
 export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   private readonly cbRouter = inject(Router);
+
+  /** The customer's zone extras as the old screen's separate rows (Docket Ch., Mathadi Ch.,
+   *  Packaging Ch., plus Fuel and FOV when charged). Display only: what books is unchanged —
+   *  their sum is still carried in Other Charges (see `applyZoneExtraCharges`). */
+  protected readonly customerChargeLines = computed(() => {
+    const b = this.freightCalc()?.customerCharges;
+    const lines = [
+      { label: 'Docket Ch.', amount: b?.docketCharge ?? 0 },
+      { label: 'Mathadi Ch.', amount: b?.mathadiCharge ?? 0 },
+      { label: 'Packaging Ch.', amount: b?.packCharge ?? 0 }
+    ];
+    if (b?.fuelSurcharge) lines.push({ label: 'Fuel Surcharge', amount: b.fuelSurcharge });
+    if (b?.fovCharge) lines.push({ label: 'FOV (customer rate)', amount: b.fovCharge });
+    return lines;
+  });
+
+  /** Other Charges minus the customer's zone extras shown above it — only what the desk adds. */
+  protected ownOtherCharges(): number {
+    return Math.max(0, Math.round((this.otherCharges() - this.zoneExtraCharges()) * 100) / 100);
+  }
+
+  /** The desk types only its own extra; the booking still carries zone extras + that. */
+  protected setOwnOtherCharges(own: number): void {
+    this.otherCharges.set(Math.max(0, own) + this.zoneExtraCharges());
+  }
 
   /** The TBB (credit) payment mode's label, or null when the company has none. */
   protected readonly creditModeLabel = computed(() =>

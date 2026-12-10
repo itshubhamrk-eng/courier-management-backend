@@ -39,8 +39,31 @@ public record FreightCalculationResult(
          *  fallback. DISTRICT for zone-priced bookings too (no state fallback involved). */
         DistrictFreightLevel rateLevel,
         /** The destination's state name — set for every District Level Freight pricing. */
-        String stateName
+        String stateName,
+        /** {@link #customerExtraCharges} line by line — null when District Level Freight priced it. */
+        CustomerChargeBreakup customerCharges
 ) {
+    /** The zone rate card's non-freight lines, each on its own (their sum is
+     *  {@link #customerExtraCharges}), so a booking screen can show them as separate rows. */
+    public record CustomerChargeBreakup(BigDecimal docketCharge, BigDecimal mathadiCharge, BigDecimal packCharge,
+                                        BigDecimal fuelSurcharge, BigDecimal fovCharge) {
+    }
+
+    /** Shape before the per-line breakup — no breakup. */
+    public FreightCalculationResult(UUID matchedFreightId, UUID bookingBranchId, String bookingBranchCode,
+                                    String bookingBranchName, UUID districtId, String districtCode,
+                                    String districtName, UUID destinationPincodeId, String destinationPincode,
+                                    String destinationCityName, BigDecimal chargeableWeight, String weightSlabLabel,
+                                    BigDecimal ratePerKg, BigDecimal baseFreight, boolean odaApplicable,
+                                    BigDecimal odaCharge, BigDecimal totalFreight, String customerZoneName,
+                                    BigDecimal customerExtraCharges, DistrictFreightLevel rateLevel,
+                                    String stateName) {
+        this(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName, districtId, districtCode,
+                districtName, destinationPincodeId, destinationPincode, destinationCityName, chargeableWeight,
+                weightSlabLabel, ratePerKg, baseFreight, odaApplicable, odaCharge, totalFreight, customerZoneName,
+                customerExtraCharges, rateLevel, stateName, null);
+    }
+
     /** Pre-state shape (customer zone included) — district level, state unknown. */
     public FreightCalculationResult(UUID matchedFreightId, UUID bookingBranchId, String bookingBranchCode,
                                     String bookingBranchName, UUID districtId, String districtCode,

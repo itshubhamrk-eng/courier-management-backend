@@ -867,7 +867,7 @@ export class ShipmentCreate implements OnInit {
   protected readonly selectedBusinessCustomer = signal('');
   /** The TBB Customer zone rate's docket/mathadi/pack/fuel/FOV total currently folded into
    *  Other Charges — tracked so a recalculation replaces it instead of stacking on it. */
-  private readonly zoneExtraCharges = signal(0);
+  protected readonly zoneExtraCharges = signal(0);
   protected readonly businessPickupCtl = new FormControl<string>('', { nonNullable: true });
   private businessPickupAddresses: CustomerAddress[] = [];
   protected readonly senderSuggestions = signal<Customer[]>([]);

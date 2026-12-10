@@ -167,4 +167,14 @@ export interface FreightCalculationResponse {
   customerZoneName?: string | null;
   /** Zone rate's docket + mathadi + pack + fuel + FOV — the minimum Other Charges. */
   customerExtraCharges?: number;
+  /** `customerExtraCharges` line by line; null when District Level Freight priced it. */
+  customerCharges?: CustomerChargeBreakup | null;
+}
+
+export interface CustomerChargeBreakup {
+  docketCharge: number;
+  mathadiCharge: number;
+  packCharge: number;
+  fuelSurcharge: number;
+  fovCharge: number;
 }

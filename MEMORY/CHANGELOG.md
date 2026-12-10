@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Consignment Booking lists Docket / Mathadi / Packaging charges separately
+
+- Backend: freight calculation (`FreightCalculationResult` / `FreightCalculationResponse`) gains `customerCharges` = the TBB customer's zone extras line by line (docket, mathadi, pack, fuel surcharge, FOV); null when District Level Freight priced the booking. `customerExtraCharges` (their sum) unchanged. Test added in `FreightCalculationServiceImplTest`.
+- Consignment Booking's Charges Summary shows Docket Ch., Mathadi Ch., Packaging Ch. (always, 0.00 when none) plus Fuel Surcharge / FOV (customer rate) when charged, read-only, as the old screen. "Other Charges" there is now only what the desk adds on top; the booking still saves zone extras + that as Other Charges, so totals and what is stored are unchanged. `ChargeSummary` gained an `extraLines` input (display only).
+- Verified locally (Nagpur Main, Alpha Biz, 411005): Freight 135, Docket 50, Fuel 6.75, GST 34.52, Grand Total 225 as before; +10 Other Charges gives GST 36.32, Grand Total 240.
+
 ## 2026-12-11 - Consignment Booking is credit (TBB) only, and shows the charges
 
 - Route `/shipments/consignment` opens in business-booking mode (`data.businessBooking`): the Consignor field is the TBB customer picker (walk-in checkbox removed), Mode of Payment is a locked "To Be Billed (TBB)" box (re-set to TBB even when the customer's default mode differs), Save stays disabled until a TBB customer is picked ("Still needed: Consignor (TBB customer)"). Error shown if the company has no TBB payment mode.

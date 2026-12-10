@@ -4,6 +4,7 @@ import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
+import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
@@ -147,11 +148,19 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
         BigDecimal oda = quote.odaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         BigDecimal extras = quote.docketCharge().add(quote.mathadiCharge()).add(quote.packCharge())
                 .add(quote.fuelSurcharge()).add(quote.fovCharge()).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        FreightCalculationResult.CustomerChargeBreakup lines = new FreightCalculationResult.CustomerChargeBreakup(
+                money(quote.docketCharge()), money(quote.mathadiCharge()), money(quote.packCharge()),
+                money(quote.fuelSurcharge()), money(quote.fovCharge()));
         return new FreightCalculationResult(null, branch.branchId(), branch.branchCode(), branch.branchName(),
                 coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
                 coverage.pincodeCode(), coverage.cityName(), quote.chargeableWeight(),
                 "Zone " + quote.zoneName(), quote.ratePerKg(), quote.freight(), coverage.odaApplicable()
-                && oda.signum() > 0, oda, quote.freight().add(oda), quote.zoneName(), extras);
+                && oda.signum() > 0, oda, quote.freight().add(oda), quote.zoneName(), extras,
+                DistrictFreightLevel.DISTRICT, null, lines);
+    }
+
+    private static BigDecimal money(BigDecimal v) {
+        return (v == null ? BigDecimal.ZERO : v).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
     private UUID requireCompany() {

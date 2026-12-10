@@ -1,5 +1,6 @@
 package com.courier.modules.districtfreight.api.dto;
 
+import com.courier.modules.districtfreight.application.FreightCalculationResult;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -31,6 +32,9 @@ public record FreightCalculationResponse(
         @Schema(description = "Which District Level Freight row priced this booking: the district's own "
                 + "rate, or the destination state's fallback rate")
         DistrictFreightLevel rateLevel,
-        @Schema(description = "Destination state name") String stateName
+        @Schema(description = "Destination state name") String stateName,
+        @Schema(description = "customerExtraCharges line by line (docket, mathadi, pack, fuel, FOV); "
+                + "null when District Level Freight priced the booking")
+        FreightCalculationResult.CustomerChargeBreakup customerCharges
 ) {
 }

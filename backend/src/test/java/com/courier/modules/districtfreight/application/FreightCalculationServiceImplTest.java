@@ -363,6 +363,12 @@ class FreightCalculationServiceImplTest {
         assertThat(r.baseFreight()).isEqualByComparingTo("120.00");
         assertThat(r.odaCharge()).isEqualByComparingTo("80.00");
         assertThat(r.customerExtraCharges()).isEqualByComparingTo("107.00");
+        // Each line on its own too, for booking screens that show them as separate rows.
+        assertThat(r.customerCharges().docketCharge()).isEqualByComparingTo("50.00");
+        assertThat(r.customerCharges().mathadiCharge()).isEqualByComparingTo("30.00");
+        assertThat(r.customerCharges().packCharge()).isEqualByComparingTo("10.00");
+        assertThat(r.customerCharges().fuelSurcharge()).isEqualByComparingTo("12.00");
+        assertThat(r.customerCharges().fovCharge()).isEqualByComparingTo("5.00");
         verify(repository, never()).findByCompanyIdAndBranchIdAndDistrictId(any(), any(), any());
     }
 
@@ -380,6 +386,7 @@ class FreightCalculationServiceImplTest {
         assertThat(r.customerZoneName()).isNull();
         assertThat(r.baseFreight()).isEqualByComparingTo("170.00");
         assertThat(r.customerExtraCharges()).isEqualByComparingTo("0");
+        assertThat(r.customerCharges()).isNull();
     }
 
     @Test
