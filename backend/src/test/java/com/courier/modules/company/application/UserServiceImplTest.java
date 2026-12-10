@@ -515,6 +515,18 @@ class UserServiceImplTest {
     }
 
     @Test
+    @DisplayName("reset sign-in attempts clears the user's failures in one company-scoped update")
+    void resetLoginAttempts() {
+        User user = existing("asha@legacy.test");
+        when(userRepository.findByIdWithinCompany(user.getId(), TENANT)).thenReturn(Optional.of(user));
+
+        User result = service.resetLoginAttempts(user.getId());
+
+        verify(userRepository).resetLoginFailures(user.getId(), TENANT);
+        assertThat(result.getId()).isEqualTo(user.getId());
+    }
+
+    @Test
     @DisplayName("activate on an already-active, unlocked user is a no-op")
     void activateIdempotent() {
         User user = existing("asha@legacy.test");

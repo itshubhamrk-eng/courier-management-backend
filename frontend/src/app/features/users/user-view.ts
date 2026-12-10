@@ -69,6 +69,7 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
                   } @else {
                     <button mat-menu-item (click)="lock()"><mat-icon>lock</mat-icon><span>Lock</span></button>
                   }
+                  <button mat-menu-item (click)="resetLoginAttempts()"><mat-icon>restart_alt</mat-icon><span>Reset sign-in attempts</span></button>
                   <button mat-menu-item (click)="openBranch()"><mat-icon>store</mat-icon><span>Assign branch</span></button>
                   <button mat-menu-item (click)="openHub()"><mat-icon>hub</mat-icon><span>Assign hub</span></button>
                 }
@@ -116,7 +117,12 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
               <dt>Status</dt><dd>{{ pretty(user()!.status) }}</dd>
               <dt>Login Enabled</dt><dd>{{ loginEnabled() ? 'Yes' : 'No' }}</dd>
               <dt>Account Locked</dt><dd>{{ user()!.isLocked ? 'Yes' : 'No' }}</dd>
-              <dt>Failed Attempts</dt><dd>{{ user()!.failedLoginCount }}</dd>
+              <dt>Failed Attempts</dt>
+              <dd class="uv__fails">{{ user()!.failedLoginCount }}
+                @if (can().update && user()!.failedLoginCount > 0) {
+                  <button type="button" class="uv__reset" (click)="resetLoginAttempts()">Reset</button>
+                }
+              </dd>
               <dt>Last Login</dt><dd>{{ user()!.lastLogin ? (user()!.lastLogin | date:'medium') : 'Never' }}</dd>
             </dl>
           </app-card>
@@ -141,6 +147,10 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
     </div>
   `,
   styles: [`
+    .uv__fails { display:flex; align-items:center; gap:10px; }
+    .uv__reset { border:1px solid var(--surface-border); background:var(--surface); color:var(--brand-600);
+      border-radius:6px; padding:2px 10px; font:600 13px var(--font-sans); cursor:pointer; }
+    .uv__reset:hover { background:var(--brand-50); }
     .uv__banner { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:20px 24px; margin-bottom:16px; }
     .uv__id { display:flex; gap:16px; align-items:center; }
     .uv__av { width:56px; height:56px; border-radius:50%; background:var(--brand-100); color:var(--brand-700);
@@ -232,6 +242,14 @@ export class UserView implements OnInit {
 
   lifecycle(op: 'activate' | 'unlock'): void {
     this.service[op](this.id).subscribe({ next: () => { this.notify.success(`User ${op}d.`); this.reload(); }, error: () => this.notify.error(`Could not ${op} the user.`) });
+  }
+
+  /** Lets a user who hit "Too many sign-in attempts" (or the automatic lock) sign in again now. */
+  resetLoginAttempts(): void {
+    this.service.resetLoginAttempts(this.id).subscribe({
+      next: () => { this.notify.success('Sign-in attempts reset — the user can sign in now.'); this.reload(); },
+      error: () => this.notify.error('Could not reset sign-in attempts.')
+    });
   }
 
   deactivate(): void {

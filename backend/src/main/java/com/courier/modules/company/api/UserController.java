@@ -191,6 +191,16 @@ public class UserController {
         return ApiResponse.success(mapper.toResponse(service.unlock(id), roleCodes(id)), "User unlocked");
     }
 
+    @PatchMapping("/{id}/reset-login-attempts")
+    @Operation(summary = "Reset a user's sign-in attempts",
+            description = "Clears the failed-login counter, the automatic failed-login lock and "
+                    + "the 'too many sign-in attempts' block, so the user can sign in at once. "
+                    + "Does not clear an admin lock (use unlock). Idempotent.")
+    public ApiResponse<UserResponse> resetLoginAttempts(@PathVariable UUID id) {
+        return ApiResponse.success(mapper.toResponse(service.resetLoginAttempts(id), roleCodes(id)),
+                "Sign-in attempts reset");
+    }
+
     @PatchMapping("/{id}/reset-password")
     @Operation(summary = "Reset a user's password",
             description = "Admin action — no current password needed. Subject to the "

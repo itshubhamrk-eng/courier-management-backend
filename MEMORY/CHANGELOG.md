@@ -12,6 +12,13 @@ All notable changes to this project. Format based on
 - `nextShipmentNumber` now skips and drops a pooled serial whose number already exists in `shipments` (loop, max 100), then falls back to the branch counter. Two new tests in ShipmentServiceImplTest.
 - Prod data: deleted the one stale row (CP-SGMNR, 12); the other pool rows were valid. Backup `courier_db_pre_poolfix_20261210_0759.sql.gz`. How serial 12 re-entered the pool is not known.
 
+## 2026-12-10 - Admin "Reset sign-in attempts" on a user (migration V169)
+
+- User page: menu item "Reset sign-in attempts", plus a Reset button beside Failed Attempts when it is above 0 (COMPANY_ADMIN). `PATCH /users/{id}/reset-login-attempts` clears `failed_attempts`, the automatic 15-minute `locked_until`, and stamps new `users.login_failures_reset_at`, so the user can sign in at once.
+- `LoginAttemptService.assertNotThrottled` counts email+IP failures only since that stamp (within the normal 15-minute window). `login_history` rows are kept as the audit trail. Audit action `USER_LOGIN_ATTEMPTS_RESET`.
+- Reset is one company-scoped native UPDATE, so the company-side `User` never writes auth's `locked_until` from a stale copy. It does not clear an admin hard lock (Unlock does that).
+- Checked locally on pune-main@demo-logistics.local: 5 wrong passwords -> 423 locked, 11th try -> 429; Reset on the user page -> next try 401 (plain wrong password), counter 0, lock cleared.
+
 ## 2026-12-10 - E-Way Bill mandatory above Rs 49,000, editable in Settings (migration V168)
 
 - E-Way Bill is now mandatory when invoice value is more than Rs 49,000 (was Rs 50,000). V168 changes the column default and moves companies still on 50,000 to 49,000; a company's own custom limit is kept. Entity default, booking-page fallback, docs and EwayBillServiceImplTest follow.

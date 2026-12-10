@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.Collection;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,6 +79,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      */
     @Query("select u from User u where u.email = :email and u.companyId = :companyId")
     Optional<User> findByEmailWithinCompany(@Param("email") String email, @Param("companyId") UUID companyId);
+
+    /** When an admin last reset this user's sign-in attempts; null if never. */
+    @Query("select u.loginFailuresResetAt from User u where u.email = :email and u.companyId = :companyId")
+    Optional<Instant> findLoginFailuresResetAt(@Param("email") String email, @Param("companyId") UUID companyId);
 
     /**
      * Bulk lock clear, used when a password reset unlocks an account. Written as a

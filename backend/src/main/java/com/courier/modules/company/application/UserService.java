@@ -58,6 +58,9 @@ public interface UserService {
 
     User unlock(UUID id);
 
+    /** Clears failed sign-ins (counter, automatic lock, sign-in block) so the user can sign in now. */
+    User resetLoginAttempts(UUID id);
+
     /** Admin reset: sets a new password without knowing the old one. */
     void resetPassword(UUID id, String newPassword, boolean mustChangeOnNextLogin);
 

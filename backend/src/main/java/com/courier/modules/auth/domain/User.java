@@ -149,6 +149,11 @@ public class User extends CompanyOwnedEntity {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    /** Set by an admin's "Reset sign-in attempts": failures before it don't count toward
+     *  the sign-in block. Written by the company-side User; read here by the throttle. */
+    @Column(name = "login_failures_reset_at", insertable = false, updatable = false)
+    private Instant loginFailuresResetAt;
+
     // ------------------------------------------------------------------ behaviour
 
     public static String normaliseEmail(String email) {

@@ -10,6 +10,7 @@ import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ErrorCode;
+import com.courier.shared.company.CompanyContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,6 +97,42 @@ class LoginAttemptServiceTest {
 
         assertThat(email.getValue()).isEqualTo("ops@acme.test");
         assertThat(ip.getValue()).isEqualTo("10.0.0.1");
+    }
+
+    @Test
+    @DisplayName("after an admin resets sign-in attempts, only failures since the reset count")
+    void throttleCountsOnlyFailuresSinceAdminReset() {
+        UUID companyId = UUID.randomUUID();
+        Instant resetAt = Instant.now().minus(Duration.ofMinutes(1));
+        when(userRepository.findLoginFailuresResetAt("ops@acme.test", companyId)).thenReturn(Optional.of(resetAt));
+        CompanyContext.setCompanyId(companyId);
+        try {
+            service.assertNotThrottled("ops@acme.test", "10.0.0.1");
+        } finally {
+            CompanyContext.clear();
+        }
+
+        ArgumentCaptor<Instant> since = ArgumentCaptor.forClass(Instant.class);
+        verify(loginHistoryRepository).countRecentFailures(eq("ops@acme.test"), eq("10.0.0.1"), since.capture());
+        assertThat(since.getValue()).isEqualTo(resetAt);
+    }
+
+    @Test
+    @DisplayName("a reset older than the throttle window changes nothing")
+    void oldResetKeepsTheNormalWindow() {
+        UUID companyId = UUID.randomUUID();
+        Instant oldReset = Instant.now().minus(Duration.ofDays(1));
+        when(userRepository.findLoginFailuresResetAt("ops@acme.test", companyId)).thenReturn(Optional.of(oldReset));
+        CompanyContext.setCompanyId(companyId);
+        try {
+            service.assertNotThrottled("ops@acme.test", "10.0.0.1");
+        } finally {
+            CompanyContext.clear();
+        }
+
+        ArgumentCaptor<Instant> since = ArgumentCaptor.forClass(Instant.class);
+        verify(loginHistoryRepository).countRecentFailures(eq("ops@acme.test"), eq("10.0.0.1"), since.capture());
+        assertThat(since.getValue()).isAfter(oldReset);
     }
 
     @Test

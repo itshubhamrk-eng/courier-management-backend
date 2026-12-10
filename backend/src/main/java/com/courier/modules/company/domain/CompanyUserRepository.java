@@ -3,6 +3,7 @@ package com.courier.modules.company.domain;
 import com.courier.shared.domain.TimeOrderedUuid;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -137,4 +138,18 @@ public interface CompanyUserRepository extends JpaRepository<User, UUID>, JpaSpe
             + "(select 1 from UserRole r where r.userId = u.id and r.roleCode = 'BRANCH_MANAGER') "
             + "order by u.createdAt asc")
     java.util.List<User> findBranchManagersByBranchIds(@Param("branchIds") java.util.Collection<UUID> branchIds);
+
+    /**
+     * Admin "Reset sign-in attempts": clears the failed-login counter and the automatic
+     * failed-login lock, and stamps the reset so earlier failures stop counting toward the
+     * email+IP sign-in block. One UPDATE, so auth's own mapping of these columns is never
+     * overwritten from a stale entity.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            update users set failed_attempts = 0, locked_until = null,
+                             login_failures_reset_at = utc_timestamp(6)
+            where id = :id and company_id = :companyId
+            """, nativeQuery = true)
+    int resetLoginFailures(@Param("id") UUID id, @Param("companyId") UUID companyId);
 }

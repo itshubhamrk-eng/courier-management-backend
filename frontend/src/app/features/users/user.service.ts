@@ -43,6 +43,8 @@ export class UserService {
   deactivate(id: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/deactivate`, {}); }
   lock(id: string, reason: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/lock`, { reason }); }
   unlock(id: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/unlock`, {}); }
+  /** Clears failed sign-ins: counter, the automatic lock and the "too many attempts" block. */
+  resetLoginAttempts(id: string) { return this.api.patch<UserProfile>(`${API.users}/${id}/reset-login-attempts`, {}); }
 
   // ---- passwords ------------------------------------------------------------
   resetPassword(id: string, newPassword: string, mustChangeOnNextLogin: boolean) {

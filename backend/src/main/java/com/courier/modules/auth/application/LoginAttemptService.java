@@ -9,6 +9,7 @@ import com.courier.modules.auth.domain.UserRepository;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.ErrorCode;
 import com.courier.shared.useragent.UserAgentParser;
 import lombok.RequiredArgsConstructor;
@@ -57,6 +58,14 @@ public class LoginAttemptService {
             return;
         }
         Instant since = Instant.now().minus(properties.getThrottleWindow());
+        // An admin's "Reset sign-in attempts" on this user: failures before it no longer count.
+        UUID companyId = CompanyContext.getCompanyId().orElse(null);
+        if (companyId != null && email != null) {
+            Instant resetAt = userRepository.findLoginFailuresResetAt(email, companyId).orElse(null);
+            if (resetAt != null && resetAt.isAfter(since)) {
+                since = resetAt;
+            }
+        }
         long failures = loginHistoryRepository.countRecentFailures(email, ipAddress, since);
 
         if (failures >= properties.getThrottleMaxAttempts()) {

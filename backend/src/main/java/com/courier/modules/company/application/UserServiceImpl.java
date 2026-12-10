@@ -501,6 +501,18 @@ public class UserServiceImpl implements UserService {
         return saved;
     }
 
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS)
+    public User resetLoginAttempts(UUID id) {
+        UUID companyId = requireCompany();
+        User user = loadWritable(id, companyId);
+        userRepository.resetLoginFailures(user.getId(), companyId);
+        User saved = loadWritable(id, companyId);
+        audit(AuditAction.USER_LOGIN_ATTEMPTS_RESET, saved, Map.of("email", saved.getEmail()));
+        return saved;
+    }
+
     // ---------------------------------------------------------------- passwords
 
     @Override
