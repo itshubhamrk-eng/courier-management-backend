@@ -171,8 +171,16 @@ public class CustomerServiceImpl implements CustomerService {
         requireMobileAvailable(companyId, mobile, id,
                 businessPan(command.customerType(), command.gstNumber(), command.panNumber()));
 
+        String newCode = Customer.normaliseCode(command.customerCode());
+        if (newCode != null && !newCode.equals(customer.getCustomerCode())) {
+            requireCodeAvailable(companyId, newCode, id);
+        }
+
         Map<String, Object> before = snapshot(customer);
 
+        if (newCode != null) {
+            customer.setCustomerCode(newCode);
+        }
         customer.setCustomerType(command.customerType());
         customer.setCompanyName(command.companyName());
         customer.setFirstName(command.firstName());
@@ -325,6 +333,7 @@ public class CustomerServiceImpl implements CustomerService {
 
     private Map<String, Object> snapshot(Customer c) {
         Map<String, Object> v = new LinkedHashMap<>();
+        v.put("customerCode", c.getCustomerCode());
         v.put("customerType", c.getCustomerType() == null ? null : c.getCustomerType().name());
         v.put("companyName", c.getCompanyName());
         v.put("firstName", c.getFirstName());

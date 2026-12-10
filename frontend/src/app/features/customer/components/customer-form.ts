@@ -44,8 +44,8 @@ function upperPattern(pattern: RegExp) {
 
 /**
  * Reactive create/edit editor for a customer. Validators mirror CreateCustomerRequest /
- * UpdateCustomerRequest. `customerCode` is create-only (blank generates one server-side;
- * shown read-only in edit since it is immutable). GST is required only when `customerType`
+ * UpdateCustomerRequest. `customerCode`: blank on create generates one server-side; on edit
+ * it can be changed (must stay unique in the company), blank keeps the current code. GST is required only when `customerType`
  * is BUSINESS — enforced here too so the error surfaces before the API round-trip, mirroring
  * the server's `Customer.applyInvariants()` rule.
  */
@@ -58,12 +58,8 @@ function upperPattern(pattern: RegExp) {
     <form [formGroup]="form" (ngSubmit)="submit()" class="cform">
       <app-card title="Basic Information" subtitle="Identity and classification.">
         <div class="grid">
-          @if (isCreate()) {
-            <app-input [control]="c('customerCode')" label="Customer Code" placeholder="Blank generates one" [maxLength]="50" />
-          } @else {
-            <div class="stat"><span class="stat__l">Customer Code</span>
-              <span class="stat__v mono">{{ customer()?.customerCode || '—' }}</span><span class="stat__h">Immutable</span></div>
-          }
+          <app-input [control]="c('customerCode')" label="Customer Code"
+                     [placeholder]="isCreate() ? 'Blank generates one' : 'Blank keeps the current code'" [maxLength]="50" />
           <app-select [control]="c('customerType')" label="Customer Type" [options]="types" placeholder="Select a type" />
           @if (isBusiness()) {
             <app-input [control]="c('companyName')" label="Company Name" placeholder="Acme Traders" [maxLength]="150" />
@@ -200,6 +196,7 @@ export class CustomerForm {
   private hydrate(cust: CustomerResponse): void {
     if (this.hydrated()) return;
     this.form.patchValue({
+      customerCode: cust.customerCode ?? '',
       customerType: cust.customerType, companyName: cust.companyName ?? '',
       firstName: cust.firstName, middleName: cust.middleName ?? '', lastName: cust.lastName,
       mobile: cust.mobile, alternateMobile: cust.alternateMobile ?? '', email: cust.email ?? '',
@@ -269,7 +266,7 @@ export class CustomerForm {
     if (this.isCreate()) {
       this.saved.emit({ customerCode: trim(v.customerCode), ...common });
     } else {
-      this.saved.emit({ ...common, version: this.customer()!.version });
+      this.saved.emit({ ...common, version: this.customer()!.version, customerCode: upper(v.customerCode) });
     }
   }
 }

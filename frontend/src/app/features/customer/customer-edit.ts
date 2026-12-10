@@ -18,7 +18,7 @@ import { CustomerService } from './customer.service';
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Edit Customer</h1><p class="text-caption">Update the customer. Code is immutable; status has its own actions.</p></div>
+        <div><h1 class="text-h1">Edit Customer</h1><p class="text-caption">Update the customer. The code can be changed if no other customer uses it; status has its own actions.</p></div>
       </header>
       @if (loading()) {
         <app-loader [minHeight]="280" caption="Loading…" />
@@ -66,7 +66,9 @@ export class CustomerEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Customer updated.'); this.router.navigate(['/customers', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This customer changed since you opened it. Reloading the latest version.'); this.load(); }
+        // 409 is either a duplicate code/mobile (keep the form, show why) or a stale version (reload).
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error?.message ?? 'That code or mobile is already used by another customer.');
+        else if (err.status === 409) { this.notify.error('This customer changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
         else this.notify.error('Could not update the customer.');
       }

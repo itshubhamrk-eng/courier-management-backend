@@ -185,6 +185,8 @@ export interface UpdateCustomerRequest extends CustomerBusinessFields {
   smsEnabled: boolean;
   emailEnabled: boolean;
   version: number;
+  /** New code; null/blank keeps the current one. */
+  customerCode?: string | null;
 }
 
 /** Advanced-filter criteria for GET /customers. All optional; merged into the page query. */
