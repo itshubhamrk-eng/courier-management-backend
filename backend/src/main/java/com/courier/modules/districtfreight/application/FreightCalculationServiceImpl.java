@@ -49,7 +49,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private final ZoneRateService zoneRateService;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     @PreAuthorize(READ)
     public FreightCalculationResult calculate(UUID bookingBranchId, String destinationPincode,
                                                UUID destinationAreaId, BigDecimal chargeableWeight,
@@ -130,6 +130,59 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 coverage.pincodeId(), coverage.pincodeCode(), coverage.cityName(), chargeableWeight, slab.label(),
                 slab.ratePerKg(), baseFreight, odaApplies, odaCharge, totalFreight, null, BigDecimal.ZERO,
                 freight.level(), coverage.stateName());
+    }
+
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
+    public FreightCalculationResult calculateManual(UUID bookingBranchId, String destinationPincode,
+                                                    UUID destinationAreaId, BigDecimal chargeableWeight,
+                                                    BigDecimal ratePerKg) {
+        UUID companyId = requireCompany();
+        if (ratePerKg == null || ratePerKg.signum() <= 0) {
+            throw new BusinessRuleException("Enter the Rate/KG for this booking.");
+        }
+        if (bookingBranchId == null) {
+            throw new BusinessRuleException("A From Station (booking branch) is required to calculate freight.");
+        }
+        if (destinationPincode == null || destinationPincode.isBlank()) {
+            throw new BusinessRuleException("A destination pincode is required to calculate freight.");
+        }
+        if (chargeableWeight == null || chargeableWeight.signum() <= 0) {
+            throw new BusinessRuleException("Shipment weight must be greater than zero to calculate freight.");
+        }
+        BranchLookupPort.BranchRef branch = branchLookup.findBranch(bookingBranchId, companyId)
+                .orElseThrow(() -> new BusinessRuleException("No such booking branch: " + bookingBranchId));
+        if (!branch.active()) {
+            throw new BusinessRuleException(
+                    "Branch %s is inactive and cannot be used as a From Station.".formatted(branch.branchCode()));
+        }
+        PincodeCoverageLookupPort.CoverageRef coverage = (destinationAreaId == null
+                ? coverageLookup.findByPincode(destinationPincode)
+                : coverageLookup.findByPincodeAndArea(destinationPincode, destinationAreaId))
+                .orElseThrow(() -> new BusinessRuleException(
+                        "Pincode %s is not on file or has no resolvable district — cannot calculate freight."
+                                .formatted(destinationPincode)));
+        if (!coverage.serviceable()) {
+            throw new BusinessRuleException("Pincode %s is not serviceable.".formatted(coverage.pincodeCode()));
+        }
+        // The lane's own ODA charge still applies when the lane is set up; its rate does not.
+        Optional<DistrictLevelFreight> lane = repository
+                .findByCompanyIdAndBranchIdAndDistrictId(companyId, branch.branchId(), coverage.districtId())
+                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE)
+                .or(() -> coverage.stateId() == null ? Optional.empty()
+                        : repository.findByCompanyIdAndBranchIdAndStateId(companyId, branch.branchId(), coverage.stateId())
+                                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE));
+        boolean odaApplies = lane.map(DistrictLevelFreight::isOdaApplicable).orElse(false) && coverage.odaApplicable();
+        BigDecimal odaCharge = odaApplies
+                ? lane.get().getOdaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal rate = ratePerKg.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal baseFreight = chargeableWeight.multiply(rate).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        return new FreightCalculationResult(null, branch.branchId(), branch.branchCode(), branch.branchName(),
+                coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
+                coverage.pincodeCode(), coverage.cityName(), chargeableWeight, "Manual rate", rate, baseFreight,
+                odaApplies, odaCharge, baseFreight.add(odaCharge), null, BigDecimal.ZERO,
+                lane.map(DistrictLevelFreight::level).orElse(null), coverage.stateName());
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of

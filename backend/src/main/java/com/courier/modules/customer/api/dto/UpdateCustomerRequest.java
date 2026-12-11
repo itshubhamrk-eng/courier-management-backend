@@ -1,5 +1,6 @@
 package com.courier.modules.customer.api.dto;
 
+import java.math.BigDecimal;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.CustomerType;
@@ -60,6 +61,10 @@ public record UpdateCustomerRequest(
         @Pattern(regexp = "^$|^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$",
                 message = "3-50 chars of letters, digits, space, hyphen or underscore")
         @Schema(description = "New customer code; blank keeps the current one", example = "WELMADE-2701")
-        String customerCode
+        String customerCode,
+        @Schema(description = "CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = "
+                + "cubic feet x CFT. Omit to use the standard volumetric divisor.")
+        @jakarta.validation.constraints.DecimalMin(value = "0", inclusive = false) @jakarta.validation.constraints.DecimalMax("100")
+        BigDecimal cft
 ) {
 }

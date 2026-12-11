@@ -96,6 +96,7 @@ public class CustomerServiceImpl implements CustomerService {
                 .billingCity(command.billingCity())
                 .billingState(command.billingState())
                 .billingPincode(command.billingPincode())
+                .cft(command.cft())
                 .status(CustomerStatus.ACTIVE)
                 .build();
 
@@ -202,6 +203,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setBillingCity(command.billingCity());
         customer.setBillingState(command.billingState());
         customer.setBillingPincode(command.billingPincode());
+        customer.setCft(command.cft());
 
         customer.applyInvariants();
         Customer saved = repository.save(customer);
@@ -347,6 +349,7 @@ public class CustomerServiceImpl implements CustomerService {
         v.put("contactPerson", c.getContactPerson());
         v.put("defaultPaymentMode", c.getDefaultPaymentMode() == null ? null : c.getDefaultPaymentMode().name());
         v.put("billingFrequency", c.getBillingFrequency() == null ? null : c.getBillingFrequency().name());
+        v.put("cft", c.getCft() == null ? null : c.getCft().stripTrailingZeros().toPlainString());
         v.put("billingAddress", String.join(", ",
                 java.util.stream.Stream.of(c.getBillingAddressLine1(), c.getBillingAddressLine2(), c.getBillingCity(),
                         c.getBillingState(), c.getBillingPincode()).filter(java.util.Objects::nonNull).toList()));

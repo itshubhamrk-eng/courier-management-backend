@@ -1,5 +1,6 @@
 package com.courier.modules.customer.application.command;
 
+import java.math.BigDecimal;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.CustomerType;
@@ -28,6 +29,22 @@ public record UpdateCustomerCommand(
         String billingState,
         String billingPincode,
         Long expectedVersion,
-        String customerCode
+        String customerCode,
+        /** CFT (kg per cubic foot); null keeps the standard volumetric divisor. */
+        BigDecimal cft
 ) {
+    /** The shape before CFT: clears the customer CFT. */
+    public UpdateCustomerCommand(CustomerType customerType, String companyName, String firstName,
+                                 String middleName, String lastName, String mobile, String alternateMobile,
+                                 String email, String gstNumber, String panNumber, boolean whatsappEnabled,
+                                 boolean smsEnabled, boolean emailEnabled, String contactPerson,
+                                 CustomerPaymentMode defaultPaymentMode, BillingFrequency billingFrequency,
+                                 String billingAddressLine1, String billingAddressLine2, String billingCity,
+                                 String billingState, String billingPincode, Long expectedVersion,
+                                 String customerCode) {
+        this(customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile, email,
+                gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson, defaultPaymentMode,
+                billingFrequency, billingAddressLine1, billingAddressLine2, billingCity, billingState,
+                billingPincode, expectedVersion, customerCode, null);
+    }
 }

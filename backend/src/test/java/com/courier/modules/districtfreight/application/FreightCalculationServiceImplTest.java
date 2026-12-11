@@ -254,6 +254,47 @@ class FreightCalculationServiceImplTest {
     }
 
     @Test
+    @DisplayName("manual Rate/KG prices a lane with no District Level Freight row: rate x weight, no ODA")
+    void manualRateNeedsNoConfiguration() {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(SERVICEABLE_ODA));
+        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
+                .thenReturn(Optional.empty());
+
+        FreightCalculationResult result = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("15"), new BigDecimal("12.5"));
+
+        assertThat(result.weightSlabLabel()).isEqualTo("Manual rate");
+        assertThat(result.ratePerKg()).isEqualByComparingTo("12.50");
+        assertThat(result.baseFreight()).isEqualByComparingTo("187.50");
+        assertThat(result.odaCharge()).isEqualByComparingTo("0.00");
+        assertThat(result.destinationCityName()).isEqualTo("Pune");
+    }
+
+    @Test
+    @DisplayName("manual Rate/KG ignores the lane's own rate but keeps its ODA charge")
+    void manualRateKeepsLaneOda() {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(SERVICEABLE_ODA));
+        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
+                .thenReturn(Optional.of(row()));
+
+        FreightCalculationResult result = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("20"), new BigDecimal("5"));
+
+        assertThat(result.baseFreight()).isEqualByComparingTo("100.00");
+        assertThat(result.odaCharge()).isEqualByComparingTo("250.00");
+        assertThat(result.totalFreight()).isEqualByComparingTo("350.00");
+    }
+
+    @Test
+    @DisplayName("manual Rate/KG must be greater than zero")
+    void manualRateMustBePositive() {
+        assertThatThrownBy(() -> service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("15"), BigDecimal.ZERO))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Rate/KG");
+    }
+
+    @Test
     @DisplayName("no District Level Freight configuration for this From Station + District is a clear, blocking error")
     void missingConfigurationRejected() {
         when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(SERVICEABLE_NON_ODA));

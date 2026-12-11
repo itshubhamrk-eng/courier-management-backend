@@ -375,8 +375,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         customerService.findOrCreateForBooking(command.receiverName(), command.receiverContact());
 
         persistItems(saved, companyId, items);
+        // A manual-rate booking keeps its typed Rate/KG as the charge's override, so a later
+        // edit or recalculation prices it at that rate again (see freightForBooked).
+        BigDecimal storedRateOverride = command.businessCustomerId() == null && command.manualRatePerKg() != null
+                ? command.manualRatePerKg().setScale(2, java.math.RoundingMode.HALF_UP) : command.ratePerKgOverride();
         persistCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
-                command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
+                storedRateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 command.invoiceValue());
         appendHistory(saved, companyId, null, ShipmentStatus.BOOKED, "Shipment booked");
 
@@ -424,7 +428,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     private BookingQuote quote(CreateShipmentCommand command, UUID companyId, boolean preview) {
         List<ShipmentItem> items = buildItems(command.items(), command.actualWeight(),
                 command.length(), command.width(), command.height());
-        WeightSummary weight = summariseWeight(items);
+        WeightSummary weight = summariseWeight(items, command.businessCustomerId());
         requireWithinPackageTypeCeiling(command.packageTypeId(), weight.actualWeight());
 
         LocalDate bookingDate = command.bookingDate() == null ? LocalDate.now() : command.bookingDate();
@@ -472,9 +476,14 @@ public class ShipmentServiceImpl implements ShipmentService {
         // `priceIt` (which still supplies fuel/handling/insurance/discount/round-off/GST%,
         // untouched) so a missing configuration blocks the booking before anything else
         // is validated. See `FreightCalculationServiceImpl` for the full sequence.
-        FreightCalculationResult freightCalc = freightCalculationService.calculate(
-                command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
-                weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue());
+        // Consignment Booking with no TBB customer prices at the Rate/KG the desk typed.
+        boolean manualRate = command.businessCustomerId() == null && command.manualRatePerKg() != null;
+        FreightCalculationResult freightCalc = manualRate
+                ? freightCalculationService.calculateManual(command.bookingBranchId(), command.deliveryPincode(),
+                        command.destinationAreaId(), weight.chargeableWeight(), command.manualRatePerKg())
+                : freightCalculationService.calculate(
+                        command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
+                        weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue());
         requireRateNotDecreased(command.ratePerKgOverride(), freightCalc);
         requireCustomerExtraCharges(command.otherCharges(), freightCalc);
         requireOdaNotBelowMinimum(command.odaCharge(), freightCalc);
@@ -569,7 +578,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         List<ShipmentItem> items = buildItems(command.items(), command.actualWeight(),
                 command.length(), command.width(), command.height());
-        WeightSummary weight = summariseWeight(items);
+        WeightSummary weight = summariseWeight(items, shipment.getBusinessCustomerId());
         requireWithinPackageTypeCeiling(command.packageTypeId(), weight.actualWeight());
 
         LocalDate bookingDate = command.bookingDate() == null ? shipment.getBookingDate() : command.bookingDate();
@@ -595,11 +604,18 @@ public class ShipmentServiceImpl implements ShipmentService {
             ewayBillService.requireBookingData(invoiceValue, command.ewayBill());
         }
 
-        FreightCalculationResult freightCalc = freightCalculationService.calculate(
-                shipment.getBookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
-                weight.chargeableWeight(), shipment.getBusinessCustomerId(), command.declaredValue());
+        // A booking made at a typed Rate/KG (no TBB customer, lane without a freight row) keeps
+        // that stored rate when the edit sends none.
+        BigDecimal storedRate = chargeRepository.findByShipmentIdWithinCompany(id, companyId)
+                .map(ShipmentCharge::getRatePerKgOverride).orElse(null);
+        BigDecimal fallbackRate = command.ratePerKgOverride() != null ? command.ratePerKgOverride() : storedRate;
+        FreightCalculationResult freightCalc = freightForBooked(shipment.getBookingBranchId(),
+                command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
+                shipment.getBusinessCustomerId(), command.declaredValue(), fallbackRate);
+        BigDecimal rateOverride = command.ratePerKgOverride() == null && MANUAL_RATE_LABEL.equals(freightCalc.weightSlabLabel())
+                ? storedRate : command.ratePerKgOverride();
         if (!chargesPinned) {
-            requireRateNotDecreased(command.ratePerKgOverride(), freightCalc);
+            requireRateNotDecreased(rateOverride, freightCalc);
             requireCustomerExtraCharges(command.otherCharges(), freightCalc);
             requireOdaNotBelowMinimum(command.odaCharge(), freightCalc);
         }
@@ -670,7 +686,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         itemRepository.deleteAllByShipmentIdAndCompanyId(saved.getId(), companyId);
         persistItems(saved, companyId, items);
         replaceCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
-                command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
+                rateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 invoiceValue);
 
         trailChange(saved, "SHIPMENT_EDITED", "Shipment edited:", before, snapshot(saved, companyId));
@@ -679,7 +695,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(),
                         "netAmount", netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
-                                freightCalc, command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable,
+                                freightCalc, rateOverride, appointmentDeliveryCharge, insuranceApplicable,
                                 doorDeliveryCharge, toPayCharge, invoiceValue)
                                 .toPlainString()));
 
@@ -810,9 +826,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                                        BigDecimal toPayCharge, BigDecimal actualWeight,
                                        BigDecimal chargeableWeight) {
         List<ShipmentItem> items = itemRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
-        FreightCalculationResult freightCalc = freightCalculationService.calculate(
-                shipment.getBookingBranchId(), shipment.getDeliveryPincode(), shipment.getDestinationAreaId(),
-                chargeableWeight, shipment.getBusinessCustomerId(), shipment.getDeclaredValue());
+        FreightCalculationResult freightCalc = freightForBooked(shipment.getBookingBranchId(),
+                shipment.getDeliveryPincode(), shipment.getDestinationAreaId(), chargeableWeight,
+                shipment.getBusinessCustomerId(), shipment.getDeclaredValue(), ratePerKgOverride);
         PricingResult priced = priceIt(shipment.getBookingBranchId(), null,
                 shipment.getPickupPincode(), shipment.getDeliveryPincode(), shipment.getServiceTypeId(),
                 shipment.getPackageTypeId(), paymentModeId, chargeableWeight,
@@ -3029,8 +3045,8 @@ public class ShipmentServiceImpl implements ShipmentService {
      * item grid's booking-screen prefill: a 10kg actual/volumetric shipment still prices
      * at the company's 15kg minimum, while a 16kg one prices at its own 16kg.
      */
-    private WeightSummary summariseWeight(List<ShipmentItem> items) {
-        BigDecimal divisor = pricingProperties.toConfiguration().volumetricDivisor();
+    private WeightSummary summariseWeight(List<ShipmentItem> items, UUID businessCustomerId) {
+        BigDecimal divisor = volumetricDivisorFor(businessCustomerId);
         BigDecimal actual = BigDecimal.ZERO;
         BigDecimal volumetric = BigDecimal.ZERO;
         for (ShipmentItem item : items) {
@@ -3046,6 +3062,26 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal chargeable = ChargeableWeightCalculator.calculate(
                 normalisedActual, normalisedVolumetric, minimumChargeable);
         return new WeightSummary(normalisedActual, normalisedVolumetric, chargeable);
+    }
+
+    /** {@code FreightCalculationResult.weightSlabLabel} of a freight priced at a typed Rate/KG. */
+    private static final String MANUAL_RATE_LABEL = "Manual rate";
+
+    /** Centimetres in a cubic foot: 30.48^3. */
+    private static final BigDecimal CM3_PER_CUBIC_FOOT = new BigDecimal("28316.846592");
+
+    /** The cm3-per-kg divisor for volumetric weight. A TBB customer with a CFT (kg per cubic
+     *  foot) prices volume as cubic feet x CFT, i.e. a divisor of 28316.85 / CFT; everyone
+     *  else uses the company's standard divisor. */
+    private BigDecimal volumetricDivisorFor(UUID businessCustomerId) {
+        if (businessCustomerId != null) {
+            com.courier.modules.customer.domain.Customer customer = customerService.getById(businessCustomerId);
+            BigDecimal cft = customer == null ? null : customer.getCft();
+            if (cft != null && cft.signum() > 0) {
+                return CM3_PER_CUBIC_FOOT.divide(cft, 6, java.math.RoundingMode.HALF_UP);
+            }
+        }
+        return pricingProperties.toConfiguration().volumetricDivisor();
     }
 
     /** Sum of every item row's own {@code quantity} — the piece count a qty-level
@@ -3068,6 +3104,25 @@ public class ShipmentServiceImpl implements ShipmentService {
             item.setCompanyId(companyId);
             item.setShipmentId(shipment.getId());
             itemRepository.save(item);
+        }
+    }
+
+    /** Freight for an already-booked shipment. A booking made at a manual Rate/KG (Consignment
+     *  Booking with no TBB customer) may sit on a lane with no District Level Freight rate; when the
+     *  rate masters cannot price it, its Rate/KG prices it again instead of refusing the edit. */
+    private FreightCalculationResult freightForBooked(UUID bookingBranchId, String deliveryPincode,
+                                                      UUID destinationAreaId, BigDecimal chargeableWeight,
+                                                      UUID businessCustomerId, BigDecimal declaredValue,
+                                                      BigDecimal ratePerKg) {
+        try {
+            return freightCalculationService.calculate(bookingBranchId, deliveryPincode, destinationAreaId,
+                    chargeableWeight, businessCustomerId, declaredValue);
+        } catch (BusinessRuleException e) {
+            if (businessCustomerId != null || ratePerKg == null || ratePerKg.signum() <= 0) {
+                throw e;
+            }
+            return freightCalculationService.calculateManual(bookingBranchId, deliveryPincode, destinationAreaId,
+                    chargeableWeight, ratePerKg);
         }
     }
 

@@ -165,4 +165,13 @@ class CustomerBulkExcelImportServiceTest {
                     .hasMessageContaining("Missing column(s): Contact Person");
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void cftCellParsesKgPerCubicFoot() {
+        org.assertj.core.api.Assertions.assertThat(CustomerBulkExcelImportService.cft("6")).isEqualByComparingTo("6.00");
+        org.assertj.core.api.Assertions.assertThat(CustomerBulkExcelImportService.cft(" 7.5 ")).isEqualByComparingTo("7.50");
+        org.assertj.core.api.Assertions.assertThat(CustomerBulkExcelImportService.cft("0")).isNull();
+        org.assertj.core.api.Assertions.assertThat(CustomerBulkExcelImportService.cft("abc")).isNull();
+        org.assertj.core.api.Assertions.assertThat(CustomerBulkExcelImportService.cft("150")).isNull();
+    }
 }

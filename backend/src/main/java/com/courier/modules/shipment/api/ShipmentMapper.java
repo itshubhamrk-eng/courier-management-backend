@@ -63,7 +63,7 @@ public class ShipmentMapper {
                 r.appointmentDelivery(), r.appointmentDate(), r.appointmentTimeSlot(),
                 r.appointmentDeliveryCharge(), r.insuranceApplicable(),
                 r.deliveryType(), r.doorDeliveryCharge(), r.flowType(), r.deliveryBranchId(),
-                r.businessCustomerId());
+                r.businessCustomerId(), r.manualRatePerKg());
     }
 
     public UpdateShipmentCommand toCommand(UpdateShipmentRequest r) {

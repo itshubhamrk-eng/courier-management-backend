@@ -1,5 +1,6 @@
 package com.courier.modules.customer.domain;
 
+import java.math.BigDecimal;
 import com.courier.shared.domain.CompanyOwnedEntity;
 import com.courier.shared.exception.BusinessRuleException;
 import jakarta.persistence.Column;
@@ -98,6 +99,11 @@ public class Customer extends CompanyOwnedEntity {
     @Column(name = "billing_frequency", nullable = false, length = 15)
     @Builder.Default
     private BillingFrequency billingFrequency = BillingFrequency.MONTHLY;
+
+    /** CFT (kg per cubic foot) for a TBB customer's bookings: volumetric weight is the
+     *  parcel's cubic feet x this. Null means the company's standard volumetric divisor. */
+    @Column(name = "cft", precision = 6, scale = 2)
+    private BigDecimal cft;
 
     @Column(name = "billing_address_line1", length = 255)
     private String billingAddressLine1;

@@ -169,7 +169,7 @@ type FreightOutcome =
           </app-card>
 
           <app-card title="Items" subtitle="Add every package on this shipment; weight and dimensions drive the chargeable weight.">
-            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
+            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
@@ -1222,12 +1222,21 @@ export class ShipmentCreate implements OnInit {
     }
   }
 
+  /** CFT (kg per cubic foot) of the picked TBB customer, fed to the item grid. */
+  protected readonly businessCustomerCft = signal<number | null>(null);
+
+  /** Payment-mode master codes a picked TBB customer's booking defaults to. */
+  protected customerModeCodes(defaultPaymentMode: string | null): string[] {
+    return ({ CREDIT: ['TBB'], TOPAY: ['TOPAY', 'TO_PAY'], PAID: ['PAID'] } as Record<string, string[]>)[defaultPaymentMode ?? ''] ?? [];
+  }
+
   /** Wires the two business pickers once, from the constructor-time subscriptions block. */
   private initBusinessBooking(): void {
     this.businessCustomerCtl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((raw) => {
       const id = this.businessCustomerOptions().some((o) => o.value === raw) ? raw : '';
       if (id === this.selectedBusinessCustomer()) return;
       this.selectedBusinessCustomer.set(id);
+      this.businessCustomerCft.set(null);
       this.scheduleFreightCalc();
       this.businessPickupOptions.set([]);
       this.businessPickupAddresses = [];
@@ -1235,10 +1244,11 @@ export class ShipmentCreate implements OnInit {
       if (!id) return;
       this.customers.get(id).subscribe({
         next: (cust) => {
+          this.businessCustomerCft.set(cust.cft ?? null);
           this.c('senderName').setValue(cust.displayName);
           this.c('senderContact').setValue(cust.mobile);
           // The payment-mode master has no CREDIT row: a credit customer is "To Be Billed" (TBB).
-          const codes = ({ CREDIT: ['TBB'], TOPAY: ['TOPAY', 'TO_PAY'], PAID: ['PAID'] } as Record<string, string[]>)[cust.defaultPaymentMode ?? ''] ?? [];
+          const codes = this.customerModeCodes(cust.defaultPaymentMode ?? null);
           const mode = this.paymentModeOptions().find((o) => codes.some((code) => o.label.toUpperCase().endsWith(`(${code})`)));
           if (mode) this.c('paymentModeId').setValue(mode.value);
           this.businessPickupAddresses = cust.addresses
@@ -1735,7 +1745,21 @@ export class ShipmentCreate implements OnInit {
    *  see the trigger wiring in `ngOnInit`. Plain method, same staleness reason. */
   protected readyForFreight(): boolean {
     const v = this.form.getRawValue();
-    return !!(v.bookingBranchId && v.deliveryPincode && v.destinationAreaId && this.weight().chargeable > 0);
+    return !!(v.bookingBranchId && v.deliveryPincode && v.destinationAreaId && this.weight().chargeable > 0)
+      && (!this.usesManualRate() || (this.manualRatePerKg() ?? 0) > 0);
+  }
+
+  /** Rate/KG typed by the desk, used only when {@link usesManualRate} is true. */
+  protected readonly manualRatePerKg = signal<number | null>(null);
+
+  /** True when freight is priced at {@link manualRatePerKg} instead of the rate masters.
+   *  Only Consignment Booking turns this on (a booking with no TBB customer). */
+  protected usesManualRate(): boolean { return false; }
+
+  protected onManualRateInput(e: Event): void {
+    const v = (e.target as HTMLInputElement).valueAsNumber;
+    this.manualRatePerKg.set(Number.isFinite(v) && v > 0 ? v : null);
+    this.scheduleFreightCalc();
   }
 
   private schedulePricing(): void {
@@ -1758,7 +1782,7 @@ export class ShipmentCreate implements OnInit {
     this.zoneExtraCharges.set(next);
   }
 
-  private scheduleFreightCalc(): void {
+  protected scheduleFreightCalc(): void {
     this.freightCalc.set(null);
     this.freightCalcError.set(null);
     this.manualNetAmount.set(null);
@@ -1776,7 +1800,8 @@ export class ShipmentCreate implements OnInit {
     return this.freightCalculationService.calculate({
       bookingBranchId: v.bookingBranchId, destinationPincode: v.deliveryPincode,
       destinationAreaId: v.destinationAreaId, chargeableWeight: this.weight().chargeable,
-      businessCustomerId: this.selectedBusinessCustomer() || null, declaredValue: v.declaredValue || null
+      businessCustomerId: this.selectedBusinessCustomer() || null, declaredValue: v.declaredValue || null,
+      manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null
     }).pipe(
       switchMap((data) => of({ ok: true, data }) as Observable<FreightOutcome>),
       catchError((e: HttpErrorResponse) =>
@@ -1841,7 +1866,8 @@ export class ShipmentCreate implements OnInit {
       invoiceValue: v.invoiceValue || null,
       destinationAreaId: v.destinationAreaId || null,
       businessCustomerId: this.selectedBusinessCustomer() || null,
-      ratePerKgOverride: this.ratePerKgOverride(),
+      manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null,
+      ratePerKgOverride: this.usesManualRate() ? null : this.ratePerKgOverride(),
       appointmentDelivery: v.appointmentDelivery || null,
       appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,
       appointmentTimeSlot: v.appointmentDelivery ? (v.appointmentTimeSlot?.trim() || null) : null,

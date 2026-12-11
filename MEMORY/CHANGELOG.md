@@ -6,6 +6,34 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - CFT per TBB customer
+
+- **Customer form:** new optional field "CFT (kg per cubic foot)" under Payment & Billing, on both create and edit. The customer view shows it. Blank keeps the standard volumetric divisor (cm³ / 5000).
+- **Booking:** when a TBB customer with a CFT is picked, volumetric weight = cubic feet × CFT, i.e. L×W×H cm³ / 28316.85 × CFT per piece × quantity.
+  - Applies on Consignment Booking and TBB Customer Booking, in the live item grid and on the backend at booking and edit (`ShipmentServiceImpl.volumetricDivisorFor`).
+  - The page shows a "CFT n kg / cu ft" hint.
+- **Bulk customer Excel:** new optional last column "CFT". Older templates without it still import.
+- Migration `V172__customer_cft.sql` adds `customers.cft DECIMAL(6,2)`.
+- Browser check: with CFT 6, a 30×30×30 cm parcel gives volumetric 5.721 kg; with no customer it gives 5.400 kg.
+
+## 2026-12-11 - Consignment Booking: Mode of Booking, walk-in bookings at a typed rate
+
+- "Mode of Payment" is now **Mode of Booking**, a drop-down showing PAID, TOPAY, TBB/CREDIT and COD (mapped onto the payment-mode master).
+- **TBB customer picked:** the mode defaults to TBB/CREDIT and freight comes from the customer's zone rate, as before.
+- **No TBB customer:** the desk picks PAID, TOPAY or COD (TBB/CREDIT is hidden), fills Consignor Details and types a **Rate / KG** under Charges Summary. Freight is that rate × chargeable weight, and no District Level Freight row is needed for the lane. If the lane has a row, only its ODA charge is used.
+- Backend:
+  - `manualRatePerKg` added to `POST /district-level-freight/calculate` and to the create-shipment request, through `FreightCalculationService.calculateManual`.
+  - The typed rate is stored as the charge's Rate/KG override, so editing or recalculating that shipment later prices it at the same rate when the lane has no freight row.
+- Tests: 3 new `FreightCalculationServiceImplTest` cases. Checked in the browser without saving a booking: a walk-in to 440001 at 12.5/kg × 15 kg gave freight 187.50.
+- Fixes found in the end-to-end test:
+  - Freight calculation no longer marks the transaction rollback-only when it refuses a lane. This was making the shipment view's payment-mode endpoint return 500.
+  - Editing a manual-rate shipment keeps its stored Rate/KG. Before, the edit failed with "No District Level Freight configuration".
+- Tested end to end on the local app with real bookings, all cancelled afterwards:
+  - Walk-in TOPAY at 12.5/kg: freight 187.50, To-Pay charge 50, net 280. It then edited fine and kept the rate.
+  - Walk-in COD at 10/kg × 20 kg: freight 200.
+  - A walk-in with no rate is refused.
+  - PAID is blocked by the existing branch-wallet balance rule.
+
 ## 2026-12-11 - Billing firms: two firm names / GSTINs in one business
 
 - One courier business can now bill TBB customers under more than one legal firm. You pick the firm on the Billing page when generating an invoice. Bookings, LR/docket and other prints are unchanged and keep the Company Profile.

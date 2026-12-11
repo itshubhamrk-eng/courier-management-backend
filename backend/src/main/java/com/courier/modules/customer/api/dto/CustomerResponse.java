@@ -1,5 +1,6 @@
 package com.courier.modules.customer.api.dto;
 
+import java.math.BigDecimal;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.CustomerStatus;
@@ -27,6 +28,8 @@ public record CustomerResponse(
         String billingState, String billingPincode,
         CustomerStatus status,
         UUID createdBy, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
-        List<CustomerAddressResponse> addresses
+        List<CustomerAddressResponse> addresses,
+        @Schema(description = "CFT (kg per cubic foot) for bookings; null = standard volumetric divisor")
+        BigDecimal cft
 ) {
 }

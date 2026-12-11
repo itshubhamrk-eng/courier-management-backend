@@ -1,6 +1,5 @@
 import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { MatIconModule } from '@angular/material/icon';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -16,9 +15,10 @@ import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCreate } from './shipment-create';
 
 /**
- * Consignment Booking: the company's head-office booking screen for credit (TBB) shipments
- * only (route data `businessBooking`: the consignor is a TBB customer, Mode of Payment is
- * fixed to TBB), laid out like the old
+ * Consignment Booking: the company's head-office booking screen (route data `businessBooking`).
+ * With a TBB customer picked, Mode of Booking defaults to TBB/CREDIT and freight comes from the
+ * customer's zone rate; with none, the desk picks PAID / TOPAY / COD and types the Rate / KG.
+ * Laid out like the old
  * software's "Add New Consignment" page (one long form: General Information, Consignment
  * Information, From / To, Items beside a Charges Summary, Invoice & Instructions, then Save /
  * Discard).
@@ -62,18 +62,25 @@ import { ShipmentCreate } from './shipment-create';
         <div class="row row--info">
           <div class="f">
             <app-autocomplete [control]="businessCustomerCtl" label="Consignor:" [options]="businessCustomerOptions()"
-              placeholder="Search TBB (credit) customer by name or code…" />
+              placeholder="TBB customer (leave empty for a walk-in consignor)…" />
           </div>
           <div class="f">
             @if (businessPickupOptions().length > 1) {
               <app-select [control]="businessPickupCtl" label="Pickup Address:" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
             }
           </div>
-          <label class="f"><span class="f__l">Mode of Payment:</span>
-            <input class="f__i" [value]="creditModeLabel() ?? 'Credit (TBB)'" disabled /></label>
+          <div class="f">
+            <app-select [control]="c('paymentModeId')" label="Mode of Booking:" [options]="bookingModeOptions()" placeholder="Select" />
+          </div>
         </div>
-        @if (paymentModeOptions().length && !creditModeLabel()) {
+        @if (selectedBusinessCustomer() && paymentModeOptions().length && !creditModeLabel()) {
           <p class="err">No TBB (credit) payment mode is set up — add one under Masters › Payment Modes before booking here.</p>
+        }
+        @if (businessCustomerCft(); as cft) {
+          <p class="hint">CFT {{ cft }} kg / cu ft — volumetric weight = cubic feet × {{ cft }}.</p>
+        }
+        @if (!selectedBusinessCustomer()) {
+          <p class="hint">No TBB customer picked: choose PAID, TOPAY or COD, fill the Consignor Details and enter the Rate / KG under Charges Summary.</p>
         }
 
         <div class="stack gap-top">
@@ -200,7 +207,7 @@ import { ShipmentCreate } from './shipment-create';
                 <input class="f__i" type="number" [value]="c('declaredValue').value ?? 0" readonly /></label>
             </div>
             <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
-            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
+            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
             <div class="row row--3 gap-top">
               <div class="f">
                 <span class="f__l">Delivery Type:</span>
@@ -243,7 +250,13 @@ import { ShipmentCreate } from './shipment-create';
             <!-- Credit (TBB) bookings show their charges here, as the old screen did; the
                  amount goes on the customer's bill, nothing is collected at booking. -->
             <div>
-              @if (freightCalc(); as f) {
+              @if (usesManualRate()) {
+                <div class="factor">
+                  <span class="f__l">Rate / KG<b class="req">*</b>:</span>
+                  <input class="factor__i" type="number" step="0.01" min="0.01" placeholder="Enter rate"
+                         [value]="manualRatePerKg() ?? ''" (input)="onManualRateInput($event)" />
+                </div>
+              } @else if (freightCalc(); as f) {
                 <div class="factor">
                   <span class="f__l">Rate / KG <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }})</span></span>
                   <input class="factor__i" type="number" step="0.01" [min]="f.ratePerKg"
@@ -337,7 +350,11 @@ import { ShipmentCreate } from './shipment-create';
       </section>
 
       <footer class="foot">
-        <p class="hint">This screen books credit (TBB) shipments only — the charges go on the customer's bill, nothing is collected at booking.</p>
+        @if (isTbbMode()) {
+          <p class="hint">TBB / credit booking — the charges go on the customer's bill, nothing is collected at booking.</p>
+        } @else if (usesManualRate()) {
+          <p class="hint">Priced at the Rate / KG entered under Charges Summary.</p>
+        }
         @if (appointmentDeliveryReason(); as reason) { <p class="err">{{ reason }}</p> }
         @if (missingFields().length) {
           <p class="hint">Still needed: {{ missingFields().join(', ') }}</p>
@@ -347,7 +364,7 @@ import { ShipmentCreate } from './shipment-create';
             [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
               || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
               || !c('declaredValue').value || busCrossingIncomplete()
-              || !selectedBusinessCustomer() || !isTbbMode()"
+              || (isTbbMode() && !selectedBusinessCustomer())"
             (pressed)="book()">Save Consignment</app-button>
           <app-button variant="stroked" (pressed)="discard()">Discard</app-button>
         </div>
@@ -483,32 +500,50 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   protected readonly creditModeLabel = computed(() =>
     this.paymentModeOptions().find((o) => isTbbLabel(o.label))?.label ?? null);
 
-  /** Credit only: Mode of Payment is always TBB here. Picking a customer copies their default
-   *  payment mode into the form (shared booking logic), so this puts TBB back each time. */
-  private readonly keepCredit = effect(() => {
-    const tbb = this.paymentModeOptions().find((o) => isTbbLabel(o.label));
-    if (!tbb) return;
-    untracked(() => {
-      const ctrl = this.c('paymentModeId');
-      if (ctrl.value !== tbb.value) ctrl.setValue(tbb.value);
+  /** Mode of Booking: the payment-mode master shown as PAID / TOPAY / TBB/CREDIT / COD, in that
+   *  order. TBB/CREDIT is offered only once a TBB customer is picked. */
+  protected readonly bookingModeOptions = computed(() => {
+    const names: [string[], string][] = [[['PAID'], 'PAID'], [['TOPAY', 'TO_PAY'], 'TOPAY'], [['TBB'], 'TBB/CREDIT'], [['COD'], 'COD']];
+    const withCustomer = !!this.selectedBusinessCustomer();
+    return names.flatMap(([codes, label]) => {
+      if (label === 'TBB/CREDIT' && !withCustomer) return [];
+      const o = this.paymentModeOptions().find((m) => codes.some((code) => m.label.toUpperCase().endsWith(`(${code})`))
+        || (label === 'TBB/CREDIT' && isTbbLabel(m.label)));
+      return o ? [{ value: o.value, label }] : [];
     });
   });
+
+  /** A TBB customer books on credit by default; without one, the desk picks PAID / TOPAY / COD
+   *  and types the Rate / KG. */
+  private readonly modeForCustomer = effect(() => {
+    const withCustomer = !!this.selectedBusinessCustomer();
+    const opts = this.paymentModeOptions();
+    untracked(() => {
+      const ctrl = this.c('paymentModeId');
+      const tbb = opts.find((o) => isTbbLabel(o.label));
+      if (withCustomer && tbb) ctrl.setValue(tbb.value);
+      else if (!withCustomer && (!ctrl.value || this.isTbbMode())) {
+        const paid = opts.find((o) => o.label.toUpperCase().endsWith('(PAID)'));
+        if (paid) ctrl.setValue(paid.value);
+      }
+    });
+  });
+
+  protected override usesManualRate(): boolean { return !this.selectedBusinessCustomer(); }
+
+  /** A picked TBB customer books as TBB/CREDIT here, whatever their own default mode. */
+  protected override customerModeCodes(): string[] { return ['TBB']; }
   private readonly cbBreadcrumb = inject(BreadcrumbService);
-  private readonly cbDestroyRef = inject(DestroyRef);
 
   override ngOnInit(): void {
     super.ngOnInit();
-    this.c('paymentModeId').valueChanges.pipe(takeUntilDestroyed(this.cbDestroyRef)).subscribe((id) => {
-      const tbb = this.paymentModeOptions().find((o) => isTbbLabel(o.label));
-      if (tbb && id !== tbb.value) this.c('paymentModeId').setValue(tbb.value);
-    });
     this.cbBreadcrumb.set([{ label: 'Operations' }, { label: 'Consignment Booking' }]);
   }
 
   private static readonly FIELD_LABELS: Record<string, string> = {
     senderName: 'Consignor Name', senderAddress: 'Consignor Address', senderContact: 'Consignor Mobile',
     receiverName: 'Consignee Contact Person', receiverAddress: 'Consignee Address', receiverContact: 'Consignee Mobile',
-    bookingBranchId: 'Branch', serviceTypeId: 'Service Type', paymentModeId: 'Mode of Payment', bookingDate: 'Date',
+    bookingBranchId: 'Branch', serviceTypeId: 'Service Type', paymentModeId: 'Mode of Booking', bookingDate: 'Date',
     destinationPincode: 'Destination Pincode', destinationAreaId: 'Destination Area',
     pickupPincode: 'Consignor Pincode', deliveryPincode: 'Consignee Pincode'
   };
@@ -525,7 +560,8 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
       missing.push('Destination Pincode / Area with a rate');
     }
     if (this.busCrossingIncomplete()) missing.push('Crossing Branch');
-    if (!this.selectedBusinessCustomer()) missing.unshift('Consignor (TBB customer)');
+    if (this.usesManualRate() && !this.manualRatePerKg()) missing.push('Rate / KG');
+    if (this.isTbbMode() && !this.selectedBusinessCustomer()) missing.unshift('Consignor (TBB customer)');
     return missing;
   }
 

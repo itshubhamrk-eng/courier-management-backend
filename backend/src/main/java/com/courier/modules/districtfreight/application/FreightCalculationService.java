@@ -48,4 +48,12 @@ public interface FreightCalculationService {
     FreightCalculationResult calculate(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
                                         BigDecimal chargeableWeight, UUID businessCustomerId,
                                         BigDecimal declaredValue);
+
+    /**
+     * Freight at a Rate/KG the desk typed (Consignment Booking with no TBB customer): the same
+     * branch and destination checks, the destination's district / city / ODA, but no District
+     * Level Freight rate is required — if the lane has one, only its ODA charge is used.
+     */
+    FreightCalculationResult calculateManual(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
+                                             BigDecimal chargeableWeight, BigDecimal ratePerKg);
 }

@@ -20,6 +20,9 @@ public record FreightCalculationRequest(
                 + "destination, freight is priced from that zone's rate card instead.")
         UUID businessCustomerId,
         @Schema(description = "Declared value — basis of the zone rate's FOV %. Used only with businessCustomerId.")
-        @DecimalMin("0") BigDecimal declaredValue
+        @DecimalMin("0") BigDecimal declaredValue,
+        @Schema(description = "Consignment Booking without a TBB customer: the Rate/KG typed by the desk. "
+                + "Freight is this rate x weight; no District Level Freight row is needed (its ODA is used if one exists).")
+        @DecimalMin(value = "0", inclusive = false) BigDecimal manualRatePerKg
 ) {
 }

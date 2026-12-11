@@ -137,6 +137,8 @@ export interface FreightCalculationRequest {
   businessCustomerId?: string | null;
   /** Basis of the zone rate's FOV %. */
   declaredValue?: number | null;
+  /** Consignment Booking with no TBB customer: the Rate/KG the desk typed. */
+  manualRatePerKg?: number | null;
 }
 
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own

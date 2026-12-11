@@ -490,6 +490,9 @@ export interface CreateShipmentRequest extends ShipmentFields {
   /** The TBB Customer this booking is for — prices freight from their zone rate card
    *  when one covers the destination. Omit for an ordinary booking. */
   businessCustomerId?: string | null;
+  /** Consignment Booking with no TBB customer: freight at this typed Rate/KG instead of the
+   *  rate masters. Ignored when businessCustomerId is given. */
+  manualRatePerKg?: number | null;
   /** Optional — enter a specific shipment number instead of the auto-generated
    *  "<BRANCH_CODE>-<serial>" one. Must be unique within the company; booking is
    *  refused with a 422 if it's already in use. */

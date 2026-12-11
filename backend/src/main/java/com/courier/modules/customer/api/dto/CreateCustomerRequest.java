@@ -1,5 +1,6 @@
 package com.courier.modules.customer.api.dto;
 
+import java.math.BigDecimal;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.CustomerType;
@@ -61,6 +62,10 @@ public record CreateCustomerRequest(
         @Size(max = 255) String billingAddressLine2,
         @Size(max = 100) String billingCity,
         @Size(max = 100) String billingState,
-        @Pattern(regexp = "^$|^[0-9]{6}$", message = "must be a 6-digit pincode") String billingPincode
+        @Pattern(regexp = "^$|^[0-9]{6}$", message = "must be a 6-digit pincode") String billingPincode,
+        @Schema(description = "CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = "
+                + "cubic feet x CFT. Omit to use the standard volumetric divisor.")
+        @jakarta.validation.constraints.DecimalMin(value = "0", inclusive = false) @jakarta.validation.constraints.DecimalMax("100")
+        BigDecimal cft
 ) {
 }

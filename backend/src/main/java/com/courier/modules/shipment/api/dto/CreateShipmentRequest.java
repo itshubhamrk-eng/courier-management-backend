@@ -138,6 +138,11 @@ public record CreateShipmentRequest(
                 + "ACTIVE pricing zone covering the destination, freight and ODA are priced from the "
                 + "zone's rate card and its docket/mathadi/pack/fuel/FOV lines become the minimum "
                 + "otherCharges. Omit for an ordinary booking.")
-        UUID businessCustomerId
+        UUID businessCustomerId,
+        @Schema(description = "Consignment Booking without a TBB customer: the Rate/KG the desk typed. "
+                + "Freight is this rate x chargeable weight; no District Level Freight rate is needed. "
+                + "Ignored when businessCustomerId is given.")
+        @DecimalMin(value = "0.0", inclusive = false, message = "must be greater than zero")
+        BigDecimal manualRatePerKg
 ) {
 }

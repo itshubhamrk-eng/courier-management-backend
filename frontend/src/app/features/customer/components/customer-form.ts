@@ -93,7 +93,9 @@ function upperPattern(pattern: RegExp) {
       <app-card title="Payment &amp; Billing" subtitle="Default payment mode (a booking can still override it) and how often this customer is invoiced.">
         <div class="grid">
           <app-input [control]="c('contactPerson')" label="Contact Person" placeholder="Asha Shah" [maxLength]="150" />
-          <div></div>
+          <!-- TBB bookings: volumetric weight = cubic feet × CFT; blank keeps the standard divisor. -->
+          <app-input [control]="c('cft')" label="CFT (kg per cubic foot)" type="number" [step]="0.01" [min]="0"
+            placeholder="e.g. 6 — blank = standard volumetric" />
           <app-select [control]="c('defaultPaymentMode')" label="Payment Mode" [options]="paymentModes" />
           <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" />
         </div>
@@ -204,6 +206,7 @@ export class CustomerForm {
       whatsappEnabled: cust.whatsappEnabled, smsEnabled: cust.smsEnabled, emailEnabled: cust.emailEnabled,
       contactPerson: cust.contactPerson ?? '',
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
+      cft: cust.cft ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
     }, { emitEvent: true });
@@ -231,6 +234,7 @@ export class CustomerForm {
       contactPerson: ['', Validators.maxLength(150)],
       defaultPaymentMode: ['PAID' as CustomerPaymentMode, Validators.required],
       billingFrequency: ['MONTHLY' as BillingFrequency, Validators.required],
+      cft: [null as number | null, [Validators.min(0.01), Validators.max(100)]],
       billingAddressLine1: ['', Validators.maxLength(255)],
       billingAddressLine2: ['', Validators.maxLength(255)],
       billingCity: ['', Validators.maxLength(100)],
@@ -259,6 +263,7 @@ export class CustomerForm {
       contactPerson: trim(v.contactPerson),
       defaultPaymentMode: v.defaultPaymentMode as CustomerPaymentMode,
       billingFrequency: v.billingFrequency as BillingFrequency,
+      cft: v.cft === null || v.cft === '' || Number.isNaN(Number(v.cft)) ? null : Number(v.cft),
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
       billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode)
     };

@@ -86,6 +86,11 @@ public class DistrictLevelFreightController {
             only, nothing here is trusted at booking time.
             """)
     public ApiResponse<FreightCalculationResponse> calculate(@Valid @RequestBody FreightCalculationRequest request) {
+        if (request.manualRatePerKg() != null && request.businessCustomerId() == null) {
+            return ApiResponse.success(mapper.toResponse(freightCalculationService.calculateManual(
+                    request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
+                    request.chargeableWeight(), request.manualRatePerKg())));
+        }
         return ApiResponse.success(mapper.toResponse(freightCalculationService.calculate(
                 request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
                 request.chargeableWeight(), request.businessCustomerId(), request.declaredValue())));

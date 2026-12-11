@@ -18,6 +18,8 @@ export interface ItemRow {
 }
 
 const VOLUMETRIC_DIVISOR = 5000;
+/** 30.48^3 — centimetres in one cubic foot. */
+const CM3_PER_CUBIC_FOOT = 28316.846592;
 
 /** Used only until the company's own `defaultChargeableWeightKg` (Company Settings →
  *  Shipment) loads — see the `defaultWeightKg` input below. */
@@ -117,6 +119,9 @@ export class ItemEntryGrid {
    *  component's fields already initialised with `FALLBACK_DEFAULT_WEIGHT_KG`, so it
    *  is applied via `effect()`, not read at construction time. */
   readonly defaultWeightKg = input<number | null>(null);
+  /** CFT (kg per cubic foot) of the TBB customer being booked; volumetric weight is then
+   *  cubic feet x CFT instead of cm3 / 5000. Null keeps the standard divisor. */
+  readonly cft = input<number | null>(null);
 
   readonly itemsChange = output<ShipmentItemRequest[]>();
   readonly weightChange = output<{ actual: number; volumetric: number; chargeable: number }>();
@@ -137,7 +142,9 @@ export class ItemEntryGrid {
   protected readonly volumetricWeight = computed(() =>
     this.rows().reduce((sum, r) => {
       if (!r.lengthCm || !r.widthCm || !r.heightCm) return sum;
-      const v = (r.lengthCm * r.widthCm * r.heightCm) / VOLUMETRIC_DIVISOR;
+      const cft = this.cft();
+      const divisor = cft && cft > 0 ? CM3_PER_CUBIC_FOOT / cft : VOLUMETRIC_DIVISOR;
+      const v = (r.lengthCm * r.widthCm * r.heightCm) / divisor;
       return sum + v * (r.quantity || 1);
     }, 0));
 

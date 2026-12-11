@@ -86,7 +86,8 @@ public class CustomerBulkExcelImportService {
             new Column("Address Line 2", "address2", false, "Area, landmark."),
             new Column("City", "city", true, ""),
             new Column("State", "state", true, ""),
-            new Column("Pin Code", "pincode", true, "6 digits."));
+            new Column("Pin Code", "pincode", true, "6 digits."),
+            new Column("CFT", "cft", false, "Kg per cubic foot for volumetric weight, e.g. 6. Blank = standard volumetric."));
 
     private final CustomerService customerService;
     private final CustomerRepository repository;
@@ -263,6 +264,9 @@ public class CustomerBulkExcelImportService {
         if (billing(e.get("billing")) == null) {
             return "Billing Cycle '" + e.get("billing") + "' must be MONTHLY, FIFTEEN_DAYS or WEEKLY";
         }
+        if (!e.get("cft").isEmpty() && cft(e.get("cft")) == null) {
+            return "CFT '" + e.get("cft") + "' must be a number above 0 and up to 100";
+        }
         if (e.get("address").length() > 255) return "Address is longer than 255 characters";
         if (e.get("address2").length() > 255) return "Address Line 2 is longer than 255 characters";
         if (e.get("city").length() > 100) return "City is longer than 100 characters";
@@ -285,7 +289,18 @@ public class CustomerBulkExcelImportService {
                 null, null, null,
                 contact, paymentMode(e.get("paymentMode")), billing(e.get("billing")),
                 e.get("address"), e.get("address2").isEmpty() ? null : e.get("address2"),
-                e.get("city"), e.get("state"), e.pincode());
+                e.get("city"), e.get("state"), e.pincode(),
+                e.get("cft").isEmpty() ? null : cft(e.get("cft")));
+    }
+
+    /** A CFT cell as kg per cubic foot, or null when it is not a number in (0, 100]. */
+    static java.math.BigDecimal cft(String raw) {
+        try {
+            java.math.BigDecimal v = new java.math.BigDecimal(raw.trim()).setScale(2, java.math.RoundingMode.HALF_UP);
+            return v.signum() > 0 && v.compareTo(java.math.BigDecimal.valueOf(100)) <= 0 ? v : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static String cut(String s, int max) {
