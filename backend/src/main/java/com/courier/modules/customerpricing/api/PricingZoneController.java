@@ -45,6 +45,37 @@ public class PricingZoneController {
 
     private final PricingZoneService service;
     private final PricingZoneCopyFanOut copyFanOut;
+    private final com.courier.modules.customerpricing.application.ZoneRateExcelImportService importService;
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Download the zone + rate import template", description = "An .xlsx with a 'Zones' "
+            + "sheet (one zone of one TBB customer per row: districts / cities, charges, up to five per-kg slabs) "
+            + "and an 'Instructions' sheet.")
+    public org.springframework.http.ResponseEntity<byte[]> importTemplate() {
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"tbb-zone-rates-template.xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importService.template());
+    }
+
+    @PostMapping(value = "/import/preview", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview a zone + rate sheet", description = "Resolves every customer, district and city "
+            + "and checks every number. Writes nothing: rows are WOULD_CREATE, WOULD_UPDATE or ERROR.")
+    public ApiResponse<com.courier.modules.customerpricing.api.ZoneRateImportDtos.Summary> previewImport(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return ApiResponse.success(importService.preview(file), "Import preview ready");
+    }
+
+    @PostMapping(value = "/import", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import a zone + rate sheet", description = "Creates or updates each zone and replaces "
+            + "its rate card; each row is saved on its own.")
+    public ApiResponse<com.courier.modules.customerpricing.api.ZoneRateImportDtos.Summary> commitImport(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        var result = importService.commit(file);
+        return ApiResponse.success(result, "Import complete: %d saved, %d failed".formatted(result.succeeded(), result.failed()));
+    }
 
     @PostMapping
     @Operation(summary = "Create a pricing zone", description = "For one customer; the name must be unique among "

@@ -33,8 +33,14 @@ export const API = {
   customers: '/customers',
   customersImportPreview: '/customers/import/preview',
   customersImport: '/customers/import',
+  customersImportTemplate: '/customers/import/template',
+  customersImportFullPreview: '/customers/import/full/preview',
+  customersImportFull: '/customers/import/full',
   /** TBB Customer pricing: a customer's zones (districts/cities) and per-zone rate cards. */
   pricingZones: '/pricing-zones',
+  pricingZonesImportTemplate: '/pricing-zones/import/template',
+  pricingZonesImportPreview: '/pricing-zones/import/preview',
+  pricingZonesImport: '/pricing-zones/import',
   /** MSRTC bus depot / station master. */
   busDepots: '/bus-depots',
   busCrossings: '/bus-crossings',

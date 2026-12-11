@@ -1,3 +1,4 @@
+import { ZoneRateImportSummary } from '@core/models/pricing-zone.model';
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
@@ -32,6 +33,20 @@ export class BusinessCustomerService {
     return this.api.get<PricingZone[]>(API.pricingZones, filter);
   }
   zone(id: string) { return this.api.get<PricingZone>(`${API.pricingZones}/${id}`); }
+
+  // ---- zone + rate Excel import ------------------------------------------------
+  downloadZoneRateTemplate() { return this.api.getBlob(API.pricingZonesImportTemplate); }
+  previewZoneRateImport(file: File) {
+    return this.api.post<ZoneRateImportSummary>(API.pricingZonesImportPreview, this.fileBody(file));
+  }
+  commitZoneRateImport(file: File) {
+    return this.api.post<ZoneRateImportSummary>(API.pricingZonesImport, this.fileBody(file));
+  }
+  private fileBody(file: File): FormData {
+    const body = new FormData();
+    body.append('file', file);
+    return body;
+  }
   createZone(body: CreateZoneRequest) { return this.api.post<PricingZone>(API.pricingZones, body); }
   copySetup(body: CopyPricingSetupRequest) {
     return this.api.post<CopyPricingSetupResponse>(`${API.pricingZones}/copy`, body);

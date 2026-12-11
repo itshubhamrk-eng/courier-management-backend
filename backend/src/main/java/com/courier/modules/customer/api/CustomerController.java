@@ -84,6 +84,37 @@ public class CustomerController {
     private final CustomerAddressService addressService;
     private final CustomerMapper mapper;
     private final CustomerExcelImportService importService;
+    private final com.courier.modules.customer.application.CustomerBulkExcelImportService bulkImportService;
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Download the TBB customer import template", description = "`COMPANY_ADMIN`. "
+            + "An .xlsx with a 'Customers' sheet (one complete customer per row, required columns marked *, "
+            + "drop-downs for Payment Mode and Billing Cycle) and an 'Instructions' sheet with an example row.")
+    public org.springframework.http.ResponseEntity<byte[]> importTemplate() {
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"tbb-customers-template.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(bulkImportService.template());
+    }
+
+    @PostMapping(value = "/import/full/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview a full customer sheet", description = "`COMPANY_ADMIN`. The template's "
+            + "'Customers' sheet, every row a complete TBB customer. Writes nothing: rows are WOULD_CREATE, "
+            + "SKIPPED (code exists) or ERROR.")
+    public ApiResponse<CustomerImportSummaryResponse> previewFullImport(@RequestParam("file") MultipartFile file) {
+        return ApiResponse.success(bulkImportService.preview(file), "Import preview ready");
+    }
+
+    @PostMapping(value = "/import/full", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import a full customer sheet", description = "`COMPANY_ADMIN`. Same as the preview, "
+            + "but creates each customer; each row commits on its own.")
+    public ApiResponse<CustomerImportSummaryResponse> commitFullImport(@RequestParam("file") MultipartFile file) {
+        CustomerImportSummaryResponse result = bulkImportService.commit(file);
+        return ApiResponse.success(result, "Import complete: %d created, %d skipped, %d failed"
+                .formatted(result.succeeded(), result.skipped(), result.failed()));
+    }
 
     @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Preview a location import", description = "`COMPANY_ADMIN`. Reads a business's "

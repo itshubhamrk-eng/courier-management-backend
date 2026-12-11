@@ -143,3 +143,20 @@ export interface CopyTargetResult {
   zonesCreated: number; locationsCreated: number; ratesCopied: number; error?: string | null;
 }
 export interface CopyPricingSetupResponse { results: CopyTargetResult[]; }
+
+/** One row of the zone + rate Excel import. outcome: WOULD_CREATE / WOULD_UPDATE (preview), CREATED / UPDATED, ERROR. */
+export interface ZoneRateImportRow {
+  source: string;
+  customerCode: string;
+  zoneName: string;
+  outcome: string;
+  message: string | null;
+}
+
+export interface ZoneRateImportSummary {
+  dryRun: boolean;
+  totalRows: number;
+  succeeded: number;
+  failed: number;
+  rows: ZoneRateImportRow[];
+}

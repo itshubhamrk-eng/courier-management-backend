@@ -43,6 +43,25 @@ export class CustomerService {
     return this.api.post<CustomerImportSummary>(API.customersImport, this.importBody(file, options));
   }
 
+  // ---- full customer sheet (every row a complete TBB customer) ---------------
+  downloadImportTemplate(): Observable<Blob> {
+    return this.api.getBlob(API.customersImportTemplate);
+  }
+
+  previewFullImport(file: File) {
+    return this.api.post<CustomerImportSummary>(API.customersImportFullPreview, this.fileBody(file));
+  }
+
+  commitFullImport(file: File) {
+    return this.api.post<CustomerImportSummary>(API.customersImportFull, this.fileBody(file));
+  }
+
+  private fileBody(file: File): FormData {
+    const body = new FormData();
+    body.append('file', file);
+    return body;
+  }
+
   private importBody(file: File, o: CustomerImportOptions): FormData {
     const body = new FormData();
     body.append('file', file);

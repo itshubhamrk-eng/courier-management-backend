@@ -12,6 +12,8 @@ import { BillingFrequency, CustomerImportOptions, CustomerImportSummary, Custome
 import { CustomerService } from '../customer.service';
 
 type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
+/** full: the template sheet, every row a complete TBB customer. locations: one firm's address sheet. */
+type Mode = 'full' | 'locations';
 
 /**
  * Import one firm's locations (depots, branches) from its own address sheet — each row becomes
@@ -28,7 +30,29 @@ type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
   imports: [ReactiveFormsModule, MatDialogModule, MatIconModule, UiButton, UiInput, UiSelect],
   template: `
     <div class="imp">
-      <h2 class="text-h2">Import Customer Locations</h2>
+      <h2 class="text-h2">Import TBB Customers</h2>
+      @if (stage() === 'pick') {
+        <div class="modes" role="tablist">
+          <button type="button" role="tab" class="mode" [class.mode--on]="mode() === 'full'" (click)="setMode('full')">Full customer sheet</button>
+          <button type="button" role="tab" class="mode" [class.mode--on]="mode() === 'locations'" (click)="setMode('locations')">One firm's locations</button>
+        </div>
+      }
+      @if (mode() === 'full') {
+        <p class="text-caption">Fill one row per customer in the template — company, contact, mobile, GSTIN, payment mode,
+          billing cycle and billing address — and upload it. Nothing else to type here. Preview shows every row first;
+          a Customer Code already on file is skipped.</p>
+        @if (stage() === 'pick' || stage() === 'previewing') {
+          <div class="picker">
+            <button type="button" class="picker__btn" (click)="downloadTemplate()">
+              <mat-icon>download</mat-icon> Download template (.xlsx)
+            </button>
+            <button type="button" class="picker__btn" (click)="fullFile.click()">
+              <mat-icon>upload_file</mat-icon> {{ file() ? file()!.name : 'Choose filled sheet (.xlsx)' }}
+            </button>
+            <input #fullFile type="file" accept=".xlsx,.xls" hidden (change)="onFile($event)" />
+          </div>
+        }
+      } @else {
       <p class="text-caption">One firm's depots or branches from its address sheet — each row becomes its own TBB customer,
         named "Company - Code City" with code "PREFIX-Code". Needed columns: a code (e.g. Depot Code), Address, Pin Code;
         GSTIN is required for TBB. Every sheet is read; a later sheet replaces an earlier one for the same code.</p>
@@ -50,6 +74,7 @@ type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
           </button>
           <input #fileInput type="file" accept=".xlsx,.xls" hidden (change)="onFile($event)" />
         </div>
+      }
       }
 
       @if (summary(); as s) {
@@ -99,7 +124,11 @@ type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
     .imp { padding:24px; box-sizing:border-box; display:flex; flex-direction:column; gap:14px; }
     .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px 16px; }
     @media (max-width:700px) { .grid { grid-template-columns:1fr; } }
-    .picker { display:flex; }
+    .picker { display:flex; gap:10px; flex-wrap:wrap; }
+    .modes { display:flex; gap:6px; padding:4px; background:var(--surface-muted); border-radius:12px; width:max-content; max-width:100%; }
+    .mode { border:0; background:transparent; padding:8px 14px; border-radius:9px; font:600 15px var(--font-sans);
+      color:var(--content-muted); cursor:pointer; }
+    .mode--on { background:var(--surface-card, #fff); color:var(--content-fg); box-shadow:0 1px 3px rgba(0,0,0,.12); }
     .picker__btn { display:flex; align-items:center; gap:8px; height:44px; padding:0 16px;
       border:1px dashed var(--surface-border); border-radius:var(--r-field); background:var(--surface);
       color:var(--content-fg); font:500 17px var(--font-sans); cursor:pointer; }
@@ -126,6 +155,7 @@ export class CustomerImportDialog {
   private readonly notify = inject(NotificationService);
 
   readonly stage = signal<Stage>('pick');
+  readonly mode = signal<Mode>('full');
   readonly file = signal<File | null>(null);
   readonly summary = signal<CustomerImportSummary | null>(null);
 
@@ -148,7 +178,27 @@ export class CustomerImportDialog {
     billingFrequency: new FormControl<BillingFrequency>('MONTHLY', { nonNullable: true })
   });
   private readonly formStatus = toSignal(this.form.statusChanges, { initialValue: this.form.status });
-  readonly canPreview = computed(() => !!this.file() && this.formStatus() === 'VALID');
+  readonly canPreview = computed(() => !!this.file() && (this.mode() === 'full' || this.formStatus() === 'VALID'));
+
+  setMode(mode: Mode): void {
+    this.mode.set(mode);
+    this.file.set(null);
+    this.summary.set(null);
+  }
+
+  downloadTemplate(): void {
+    this.service.downloadImportTemplate().subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'tbb-customers-template.xlsx';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: () => this.notify.error('Could not download the template.')
+    });
+  }
 
   onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -164,7 +214,8 @@ export class CustomerImportDialog {
     const file = this.file();
     if (!file || !this.canPreview()) return;
     this.stage.set('previewing');
-    this.service.previewImport(file, this.options()).subscribe({
+    const call = this.mode() === 'full' ? this.service.previewFullImport(file) : this.service.previewImport(file, this.options());
+    call.subscribe({
       next: (s) => { this.summary.set(s); this.stage.set('previewed'); },
       error: (e: HttpErrorResponse) => {
         this.stage.set('pick');
@@ -177,7 +228,8 @@ export class CustomerImportDialog {
     const file = this.file();
     if (!file) return;
     this.stage.set('importing');
-    this.service.commitImport(file, this.options()).subscribe({
+    const call = this.mode() === 'full' ? this.service.commitFullImport(file) : this.service.commitImport(file, this.options());
+    call.subscribe({
       next: (s) => {
         this.summary.set(s);
         this.stage.set('imported');

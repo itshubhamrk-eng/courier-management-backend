@@ -42,7 +42,7 @@ const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
           <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
-          @if (can().importLocations) { <app-button variant="stroked" icon="upload_file" (pressed)="importLocations()">Import Locations</app-button> }
+          @if (can().importLocations) { <app-button variant="stroked" icon="upload_file" (pressed)="importLocations()">Bulk Upload (Excel)</app-button> }
           @if (can().create) { <app-button icon="add" (pressed)="create()">New Customer</app-button> }
         </div>
       </header>

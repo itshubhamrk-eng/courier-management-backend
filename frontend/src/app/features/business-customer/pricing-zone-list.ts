@@ -1,3 +1,5 @@
+import { MatDialog } from '@angular/material/dialog';
+import { ZoneRateImportDialog } from './zone-rate-import-dialog';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -36,6 +38,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
           <p class="text-caption">Named groups of districts and cities a TBB customer is priced by — {{ zones().length }} shown.</p></div>
         <div class="page__actions">
           <app-search placeholder="Search zone name…" (changed)="onSearch($event)" />
+          @if (canCreate()) { <app-button variant="stroked" icon="upload_file" (pressed)="bulkUpload()">Bulk Upload (Excel)</app-button> }
           @if (canCreate()) { <app-button icon="add" (pressed)="create()">New Zone</app-button> }
         </div>
       </header>
@@ -94,6 +97,12 @@ export class PricingZoneList implements OnInit {
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly confirm = inject(DialogService);
+  private readonly matDialog = inject(MatDialog);
+
+  protected bulkUpload(): void {
+    this.matDialog.open(ZoneRateImportDialog, { autoFocus: false, panelClass: 'app-dialog', width: '980px', maxWidth: '95vw' })
+      .afterClosed().subscribe((changed) => { if (changed) this.load(); });
+  }
 
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly statusCtl = new FormControl<string>('', { nonNullable: true });
