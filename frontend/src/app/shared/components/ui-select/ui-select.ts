@@ -7,7 +7,10 @@ import { MatInputModule } from '@angular/material/input';
 
 /** `hidden`: still used to show the label of a value already chosen, but not offered in the
  *  list (e.g. vendor branches in an ordinary branch picker). */
-export interface SelectOption { value: string; label: string; hidden?: boolean; }
+export interface SelectOption { value: string; label: string; hidden?: boolean;
+  /** Secondary text shown muted under the label in the list (e.g. a branch's own user) and
+   *  matched by search, but not shown in the box once picked. */
+  hint?: string | null; }
 
 /** Labelled field over a FormControl. Options are plain {value,label}. Single-select is a
  *  type-to-filter autocomplete (the control holds the option `value`, never the typed text:
@@ -23,20 +26,26 @@ export interface SelectOption { value: string; label: string; hidden?: boolean; 
       @if (label()) { <span class="sel__label">{{ label() }}</span> }
       <mat-form-field appearance="outline" class="sel__field" subscriptSizing="dynamic">
         @if (multiple()) {
-          <mat-select [formControl]="control()" [placeholder]="placeholder()" [multiple]="true">
+          <mat-select [formControl]="control()" [placeholder]="placeholder()" [multiple]="true" panelClass="ui-opt-panel">
             @if (allowEmpty()) { <mat-option [value]="null">{{ emptyLabel() }}</mat-option> }
             @for (opt of offered(); track opt.value) {
-              <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
+                <span class="ui-opt__main">{{ opt.label }}</span>
+                @if (opt.hint) { <span class="ui-opt__hint">{{ opt.hint }}</span> }
+              </mat-option>
             }
           </mat-select>
         } @else {
           <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto"
                  [disabled]="disabled()"
                  (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-          <mat-autocomplete #auto="matAutocomplete" (optionSelected)="onPick($event)" (closed)="restoreText()">
+          <mat-autocomplete #auto="matAutocomplete" class="ui-opt-panel" (optionSelected)="onPick($event)" (closed)="restoreText()">
             @if (allowEmpty()) { <mat-option [value]="null">{{ emptyLabel() }}</mat-option> }
             @for (opt of filtered(); track opt.value) {
-              <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
+                <span class="ui-opt__main">{{ opt.label }}</span>
+                @if (opt.hint) { <span class="ui-opt__hint">{{ opt.hint }}</span> }
+              </mat-option>
             }
             @if (filtered().length === 0) { <mat-option disabled>No match</mat-option> }
           </mat-autocomplete>
@@ -85,7 +94,7 @@ export class UiSelect {
   protected readonly filtered = computed(() => {
     const q = this.query().trim().toLowerCase();
     const opts = this.offered();
-    return q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
+    return q ? opts.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q)) : opts;
   });
 
   private labelOf(value: unknown): string {

@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Branch / option dropdowns: readable two-line list
+
+- Reported on production (Consignment Booking > Branch): the suggestion panel was as narrow as the field, so "AKLUJ (CP-AKLJ) · Sudarshan Desai" wrapped over three lines on Material's default tinted panel.
+- `SelectOption` gains optional `hint` (muted second line in the list, matched by search, not shown in the box once picked). `app-select` and `app-autocomplete` render options as label + hint, each one line with ellipsis (full text in the tooltip), on a panel with class `ui-opt-panel`; `styles.scss` styles it: white card, shadow, 12px radius, hover / selected states, and the overlay at least 340px wide.
+- `branchOption` and the act-as-branch picker now give label "Name (CODE)" (Hub picker keeps "— HUB") and the branch's own user as the hint, so the box shows "PUNE (HB-PUN)" rather than the long name with the person.
+- Frontend only. Verified locally on Consignment Booking (panel 340px, two lines, box text without the person). Specs updated (`branch-label.util.spec.ts`, `master-data.service.spec.ts`).
+
 ## 2026-12-11 - Manifest In Scan: fully received manifests leave Pending Manifests
 
 - Found in a local end-to-end vendor run (Pune Hub booking -> manifest to vendor -> out-scan/dispatch -> vendor in-scan -> DRS -> deliver): a branch's / vendor's in-scan keeps shipments on the manifest and nothing closes it (stays DISPATCHED), so a fully received manifest stayed under Pending Manifests, and once its shipments moved on (DRS / DELIVERED) the card counted them as pending again and offered "In Scan (1)".

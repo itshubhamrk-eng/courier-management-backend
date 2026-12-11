@@ -32,7 +32,10 @@ export function isPickableBranch(b: { branchType?: string | null }): boolean {
  * offices, vendors) comes back `hidden` — kept so a record already pointing at one still shows
  * its name, but not offered.
  */
-export function branchOption(b: BranchLabelSource & { id: string; branchType?: string | null }): { value: string; label: string; hidden?: boolean } {
-  const label = branchLabel(b);
-  return isPickableBranch(b) ? { value: b.id, label } : { value: b.id, label, hidden: true };
+export function branchOption(b: BranchLabelSource & { id: string; branchType?: string | null }):
+    { value: string; label: string; hint?: string | null; hidden?: boolean } {
+  // "Name (CODE)" in the box; the branch's own user is the muted second line in the list.
+  const label = branchLabel({ ...b, branchUserName: null });
+  const hint = b.branchUserName || null;
+  return isPickableBranch(b) ? { value: b.id, label, hint } : { value: b.id, label, hint, hidden: true };
 }

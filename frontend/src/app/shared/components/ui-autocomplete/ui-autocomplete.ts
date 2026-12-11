@@ -23,9 +23,12 @@ const MAX_VISIBLE_OPTIONS = 10;
       <mat-form-field appearance="outline" class="ac__field" subscriptSizing="dynamic">
         <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto" [disabled]="disabled()"
                (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-        <mat-autocomplete #auto="matAutocomplete" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
+        <mat-autocomplete #auto="matAutocomplete" class="ui-opt-panel" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
           @for (opt of filtered(); track opt.value) {
-            <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+            <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
+              <span class="ui-opt__main">{{ opt.label }}</span>
+              @if (opt.hint) { <span class="ui-opt__hint">{{ opt.hint }}</span> }
+            </mat-option>
           }
         </mat-autocomplete>
       </mat-form-field>
@@ -66,7 +69,7 @@ export class UiAutocomplete {
     const v = this.control().value;
     // `hidden` options (e.g. vendor branches) are not offered, unless already the value.
     const opts = this.options().filter((o) => !o.hidden || o.value === v);
-    const matches = q ? opts.filter((o) => o.label.toLowerCase().includes(q)) : opts;
+    const matches = q ? opts.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q)) : opts;
     return matches.slice(0, MAX_VISIBLE_OPTIONS);
   });
 

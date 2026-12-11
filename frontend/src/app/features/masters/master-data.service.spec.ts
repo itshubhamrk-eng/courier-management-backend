@@ -133,7 +133,7 @@ describe('MasterDataService', () => {
       data: { ...page([]), content: [{ id: 'b-1', branchCode: 'PUNE', branchName: 'Pune Main', branchType: 'HUB', status: 'ACTIVE' }] }
     });
 
-    expect(options).toEqual([{ value: 'b-1', label: 'Pune Main (PUNE)' }]);
+    expect(options).toEqual([{ value: 'b-1', label: 'Pune Main (PUNE)', hint: null }]);
   });
 
   it('posts the bootstrap request with no body of its own', () => {

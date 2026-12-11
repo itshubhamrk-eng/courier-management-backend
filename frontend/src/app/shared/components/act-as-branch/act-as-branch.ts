@@ -33,7 +33,8 @@ export class ActAsBranch implements OnInit {
   ngOnInit(): void {
     this.masterData.branchDirectory().subscribe((list) =>
       this.options.set(list
-        .map((b) => ({ value: b.id, label: `${branchLabel(b)}${b.branchType === 'HUB' ? ' — HUB' : b.branchType === 'PICKUP_DELIVERY_PARTNER' ? ' — Vendor' : ''}`,
+        .map((b) => ({ value: b.id, label: `${branchLabel({ ...b, branchUserName: null })}${b.branchType === 'HUB' ? ' — HUB' : ''}`,
+          hint: b.branchUserName || null,
           // Only CP / Hub are offered; any other branch shows only if already chosen.
           hidden: !isPickableBranch(b) }))
         .sort((a, b) => a.label.localeCompare(b.label))));
