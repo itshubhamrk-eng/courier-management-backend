@@ -6,6 +6,21 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Operations Dashboard counts follow the shipment flow
+
+- The Operations Dashboard boxes, Branch Operations Report columns and the Excel export now run in flow order and use the flow's own words. Order and names come from `OperationsStage`, and the frontend icons were updated.
+  1. Booked
+  2. Manifest Created (was "Pending Manifest Finalization")
+  3. Manifest Finalized (In Transit) (was "Pending Manifest In-Scan")
+  4. Manifest In-Scan at Hub (Next Manifest Due) (was "Ready for Manifest")
+  5. Manifest In-Scan (Ready for DRS) (was "In Scan (Pending Delivery)")
+  6. Out for Delivery (DRS)
+  7. Delivered (POD Pending) (was "Pending POD Upload")
+- The two flows this matches:
+  - **Direct:** Booked, Manifest Created, Manifest Finalized, Manifest In-Scan, Out for Delivery (DRS), Delivered.
+  - **Via a hub:** the hub's in-scan (step 4) is followed by the next leg's Manifest Created and Manifest Finalized before the delivery branch's in-scan.
+- Stage keys (URLs, API), the statuses each box counts and the totals are unchanged. Each shipment is still counted in exactly one box. Fully delivered shipments with a POD are done, so they are not counted.
+
 ## 2026-12-11 - CFT weight shown on booking
 
 - When the picked TBB customer has a CFT, the weight is now labelled as CFT weight instead of a plain "Volumetric" figure.

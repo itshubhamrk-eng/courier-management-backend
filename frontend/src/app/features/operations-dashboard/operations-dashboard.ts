@@ -177,11 +177,11 @@ export class OperationsDashboard implements OnInit {
 
   protected readonly look: Record<string, { icon: string; tone: 'brand' | 'success' | 'warning' | 'danger' | 'info' }> = {
     BOOKED: { icon: 'inventory_2', tone: 'info' },
-    READY_FOR_MANIFEST: { icon: 'post_add', tone: 'warning' },
     PENDING_MANIFEST_FINALIZATION: { icon: 'fact_check', tone: 'warning' },
-    PENDING_MANIFEST_INSCAN: { icon: 'qr_code_scanner', tone: 'brand' },
-    IN_SCAN: { icon: 'move_to_inbox', tone: 'brand' },
-    OUT_FOR_DELIVERY: { icon: 'local_shipping', tone: 'danger' },
+    PENDING_MANIFEST_INSCAN: { icon: 'local_shipping', tone: 'warning' },
+    READY_FOR_MANIFEST: { icon: 'warehouse', tone: 'brand' },
+    IN_SCAN: { icon: 'qr_code_scanner', tone: 'brand' },
+    OUT_FOR_DELIVERY: { icon: 'delivery_dining', tone: 'danger' },
     PENDING_POD_UPLOAD: { icon: 'upload_file', tone: 'success' }
   };
   protected readonly branchOptions = signal<{ value: string; label: string }[]>([]);
