@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - DOD/COD Ch. on the consignment print
+
+- **AMBOX consignment print:** the "D.O.D / C.O.D SERVICE CHARGES" row now prints the DOD/COD Ch. typed at booking.
+  - It used to print the ODA charge. ODA, which has no row of its own on that layout, now counts in the OSC row.
+- **Other prints include DOD/COD Ch. in their totals:** standard consignment print, shipment copy (as part of its Mathadi line) and performa bill.
+- **Shipment's Charges panel** shows a "DOD/COD Ch." row when the shipment has one.
+- `ShipmentCharge.dodCodCharge` (frontend model) and `ConsignmentPrintData.dodCodCharge`. The print data service takes it out of `netAmount` like the other raw lines, so it is counted once.
+- **Fix, performa bill:** its total left out the Appointment Delivery charge, which the print data service had already taken out of `netAmount`, so appointment bookings printed too low. Now added back like the other lines.
+- New `ambox-consignment-print.util.spec.ts` checks the rows and totals; `renderAmboxHtml` is now exported for it.
+
 ## 2026-12-11 - Charges Summary matches the old Consignment screen
 
 - **DOD/COD Ch.** (new): typed at booking with no GST, added straight into the Grand Total. Saved as `shipment_charges.dod_cod_charge` (migration V174).

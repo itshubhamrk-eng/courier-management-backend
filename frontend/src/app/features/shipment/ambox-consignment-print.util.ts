@@ -33,7 +33,8 @@ const COPY_LABELS: CopyLabel[] = ['CONSIGNOR COPY', 'P.O.D. COPY', 'DRIVER COPY'
 
 function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
   const weight = d.chargeableWeight % 1 === 0 ? d.chargeableWeight.toFixed(0) : d.chargeableWeight.toFixed(3);
-  const total = d.charges.netAmount + d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.doorDeliveryCharge ?? 0) + (d.toPayCharge ?? 0);
+  const total = d.charges.netAmount + d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.doorDeliveryCharge ?? 0) + (d.toPayCharge ?? 0)
+    + (d.dodCodCharge ?? 0);
   const tax = d.charges.gstAmount;
   const subtotal = total - tax;
 
@@ -57,8 +58,9 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
     ['DOOR COLLECTION', 0],
     ['WBC', 0],
     ['HANDLING CHARGES', d.charges.handlingCharge],
-    ['D.O.D / C.O.D SERVICE CHARGES', d.charges.odaCharge],
-    ['OSC', d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.toPayCharge ?? 0)],
+    ['D.O.D / C.O.D SERVICE CHARGES', d.dodCodCharge ?? 0],
+    // ODA has no row of its own on this pre-printed layout; it counts as an other service charge.
+    ['OSC', d.otherCharges + d.charges.odaCharge + (d.appointmentDeliveryCharge ?? 0) + (d.toPayCharge ?? 0)],
     ['HAMALI', d.charges.fuelCharge + d.charges.insuranceCharge + d.charges.applicableCharges]
   ];
 
@@ -233,7 +235,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
   </div>`;
 }
 
-function renderAmboxHtml(data: ConsignmentPrintData): string {
+export function renderAmboxHtml(data: ConsignmentPrintData): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(data.shipmentNumber)}</title>
 <style>
   :root{ --ink:#1462a8; --ink-dark:#0d4c85; --rule:#7fadd4; --rule-strong:#1462a8; --fill:#dcebf7; --fill-strong:#1a76c4; --paper:#fff; --text:#0f2233; }

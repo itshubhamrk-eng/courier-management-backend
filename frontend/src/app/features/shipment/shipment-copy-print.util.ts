@@ -20,7 +20,8 @@ function copy(d: ConsignmentPrintData, label: string): string {
   const volumetric = dims?.lengthCm && dims?.widthCm && dims?.heightCm
     ? (dims.lengthCm * dims.widthCm * dims.heightCm) / 5000 : 0;
 
-  const mathadi = d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.doorDeliveryCharge ?? 0) + (d.toPayCharge ?? 0);
+  const mathadi = d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.doorDeliveryCharge ?? 0) + (d.toPayCharge ?? 0)
+    + (d.dodCodCharge ?? 0);
   const total = d.charges.netAmount + mathadi;
   const gst = d.charges.gstAmount;
   const subtotal = total - gst;

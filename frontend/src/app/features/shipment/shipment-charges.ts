@@ -41,6 +41,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
             discountAmount: charges()!.discountAmount, roundOff: charges()!.roundOff,
             otherCharges: charges()!.otherCharges, appointmentDeliveryCharge: charges()!.appointmentDeliveryCharge,
             doorDeliveryCharge: charges()!.doorDeliveryCharge, toPayCharge: charges()!.toPayCharge,
+            dodCodCharge: charges()!.dodCodCharge || undefined,
             netAmount: charges()!.netAmount
           }" />
         </app-card>
