@@ -255,7 +255,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/customer/customer-list').then((m) => m.CustomerList)
       },
       {
-        path: 'customers/new', title: 'New Customer', canActivate: [roleGuard], data: { roles: CUSTOMER_WRITERS },
+        path: 'customers/new', title: 'New Customer', canActivate: [roleGuard], data: { roles: CUSTOMER_WRITERS, permissions: ['CUSTOMER_CREATE'] },
         loadComponent: () => import('@features/customer/customer-create').then((m) => m.CustomerCreate)
       },
       {
@@ -263,7 +263,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/customer/customer-view').then((m) => m.CustomerView)
       },
       {
-        path: 'customers/:id/edit', title: 'Edit Customer', canActivate: [roleGuard], data: { roles: CUSTOMER_WRITERS },
+        path: 'customers/:id/edit', title: 'Edit Customer', canActivate: [roleGuard], data: { roles: CUSTOMER_WRITERS, permissions: ['CUSTOMER_UPDATE'] },
         loadComponent: () => import('@features/customer/customer-edit').then((m) => m.CustomerEdit)
       },
       // TBB Customer — COMPANY_ADMIN-only back-office setup: the customer list (the

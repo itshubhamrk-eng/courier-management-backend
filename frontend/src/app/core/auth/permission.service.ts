@@ -50,23 +50,17 @@ export class PermissionService {
   }
 
   /**
-   * Admits when there are no requirements. When only one of roles/permissions is given,
-   * that one alone decides — keeps role-only routes (nothing granular to check) and
-   * permission-only checks both working standalone. When both are given, both must pass:
-   * role narrows to who could ever have this, permission is the per-user grant (role
-   * default, overridable per user) that decides whether *this* user still does — a role
-   * match alone must not resurrect a menu/action a user's permission was revoked from.
+   * Admits when there are no requirements. When permission codes are given, the user's
+   * permission grants decide, whatever their role: a permission an admin granted always works,
+   * and one revoked always hides the action. Roles decide only when no permission code is
+   * given (role-only routes and actions with nothing granular to check). This matches the
+   * backend, which admits on "<roles> or hasAuthority('<CODE>')".
    */
   canAccess(req: AccessRequirement): boolean {
     const roles = req.roles ?? [];
     const perms = req.permissions ?? [];
     if (roles.length === 0 && perms.length === 0) return true;
-    // A user whose roles are all company-defined custom roles (none of the built-in ones the
-    // `roles` bridge lists) is governed by their permission grants alone: the bridge only
-    // narrows built-in roles, and would otherwise hide every menu a custom-role user was granted.
-    const customOnly = perms.length > 0 && this.isCustomOnly();
-    const roleOk = roles.length === 0 || customOnly || this.hasAnyRole(roles);
-    const permOk = perms.length === 0 || this.hasAnyPermission(perms);
-    return roleOk && permOk;
+    if (perms.length > 0) return this.hasAnyPermission(perms);
+    return this.hasAnyRole(roles);
   }
 }

@@ -5,6 +5,7 @@ import { filter, map, take, timeout, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { MenuGrantService } from '../navigation/menu-grant.service';
 import { AuthService } from '../auth/auth.service';
+import { PermissionService } from '../auth/permission.service';
 import { NavigationService } from '../navigation/navigation.service';
 import { NavNode } from '../navigation/navigation.model';
 
@@ -20,8 +21,13 @@ export const roleGuard: CanActivateFn = (route, state) => {
   const router = inject(Router);
   const nav = inject(NavigationService);
   const grants = inject(MenuGrantService);
+  const perms = inject(PermissionService);
   const required = (route.data?.['roles'] as string[] | undefined) ?? [];
   if (auth.hasAnyRole(required)) return true;
+  // A route may also list permission codes: holding any of them admits, whatever the role,
+  // so an action an admin granted (e.g. CUSTOMER_CREATE to a Finance User) opens its page.
+  const permissions = (route.data?.['permissions'] as string[] | undefined) ?? [];
+  if (permissions.length > 0 && perms.hasAnyPermission(permissions)) return true;
 
   const path = state.url.split(/[?#]/)[0];
   const decide = () => grants.drivesSidebar() && underVisibleLeaf(nav.menu(), path)

@@ -60,3 +60,30 @@ describe('roleGuard for custom-role users', () => {
     expect(result).toBe(true);
   });
 });
+
+describe('roleGuard with route permissions', () => {
+  function run(roles: string[], permissions: string[]) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AuthService, useValue: {
+          roles: () => roles,
+          permissions: () => permissions,
+          hasAnyRole: (req: string[]) => req.length === 0 || req.some((r) => roles.includes(r)) } },
+        { provide: NavigationService, useValue: { menu: () => [] } },
+        { provide: MenuGrantService, useValue: { settled: signal(true), drivesSidebar: () => false } }
+      ]
+    });
+    const route = { data: { roles: ['COMPANY_ADMIN'], permissions: ['CUSTOMER_CREATE'] } } as unknown as ActivatedRouteSnapshot;
+    return TestBed.runInInjectionContext(() => roleGuard(route, { url: '/customers/new' } as RouterStateSnapshot));
+  }
+
+  it('admits a user holding a listed permission whatever their role', () => {
+    expect(run(['FINANCE_USER'], ['CUSTOMER_CREATE'])).toBe(true);
+  });
+
+  it('still refuses a user with neither the role nor the permission', () => {
+    const r = run(['FINANCE_USER'], ['CUSTOMER_READ']);
+    expect(TestBed.inject(Router).serializeUrl(r as UrlTree)).toBe('/unauthorized');
+  });
+});
