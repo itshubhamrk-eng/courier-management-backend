@@ -21,7 +21,8 @@ public final class CustomerBillingDtos {
     private CustomerBillingDtos() {
     }
 
-    public record GenerateRequest(@NotNull UUID customerId, LocalDate asOf) {
+    /** {@code firmId}: billing firm to issue under; null = the Company Profile. */
+    public record GenerateRequest(@NotNull UUID customerId, LocalDate asOf, UUID firmId) {
     }
 
     public record PaymentRequest(
@@ -54,7 +55,7 @@ public final class CustomerBillingDtos {
             UUID id, String invoiceNumber, UUID customerId, String customerName, LocalDate invoiceDate,
             LocalDate periodFrom, LocalDate periodTo, InvoiceStatus status, ApprovalStatus approvalStatus, EmailStatus emailStatus,
             InvoiceSource source, int shipmentsCount, int totalQuantity, BigDecimal totalWeight, BigDecimal totalAmount,
-            BigDecimal prepaidAmount, BigDecimal amountPaid, BigDecimal balance) {
+            BigDecimal prepaidAmount, BigDecimal amountPaid, BigDecimal balance, String firmName) {
     }
 
     public record CustomerInfoResponse(UUID id, String code, String name, String mobile, String email,
@@ -72,12 +73,16 @@ public final class CustomerBillingDtos {
                                   Instant createdDate) {
     }
 
+    /** The firm an invoice is issued under; null on the invoice = the Company Profile. */
+    public record FirmInfoResponse(UUID id, String name, String gstNumber, String address, String contact) {
+    }
+
     public record InvoiceResponse(
             UUID id, String invoiceNumber, LocalDate invoiceDate, LocalDate periodFrom, LocalDate periodTo,
             InvoiceStatus status, ApprovalStatus approvalStatus, Instant approvedAt, EmailStatus emailStatus, String emailTo,
             Instant emailSentAt, String emailError, InvoiceSource source, String billingFrequency, int shipmentsCount, int totalQuantity,
             BigDecimal totalWeight, BigDecimal gstAmount, BigDecimal totalAmount, BigDecimal prepaidAmount,
-            BigDecimal amountPaid, BigDecimal balance, CustomerInfoResponse customer,
+            BigDecimal amountPaid, BigDecimal balance, CustomerInfoResponse customer, FirmInfoResponse firm,
             List<LineResponse> lines, List<PaymentResponse> payments, Instant createdDate, Long version) {
     }
 
@@ -101,5 +106,16 @@ public final class CustomerBillingDtos {
     }
 
     public record CycleResult(int invoicesIssued) {
+    }
+
+    public record BillingFirmRequest(
+            @jakarta.validation.constraints.NotBlank @Size(max = 200) String firmName,
+            @Size(max = 15) String gstNumber, @Size(max = 500) String address, @Size(max = 20) String mobile,
+            @Size(max = 255) String email, @jakarta.validation.constraints.NotBlank @Size(max = 6) String invoicePrefix,
+            Boolean active) {
+    }
+
+    public record BillingFirmResponse(UUID id, String firmName, String gstNumber, String address, String mobile,
+                                      String email, String invoicePrefix, boolean active, Long version) {
     }
 }

@@ -6,6 +6,22 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Billing firms: two firm names / GSTINs in one business
+
+- One courier business can now bill TBB customers under more than one legal firm. You pick the firm on the Billing page when generating an invoice. Bookings, LR/docket and other prints are unchanged and keep the Company Profile.
+- **Billing firms panel** (TBB Customer > Billing > "Billing firms"): lists the Company Profile as the default firm and the extra firms. Each firm has a name, GSTIN, address, phone, e-mail, invoice prefix and an Active switch. Add/edit is company admin only. Firms are never deleted; untick Active instead.
+- **Generate invoice**: new "Bill from (firm)" drop-down. The default is the Company Profile, and only active firms are offered. The invoice stores a snapshot of the firm (name, GSTIN, address, contact), so later edits never change old invoices. The firm can't be changed after generation; cancel and regenerate instead.
+- **Own invoice series per firm**: Company Profile keeps `BIyymm-0001`. A firm uses `<PREFIX>yymm-0001` (e.g. `SS2612-0001`), counted per firm with cancelled invoices included. Prefix rules: 2–6 letters/digits, unique per company, and not `BI`. The auto billing-cycle job still bills under the Company Profile.
+- **Invoice print and e-mail** show the firm's name, GSTIN, address and contact (the logo stays the company's). The invoice list shows the firm under the invoice number.
+- Backend:
+  - Migration `V171__billing_firms.sql` adds the `billing_firms` table and nullable `billing_firm_id`, `firm_name`, `firm_gstin`, `firm_address` and `firm_contact` on `customer_invoices` (NULL = Company Profile).
+  - New `BillingFirm` entity, `BillingFirmService` and `BillingFirmController` (`GET/POST /api/v1/billing-firms`, `PUT /api/v1/billing-firms/{id}`).
+  - `POST /customer-invoices/generate` takes an optional `firmId`. `InvoiceResponse.firm` and `InvoiceSummaryResponse.firmName` were added.
+  - `CustomerInvoiceRepository.countEverIssued` was replaced by `countEverIssuedInSeries`.
+- Frontend: new `billing-firms.ts`. Changed `billing-list.ts` (firm picker, panel, firm on rows) and `billing-invoice.ts` (print header from the invoice's firm).
+- Tests: `BillingFirmTest` (5). Backend suite and frontend suite (440) green; `tsc` clean.
+- Verified locally (8081/4201): added "Shree Sai Transport LLP" (GSTIN 27AAAPS1234Q1Z5, prefix SS). Generated a Beta Biz invoice under it, which became SS2612-0001 with the firm's name, GSTIN and address on the print. After cancelling, the default firm got BI2612-0001 (no firm) and SS got SS2612-0002. A duplicate prefix SS and the reserved BI were both refused.
+
 ## 2026-12-11 - Bulk upload from Excel: TBB customers, and zones with rates
 
 - **TBB customers, one sheet with everything.** Customers > Bulk Upload (Excel) now opens on "Full customer sheet": Download template, fill one row per customer, Preview, Import. No form to type first. The older "One firm's locations" import stays as the second tab.

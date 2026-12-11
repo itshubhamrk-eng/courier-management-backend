@@ -101,9 +101,9 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
     @Override
     @Transactional
     @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_CREATE')")
-    public InvoiceView generate(UUID customerId, LocalDate asOf) {
+    public InvoiceView generate(UUID customerId, LocalDate asOf, UUID firmId) {
         UUID company = requireCompany();
-        CustomerInvoice invoice = generator.generate(customerId, asOf == null ? today() : asOf, InvoiceSource.MANUAL)
+        CustomerInvoice invoice = generator.generate(customerId, asOf == null ? today() : asOf, InvoiceSource.MANUAL, firmId)
                 .orElseThrow(() -> new BusinessRuleException("This customer has no unbilled bookings up to that date."));
         return view(company, invoice);
     }

@@ -22,8 +22,11 @@ public interface CustomerBillingService {
     /** What would be billed now for a customer: count, quantity, weight and amount of unbilled bookings up to {@code asOf}. */
     UnbilledSummary unbilled(UUID customerId, LocalDate asOf);
 
-    /** Bills everything unbilled up to {@code asOf} (default today). Refused when there is nothing to bill. */
-    InvoiceView generate(UUID customerId, LocalDate asOf);
+    /**
+     * Bills everything unbilled up to {@code asOf} (default today) under billing firm {@code firmId}
+     * (null = the Company Profile). Refused when there is nothing to bill.
+     */
+    InvoiceView generate(UUID customerId, LocalDate asOf, UUID firmId);
 
     /** Every booking of the customer that is not cancelled and not on a live invoice — what can be added to an invoice. */
     List<UnbilledShipment> unbilledShipments(UUID customerId);

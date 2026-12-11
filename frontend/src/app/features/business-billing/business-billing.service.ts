@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
-  ApprovalStatus, Invoice, InvoiceStatus, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledShipment, UnbilledSummary, UploadedProof
+  ApprovalStatus, BillingFirm, BillingFirmRequest, Invoice, InvoiceStatus, InvoiceSummary, MarkPaidRequest, RecordPaymentRequest, UnbilledShipment, UnbilledSummary, UploadedProof
 } from '@core/models/customer-invoice.model';
 
 /** TBB customer invoices and receipts — mirrors the backend endpoints one-to-one. */
@@ -21,7 +21,13 @@ export class BusinessBillingService {
   raiseDispute(id: string, shipmentId: string, reason: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/shipments/${shipmentId}/dispute`, { reason }); }
   resolveDispute(id: string, shipmentId: string, resolution: string) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/shipments/${shipmentId}/dispute/resolve`, { resolution }); }
   saveCharges(id: string, lines: { shipmentId: string; gstAmount: number; amount: number }[]) { return this.api.put<Invoice>(`${API.customerInvoices}/${id}/charges`, { lines }); }
-  generate(customerId: string, asOf?: string | null) { return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null }); }
+  /** {@code firmId} empty/null = issue under the Company Profile. */
+  generate(customerId: string, asOf?: string | null, firmId?: string | null) {
+    return this.api.post<Invoice>(`${API.customerInvoices}/generate`, { customerId, asOf: asOf || null, firmId: firmId || null });
+  }
+  firms() { return this.api.get<BillingFirm[]>(API.billingFirms); }
+  createFirm(body: BillingFirmRequest) { return this.api.post<BillingFirm>(API.billingFirms, body); }
+  updateFirm(id: string, body: BillingFirmRequest) { return this.api.put<BillingFirm>(`${API.billingFirms}/${id}`, body); }
   runCycle() { return this.api.post<{ invoicesIssued: number }>(`${API.customerInvoices}/run-cycle`, {}); }
   pay(id: string, body: RecordPaymentRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/payments`, body); }
   markPaid(id: string, body: MarkPaidRequest) { return this.api.post<Invoice>(`${API.customerInvoices}/${id}/mark-paid`, body); }

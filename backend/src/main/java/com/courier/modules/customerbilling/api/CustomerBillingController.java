@@ -70,7 +70,7 @@ public class CustomerBillingController {
             return new InvoiceSummaryResponse(i.getId(), i.getInvoiceNumber(), i.getCustomerId(), s.customerName(),
                     i.getInvoiceDate(), i.getPeriodFrom(), i.getPeriodTo(), i.getStatus(), i.getApprovalStatus(), i.getEmailStatus(), i.getSource(),
                     i.getShipmentsCount(), i.getTotalQuantity(), i.getTotalWeight(), i.getTotalAmount(),
-                    i.getPrepaidAmount(), i.getAmountPaid(), s.balance());
+                    i.getPrepaidAmount(), i.getAmountPaid(), s.balance(), i.getFirmName());
         }).toList());
     }
 
@@ -130,10 +130,10 @@ public class CustomerBillingController {
 
     @PostMapping("/generate")
     @Operation(summary = "Generate an invoice now", description = "Bills every unbilled booking of the customer up to `asOf` "
-            + "(default today). 422 when there is nothing to bill.")
+            + "(default today) under billing firm `firmId` (omit for the Company Profile). 422 when there is nothing to bill.")
     public ResponseEntity<ApiResponse<InvoiceResponse>> generate(@Valid @RequestBody GenerateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
-                toResponse(service.generate(request.customerId(), request.asOf())), "Invoice generated"));
+                toResponse(service.generate(request.customerId(), request.asOf(), request.firmId())), "Invoice generated"));
     }
 
     @PostMapping("/run-cycle")
@@ -210,6 +210,8 @@ public class CustomerBillingController {
                 i.getSource(), i.getBillingFrequency().name(), i.getShipmentsCount(), i.getTotalQuantity(),
                 i.getTotalWeight(), i.getGstAmount(), i.getTotalAmount(), i.getPrepaidAmount(), i.getAmountPaid(), v.balance(),
                 new CustomerInfoResponse(c.id(), c.code(), c.name(), c.mobile(), c.email(), c.gstNumber(), c.billingAddress()),
+                i.getFirmName() == null ? null : new CustomerBillingDtos.FirmInfoResponse(i.getBillingFirmId(), i.getFirmName(),
+                        i.getFirmGstin(), i.getFirmAddress(), i.getFirmContact()),
                 v.lines().stream().map(l -> new LineResponse(l.getId(), l.getShipmentId(), l.getShipmentNumber(), l.getBookingDate(),
                         l.getConsignee(), l.getDestinationPincode(), l.getQuantity(), l.getActualWeight(), l.getPaymentMode(),
                         l.isPrepaid(), l.getGstAmount(), l.getAmount(),

@@ -275,12 +275,14 @@ export class BillingInvoice implements OnInit {
     const i = this.inv();
     const c = this.letterhead();
     if (!i) return '';
+    // An invoice issued under an extra billing firm carries that firm's name, GSTIN, address and contact.
+    const f = i.firm;
     return this.sanitizer.bypassSecurityTrustHtml(renderPrintHeader({
-      companyName: c?.companyName ?? this.auth.user()?.companyName ?? 'Company',
+      companyName: f?.name ?? c?.companyName ?? this.auth.user()?.companyName ?? 'Company',
       companyLogo: c?.logo ?? this.auth.companyLogo(),
-      companyAddress: companyAddressLine(c),
-      companyGst: c?.gstNumber ?? null,
-      companyContact: c?.mobile ?? null,
+      companyAddress: f ? (f.address ?? null) : companyAddressLine(c),
+      companyGst: f ? (f.gstNumber ?? null) : (c?.gstNumber ?? null),
+      companyContact: f ? (f.contact ?? null) : (c?.mobile ?? null),
       companyWebsite: c?.website ?? null
     }, { label: 'Invoice No', value: i.invoiceNumber, qrValue: i.invoiceNumber }));
   });

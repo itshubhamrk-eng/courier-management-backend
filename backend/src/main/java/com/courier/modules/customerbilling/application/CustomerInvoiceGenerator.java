@@ -1,6 +1,8 @@
 package com.courier.modules.customerbilling.application;
 
 import com.courier.modules.customer.domain.BillingFrequency;
+import com.courier.modules.customerbilling.domain.BillingFirm;
+import com.courier.modules.customerbilling.domain.BillingFirmRepository;
 import com.courier.modules.customerbilling.domain.CustomerInvoice;
 import com.courier.modules.customerbilling.domain.CustomerInvoiceLine;
 import com.courier.modules.customerbilling.domain.CustomerInvoiceLineRepository;
@@ -51,6 +53,7 @@ public class CustomerInvoiceGenerator {
 
     private final CustomerInvoiceRepository invoices;
     private final CustomerInvoiceLineRepository lines;
+    private final BillingFirmRepository firms;
     private final AuditService auditService;
 
     @PersistenceContext
@@ -119,11 +122,28 @@ public class CustomerInvoiceGenerator {
     }
 
     /**
-     * Invoices everything unbilled up to {@code periodTo}. Empty when there is nothing to bill.
+     * Invoices everything unbilled up to {@code periodTo} under the Company Profile. Empty when there is nothing to bill.
      */
     @Transactional
     public Optional<CustomerInvoice> generate(UUID customerId, LocalDate periodTo, InvoiceSource source) {
+        return generate(customerId, periodTo, source, null);
+    }
+
+    /**
+     * Invoices everything unbilled up to {@code periodTo} under billing firm {@code firmId}
+     * (null = the Company Profile). The firm must be active; the invoice keeps a snapshot of it and
+     * takes the next number in that firm's own series. Empty when there is nothing to bill.
+     */
+    @Transactional
+    public Optional<CustomerInvoice> generate(UUID customerId, LocalDate periodTo, InvoiceSource source, UUID firmId) {
         UUID company = requireCompany();
+        BillingFirm firm = null;
+        if (firmId != null) {
+            firm = firms.findOne(firmId, company).orElseThrow(() -> new BusinessRuleException("No such billing firm."));
+            if (!firm.isActive()) {
+                throw new BusinessRuleException("Billing firm " + firm.getFirmName() + " is inactive. Activate it or choose another.");
+            }
+        }
         CustomerBillingInfo customer = customerInfo(customerId);
         List<Unbilled> items = unbilled(customerId, periodTo);
         if (items.isEmpty()) {
@@ -137,7 +157,12 @@ public class CustomerInvoiceGenerator {
             if (u.prepaid()) prepaid = prepaid.add(u.amount());
         }
         CustomerInvoice invoice = CustomerInvoice.builder()
-                .customerId(customerId).invoiceNumber(nextNumber(company, today)).invoiceDate(today)
+                .customerId(customerId).invoiceNumber(nextNumber(company, firm, today)).invoiceDate(today)
+                .billingFirmId(firm == null ? null : firm.getId())
+                .firmName(firm == null ? null : firm.getFirmName())
+                .firmGstin(firm == null ? null : firm.getGstNumber())
+                .firmAddress(firm == null ? null : firm.getAddress())
+                .firmContact(firm == null ? null : firm.contactLine())
                 .periodFrom(items.get(0).bookingDate()).periodTo(periodTo)
                 .billingFrequency(customer.frequency()).source(source)
                 .shipmentsCount(items.size()).totalQuantity(qty).totalWeight(weight)
@@ -150,18 +175,25 @@ public class CustomerInvoiceGenerator {
                     .destinationPincode(u.destinationPincode()).quantity(u.quantity()).actualWeight(u.weight())
                     .paymentMode(u.paymentMode()).prepaid(u.prepaid()).gstAmount(u.gst()).amount(u.amount()).build());
         }
-        log.info("Customer invoice {} ({}) generated for customer {} in company {}: {} shipment(s), total {}",
-                saved.getInvoiceNumber(), source, customerId, company, items.size(), total);
+        log.info("Customer invoice {} ({}) generated for customer {} in company {} under {}: {} shipment(s), total {}",
+                saved.getInvoiceNumber(), source, customerId, company, firm == null ? "the company profile" : firm.getFirmName(),
+                items.size(), total);
         auditService.record(AuditAction.CUSTOMER_INVOICE_GENERATED, "CustomerInvoice", saved.getId(),
                 Map.of("invoiceNumber", saved.getInvoiceNumber(), "customerId", customerId.toString(),
-                        "source", source.name(), "shipments", items.size(), "total", total.toPlainString()));
+                        "source", source.name(), "shipments", items.size(), "total", total.toPlainString(),
+                        "firm", firm == null ? "COMPANY_PROFILE" : firm.getFirmName()));
         return Optional.of(saved);
     }
 
-    private String nextNumber(UUID company, LocalDate date) {
+    /** Number prefix of a series for a date: {@code BI2612-} for the Company Profile, {@code <firm prefix>2612-} for a firm. */
+    public static String numberPrefix(String seriesPrefix, LocalDate date) {
+        return "%s%02d%02d-".formatted(seriesPrefix, date.getYear() % 100, date.getMonthValue());
+    }
+
+    private String nextNumber(UUID company, BillingFirm firm, LocalDate date) {
         byte[] c = TimeOrderedUuid.toBytes(company);
-        long seq = invoices.countEverIssued(c);
-        String prefix = "BI%02d%02d-".formatted(date.getYear() % 100, date.getMonthValue());
+        long seq = invoices.countEverIssuedInSeries(c, firm == null ? null : TimeOrderedUuid.toBytes(firm.getId()));
+        String prefix = numberPrefix(firm == null ? BillingFirm.DEFAULT_PREFIX : firm.getInvoicePrefix(), date);
         for (int i = 0; i < NUMBER_ATTEMPTS; i++) {
             String candidate = prefix + "%04d".formatted(++seq);
             if (invoices.countNumber(c, candidate) == 0) {

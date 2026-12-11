@@ -28,6 +28,8 @@ export interface InvoiceSummary {
   emailStatus: EmailStatus; source: InvoiceSource;
   shipmentsCount: number; totalQuantity: number; totalWeight: number; totalAmount: number;
   prepaidAmount: number; amountPaid: number; balance: number;
+  /** Billing firm the invoice was issued under; null = the Company Profile. */
+  firmName?: string | null;
 }
 
 export interface InvoiceLine {
@@ -54,13 +56,32 @@ export interface InvoiceCustomer {
   gstNumber?: string | null; billingAddress?: string | null;
 }
 
+/** Snapshot of the billing firm an invoice was issued under (kept as it was at generation). */
+export interface InvoiceFirm {
+  id?: string | null; name: string; gstNumber?: string | null; address?: string | null; contact?: string | null;
+}
+
+/** An extra legal firm (own name and GSTIN) TBB invoices can be issued under. The Company Profile is the default and is not listed. */
+export interface BillingFirm {
+  id: string; firmName: string; gstNumber?: string | null; address?: string | null; mobile?: string | null;
+  email?: string | null; invoicePrefix: string; active: boolean; version?: number;
+}
+
+export interface BillingFirmRequest {
+  firmName: string; gstNumber?: string | null; address?: string | null; mobile?: string | null;
+  email?: string | null; invoicePrefix: string; active?: boolean;
+}
+
 export interface Invoice {
   id: string; invoiceNumber: string; invoiceDate: string; periodFrom: string; periodTo: string;
   status: InvoiceStatus; approvalStatus: ApprovalStatus; approvedAt?: string | null; emailStatus: EmailStatus;
   emailTo?: string | null; emailSentAt?: string | null; emailError?: string | null;
   source: InvoiceSource; billingFrequency: string; shipmentsCount: number;
   totalQuantity: number; totalWeight: number; gstAmount: number; totalAmount: number; prepaidAmount: number;
-  amountPaid: number; balance: number; customer: InvoiceCustomer; lines: InvoiceLine[];
+  amountPaid: number; balance: number; customer: InvoiceCustomer;
+  /** Billing firm issued under; null = the Company Profile. */
+  firm?: InvoiceFirm | null;
+  lines: InvoiceLine[];
   payments: InvoicePayment[]; createdDate?: string | null; version: number;
 }
 

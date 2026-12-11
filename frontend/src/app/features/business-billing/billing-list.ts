@@ -7,7 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import {
-  APPROVAL_LABELS, ApprovalStatus, INVOICE_STATUS_LABELS, InvoiceStatus, InvoiceSummary, UnbilledSummary
+  APPROVAL_LABELS, ApprovalStatus, BillingFirm, INVOICE_STATUS_LABELS, InvoiceStatus, InvoiceSummary, UnbilledSummary
 } from '@core/models/customer-invoice.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -21,6 +21,8 @@ import { clientPage } from '@shared/utils/client-page.util';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
 import { localIsoDate } from '@shared/utils/date.util';
+import { CompanyProfileService } from '@features/company/company-profile.service';
+import { BillingFirms } from './billing-firms';
 
 const APPROVAL_OPTS: SelectOption[] = (Object.keys(APPROVAL_LABELS) as ApprovalStatus[]).map((s) => ({ value: s, label: APPROVAL_LABELS[s] }));
 const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as InvoiceStatus[])
@@ -35,7 +37,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
   selector: 'app-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge, RouterLink, UiPagination],
+  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge, RouterLink, UiPagination, BillingFirms],
   template: `
     <div class="page">
       <header class="page__head">
@@ -45,6 +47,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
           <app-search placeholder="Search invoice number…" (changed)="onSearch($event)" />
           @if (canCreate()) {
             <app-button variant="stroked" icon="autorenew" [loading]="running()" (pressed)="runCycle()">Run billing cycle</app-button>
+            <app-button variant="stroked" icon="domain" (pressed)="firmsOpen.set(!firmsOpen())">Billing firms</app-button>
             <app-button icon="add" (pressed)="genOpen.set(!genOpen())">Generate invoice</app-button>
           }
         </div>
@@ -56,11 +59,18 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
         <div class="sum sum--due"><span>Outstanding</span><strong>₹{{ totalOutstanding() | number: '1.2-2' }}</strong></div>
       </div>
 
+      @if (firmsOpen()) {
+        <app-billing-firms [firms]="firms()" [defaultName]="defaultFirmName()" [defaultGst]="defaultFirmGst()"
+          [canManage]="isAdmin()" (changed)="loadFirms()" />
+      }
+
       @if (genOpen()) {
         <app-card title="Generate invoice now" subtitle="Bills every booking of the customer, up to the date, that is not on an invoice yet.">
           <div class="gen">
             <app-autocomplete [control]="genCustomer" label="TBB Customer" [options]="customerOpts()" placeholder="Search TBB customer…" />
             <app-input [control]="genDate" label="Bill up to (date)" type="date" />
+            <app-select [control]="genFirm" label="Bill from (firm)" [options]="firmOpts()" [allowEmpty]="true"
+              [emptyLabel]="defaultFirmLabel()" [placeholder]="defaultFirmLabel()" />
             <app-button icon="receipt_long" [disabled]="!genCustomerId()" [loading]="generating()" (pressed)="generate()">Generate</app-button>
           </div>
           @if (unbilled(); as u) {
@@ -88,7 +98,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
             <tbody>
               @for (r of pageRows().content; track r.id) {
                 <tr>
-                  <td><a class="link" [routerLink]="['/business-customer/billing', r.id]"><strong>{{ r.invoiceNumber }}</strong></a><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
+                  <td><a class="link" [routerLink]="['/business-customer/billing', r.id]"><strong>{{ r.invoiceNumber }}</strong></a><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div>@if (r.firmName) { <div class="sub">{{ r.firmName }}</div> }</td>
                   <td>{{ r.customerName || '—' }}</td>
                   <td>{{ r.periodFrom | date: 'dd MMM' }} – {{ r.periodTo | date: 'dd MMM yyyy' }}</td>
                   <td class="n">{{ r.shipmentsCount }}</td>
@@ -112,7 +122,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
     .sum span { font:500 16px var(--font-sans); color:var(--content-muted); } .sum strong { font:700 25px var(--font-sans); }
     .sum--due strong { color:var(--danger); }
     app-card { display:block; margin-bottom:16px; }
-    .gen { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto; gap:16px; align-items:end; }
+    .gen { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.5fr) auto; gap:16px; align-items:end; }
     .hint { font:400 16px var(--font-sans); color:var(--content-muted); margin:12px 0 0; }
     .filters { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:16px; margin:0 0 16px; }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:20px; margin:0; }
@@ -132,6 +142,7 @@ export class BillingList implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
+  private readonly companyProfile = inject(CompanyProfileService);
 
   protected readonly rows = signal<InvoiceSummary[]>([]);
   /** Invoices come back whole (totals above are over all of them); the table pages them, 20 a page. */
@@ -141,6 +152,15 @@ export class BillingList implements OnInit {
   protected readonly running = signal(false);
   protected readonly generating = signal(false);
   protected readonly genOpen = signal(false);
+  protected readonly firmsOpen = signal(false);
+  /** Extra billing firms; the Company Profile is the default ("no firm"). */
+  protected readonly firms = signal<BillingFirm[]>([]);
+  protected readonly defaultFirmName = signal('');
+  protected readonly defaultFirmGst = signal<string | null>(null);
+  protected readonly defaultFirmLabel = computed(() => `${this.defaultFirmName() || 'Company Profile'} (default)`);
+  protected readonly firmOpts = computed<SelectOption[]>(() => this.firms().filter((f) => f.active)
+    .map((f) => ({ value: f.id, label: f.gstNumber ? `${f.firmName} · ${f.gstNumber}` : f.firmName })));
+  protected readonly genFirm = new FormControl<string>('', { nonNullable: true });
   protected readonly unbilled = signal<UnbilledSummary | null>(null);
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly statusOpts = STATUS_OPTS;
@@ -157,6 +177,7 @@ export class BillingList implements OnInit {
   /** The autocomplete holds typed text until an option is chosen: only a real customer id counts. */
   protected readonly genCustomerId = signal('');
 
+  protected readonly isAdmin = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN] }));
   protected readonly canCreate = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_BILLING_CREATE'] }));
   protected readonly live = computed(() => this.rows().filter((r) => r.status !== 'CANCELLED'));
   protected readonly totalInvoiced = computed(() => this.live().reduce((a, r) => a + r.totalAmount, 0));
@@ -174,6 +195,8 @@ export class BillingList implements OnInit {
       this.refreshUnbilled();
     });
     this.genDate.valueChanges.subscribe(() => this.refreshUnbilled());
+    this.companyProfile.get().subscribe({ next: (c) => { this.defaultFirmName.set(c?.companyName ?? ''); this.defaultFirmGst.set(c?.gstNumber ?? null); } });
+    this.loadFirms();
     this.load();
   }
 
@@ -184,6 +207,10 @@ export class BillingList implements OnInit {
       approval: (this.approvalFilter.value || undefined) as ApprovalStatus | undefined,
       from: this.fromFilter.value || undefined, to: this.toFilter.value || undefined, search: this.search || undefined
     }).subscribe({ next: (r) => { this.rows.set(r ?? []); this.loading.set(false); }, error: () => this.loading.set(false) });
+  }
+
+  protected loadFirms(): void {
+    this.billing.firms().subscribe({ next: (f) => this.firms.set(f ?? []), error: () => this.firms.set([]) });
   }
 
   private refreshUnbilled(): void {
@@ -199,7 +226,7 @@ export class BillingList implements OnInit {
 
   protected generate(): void {
     this.generating.set(true);
-    this.billing.generate(this.genCustomerId(), this.genDate.value).subscribe({
+    this.billing.generate(this.genCustomerId(), this.genDate.value, this.genFirm.value || null).subscribe({
       next: (inv) => { this.generating.set(false); this.notify.success(`Invoice ${inv.invoiceNumber} generated.`); this.router.navigate(['/business-customer/billing', inv.id]); },
       error: (e) => { this.generating.set(false); this.notify.error(e?.error?.message ?? 'Could not generate the invoice.'); }
     });

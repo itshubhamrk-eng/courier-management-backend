@@ -44,6 +44,24 @@ public class CustomerInvoice extends CompanyOwnedEntity {
     @Column(name = "customer_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID customerId;
 
+    /** The extra billing firm this invoice is issued under; null = the Company Profile. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "billing_firm_id", columnDefinition = "BINARY(16)", updatable = false)
+    private UUID billingFirmId;
+
+    /** Snapshot of the firm at generation (null when issued under the Company Profile). */
+    @Column(name = "firm_name", updatable = false, length = 200)
+    private String firmName;
+
+    @Column(name = "firm_gstin", updatable = false, length = 15)
+    private String firmGstin;
+
+    @Column(name = "firm_address", updatable = false, length = 500)
+    private String firmAddress;
+
+    @Column(name = "firm_contact", updatable = false, length = 300)
+    private String firmContact;
+
     @Column(name = "invoice_number", nullable = false, updatable = false, length = 40)
     private String invoiceNumber;
 

@@ -33,9 +33,13 @@ public interface CustomerInvoiceRepository extends JpaRepository<CustomerInvoice
     boolean autoInvoiceExists(@Param("companyId") UUID companyId, @Param("customerId") UUID customerId,
                               @Param("periodTo") LocalDate periodTo);
 
-    /** Counts every row ever issued by the company — cancelled and deleted included — to keep numbers unique. */
-    @Query(value = "SELECT COUNT(*) FROM customer_invoices WHERE company_id = :companyId", nativeQuery = true)
-    long countEverIssued(@Param("companyId") byte[] companyId);
+    /**
+     * Counts every row ever issued in one number series — cancelled and deleted included — to keep numbers unique.
+     * A series is one billing firm, or the Company Profile when {@code firmId} is null.
+     */
+    @Query(value = "SELECT COUNT(*) FROM customer_invoices WHERE company_id = :companyId AND billing_firm_id <=> :firmId",
+            nativeQuery = true)
+    long countEverIssuedInSeries(@Param("companyId") byte[] companyId, @Param("firmId") byte[] firmId);
 
     @Query(value = "SELECT COUNT(*) FROM customer_invoices WHERE company_id = :companyId AND invoice_number = :number",
             nativeQuery = true)

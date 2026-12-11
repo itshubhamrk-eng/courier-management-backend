@@ -55,6 +55,7 @@ export const API = {
   businessDashboard: '/business-customers/dashboard',
   businessRevenueTrend: '/business-customers/dashboard/revenue-trend',
   customerInvoices: '/customer-invoices',
+  billingFirms: '/billing-firms',
   rates: '/rates',
   /** Charge & Charge Settings — standalone pricing/commission configuration, scoped to
    *  one Service Type per charge. Not yet wired into Shipment Booking. */

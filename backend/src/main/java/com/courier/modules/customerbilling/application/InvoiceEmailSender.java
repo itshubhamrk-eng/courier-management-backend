@@ -51,9 +51,12 @@ public class InvoiceEmailSender {
     public Result send(UUID companyId, CustomerInvoice invoice, List<CustomerInvoiceLine> lines,
                        String customerName, String toEmail) {
         try {
+            EmailProvider.EmailIdentity sender = identity(companyId);
+            // An invoice issued under an extra billing firm is from that firm, not the company profile.
+            String issuer = invoice.getFirmName() != null ? invoice.getFirmName() : sender.fromName();
             emailProvider.send(new EmailProvider.EmailMessage(toEmail,
-                    "Invoice %s — %s".formatted(invoice.getInvoiceNumber(), identity(companyId).fromName()),
-                    html(invoice, lines, customerName, identity(companyId).fromName())), identity(companyId));
+                    "Invoice %s — %s".formatted(invoice.getInvoiceNumber(), issuer),
+                    html(invoice, lines, customerName, issuer)), sender);
             log.info("Invoice {} e-mailed to {}", invoice.getInvoiceNumber(), toEmail);
             return new Result(true, null);
         } catch (Exception e) {
@@ -128,7 +131,11 @@ public class InvoiceEmailSender {
                 + "<p>Invoice total (incl. GST): <strong>₹" + money(i.getTotalAmount()) + "</strong><br/>"
                 + "Paid at booking: ₹" + money(i.getPrepaidAmount()) + "<br/>"
                 + "<span style=\"font-size:16px\">Balance due: <strong>₹" + money(i.balance()) + "</strong></span></p>"
-                + "<p>Thank you for your business.</p></div>";
+                + "<p>Thank you for your business.</p>"
+                + (i.getFirmName() == null ? "" : "<p style=\"color:#555;font-size:12px\">" + esc(i.getFirmName())
+                    + (i.getFirmGstin() == null ? "" : " · GSTIN " + esc(i.getFirmGstin()))
+                    + (i.getFirmAddress() == null ? "" : "<br/>" + esc(i.getFirmAddress())) + "</p>")
+                + "</div>";
     }
 
     private static String money(BigDecimal v) {
