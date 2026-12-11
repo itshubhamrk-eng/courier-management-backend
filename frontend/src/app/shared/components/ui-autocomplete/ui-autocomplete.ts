@@ -23,7 +23,7 @@ const MAX_VISIBLE_OPTIONS = 10;
       <mat-form-field appearance="outline" class="ac__field" subscriptSizing="dynamic">
         <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto" [disabled]="disabled()"
                (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-        <mat-autocomplete #auto="matAutocomplete" class="ui-opt-panel" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
+        <mat-autocomplete #auto="matAutocomplete" [class]="wrap() ? 'ui-opt-panel ui-opt-panel--wrap' : 'ui-opt-panel'" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
           @for (opt of filtered(); track opt.value) {
             <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
               <span class="ui-opt__main">{{ opt.label }}</span>
@@ -54,6 +54,10 @@ export class UiAutocomplete {
   /** Suggestion panel width (CSS, e.g. `480px`); empty = same width as the field. For narrow
    *  fields whose option labels are long. */
   readonly panelWidth = input('');
+  /** Let long option labels wrap onto more lines instead of being cut with "…" — for lists
+   *  whose entries share a long prefix (e.g. many branches of one company), where the end of
+   *  the label (the code) is what tells them apart. */
+  readonly wrap = input(false);
 
   /** Empty keeps Material's default (panel as wide as the field). */
   protected readonly panelW = computed(() => (this.panelWidth() || undefined) as unknown as string);

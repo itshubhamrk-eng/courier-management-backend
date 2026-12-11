@@ -3317,6 +3317,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                             FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride,
                             BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                             BigDecimal doorDeliveryCharge, BigDecimal toPayCharge, BigDecimal invoiceValue, ShipmentCharge charge) {
+        priced = customerLevel(priced, freightCalc);
+        insuranceApplicable = insuranceApplicable && !isCustomerZonePriced(freightCalc);
         BigDecimal safeOtherCharges = otherCharges == null ? BigDecimal.ZERO : otherCharges;
         BigDecimal safeAppointmentDeliveryCharge =
                 appointmentDeliveryCharge == null ? BigDecimal.ZERO : appointmentDeliveryCharge;
@@ -3386,6 +3388,42 @@ public class ShipmentServiceImpl implements ShipmentService {
         charge.setRatePerKgOverride(ratePerKgOverride);
     }
 
+    /** True when a TBB Customer's own pricing zone priced this booking (not District Level
+     *  Freight or a typed manual rate). */
+    static boolean isCustomerZonePriced(FreightCalculationResult freightCalc) {
+        return freightCalc != null && freightCalc.customerZoneName() != null;
+    }
+
+    /**
+     * A TBB Customer booking is charged at the customer's own level: freight from the
+     * customer's zone rate and the non-freight lines from the same rate card (docket, mathadi,
+     * pack, fuel %, FOV %), which ride as Other Charges. The Pricing Engine's general lines —
+     * Fuel, Handling, Insurance and the Charges-master "applicable charges" — would charge the
+     * customer a second time for the same things, so they are taken out here, with the GST
+     * the engine had put on them (at the engine's own effective rate). Freight, ODA, discount
+     * and round-off are left as they were; the caller re-rounds the final total anyway.
+     * Any other booking is returned unchanged.
+     */
+    static PricingResult customerLevel(PricingResult priced, FreightCalculationResult freightCalc) {
+        if (!isCustomerZonePriced(freightCalc)) {
+            return priced;
+        }
+        BigDecimal removed = priced.fuelCharge().add(priced.handlingCharge())
+                .add(priced.insuranceCharge()).add(priced.applicableCharges());
+        if (removed.signum() == 0) {
+            return priced;
+        }
+        BigDecimal subtotal = priced.freight().add(priced.odaCharge()).add(removed);
+        BigDecimal gstRemoved = subtotal.signum() == 0 ? BigDecimal.ZERO
+                : removed.multiply(priced.gstAmount()).divide(subtotal, 2, java.math.RoundingMode.HALF_UP);
+        return new PricingResult(priced.matchedRoute(), priced.matchedRate(), priced.actualWeight(),
+                priced.volumetricWeight(), priced.chargeableWeight(), priced.freight(),
+                BigDecimal.ZERO, BigDecimal.ZERO, priced.odaCharge(), BigDecimal.ZERO,
+                BigDecimal.ZERO, List.of(),
+                priced.gstAmount().subtract(gstRemoved), priced.discountAmount(), priced.roundOff(),
+                priced.netAmount().subtract(removed).subtract(gstRemoved), priced.appliedFreightFactor());
+    }
+
     private static BigDecimal percentOf(BigDecimal amount, BigDecimal percentage) {
         return amount.multiply(percentage)
                 .divide(BigDecimal.valueOf(100), MONEY_SCALE, java.math.RoundingMode.HALF_UP);
@@ -3410,6 +3448,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                                                   BigDecimal doorDeliveryCharge,
                                                   BigDecimal toPayCharge,
                                                   BigDecimal invoiceValue) {
+        priced = customerLevel(priced, freightCalc);
+        insuranceApplicable = insuranceApplicable && !isCustomerZonePriced(freightCalc);
         BigDecimal safeOtherCharges = otherCharges == null ? BigDecimal.ZERO : otherCharges;
         BigDecimal safeAppointmentDeliveryCharge =
                 appointmentDeliveryCharge == null ? BigDecimal.ZERO : appointmentDeliveryCharge;

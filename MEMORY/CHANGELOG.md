@@ -6,6 +6,53 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - CFT weight shown on booking
+
+- When the picked TBB customer has a CFT, the weight is now labelled as CFT weight instead of a plain "Volumetric" figure.
+  - **Consignment Booking:** the field reads "CFT Weight (CFT 6):".
+  - **Item grid summary:** shows "Cubic Feet" and "CFT Weight (cubic feet × CFT)", e.g. "Cubic Feet: 8.476 · CFT Weight (8.476 × 6): 50.853 kg".
+  - **Hint:** says the higher of actual weight and CFT weight is charged.
+- Customers without a CFT still see "Volumetric".
+- Display only: the weight figure itself was already worked out from CFT (cubic feet = L × B × H cm ÷ 28316.85, times quantity).
+
+## 2026-12-11 - TBB customer bookings charged at the customer's own level
+
+- When a TBB customer's pricing zone prices a booking, its charges now come only from that customer's rate card:
+  - freight at the zone rate;
+  - docket, mathadi, pack, fuel % and FOV %, carried as Other Charges as before.
+- **What's dropped:** the general Pricing Engine lines that were also being added on top — Fuel, Handling, Insurance and the Charges-master "applicable charges" lines — and the GST on them. Before, these charged the customer twice for the same things.
+- **What stays:** ODA, Door Delivery, Appointment Delivery, discount and round-off work as before.
+- **2% FOV checkbox:** ignored for such a booking and hidden on Consignment Booking. The customer's own FOV % applies; a note shows "Charges from <zone> — this TBB customer's own rate card."
+- Backend: `ShipmentServiceImpl.customerLevel` / `isCustomerZonePriced`, applied in `copyCharge` and `netAmountWithOtherCharges`, so create, edit and recalculation (payment-mode switch, weight change) all follow. New `CustomerLevelChargesTest`.
+- Frontend: `pricing` is now a computed signal over `rawPricing` with the same rule, so the preview matches what gets booked.
+- Bookings without a TBB customer zone (District Level Freight, manual Rate/KG) are unchanged.
+- Checked in the browser: Alpha Biz (zone West) to 440001, 16 kg showed Freight 144.00, Docket 50.00, Fuel Surcharge 7.20, GST 36.22, Grand Total 235. To check this, Nagpur was temporarily added to the West zone and then removed.
+
+## 2026-12-11 - Consignee pincode and destination pincode kept the same
+
+- On Consignment Booking (and Shipment Booking), the Consignee **Pincode** and the **Destination Pincode** are now one value. Typing in either box fills the other at once, and clearing one clears the other.
+  - The Destination Area lookup and pricing follow, as if the pincode had been typed in Destination Pincode.
+  - Before this, only Destination Pincode copied into the consignee pincode, and only after its area lookup.
+- MSRTC "To Branch" mode is unchanged: there the destination is the picked branch's own pincode, so the consignee pincode does not overwrite it.
+
+## 2026-12-11 - Booking date editable; consignor list shows full name and code
+
+- **Booking date:** the Date field on Consignment Booking and Shipment Booking is no longer locked to today. It can be back-dated (for a late docket entry) but not set in the future; the date picker stops at today.
+  - Backend: `CreateShipmentRequest.bookingDate` is now `@PastOrPresent`, so a future date is refused with "Booking date cannot be in the future".
+  - Expected delivery and pricing already follow the chosen date.
+- **Consignor / TBB Customer dropdown:** options now wrap instead of being cut with "…". Each shows the full name with the customer code, e.g. "WELMADE LOCKING SYSTEM PRIVATE LIMITED - BHOSARI PLANT 2 (CUSTWLM0007)", and a second line with the contact person and mobile. This tells apart many branches of one company. The panel is 560 px wide.
+  - `app-autocomplete` gets a `wrap` input (panel class `ui-opt-panel--wrap`).
+
+## 2026-12-11 - Manifest card redesign with finalized date
+
+- The shared manifest card is redesigned around what the receiving operator needs. It is used on Manifest In Scan's Pending Manifests, the Loading Sheet and the Trip Hire Challan.
+  - **Title row:** manifest number, a status chip (Created / Finalized · In transit / Received / Cancelled) and an amber "Waiting N days" chip once a manifest has been in transit more than 24 hours and is not fully received.
+  - **Route:** From and To branches in a line joined by a truck connector, with the line under each branch name (e.g. the manager). On phones the route stacks with a down arrow.
+  - **Facts grid:** **Finalized** date and time (`dispatchedAt`, set at Manifest Finalization) in green with "· N days ago", then Created, Driver (the mobile is a tap-to-call link) and Load (parcels and kg).
+  - **Right column (In Scan):** an "X of Y received" progress bar with "N left" / "All in", a full-width primary button "Receive N parcels" (or "All received"), a Show/Hide shipments toggle, and the Activity link for admins.
+- **Shipment table:** sender with "to receiver" under it, destination city with "from city" under it, row hover, tabular weights.
+- Frontend only. Checked on a 1500 px desktop and a 375 px phone.
+
 ## 2026-12-11 - CFT per TBB customer
 
 - **Customer form:** new optional field "CFT (kg per cubic foot)" under Payment & Billing, on both create and edit. The customer view shows it. Blank keeps the standard volumetric divisor (cm³ / 5000).

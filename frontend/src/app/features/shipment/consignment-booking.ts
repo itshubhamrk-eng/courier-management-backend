@@ -45,7 +45,7 @@ import { ShipmentCreate } from './shipment-create';
             <input class="f__i" [formControl]="c('manualShipmentNumber')" placeholder="Auto" maxlength="30" /></label>
           <div class="f f--branch"><app-act-as-branch label="Branch:" /></div>
           <label class="f"><span class="f__l">Date:</span>
-            <input class="f__i" type="date" [formControl]="c('bookingDate')" /></label>
+            <input class="f__i" type="date" [formControl]="c('bookingDate')" [max]="maxBookingDate" /></label>
           <div class="f">
             <app-select [control]="c('serviceTypeId')" label="Service Type:" [options]="serviceTypeOptions()" placeholder="Select" />
             @if (expectedDeliveryPreview(); as edp) { <p class="hint">Expected delivery: {{ edp | date: 'mediumDate' }}</p> }
@@ -61,7 +61,7 @@ import { ShipmentCreate } from './shipment-create';
         <h2 class="sec__h">Consignment Information</h2>
         <div class="row row--info">
           <div class="f">
-            <app-autocomplete [control]="businessCustomerCtl" label="Consignor:" [options]="businessCustomerOptions()"
+            <app-autocomplete [control]="businessCustomerCtl" label="Consignor:" [options]="businessCustomerOptions()" [wrap]="true" panelWidth="560px"
               placeholder="TBB customer (leave empty for a walk-in consignor)…" />
           </div>
           <div class="f">
@@ -77,7 +77,7 @@ import { ShipmentCreate } from './shipment-create';
           <p class="err">No TBB (credit) payment mode is set up — add one under Masters › Payment Modes before booking here.</p>
         }
         @if (businessCustomerCft(); as cft) {
-          <p class="hint">CFT {{ cft }} kg / cu ft — volumetric weight = cubic feet × {{ cft }}.</p>
+          <p class="hint">CFT {{ cft }} kg / cu ft — CFT weight = cubic feet × {{ cft }}; the higher of actual and CFT weight is charged.</p>
         }
         @if (!selectedBusinessCustomer()) {
           <p class="hint">No TBB customer picked: choose PAID, TOPAY or COD, fill the Consignor Details and enter the Rate / KG under Charges Summary.</p>
@@ -199,7 +199,7 @@ import { ShipmentCreate } from './shipment-create';
                 <input class="f__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="f"><span class="f__l">Actual Weight:</span>
                 <input class="f__i" [value]="weight().actual | number: '1.3-3'" disabled /></label>
-              <label class="f"><span class="f__l">Volumetric:</span>
+              <label class="f"><span class="f__l">{{ businessCustomerCft() ? 'CFT Weight (CFT ' + businessCustomerCft() + '):' : 'Volumetric:' }}</span>
                 <input class="f__i" [value]="weight().volumetric | number: '1.3-3'" disabled /></label>
               <label class="f"><span class="f__l">Chargeable Weight:</span>
                 <input class="f__i" [value]="weight().chargeable | number: '1.3-3'" disabled /></label>
@@ -301,6 +301,9 @@ import { ShipmentCreate } from './shipment-create';
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
               }
             </div>
+            @if (customerZonePriced()) {
+              <p class="hint">Charges from {{ freightCalc()?.customerZoneName }} — this TBB customer's own rate card.</p>
+            } @else {
             <div class="fov">
               <label class="chk">
                 <input type="checkbox" [formControl]="c('insuranceApplicable')" />
@@ -308,6 +311,7 @@ import { ShipmentCreate } from './shipment-create';
               </label>
               <p class="hint">2% of Invoice Value, added to the charges.</p>
             </div>
+            }
           </aside>
         </div>
       </section>

@@ -89,7 +89,7 @@ type FreightOutcome =
       @if (isBusinessBooking) {
         <app-card title="TBB Customer" subtitle="Choose who this booking is for. The consignor and payment mode are filled from the customer.">
           <div class="bizbook__panel">
-            <app-autocomplete [control]="businessCustomerCtl" label="TBB Customer" [options]="businessCustomerOptions()"
+            <app-autocomplete [control]="businessCustomerCtl" label="TBB Customer" [options]="businessCustomerOptions()" [wrap]="true" panelWidth="560px"
               placeholder="Search TBB customer by name or code…" />
             @if (businessPickupOptions().length > 1) {
               <app-select [control]="businessPickupCtl" label="Pickup Address" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
@@ -108,7 +108,7 @@ type FreightOutcome =
               <label class="fld"><span class="fld__l">Shipment No. (optional)</span>
                 <input class="fld__i" [formControl]="c('manualShipmentNumber')" placeholder="Leave blank to auto-generate" maxlength="30" /></label>
               <label class="fld"><span class="fld__l">Booking Date</span>
-                <input class="fld__i" type="date" [formControl]="c('bookingDate')" /></label>
+                <input class="fld__i" type="date" [formControl]="c('bookingDate')" [max]="maxBookingDate" /></label>
               @if (isMsrtc) {
                 <app-select [control]="c('msrtcDeliveryBranchId')" label="To Branch" [options]="branchOptions()" placeholder="Select the delivery branch" />
               }
@@ -237,7 +237,7 @@ type FreightOutcome =
             </label>
             @if (businessMode()) {
               <div class="bizbook__panel">
-                <app-autocomplete [control]="businessCustomerCtl" label="TBB Customer" [options]="businessCustomerOptions()"
+                <app-autocomplete [control]="businessCustomerCtl" label="TBB Customer" [options]="businessCustomerOptions()" [wrap]="true" panelWidth="560px"
                   placeholder="Search TBB customer by name or code…" />
                 @if (businessPickupOptions().length > 1) {
                   <app-select [control]="businessPickupCtl" label="Pickup Address" [options]="businessPickupOptions()" placeholder="Select a pickup address" />
@@ -710,7 +710,29 @@ export class ShipmentCreate implements OnInit {
    *  the user still reviews and clicks Book, nothing books itself off a voice command. */
   protected readonly voiceSummary = signal<string | null>(null);
 
-  protected readonly pricing = signal<PricingResponse | null>(null);
+  /** The Pricing Engine's own answer, as returned. Read {@link pricing} instead. */
+  protected readonly rawPricing = signal<PricingResponse | null>(null);
+  /** True when a TBB Customer's own pricing zone priced this booking. */
+  protected readonly customerZonePriced = computed(() => !!this.freightCalc()?.customerZoneName);
+  /**
+   * {@link rawPricing} at the TBB Customer's own level: when the customer's zone priced the
+   * booking, its rate card already carries docket, mathadi, pack, fuel % and FOV % (as Other
+   * Charges), so the engine's general Fuel, Handling, Insurance and Charges-master lines —
+   * and the GST on them — are dropped. Mirrors `ShipmentServiceImpl.customerLevel`, so the
+   * preview matches what gets booked.
+   */
+  protected readonly pricing = computed<PricingResponse | null>(() => {
+    const p = this.rawPricing();
+    if (!p || !this.customerZonePriced()) return p;
+    const b = p.chargeBreakup;
+    const removed = b.fuelCharge + b.handlingCharge + b.insuranceCharge + b.applicableCharges;
+    if (!removed) return p;
+    const subtotal = b.freight + b.odaCharge + removed;
+    const gstRemoved = subtotal ? Math.round((removed * b.gstAmount / subtotal) * 100) / 100 : 0;
+    return { ...p, chargeBreakup: { ...b, fuelCharge: 0, handlingCharge: 0, insuranceCharge: 0,
+      applicableCharges: 0, applicableChargeLines: [], gstAmount: b.gstAmount - gstRemoved,
+      netAmount: b.netAmount - removed - gstRemoved } };
+  });
   protected readonly pricingLoading = signal(false);
   protected readonly pricingError = signal<string | null>(null);
 
@@ -880,6 +902,8 @@ export class ShipmentCreate implements OnInit {
   private readonly senderQuery$ = new Subject<string>();
   private readonly receiverQuery$ = new Subject<string>();
 
+  /** Booking date may be back-dated (late entry of a docket) but never set in the future. */
+  protected readonly maxBookingDate = today();
   protected readonly form: FormGroup = this.fb.group({
     bookingBranchId: [this.myBranchId, Validators.required],
     msrtcDeliveryBranchId: [null as string | null],
@@ -896,7 +920,7 @@ export class ShipmentCreate implements OnInit {
     receiverContact: ['', [Validators.required, Validators.maxLength(20)]],
     serviceTypeId: [null as string | null, Validators.required],
     paymentModeId: [null as string | null, Validators.required],
-    bookingDate: [{ value: today(), disabled: true }],
+    bookingDate: [today() as string | null, Validators.required],
     numberOfPackages: [1],
     declaredValue: [null as number | null],
     remarks: ['', Validators.maxLength(500)],
@@ -1016,6 +1040,19 @@ export class ShipmentCreate implements OnInit {
     // any more — that's decided later, at Manifest Creation, not at booking.
     this.c('destinationPincode').valueChanges.subscribe((v) =>
       this.destinationPincodeQuery$.next((v ?? '').trim()));
+    // Consignee Pincode and Destination Pincode are the same place: typing in either box
+    // fills the other at once, so the consignee's address and the priced destination can
+    // never disagree. The inequality check stops the two listeners echoing each other.
+    this.c('destinationPincode').valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => {
+      const code = (v ?? '').trim();
+      if (code !== (this.c('deliveryPincode').value ?? '').trim()) this.c('deliveryPincode').setValue(code);
+    });
+    this.c('deliveryPincode').valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => {
+      // MSRTC "To Branch" mode: the destination is the picked branch's own pincode, so it stays.
+      if (this.isMsrtc && this.destMode() === 'BRANCH') return;
+      const code = (v ?? '').trim();
+      if (code !== (this.c('destinationPincode').value ?? '').trim()) this.c('destinationPincode').setValue(code);
+    });
     this.destinationPincodeQuery$.pipe(
       debounceTime(400),
       distinctUntilChanged(),
@@ -1157,7 +1194,7 @@ export class ShipmentCreate implements OnInit {
     ).subscribe((outcome) => {
       this.pricingLoading.set(false);
       if (outcome.ok) {
-        this.pricing.set(outcome.data);
+        this.rawPricing.set(outcome.data);
         this.pricingError.set(null);
         const applied = outcome.data.appliedFreightFactor;
         if (applied != null) {
@@ -1171,7 +1208,7 @@ export class ShipmentCreate implements OnInit {
           this.freightFactorOverride.set(null);
         }
       } else {
-        this.pricing.set(null);
+        this.rawPricing.set(null);
         this.pricingError.set(outcome.message);
       }
     });
@@ -1216,7 +1253,8 @@ export class ShipmentCreate implements OnInit {
     if (!this.businessCustomerOptions().length) {
       this.businessCustomerService.businessCustomers().subscribe({
         next: (p) => this.businessCustomerOptions.set(
-          p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+          p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})`,
+            hint: [c.contactPerson, c.mobile].filter(Boolean).join(' · ') || undefined }))),
         error: () => this.notify.error('Could not load TBB customers.')
       });
     }
@@ -1453,7 +1491,8 @@ export class ShipmentCreate implements OnInit {
    *  `computed()` — same `FormControl.value`-staleness reason as {@link readyToPrice}. */
   protected finalInsuranceCharge(): number {
     const engineInsurance = this.pricing()?.chargeBreakup.insuranceCharge ?? 0;
-    if (!this.c('insuranceApplicable').value) return engineInsurance;
+    // A TBB Customer's FOV % is on its own rate card; the 2% checkbox does not apply.
+    if (!this.c('insuranceApplicable').value || this.customerZonePriced()) return engineInsurance;
     const invoiceValue = Number(this.c('invoiceValue').value) || 0;
     return invoiceValue * 0.02;
   }
@@ -1763,7 +1802,7 @@ export class ShipmentCreate implements OnInit {
   }
 
   private schedulePricing(): void {
-    this.pricing.set(null);
+    this.rawPricing.set(null);
     this.pricingError.set(null);
     this.manualNetAmount.set(null);
     this.odaChargeOverride.set(null);

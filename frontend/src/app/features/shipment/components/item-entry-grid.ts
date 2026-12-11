@@ -80,13 +80,19 @@ function emptyRow(weightKg: number = FALLBACK_DEFAULT_WEIGHT_KG): ItemRow {
       <div class="ieg__summary">
         <span>Packages: <strong>{{ totalQuantity() }}</strong></span>
         <span>Actual Weight: <strong>{{ actualWeight() | number: '1.3-3' }} kg</strong></span>
-        <span>Volumetric Weight: <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span>
+        @if (cft(); as k) {
+          <span>Cubic Feet: <strong>{{ cubicFeet() | number: '1.3-3' }}</strong></span>
+          <span>CFT Weight <span class="ieg__muted">({{ cubicFeet() | number: '1.3-3' }} × {{ k }})</span>: <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span>
+        } @else {
+          <span>Volumetric Weight: <strong>{{ volumetricWeight() | number: '1.3-3' }} kg</strong></span>
+        }
         <span class="ieg__summary-main">Chargeable Weight: <strong>{{ chargeableWeight() | number: '1.3-3' }} kg</strong></span>
       </div>
     </div>
   `,
   styles: [`
     .ieg { display:flex; flex-direction:column; gap:12px; }
+    .ieg__muted { color:var(--content-muted); font-weight:400; }
     .ieg__table { border:1px solid var(--surface-border); border-radius:var(--r-field); overflow:auto; }
     .ieg__head, .ieg__row { display:grid; grid-template-columns:1.6fr .7fr 1fr 1fr 1fr 1fr 1fr 40px; gap:8px; align-items:center; padding:8px 10px; min-width:640px; }
     .ieg__head { background:var(--surface-muted); font:600 15px var(--font-sans); color:var(--content-muted); }
@@ -138,6 +144,14 @@ export class ItemEntryGrid {
   // below, it is never multiplied by quantity.
   protected readonly actualWeight = computed(() =>
     this.rows().reduce((sum, r) => sum + (r.weight ?? 0), 0));
+
+  /** Total cubic feet of every package (L × B × H in cm, times quantity) — what a TBB
+   *  customer's CFT multiplies to give the CFT weight. */
+  protected readonly cubicFeet = computed(() =>
+    this.rows().reduce((sum, r) => {
+      if (!r.lengthCm || !r.widthCm || !r.heightCm) return sum;
+      return sum + (r.lengthCm * r.widthCm * r.heightCm) / CM3_PER_CUBIC_FOOT * (r.quantity || 1);
+    }, 0));
 
   protected readonly volumetricWeight = computed(() =>
     this.rows().reduce((sum, r) => {

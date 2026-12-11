@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -57,7 +58,8 @@ public record CreateShipmentRequest(
         UUID packageTypeId,
         @NotNull UUID paymentModeId,
         ShipmentType shipmentType,
-        @Schema(description = "Defaults to today") LocalDate bookingDate,
+        @Schema(description = "Defaults to today; may be back-dated, never in the future")
+        @PastOrPresent(message = "Booking date cannot be in the future") LocalDate bookingDate,
         @NotNull(message = "Declared Value is required")
         @DecimalMin(value = "0.0", inclusive = false, message = "must be greater than zero")
         BigDecimal declaredValue,

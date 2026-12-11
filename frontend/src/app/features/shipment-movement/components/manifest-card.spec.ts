@@ -34,7 +34,8 @@ describe('ManifestCard', () => {
   it('counts only DISPATCHED shipments as awaiting receipt', () => {
     const { f, loaded } = create(['DISPATCHED', 'IN_SCAN', 'DELIVERED', 'OUT_FOR_DELIVERY']);
     expect(loaded).toHaveBeenCalledWith({ manifestId: 'm1', pending: 1 });
-    expect(f.nativeElement.textContent).toContain('In Scan (1)');
+    expect(f.nativeElement.textContent).toContain('Receive 1 parcel');
+    expect(f.nativeElement.textContent).toContain('3 of 4 received');
   });
 
   it('reports 0 once every shipment was received, even if since delivered', () => {
