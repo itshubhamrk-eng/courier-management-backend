@@ -574,10 +574,26 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         LocalDate bookingDate = command.bookingDate() == null ? shipment.getBookingDate() : command.bookingDate();
 
+        // A null invoiceValue means "unchanged", never "clear it" — wiping it would also
+        // drop the FOV charge and the E-Way Bill flag.
+        BigDecimal invoiceValue = command.invoiceValue() != null
+                ? command.invoiceValue() : shipment.getInvoiceValue();
+        boolean invoiceValueUnchanged = invoiceValue == null
+                ? shipment.getInvoiceValue() == null
+                : shipment.getInvoiceValue() != null && invoiceValue.compareTo(shipment.getInvoiceValue()) == 0;
+
         // Same gate as create() — an edit that raises invoiceValue past the threshold
         // must not leave the shipment BOOKED without at least the data to attempt one.
-        boolean ewayBillRequired = ewayBillService.isRequired(command.invoiceValue());
-        ewayBillService.requireBookingData(command.invoiceValue(), command.ewayBill());
+        // An edit that leaves invoiceValue as booked (and sends no E-Way Bill data) keeps
+        // ewayBillRequired frozen as booked — the Edit Shipment page has no E-Way Bill
+        // fields, so re-running the gate would refuse every edit of a high-value shipment.
+        boolean ewayBillRequired;
+        if (invoiceValueUnchanged && command.ewayBill() == null) {
+            ewayBillRequired = shipment.isEwayBillRequired();
+        } else {
+            ewayBillRequired = ewayBillService.isRequired(invoiceValue);
+            ewayBillService.requireBookingData(invoiceValue, command.ewayBill());
+        }
 
         FreightCalculationResult freightCalc = freightCalculationService.calculate(
                 shipment.getBookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
@@ -622,7 +638,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setDeclaredValue(command.declaredValue());
         shipment.setNumberOfPackages(command.numberOfPackages() == null ? 1 : command.numberOfPackages());
         shipment.setRemarks(command.remarks());
-        shipment.setInvoiceValue(command.invoiceValue());
+        shipment.setInvoiceValue(invoiceValue);
         shipment.setEwayBillRequired(ewayBillRequired);
         shipment.setAppointmentDelivery(Boolean.TRUE.equals(command.appointmentDelivery()));
         shipment.setAppointmentDate(command.appointmentDate());
@@ -655,7 +671,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         persistItems(saved, companyId, items);
         replaceCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
                 command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
-                command.invoiceValue());
+                invoiceValue);
 
         trailChange(saved, "SHIPMENT_EDITED", "Shipment edited:", before, snapshot(saved, companyId));
         log.info("Shipment {} ({}) updated in company {} by {}", saved.getShipmentNumber(),
@@ -664,7 +680,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 Map.of("shipmentNumber", saved.getShipmentNumber(),
                         "netAmount", netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
                                 freightCalc, command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable,
-                                doorDeliveryCharge, toPayCharge, command.invoiceValue())
+                                doorDeliveryCharge, toPayCharge, invoiceValue)
                                 .toPlainString()));
 
         return saved;

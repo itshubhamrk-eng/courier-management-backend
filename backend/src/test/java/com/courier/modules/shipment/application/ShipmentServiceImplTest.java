@@ -924,6 +924,65 @@ class ShipmentServiceImplTest {
         verify(itemRepository).deleteAllByShipmentIdAndCompanyId(existing.getId(), COMPANY);
     }
 
+    @Test
+    @DisplayName("an edit that sends no invoiceValue keeps the booked one and its E-Way Bill flag")
+    void updateWithoutInvoiceValueKeepsBookedOne() {
+        Shipment existing = highValueBookedShipment();
+        PricingResult priced = pricingResult(new BigDecimal("200.00"));
+        when(pricingEngine.calculate(any())).thenReturn(priced);
+
+        Shipment updated = service.update(existing.getId(),
+                updateCommand(0L, new BigDecimal("60000"), null));
+
+        assertThat(updated.getInvoiceValue()).isEqualByComparingTo("60000");
+        assertThat(updated.isEwayBillRequired()).isTrue();
+        verify(ewayBillService, never()).requireBookingData(any(), any());
+    }
+
+    @Test
+    @DisplayName("an edit that re-sends the booked invoiceValue does not re-run the E-Way Bill gate")
+    void updateWithUnchangedInvoiceValueKeepsEwayBillFlag() {
+        Shipment existing = highValueBookedShipment();
+        PricingResult priced = pricingResult(new BigDecimal("200.00"));
+        when(pricingEngine.calculate(any())).thenReturn(priced);
+
+        Shipment updated = service.update(existing.getId(),
+                updateCommand(0L, new BigDecimal("60000.00"), new BigDecimal("60000.00")));
+
+        assertThat(updated.getInvoiceValue()).isEqualByComparingTo("60000");
+        assertThat(updated.isEwayBillRequired()).isTrue();
+        verify(ewayBillService, never()).requireBookingData(any(), any());
+    }
+
+    @Test
+    @DisplayName("an edit that changes invoiceValue replaces it and re-runs the E-Way Bill gate")
+    void updateWithChangedInvoiceValueReplacesIt() {
+        Shipment existing = highValueBookedShipment();
+        PricingResult priced = pricingResult(new BigDecimal("200.00"));
+        when(pricingEngine.calculate(any())).thenReturn(priced);
+        when(ewayBillService.isRequired(new BigDecimal("30000"))).thenReturn(false);
+
+        Shipment updated = service.update(existing.getId(),
+                updateCommand(0L, new BigDecimal("30000"), new BigDecimal("30000")));
+
+        assertThat(updated.getInvoiceValue()).isEqualByComparingTo("30000");
+        assertThat(updated.isEwayBillRequired()).isFalse();
+        verify(ewayBillService).requireBookingData(new BigDecimal("30000"), null);
+    }
+
+    /** BOOKED, invoice = declared = 60000, E-Way Bill required — NAGPUR_MAIN-000006's shape. */
+    private Shipment highValueBookedShipment() {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setDeclaredValue(new BigDecimal("60000"));
+        existing.setInvoiceValue(new BigDecimal("60000"));
+        existing.setEwayBillRequired(true);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.empty());
+        return existing;
+    }
+
     // ------------------------------------------------------------- uploadShipmentImage
 
     @Test
@@ -1075,15 +1134,20 @@ class ShipmentServiceImplTest {
     }
 
     private static UpdateShipmentCommand updateCommand(Long expectedVersion) {
+        return updateCommand(expectedVersion, new BigDecimal("1000"), null);
+    }
+
+    private static UpdateShipmentCommand updateCommand(Long expectedVersion, BigDecimal declaredValue,
+                                                       BigDecimal invoiceValue) {
         return new UpdateShipmentCommand(
                 expectedVersion, PICKUP_PINCODE, DELIVERY_PINCODE,
                 "Asha Shah", "221B Baker Street, Pune", "9876543210",
                 "Rahul Verma (updated)", "12 MG Road, Mumbai", "9876500000",
                 SERVICE_TYPE, PACKAGE_TYPE, PAYMENT_MODE,
-                null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, "updated", null, null, null,
+                null, LocalDate.of(2026, 7, 30), declaredValue, 1, "updated", null, null, null,
                 List.of(new ShipmentItemCommand("Box", 1, new BigDecimal("5.000"),
                         null, null, null, null, false, false)),
-                null, null, null, null, null, null, null, null,
+                null, null, null, null, invoiceValue, null, null, null,
                 null, null, null, null, null, null, null);
     }
 

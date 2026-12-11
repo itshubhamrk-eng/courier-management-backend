@@ -19,6 +19,16 @@ import {
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ShipmentService } from './shipment.service';
 
+/**
+ * Invoice Value to send on save. It mirrors Declared Value, same as Shipment Booking, but
+ * only for a shipment booked with one — null tells the backend to keep the stored value,
+ * never to clear it (a cleared one drops the FOV charge and the E-Way Bill flag).
+ */
+export function editedInvoiceValue(bookedInvoiceValue: number | null | undefined,
+                                   declaredValue: number | null | undefined): number | null {
+  return bookedInvoiceValue != null ? (declaredValue || null) : null;
+}
+
 const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
 /**
@@ -329,7 +339,7 @@ export class ShipmentEdit implements OnInit {
 
   /** Declared Value is the sum of every item's own Value, not typed separately — matches
    *  Shipment Booking's own rule (direct request: never typed twice, never diverges from
-   *  the items). This screen has no Invoice Value field to also mirror. */
+   *  the items). Invoice Value is mirrored from it on save (see save()). */
   protected onItems(items: ShipmentItemRequest[]): void {
     this.items.set(items);
     const total = items.reduce((sum, i) => sum + (i.declaredValue ?? 0), 0);
@@ -387,6 +397,7 @@ export class ShipmentEdit implements OnInit {
       serviceTypeId: v.serviceTypeId, packageTypeId: v.packageTypeId, paymentModeId: v.paymentModeId,
       shipmentType: v.shipmentType, bookingDate: v.bookingDate || null,
       declaredValue: v.declaredValue || null, numberOfPackages: v.numberOfPackages || 1,
+      invoiceValue: editedInvoiceValue(s.invoiceValue, v.declaredValue),
       remarks: v.remarks || null, otherCharges: v.otherCharges || null, items: this.items(),
       appointmentDelivery: v.appointmentDelivery || null,
       appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,

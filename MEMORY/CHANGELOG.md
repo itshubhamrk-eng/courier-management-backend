@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Edit Shipment no longer clears Invoice Value
+
+- Bug: saving Edit Shipment sent no `invoiceValue` and `ShipmentServiceImpl.update` stored whatever came, so every edit wiped it to null (NAGPUR_MAIN-000006: 60000 → empty), which also dropped the FOV (2% of invoice) charge and flipped `ewayBillRequired` off.
+- Backend `update`: a null `invoiceValue` now means "unchanged" (stored value kept). When the invoice value is unchanged and no E-Way Bill data is sent, `ewayBillRequired` stays frozen as booked and the E-Way Bill gate is not re-run (Edit has no E-Way Bill fields, so a ≥ threshold shipment could not be edited otherwise). A changed value still re-runs the gate (`isRequired` + `requireBookingData`), same as booking. Still must equal Declared Value (`Shipment.applyInvariants`).
+- Frontend `shipment-edit.ts`: sends Invoice Value = Declared Value (same mirror as Shipment Booking) via `editedInvoiceValue`, only for a shipment booked with one; null otherwise. New `shipment-edit.spec.ts`.
+- Tests: `ShipmentServiceImplTest` +3 (null keeps it + flag, unchanged skips gate, changed replaces + re-runs gate); 54/54. Frontend spec 3/3.
+- Verified locally (8081/4200): edited NAGPUR_MAIN-000005 remarks via Edit page; invoice_value stayed 1500. NAGPUR_MAIN-000006 already lost its 60000 before the fix — not restored (data, not code).
+
 ## 2026-12-11 - Mobile number fields: digits only, 10 at most
 
 - New `shared/utils/mobile.util.ts` (`cleanMobile`: digits only, a pasted "+91 …" or leading 0 dropped, stops at 10; spec), `shared/directives/mobile-input.directive.ts` (`input[appMobile]` for plain inputs, keeps the form control in step, numeric keypad) and `app-input [mobile]="true"`. No `maxlength` on these fields on purpose: the browser would cut a paste to its first 10 characters before the clean-up runs.
