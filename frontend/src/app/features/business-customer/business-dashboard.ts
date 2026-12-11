@@ -1,3 +1,5 @@
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -21,7 +23,7 @@ interface Bar { label: string; count: number; pct: number; }
   selector: 'app-business-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, RouterLink, StatisticCard, UiCard, UiLoader, UiButton],
+  imports: [DatePipe, DecimalPipe, RouterLink, StatisticCard, UiCard, UiLoader, UiButton, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -65,15 +67,10 @@ interface Bar { label: string; count: number; pct: number; }
 
         <app-card title="Revenue Trend" subtitle="Net booking amount per month (cancelled excluded)">
           <div class="trend__ctl">
-            <label>Customer
-              <select (change)="setCustomer($any($event.target).value)">
-                <option value="">All TBB customers</option>
-                @for (c of d.customers; track c.customerId) { <option [value]="c.customerId">{{ c.displayName }}</option> }
-              </select></label>
-            <label>Period
-              <select (change)="setMonths(+$any($event.target).value)">
-                @for (m of [3, 6, 12]; track m) { <option [value]="m" [selected]="m === months()">Last {{ m }} months</option> }
-              </select></label>
+            <app-select-value class="trend__sel" label="Customer" [value]="customerId()" [options]="customerOptions()" [allowEmpty]="true"
+              emptyLabel="All TBB customers" placeholder="All TBB customers" (valueChange)="setCustomer($event)" />
+            <app-select-value class="trend__sel" label="Period" [value]="'' + months()" [options]="periodOptions"
+              (valueChange)="setMonths(+$event)" />
           </div>
           @if (!trend().length) {
             <p class="empty">No data.</p>
@@ -150,6 +147,7 @@ interface Bar { label: string; count: number; pct: number; }
     .t th { text-align:left; font:600 15px var(--font-sans); color:var(--content-muted); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--surface-border); }
     .t td { padding:10px; border-bottom:1px solid var(--surface-border); vertical-align:top; } .t .n { text-align:right; }
     .trend__ctl { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:12px; font:500 15px var(--font-sans); color:var(--content-muted); }
+    .trend__sel { min-width:240px; }
     .trend__ctl select { display:block; margin-top:4px; padding:6px 10px; font:500 16px var(--font-sans); border:1px solid var(--surface-border); border-radius:8px; background:var(--surface); color:inherit; }
     .trend { width:100%; height:auto; }
     .trend__axis { stroke:var(--surface-border); stroke-width:1; }
@@ -168,6 +166,8 @@ export class BusinessDashboardPage implements OnInit {
 
   protected readonly loading = signal(true);
   protected readonly data = signal<BusinessDashboard | null>(null);
+  protected readonly customerOptions = computed<SelectOption[]>(() =>
+    (this.data()?.customers ?? []).map((c) => ({ value: c.customerId, label: c.displayName })));
 
   protected readonly monthTitle = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
   private readonly monthRows = computed(() => [...(this.data()?.customers ?? [])].sort((a, b) => b.monthAmount - a.monthAmount));
@@ -195,6 +195,7 @@ export class BusinessDashboardPage implements OnInit {
   protected readonly freqBars = computed(() => this.bars(this.data()?.byBillingFrequency, (k) => this.freq(k)));
 
   protected readonly months = signal(6);
+  protected readonly periodOptions: SelectOption[] = [3, 6, 12].map((m) => ({ value: String(m), label: `Last ${m} months` }));
   protected readonly customerId = signal('');
   protected readonly trend = signal<RevenuePoint[]>([]);
   protected readonly bars2 = computed(() => {

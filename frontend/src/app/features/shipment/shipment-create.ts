@@ -580,13 +580,14 @@ type FreightOutcome =
       border-radius:var(--r-field); background:var(--surface); color:var(--content-muted); cursor:pointer; }
     .crossing-hop__remove:hover { color:var(--danger, #e11d48); border-color:currentColor; }
     .party__lookup { position:relative; }
-    .lookup__list { position:absolute; top:100%; left:0; right:0; z-index:20; margin-top:2px; max-height:220px; overflow-y:auto;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); box-shadow:0 4px 14px rgba(0,0,0,.12);
-      list-style:none; padding:4px; }
-    .lookup__item { display:flex; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:6px; cursor:pointer; font:400 16px var(--font-sans); }
-    .lookup__item:hover { background:var(--brand-50); }
-    .lookup__name { color:var(--content-fg); font-weight:500; }
-    .lookup__mobile { color:var(--content-muted); }
+    .lookup__list { position:absolute; top:100%; left:0; z-index:20; margin:4px 0 0; width:100%; min-width:340px; max-height:260px; overflow-y:auto;
+      background:var(--surface-card, #fff); border:0; border-radius:12px; list-style:none; padding:6px 0;
+      box-shadow:0 10px 30px rgba(15,23,42,.16), 0 1px 3px rgba(15,23,42,.08); }
+    .lookup__item { display:flex; flex-direction:column; min-height:44px; justify-content:center; padding:6px 16px; cursor:pointer; }
+    .lookup__item:hover { background:var(--surface-muted, #f4f5f7); }
+    .lookup__name, .lookup__mobile { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lookup__name { font:500 16px/1.3 var(--font-sans); color:var(--content-fg); }
+    .lookup__mobile { font:400 13.5px/1.3 var(--font-sans); color:var(--content-muted); }
     .fld--sm { width:160px; }
     .fld__l { font:500 16px var(--font-sans); color:var(--content-fg); }
     .fld__i { height:38px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);

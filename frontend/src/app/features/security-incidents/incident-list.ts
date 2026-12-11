@@ -1,3 +1,5 @@
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -19,7 +21,7 @@ const PAGE_SIZE = 20;
   selector: 'app-incident-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, UiCard, UiButton, UiTable, UiPagination, StatusBadge],
+  imports: [DatePipe, RouterLink, UiCard, UiButton, UiTable, UiPagination, StatusBadge, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -30,21 +32,12 @@ const PAGE_SIZE = 20;
 
       <app-card>
         <div class="filters">
-          <label class="f"><span class="f__l">Status</span>
-            <select class="f__s" id="filter-status" [value]="status() ?? ''" (change)="setStatus($any($event.target).value)">
-              <option value="">All</option>
-              @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
-            </select></label>
-          <label class="f"><span class="f__l">Severity</span>
-            <select class="f__s" id="filter-severity" [value]="severity() ?? ''" (change)="setSeverity($any($event.target).value)">
-              <option value="">All</option>
-              @for (s of severities; track s) { <option [value]="s">{{ s }}</option> }
-            </select></label>
-          <label class="f"><span class="f__l">Rule</span>
-            <select class="f__s" id="filter-rule" [value]="rule() ?? ''" (change)="setRule($any($event.target).value)">
-              <option value="">All</option>
-              @for (r of rules; track r) { <option [value]="r">{{ ruleLabel(r) }}</option> }
-            </select></label>
+          <app-select-value class="f" label="Status" [value]="status() ?? ''" [options]="statusOptions" [allowEmpty]="true" emptyLabel="All"
+            placeholder="All" (valueChange)="setStatus($event)" />
+          <app-select-value class="f" label="Severity" [value]="severity() ?? ''" [options]="severityOptions" [allowEmpty]="true" emptyLabel="All"
+            placeholder="All" (valueChange)="setSeverity($event)" />
+          <app-select-value class="f" label="Rule" [value]="rule() ?? ''" [options]="ruleOptions" [allowEmpty]="true" emptyLabel="All"
+            placeholder="All" (valueChange)="setRule($event)" />
         </div>
       </app-card>
 
@@ -92,6 +85,9 @@ export class IncidentList implements OnInit {
   get statuses() { return INCIDENT_STATUSES; }
   get severities() { return INCIDENT_SEVERITIES; }
   get rules() { return INCIDENT_RULE_CODES; }
+  protected readonly statusOptions: SelectOption[] = INCIDENT_STATUSES.map((s) => ({ value: s, label: s }));
+  protected readonly severityOptions: SelectOption[] = INCIDENT_SEVERITIES.map((s) => ({ value: s, label: s }));
+  protected readonly ruleOptions: SelectOption[] = INCIDENT_RULE_CODES.map((r) => ({ value: r, label: ruleLabel(r) }));
   ruleLabel(rule: string): string { return ruleLabel(rule); }
   readonly severityTone = (s: IncidentSeverity) => SEVERITY_TONE[s];
   readonly statusTone = (s: IncidentStatus) => STATUS_TONE[s];

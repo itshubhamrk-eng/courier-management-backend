@@ -1,3 +1,4 @@
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -42,7 +43,7 @@ const MAX_CALLS = 1;
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, ReactiveFormsModule, MatIconModule, MatSlideToggleModule, UiCard, UiInput, UiSelect, UiButton,
-    StatusBadge, PhonePreview],
+    StatusBadge, PhonePreview, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -188,10 +189,8 @@ const MAX_CALLS = 1;
                 <div class="btns">
                   @for (b of buttons(); track $index; let i = $index) {
                     <div class="btn-row">
-                      <select class="td__input btn-row__type" [value]="b.type" (change)="setButton(i, { type: $any($event.target).value })">
-                        <option value="URL">Link</option>
-                        <option value="PHONE_NUMBER">Call</option>
-                      </select>
+                      <app-select-value class="btn-row__type" [ariaLabel]="'Button ' + (i + 1) + ' type'" [value]="b.type" [options]="buttonTypeOptions"
+                        (valueChange)="setButton(i, { type: $any($event) })" />
                       <input class="td__input btn-row__label" maxlength="25" placeholder="Label, e.g. Track shipment"
                         [value]="b.text" (input)="setButton(i, { text: $any($event.target).value })" />
                       @if (b.type === 'URL') {
@@ -332,7 +331,7 @@ const MAX_CALLS = 1;
       border:1px solid var(--surface-border); background:var(--surface-muted); cursor:pointer; color:var(--content-fg); }
     .chip:hover { background:var(--brand-50); }
     .btns { display:flex; flex-direction:column; gap:10px; }
-    .btn-row { display:grid; grid-template-columns:96px minmax(120px, 1fr) minmax(160px, 2fr) 36px; gap:8px; align-items:center; }
+    .btn-row { display:grid; grid-template-columns:130px minmax(120px, 1fr) minmax(160px, 2fr) 36px; gap:8px; align-items:center; }
     .icon-btn { width:34px; height:34px; border:0; border-radius:8px; background:transparent; cursor:pointer; color:var(--content-muted); }
     .icon-btn:hover { background:var(--danger-bg); color:var(--danger); }
     .btns__add { display:flex; gap:10px; flex-wrap:wrap; }
@@ -410,6 +409,7 @@ export class TemplateDetail implements OnInit {
 
   /** Buttons and samples live outside the reactive form, as plain signals edited immutably. */
   protected readonly buttons = signal<TemplateButton[]>([]);
+  protected readonly buttonTypeOptions = [{ value: 'URL', label: 'Link' }, { value: 'PHONE_NUMBER', label: 'Call' }];
   private readonly samples = signal<Record<string, string>>({});
   private readonly extraDirty = signal(false);
   private readonly formDirty = signal(false);

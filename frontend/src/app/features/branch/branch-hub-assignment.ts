@@ -1,3 +1,5 @@
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -16,7 +18,7 @@ import { BranchService } from './branch.service';
   selector: 'app-branch-hub-assignment',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [UiCard, UiLoader],
+  imports: [UiCard, UiLoader, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -43,13 +45,9 @@ import { BranchService } from './branch.service';
                     <td class="tbl__code">{{ label(b) }}</td>
                     <td>{{ b.city || '—' }}</td>
                     <td>
-                      <select class="sel" [attr.aria-label]="'Assigned hub for ' + label(b)" [disabled]="saving().has(b.id)"
-                        (change)="assign(b, $any($event.target).value)">
-                        <option value="" [selected]="!b.assignedHubId">— None —</option>
-                        @for (h of hubs(); track h.id) {
-                          <option [value]="h.id" [selected]="b.assignedHubId === h.id">{{ label(h) }}</option>
-                        }
-                      </select>
+                      <app-select-value class="sel" [ariaLabel]="'Assigned hub for ' + label(b)" [disabled]="saving().has(b.id)"
+                        [value]="b.assignedHubId ?? ''" [options]="hubOptions()" [allowEmpty]="true" emptyLabel="— None —"
+                        placeholder="— None —" (valueChange)="assign(b, $event)" />
                     </td>
                   </tr>
                 }
@@ -68,8 +66,7 @@ import { BranchService } from './branch.service';
       text-transform:uppercase; letter-spacing:.04em; padding:0 12px 8px; }
     .tbl td { padding:10px 12px; border-top:1px solid var(--surface-border); color:var(--content-fg); }
     .tbl__code { font-weight:600; }
-    .sel { min-width:240px; padding:8px 10px; border:1px solid var(--surface-border); border-radius:var(--r-field);
-      background:var(--surface-card, #fff); color:var(--content-fg); font:400 17px var(--font-sans); }
+    .sel { display:block; min-width:260px; }
   `]
 })
 export class BranchHubAssignment implements OnInit {
@@ -85,6 +82,7 @@ export class BranchHubAssignment implements OnInit {
   readonly saving = signal<ReadonlySet<string>>(new Set());
 
   readonly hubs = computed(() => this.all().filter((b) => b.branchType === 'HUB'));
+  readonly hubOptions = computed<SelectOption[]>(() => this.hubs().map((h) => ({ value: h.id, label: this.label(h) })));
   readonly branches = computed(() => this.all().filter((b) => b.branchType !== 'HUB'));
 
   ngOnInit(): void {

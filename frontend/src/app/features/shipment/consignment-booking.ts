@@ -85,7 +85,7 @@ import { ShipmentCreate } from './shipment-create';
                 @if (senderSuggestOpen() === 'name' && senderSuggestions().length) {
                   <ul class="lookup__list">
                     @for (cust of senderSuggestions(); track cust.id) {
-                      <li class="lookup__item" (mousedown)="pickCustomer('sender', cust)"><span>{{ cust.displayName }}</span><span class="muted">{{ cust.mobile }}</span></li>
+                      <li class="lookup__item" (mousedown)="pickCustomer('sender', cust)"><span class="lookup__name">{{ cust.displayName }}</span><span class="lookup__mobile">{{ cust.mobile }}</span></li>
                     }
                   </ul>
                 }
@@ -96,7 +96,7 @@ import { ShipmentCreate } from './shipment-create';
                 @if (senderSuggestOpen() === 'contact' && senderSuggestions().length) {
                   <ul class="lookup__list">
                     @for (cust of senderSuggestions(); track cust.id) {
-                      <li class="lookup__item" (mousedown)="pickCustomer('sender', cust)"><span>{{ cust.displayName }}</span><span class="muted">{{ cust.mobile }}</span></li>
+                      <li class="lookup__item" (mousedown)="pickCustomer('sender', cust)"><span class="lookup__name">{{ cust.displayName }}</span><span class="lookup__mobile">{{ cust.mobile }}</span></li>
                     }
                   </ul>
                 }
@@ -117,7 +117,7 @@ import { ShipmentCreate } from './shipment-create';
                 @if (receiverSuggestOpen() === 'name' && receiverSuggestions().length) {
                   <ul class="lookup__list">
                     @for (cust of receiverSuggestions(); track cust.id) {
-                      <li class="lookup__item" (mousedown)="pickCustomer('receiver', cust)"><span>{{ cust.displayName }}</span><span class="muted">{{ cust.mobile }}</span></li>
+                      <li class="lookup__item" (mousedown)="pickCustomer('receiver', cust)"><span class="lookup__name">{{ cust.displayName }}</span><span class="lookup__mobile">{{ cust.mobile }}</span></li>
                     }
                   </ul>
                 }
@@ -128,7 +128,7 @@ import { ShipmentCreate } from './shipment-create';
                 @if (receiverSuggestOpen() === 'contact' && receiverSuggestions().length) {
                   <ul class="lookup__list">
                     @for (cust of receiverSuggestions(); track cust.id) {
-                      <li class="lookup__item" (mousedown)="pickCustomer('receiver', cust)"><span>{{ cust.displayName }}</span><span class="muted">{{ cust.mobile }}</span></li>
+                      <li class="lookup__item" (mousedown)="pickCustomer('receiver', cust)"><span class="lookup__name">{{ cust.displayName }}</span><span class="lookup__mobile">{{ cust.mobile }}</span></li>
                     }
                   </ul>
                 }
@@ -426,11 +426,14 @@ import { ShipmentCreate } from './shipment-create';
     .hop__x { height:46px; width:46px; border:1px solid var(--surface-border); border-radius:6px;
       background:var(--surface); color:var(--content-muted); cursor:pointer; }
     .lookup { position:relative; }
-    .lookup__list { position:absolute; top:100%; left:0; right:0; z-index:20; margin:2px 0 0; max-height:220px; overflow-y:auto;
-      background:var(--surface); border:1px solid var(--surface-border); border-radius:6px;
-      box-shadow:0 4px 14px rgba(0,0,0,.12); list-style:none; padding:4px; }
-    .lookup__item { display:flex; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:6px; cursor:pointer; font:400 15px var(--font-sans); }
-    .lookup__item:hover { background:var(--brand-50); }
+    .lookup__list { position:absolute; top:100%; left:0; z-index:20; margin:4px 0 0; width:100%; min-width:340px; max-height:260px; overflow-y:auto;
+      background:var(--surface-card, #fff); border:0; border-radius:12px; list-style:none; padding:6px 0;
+      box-shadow:0 10px 30px rgba(15,23,42,.16), 0 1px 3px rgba(15,23,42,.08); }
+    .lookup__item { display:flex; flex-direction:column; min-height:44px; justify-content:center; padding:6px 16px; cursor:pointer; }
+    .lookup__item:hover { background:var(--surface-muted, #f4f5f7); }
+    .lookup__name, .lookup__mobile { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lookup__name { font:500 16px/1.3 var(--font-sans); color:var(--content-fg); }
+    .lookup__mobile { font:400 13.5px/1.3 var(--font-sans); color:var(--content-muted); }
     .muted { color:var(--content-muted); }
     .req { color:var(--danger); font-weight:600; margin-left:2px; }
     .chip { display:inline-flex; align-items:center; height:46px; padding:0 14px; border-radius:6px; width:fit-content;

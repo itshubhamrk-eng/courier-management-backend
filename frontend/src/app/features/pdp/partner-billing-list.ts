@@ -1,3 +1,4 @@
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -31,7 +32,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
   selector: 'app-partner-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BranchUser, ReactiveFormsModule, UiCard, UiButton, UiInput, UiSelect, UiTable, UiPagination, StatusBadge],
+  imports: [BranchUser, ReactiveFormsModule, UiCard, UiButton, UiInput, UiSelect, UiTable, UiPagination, StatusBadge, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -62,9 +63,8 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
             @for (r of schedule(); track r.branchId) {
               <tr>
                 <td>{{ r.branchName }}<div class="text-caption">{{ r.branchCode }}</div><app-branch-user [code]="r.branchCode" /></td>
-                <td><select class="sched__sel" [attr.aria-label]="'Billing frequency for ' + r.branchName" [value]="r.frequency" (change)="setFrequency(r, $any($event.target).value)">
-                  @for (f of frequencies; track f.value) { <option [value]="f.value" [selected]="f.value === r.frequency">{{ f.label }}</option> }
-                </select></td>
+                <td><app-select-value class="sched__sel" [ariaLabel]="'Billing frequency for ' + r.branchName" [value]="r.frequency"
+                  [options]="frequencies" (valueChange)="setFrequency(r, $any($event))" /></td>
                 <td>{{ r.lastBilledTo ?? '—' }}</td>
                 <td>{{ r.unbilledEarnings }}</td>
                 <td>@if (r.due) { <strong>{{ r.dueFrom }} → {{ r.dueTo }}</strong> } @else { <span class="text-caption">Nothing due</span> }</td>
@@ -99,7 +99,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
     .sched { width:100%; border-collapse:collapse; }
     .sched th, .sched td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--border, #e5e7eb); }
     .sched__bar { display:flex; justify-content:flex-end; margin-bottom:12px; }
-    .sched__sel { font:inherit; padding:6px 8px; border-radius:8px; }
+    .sched__sel { display:block; min-width:170px; }
     .filters { display:grid; grid-template-columns:minmax(0,300px) minmax(0,200px); gap:16px; margin:16px 0; }
     @media (max-width:980px){ .gen { grid-template-columns:1fr 1fr; } }
   `]

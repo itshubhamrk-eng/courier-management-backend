@@ -49,11 +49,11 @@ describe('IncidentList', () => {
     const f = create();
     expect(list).toHaveBeenLastCalledWith({ page: 0, size: 20 });
     f.detectChanges();
-    const select = f.nativeElement.querySelector('#filter-status') as HTMLSelectElement;
-    const idx = Array.from(select.options).findIndex((o) => o.value === 'BANNED');
-    expect(idx).toBeGreaterThan(0);
-    select.selectedIndex = idx;
-    select.dispatchEvent(new Event('change'));
+    // The Status filter is the first app-select-value; picking sets its inner control.
+    const statusSel = f.debugElement.query((d) => d.name === 'app-select-value').componentInstance as unknown as
+      { options(): { value: string }[]; ctl: { setValue(v: string): void } };
+    expect(statusSel.options().some((o) => o.value === 'BANNED')).toBe(true);
+    statusSel.ctl.setValue('BANNED');
     expect(list).toHaveBeenLastCalledWith({ page: 0, size: 20, status: 'BANNED' });
   });
 

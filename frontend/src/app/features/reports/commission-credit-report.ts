@@ -1,3 +1,4 @@
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -25,7 +26,7 @@ type Filter = 'ALL' | 'CREDITED' | 'PENDING';
   selector: 'app-commission-credit-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, UiTable, UiButton],
+  imports: [DecimalPipe, DatePipe, UiTable, UiButton, UiSelectValue],
   template: `
     <div class="page">
       <header class="page__head">
@@ -35,13 +36,7 @@ type Filter = 'ALL' | 'CREDITED' | 'PENDING';
           <label class="month">Month
             <input type="month" [value]="month()" [max]="maxMonth" (change)="onMonth($any($event.target).value)" />
           </label>
-          <label class="month">Show
-            <select [value]="filter()" (change)="filter.set($any($event.target).value)">
-              <option value="ALL">All</option>
-              <option value="CREDITED">Credited</option>
-              <option value="PENDING">Pending</option>
-            </select>
-          </label>
+          <app-select-value class="month" label="Show" [value]="filter()" [options]="filterOptions" (valueChange)="filter.set($any($event))" />
           <app-button variant="stroked" icon="download" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
@@ -78,6 +73,7 @@ type Filter = 'ALL' | 'CREDITED' | 'PENDING';
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:flex-end; gap:10px; flex-wrap:wrap; }
+    app-select-value.month { min-width:170px; }
     .month { display:flex; flex-direction:column; gap:2px; font:500 15px var(--font-sans); color:var(--content-muted); }
     .month input, .month select { padding:7px 10px; border:1px solid var(--surface-border); border-radius:var(--r-field);
       background:var(--surface); color:var(--content-fg); font:500 17px var(--font-sans); }
@@ -110,6 +106,9 @@ export class CommissionCreditReport implements OnInit {
   protected readonly month = signal(currentMonth());
   protected readonly label = computed(() => monthLabel(this.month()));
   protected readonly filter = signal<Filter>('ALL');
+  protected readonly filterOptions: SelectOption[] = [
+    { value: 'ALL', label: 'All' }, { value: 'CREDITED', label: 'Credited' }, { value: 'PENDING', label: 'Pending' }
+  ];
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly loading = signal(true);
   protected readonly rows = signal<CommissionLedgerRow[]>([]);

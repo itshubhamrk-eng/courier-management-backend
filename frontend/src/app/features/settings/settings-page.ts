@@ -1,3 +1,5 @@
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { UiSelectValue } from '@shared/components/ui-select/ui-select-value';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
@@ -72,7 +74,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
   selector: 'app-settings-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiCard, UiLoader],
+  imports: [MatIconModule, UiCard, UiLoader, UiSelectValue],
   template: `
     <div class="page">
       <header><h1 class="text-h1">Company Settings</h1><p class="text-caption">Configure how the platform behaves for your company.</p></header>
@@ -227,28 +229,19 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </div>
                 </div>
                 <div class="dcw">
-                  <label class="text-caption" for="round-off-select">Round Off (Shipment Booking's final amount)</label>
+                  <span class="text-caption">Round Off (Shipment Booking's final amount)</span>
                   <div class="dcw__row">
-                    <select id="round-off-select" class="dcw__i" [value]="roundOffRuleInput()"
-                            (change)="onRoundOffInput($event)">
-                      <option value="NONE">No rounding</option>
-                      <option value="NEAREST_ONE">Nearest 1</option>
-                      <option value="NEAREST_FIVE">Nearest 5</option>
-                      <option value="NEAREST_TEN">Nearest 10</option>
-                    </select>
+                    <app-select-value class="dcw__sel" ariaLabel="Round Off" [value]="roundOffRuleInput()" [options]="roundOffOptions"
+                      (valueChange)="roundOffRuleInput.set($event)" />
                     <button type="button" class="dcw__save" [disabled]="savingRoundOff()"
                             (click)="saveRoundOff()">{{ savingRoundOff() ? 'Saving…' : 'Save' }}</button>
                   </div>
                 </div>
                 <div class="dcw">
-                  <label class="text-caption" for="commission-trigger-select">Credit booking-branch commission to wallet</label>
+                  <span class="text-caption">Credit booking-branch commission to wallet</span>
                   <div class="dcw__row">
-                    <select id="commission-trigger-select" class="dcw__i" [value]="commissionTriggerInput()"
-                            (change)="commissionTriggerInput.set($any($event.target).value)">
-                      <option value="HUB_IN_SCAN">On first in-scan at a hub (or delivery branch)</option>
-                      <option value="DELIVERY_BRANCH_IN_SCAN">On in-scan at the delivery branch</option>
-                      <option value="DELIVERED">On delivery</option>
-                    </select>
+                    <app-select-value class="dcw__sel" ariaLabel="Commission credit trigger" [value]="commissionTriggerInput()"
+                      [options]="commissionTriggerOptions" (valueChange)="commissionTriggerInput.set($event)" />
                     <button type="button" class="dcw__save" [disabled]="savingCommissionTrigger()"
                             (click)="saveCommissionTrigger()">{{ savingCommissionTrigger() ? 'Saving…' : 'Save' }}</button>
                   </div>
@@ -281,7 +274,8 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
     .kv__v{font:600 16px var(--font-sans);color:var(--content-fg);text-align:right}
     .edit{border:1px solid var(--surface-border);background:var(--surface);border-radius:8px;width:32px;height:32px;display:grid;place-items:center;cursor:pointer;color:var(--content-muted)}
     .dcw{margin-top:12px;padding-top:12px;border-top:1px solid var(--surface-border);display:flex;flex-direction:column;gap:6px}
-    .dcw__row{display:flex;gap:8px;flex-wrap:wrap}
+    .dcw__row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .dcw__sel{flex:1;min-width:220px}
     .dcw__i{flex:1;min-width:0;max-width:100%;height:36px;padding:0 10px;background:var(--surface);border:1px solid var(--surface-border);border-radius:8px;font:400 16px var(--font-sans);color:var(--content-fg)}
     .dcw__i:focus{outline:0;border-color:var(--brand-500)}
     .dcw__save{height:36px;padding:0 14px;border:0;border-radius:8px;background:var(--brand-600);color:#fff;font:600 16px var(--font-sans);cursor:pointer}
@@ -616,9 +610,15 @@ export class SettingsPage implements OnInit {
     });
   }
 
-  onRoundOffInput(e: Event): void {
-    this.roundOffRuleInput.set((e.target as HTMLSelectElement).value);
-  }
+  protected readonly roundOffOptions: SelectOption[] = [
+    { value: 'NONE', label: 'No rounding' }, { value: 'NEAREST_ONE', label: 'Nearest 1' },
+    { value: 'NEAREST_FIVE', label: 'Nearest 5' }, { value: 'NEAREST_TEN', label: 'Nearest 10' }
+  ];
+  protected readonly commissionTriggerOptions: SelectOption[] = [
+    { value: 'HUB_IN_SCAN', label: 'On first in-scan at a hub (or delivery branch)' },
+    { value: 'DELIVERY_BRANCH_IN_SCAN', label: 'On in-scan at the delivery branch' },
+    { value: 'DELIVERED', label: 'On delivery' }
+  ];
 
   saveRoundOff(): void {
     this.savingRoundOff.set(true);
