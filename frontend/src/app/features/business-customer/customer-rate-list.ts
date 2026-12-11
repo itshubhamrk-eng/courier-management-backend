@@ -11,6 +11,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPage } from '@shared/utils/client-page.util';
 import { BusinessCustomerService } from './business-customer.service';
 import { CopyRatesDialog } from './copy-rates-dialog';
 
@@ -25,7 +27,7 @@ interface RateRow { zone: PricingZone; rate?: CustomerRate; }
   selector: 'app-customer-rate-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiSelect, UiTable, StatusBadge],
+  imports: [ReactiveFormsModule, UiButton, UiSelect, UiTable, StatusBadge, UiPagination],
   template: `
     <div class="page">
       <header class="page__head">
@@ -40,7 +42,7 @@ interface RateRow { zone: PricingZone; rate?: CustomerRate; }
         <app-select [control]="customerCtl" label="Customer" [options]="customerOpts()" [allowEmpty]="true" emptyLabel="All customers" placeholder="All customers" />
       </div>
 
-      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
+      <app-table [columns]="columns" [rows]="pageRows().content" [loading]="loading()" [startIndex]="pageIndex() * pageSize"
                  emptyTitle="No pricing zones" emptyHint="Create a pricing zone first, then set its rates here."
                  rowLink (rowClick)="open($event)">
         <ng-template #row let-r>
@@ -58,6 +60,9 @@ interface RateRow { zone: PricingZone; rate?: CustomerRate; }
           </td>
         </ng-template>
       </app-table>
+      @if (!loading() && rows().length) {
+        <app-pagination [page]="pageRows()" (pageChange)="pageIndex.set($event)" />
+      }
     </div>
   `,
   styles: [`
@@ -77,6 +82,11 @@ export class CustomerRateList implements OnInit {
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly rows = signal<RateRow[]>([]);
   protected readonly loading = signal(true);
+
+  /** The zones and rates come back whole (one call each), so paging is done here, 20 a page. */
+  protected readonly pageSize = 20;
+  protected readonly pageIndex = signal(0);
+  protected readonly pageRows = computed(() => clientPage(this.rows(), this.pageIndex(), this.pageSize));
   protected readonly canWrite = computed(() => this.perms.canAccess({ roles: [AppRole.COMPANY_ADMIN], permissions: ['CUSTOMER_RATE_UPDATE'] }));
 
   /** Mirrors the backend: a copy creates zones and saves/deactivates rates, so all three grants are needed. */
@@ -97,7 +107,7 @@ export class CustomerRateList implements OnInit {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Rate' }]);
     this.service.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    this.customerCtl.valueChanges.subscribe(() => this.load());
+    this.customerCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
     this.load();
   }
 

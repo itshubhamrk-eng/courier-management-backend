@@ -206,12 +206,6 @@ export class MasterDataService {
     return this.branchDirectory().pipe(map((list) => list.map((b) => branchOption(b))));
   }
 
-  /** Every active branch including vendors (labelled "— Vendor") — for pickers where a vendor
-   *  is a valid choice, e.g. District Level Freight rows a vendor's customers pay. */
-  branchOptionsWithVendors(): Observable<MasterOption[]> {
-    return this.branchDirectory().pipe(map((list) => list.map((b) => branchOption(b, true))));
-  }
-
   private serviceTypeDirectory$: Observable<ServiceType[]> | null = null;
 
   /** Raw Service Type rows, `deliveryDays` included — Shipment Booking's expected-delivery

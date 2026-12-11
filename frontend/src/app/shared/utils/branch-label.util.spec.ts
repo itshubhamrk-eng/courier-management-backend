@@ -1,6 +1,8 @@
 import { branchLabel, branchOption, isVendorBranch } from './branch-label.util';
 
 describe('branch-label.util', () => {
+  const cp = { id: 'c1', branchName: 'Bhosari', branchCode: 'CP-BHOSARI', branchType: 'CP' };
+  const hub = { id: 'h1', branchName: 'Pune Hub', branchCode: 'HUB-PUNE', branchType: 'HUB' };
   const branch = { id: 'b1', branchName: 'Pune Main', branchCode: 'PUNE_MAIN', branchType: 'BRANCH' };
   const vendor = { id: 'v1', branchName: 'Fast Couriers', branchCode: 'V-FAST', branchType: 'PICKUP_DELIVERY_PARTNER' };
 
@@ -14,13 +16,11 @@ describe('branch-label.util', () => {
     expect(isVendorBranch(branch)).toBe(false);
   });
 
-  it('hides vendors in an ordinary branch picker but keeps their label', () => {
-    expect(branchOption(branch)).toEqual({ value: 'b1', label: 'Pune Main (PUNE_MAIN)' });
+  it('offers only CP and Hub in a branch picker; others keep their label but are hidden', () => {
+    expect(branchOption(cp)).toEqual({ value: 'c1', label: 'Bhosari (CP-BHOSARI)' });
+    expect(branchOption(hub)).toEqual({ value: 'h1', label: 'Pune Hub (HUB-PUNE)' });
+    expect(branchOption(branch)).toEqual({ value: 'b1', label: 'Pune Main (PUNE_MAIN)', hidden: true });
     expect(branchOption(vendor)).toEqual({ value: 'v1', label: 'Fast Couriers (V-FAST)', hidden: true });
   });
 
-  it('offers vendors, labelled, where a vendor is a valid choice', () => {
-    expect(branchOption(vendor, true)).toEqual({ value: 'v1', label: 'Fast Couriers (V-FAST) — Vendor' });
-    expect(branchOption(branch, true)).toEqual({ value: 'b1', label: 'Pune Main (PUNE_MAIN)' });
-  });
 });

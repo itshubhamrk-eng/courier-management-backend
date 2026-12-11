@@ -37,7 +37,7 @@ export class WalletBranchPicker implements OnInit {
 
   ngOnInit(): void {
     this.masters.branchDirectory().subscribe((list) => this.options.set(list
-      .map((b) => branchOption(b, true))
+      .map((b) => branchOption(b))
       .sort((a, b) => a.label.localeCompare(b.label))));
     // The control holds typed text until an option is picked; only a real branch (or clearing) counts.
     this.control.valueChanges.subscribe((id) => {

@@ -164,7 +164,7 @@ import { ALL_ROWS } from '@core/models/page.model';
           @for (m of visibleManifests(); track m.id) {
             <app-manifest-card [manifest]="m" [branchNames]="branchNames()"
               [showInScanAction]="true" [inScanLoading]="receivingId() === m.id"
-              (inScan)="receiveManifest($event)" />
+              (inScan)="receiveManifest($event)" (pendingLoaded)="onPendingLoaded($event)" />
           }
         }
       }
@@ -224,8 +224,17 @@ export class InScan implements OnInit {
   readonly pendingManifests = signal<Manifest[]>([]);
   /** A hub's in-scan releases each shipment from its manifest as it is received (it goes on to its next leg),
    *  so a manifest left with no shipments is fully received — not shown as a blank Manifest Finalization/manifest. */
-  readonly visibleManifests = computed(() =>
-    this.atHub() ? this.pendingManifests().filter((m) => m.shipmentCount > 0) : this.pendingManifests());
+  /** A branch's (or vendor's) in-scan keeps the shipments on the manifest, which stays DISPATCHED
+   *  (nothing closes it), so a manifest whose shipments are all received is told apart by its
+   *  cards reporting no shipment left to receive — and is not shown as pending any more. */
+  private readonly fullyReceived = signal<Set<string>>(new Set());
+  readonly visibleManifests = computed(() => {
+    const done = this.fullyReceived();
+    return this.pendingManifests().filter((m) => !done.has(m.id) && (!this.atHub() || m.shipmentCount > 0));
+  });
+  protected onPendingLoaded(e: { manifestId: string; pending: number }): void {
+    if (e.pending === 0) this.fullyReceived.update((s) => new Set(s).add(e.manifestId));
+  }
   readonly loadingManifests = signal(true);
   readonly branchNames = signal<Map<string, string>>(new Map());
   /** Set only while that manifest's shipment list is being fetched for the checklist. */
@@ -343,7 +352,7 @@ export class InScan implements OnInit {
     this.receivingId.set(m.id);
     this.manifestService.shipments(m.id).subscribe({
       next: (shipments) => {
-        const pending = shipments.filter((s) => s.status !== 'IN_SCAN');
+        const pending = shipments.filter((s) => s.status === 'DISPATCHED');
         this.receivingManifestShipments.set(pending);
         this.selectedTrackingNumbers.set(new Set(pending.map((s) => s.trackingNumber)));
         this.receivingManifest.set(m);

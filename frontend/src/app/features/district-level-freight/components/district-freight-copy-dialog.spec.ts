@@ -20,7 +20,7 @@ describe('DistrictFreightCopyDialog', () => {
         provideNoopAnimations(),
         { provide: MatDialogRef, useValue: { close: vi.fn() } },
         { provide: DistrictLevelFreightService, useValue: { copy } },
-        { provide: MasterDataService, useValue: { branchOptionsWithVendors: () => of([
+        { provide: MasterDataService, useValue: { options: () => of([
           { value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]) } }
       ]
     });

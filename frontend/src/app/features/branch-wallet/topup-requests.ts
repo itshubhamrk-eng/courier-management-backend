@@ -16,7 +16,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { BranchWalletService } from './branch-wallet.service';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchOption } from '@shared/utils/branch-label.util';
 
 const ADMINS = [AppRole.COMPANY_ADMIN];
 
@@ -142,7 +142,7 @@ export class TopupRequests implements OnInit {
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' }, { label: 'Top-up Requests' }]);
     if (this.isAdmin()) {
       this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
-        next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
+        next: (p) => this.branchOptions.set(p.content.map((b) => branchOption(b))),
         error: () => this.branchOptions.set([])
       });
       this.branchControl.valueChanges.subscribe((v) => {

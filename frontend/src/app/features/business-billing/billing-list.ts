@@ -16,6 +16,8 @@ import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPage } from '@shared/utils/client-page.util';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { BusinessBillingService } from './business-billing.service';
 import { localIsoDate } from '@shared/utils/date.util';
@@ -33,7 +35,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
   selector: 'app-billing-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge, RouterLink],
+  imports: [ReactiveFormsModule, DecimalPipe, DatePipe, UiButton, UiCard, UiInput, UiSearch, UiSelect, UiAutocomplete, StatusBadge, RouterLink, UiPagination],
   template: `
     <div class="page">
       <header class="page__head">
@@ -84,7 +86,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
             <thead><tr><th>Invoice</th><th>Customer</th><th>Period</th><th class="n">Bookings</th><th class="n">Total</th>
               <th class="n">Received</th><th class="n">Balance</th><th>Approval</th><th>Payment</th></tr></thead>
             <tbody>
-              @for (r of rows(); track r.id) {
+              @for (r of pageRows().content; track r.id) {
                 <tr>
                   <td><a class="link" [routerLink]="['/business-customer/billing', r.id]"><strong>{{ r.invoiceNumber }}</strong></a><div class="sub">{{ r.invoiceDate | date: 'mediumDate' }} · {{ r.source === 'AUTO' ? 'Auto' : 'Manual' }}</div></td>
                   <td>{{ r.customerName || '—' }}</td>
@@ -99,6 +101,7 @@ const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as Invoi
               }
             </tbody>
           </table></div>
+          <app-pagination [page]="pageRows()" (pageChange)="pageIndex.set($event)" />
         }
       </app-card>
     </div>
@@ -131,6 +134,9 @@ export class BillingList implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly rows = signal<InvoiceSummary[]>([]);
+  /** Invoices come back whole (totals above are over all of them); the table pages them, 20 a page. */
+  protected readonly pageIndex = signal(0);
+  protected readonly pageRows = computed(() => clientPage(this.rows(), this.pageIndex(), 20));
   protected readonly loading = signal(true);
   protected readonly running = signal(false);
   protected readonly generating = signal(false);
@@ -161,7 +167,7 @@ export class BillingList implements OnInit {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Billing' }]);
     this.customers.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    [this.customerFilter, this.statusFilter, this.approvalFilter, this.fromFilter, this.toFilter].forEach((c) => c.valueChanges.subscribe(() => this.load()));
+    [this.customerFilter, this.statusFilter, this.approvalFilter, this.fromFilter, this.toFilter].forEach((c) => c.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); }));
     this.genCustomer.valueChanges.subscribe((raw) => {
       const id = this.customerOpts().some((o) => o.value === raw) ? raw : '';
       this.genCustomerId.set(id);
@@ -186,7 +192,7 @@ export class BillingList implements OnInit {
     this.billing.unbilled(id, this.genDate.value || undefined).subscribe({ next: (u) => this.unbilled.set(u), error: () => this.unbilled.set(null) });
   }
 
-  protected onSearch(t: string): void { this.search = t; this.load(); }
+  protected onSearch(t: string): void { this.search = t; this.pageIndex.set(0); this.load(); }
   protected approvalLabel(s: ApprovalStatus): string { return APPROVAL_LABELS[s]; }
   protected label(s: InvoiceStatus): string { return INVOICE_STATUS_LABELS[s]; }
   protected open(r: InvoiceSummary): void { this.router.navigate(['/business-customer/billing', r.id]); }

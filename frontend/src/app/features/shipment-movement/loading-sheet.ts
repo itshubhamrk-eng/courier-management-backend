@@ -233,7 +233,9 @@ export class LoadingSheet implements OnInit {
    *  own data: nothing has decided a branch for these shipments yet, so any branch is a
    *  valid destination. */
   protected readonly assignableBranchOptions = computed<SelectOption[]>(() =>
-    this.allBranchOptions().filter((o) => o.value !== this.myBranchId && (!this.isCp() || this.cpIds().has(o.value))));
+    this.allBranchOptions().filter((o) => o.value !== this.myBranchId
+      // Only CP / Hub destinations are offered (BRANCH offices and vendors are not).
+      && (this.cpIds().has(o.value) || (!this.isCp() && this.hubIds().has(o.value)))));
 
   /** Send-to-Branch mode: city filter first, then only that city's branches. */
   readonly cityControl = new FormControl<string | null>(null);

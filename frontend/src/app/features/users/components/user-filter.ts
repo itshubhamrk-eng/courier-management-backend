@@ -1,3 +1,4 @@
+import { isPickableBranch } from '@shared/utils/branch-label.util';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { UiInput } from '@shared/components/ui-input/ui-input';
@@ -63,7 +64,7 @@ export class UserFilter {
   protected readonly roleOptions = computed<SelectOption[]>(() =>
     this.roles().map((r) => ({ value: r.roleCode, label: r.roleName })));
   protected readonly branchOptions = computed<SelectOption[]>(() =>
-    this.branches().map((b) => ({ value: b.id, label: b.label })));
+    this.branches().map((b) => ({ value: b.id, label: b.label, hidden: !isPickableBranch(b) })));
   protected readonly hubOptions = computed<SelectOption[]>(() =>
     this.hubs().map((h) => ({ value: h.id, label: h.label })));
 

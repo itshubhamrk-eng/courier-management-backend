@@ -130,7 +130,7 @@ describe('MasterDataService', () => {
     const request = http.expectOne((r) => r.url === `${base}/branches/directory`);
     request.flush({
       success: true,
-      data: { ...page([]), content: [{ id: 'b-1', branchCode: 'PUNE', branchName: 'Pune Main', status: 'ACTIVE' }] }
+      data: { ...page([]), content: [{ id: 'b-1', branchCode: 'PUNE', branchName: 'Pune Main', branchType: 'HUB', status: 'ACTIVE' }] }
     });
 
     expect(options).toEqual([{ value: 'b-1', label: 'Pune Main (PUNE)' }]);

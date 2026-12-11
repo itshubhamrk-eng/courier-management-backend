@@ -150,7 +150,7 @@ export class BranchPincodeMapping implements OnInit {
     this.breadcrumb.set([{ label: 'Masters' }, { label: 'Pincode Branch Mapping' }]);
     this.masterData.branchDirectory().subscribe({
       next: (list) =>
-        this.branchOptions.set(list.map((b) => branchOption(b, true))),
+        this.branchOptions.set(list.map((b) => branchOption(b))),
       error: () => {}
     });
     this.branchControl.valueChanges.subscribe((id) => {

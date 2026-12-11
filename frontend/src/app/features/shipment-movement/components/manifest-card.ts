@@ -139,6 +139,8 @@ export class ManifestCard implements OnInit {
   readonly removed = output<Manifest>();
   readonly print = output<Manifest>();
   readonly printHistory = output<Manifest>();
+  /** Once the shipments are loaded: how many still await receipt (In Scan hides cards at 0). */
+  readonly pendingLoaded = output<{ manifestId: string; pending: number }>();
 
   readonly shipments = signal<Shipment[]>([]);
   readonly loading = signal(true);
@@ -154,12 +156,17 @@ export class ManifestCard implements OnInit {
   protected readonly totalWeight = computed(() =>
     this.shipments().reduce((sum, s) => sum + (s.chargeableWeight ?? 0), 0));
   protected readonly totalParcels = computed(() => this.shipments().length);
+  /** Shipments still awaiting receipt. Only DISPATCHED can be in-scanned (DISPATCHED -> IN_SCAN);
+   *  one already received and since moved on (DRS, DELIVERED…) is not pending again. */
   protected readonly pendingCount = computed(() =>
-    this.shipments().filter((s) => s.status !== 'IN_SCAN').length);
+    this.shipments().filter((s) => s.status === 'DISPATCHED').length);
 
   ngOnInit(): void {
     this.manifestService.shipments(this.manifest().id).subscribe({
-      next: (s) => { this.shipments.set(s); this.loading.set(false); },
+      next: (s) => {
+        this.shipments.set(s); this.loading.set(false);
+        this.pendingLoaded.emit({ manifestId: this.manifest().id, pending: this.pendingCount() });
+      },
       error: () => { this.shipments.set([]); this.loading.set(false); }
     });
   }

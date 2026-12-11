@@ -1,3 +1,4 @@
+import { isPickableBranch } from '@shared/utils/branch-label.util';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormControl } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -45,7 +46,7 @@ export class AssignBranchDialog {
 
   readonly picker = new FormControl<string | null>(this.data.currentId);
   readonly busy = signal(false);
-  readonly options = computed<SelectOption[]>(() => this.data.options.map((b) => ({ value: b.id, label: b.hint ? `${b.label} · ${b.hint}` : b.label })));
+  readonly options = computed<SelectOption[]>(() => this.data.options.map((b) => ({ value: b.id, label: b.hint ? `${b.label} · ${b.hint}` : b.label, hidden: !isPickableBranch(b) })));
 
   save(): void {
     if (this.busy()) return;

@@ -22,7 +22,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, PICKABLE_BRANCH_TYPES } from '@shared/utils/branch-label.util';
 import { HubOperationsService } from './hub-operations.service';
 
 /** Hub Manifest Creation, laid out like Generate DRS: the hub's stock with a scan box on the left,
@@ -236,7 +236,8 @@ export class HubManifest implements OnInit {
   readonly isHub = computed(() => this.branches().some((b) => b.id === this.hubId() && b.type === 'HUB'));
   private readonly others = computed(() => this.branches().filter((b) => b.id !== this.hubId()));
   readonly branchOptions = computed<SelectOption[]>(() =>
-    this.others().filter((b) => b.type !== 'PICKUP_DELIVERY_PARTNER').map((b) => ({ value: b.id, label: b.label })));
+    // Only CP / Hub destinations are offered (BRANCH offices and vendors are not).
+    this.others().filter((b) => PICKABLE_BRANCH_TYPES.includes(b.type)).map((b) => ({ value: b.id, label: b.label })));
   readonly vendorOptions = computed<SelectOption[]>(() =>
     this.others().filter((b) => b.type === 'PICKUP_DELIVERY_PARTNER').map((b) => ({ value: b.id, label: b.label })));
 

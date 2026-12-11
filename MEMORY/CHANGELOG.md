@@ -6,6 +6,26 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Manifest In Scan: fully received manifests leave Pending Manifests
+
+- Found in a local end-to-end vendor run (Pune Hub booking -> manifest to vendor -> out-scan/dispatch -> vendor in-scan -> DRS -> deliver): a branch's / vendor's in-scan keeps shipments on the manifest and nothing closes it (stays DISPATCHED), so a fully received manifest stayed under Pending Manifests, and once its shipments moved on (DRS / DELIVERED) the card counted them as pending again and offered "In Scan (1)".
+- `manifest-card.ts`: pending = shipments still `DISPATCHED` (the only status that can be in-scanned), not "anything but IN_SCAN"; new `pendingLoaded` output reports the count once loaded. `in-scan.ts` hides cards reporting 0, and its receive checklist also lists only `DISPATCHED` shipments. Frontend only. New `components/manifest-card.spec.ts`.
+- Verified locally as the vendor: MFT-261211-8977 (received, delivered) no longer listed; MFT-261209-2220 (still dispatched) shows "In Scan (1)".
+- Flow notes from the same run: vendor delivery requires a POD photo (backend-enforced); photo upload needs S3 (`AWS_S3_ENABLED`, bucket) — off locally; vendor wallet debited the TO_PAY amount at in-scan; vendor earning waits for POD approval and a vendor rate card.
+
+## 2026-12-11 - Branch dropdowns offer only CP and Hub (no vendors, no BRANCH offices)
+
+- `branch-label.util.ts`: new `PICKABLE_BRANCH_TYPES` (`CP`, `HUB`) + `isPickableBranch`. `branchOption(b)` returns every other type (BRANCH offices, vendors) as `hidden`: not offered, but still labelled when a record already points at one. The vendor-including variant is gone: `branchOption(b, true)` and `MasterDataService.branchOptionsWithVendors()` removed.
+- Applied to every branch picker: everything built on `branchOption` / `MasterDataService.options('branches')`, District Level Freight (list, create, edit, copy, import — previously offered vendors), branch-pincode mapping, the "act as branch" picker on booking / hub / movement screens, Hub Manifest destination, Manifest Creation assign-branch (CP + Hub; a CP still only CPs), Branch Wallet dashboard / wallet picker / top-up requests, Bus Depot form. Vendors keep their own vendor pickers (Manifest Creation "Send to Vendor", Hub Manifest vendor, DRS vendor, Vendor Management screens).
+- Audit of every branch dropdown / autocomplete: Users screens (user form Branch, user list filter Branch, Assign Branch dialog) built their own lists and now follow the same rule (`isPickableBranch`). Left as is on purpose: MSRTC Create Manifest From/To Branch and Manifest Creation "By Delivery Branch" — they list only branches that already have waiting shipments, so hiding one would hide real work. Hub pickers (user Hub, Manifest Creation Hub) list hubs only; vendor pickers stay vendor-only.
+- Frontend only. Verified locally: Consignment Booking, Branch Wallet, New District Level Freight and New User Branch pickers list only Pune Hub (local DB has no CP). Specs: `branch-label.util.spec.ts`, fixture in `master-data.service.spec.ts`, district-freight copy/import dialog mocks.
+
+## 2026-12-11 - TBB Customer Rate, Pricing Zone and Billing lists paginated
+
+- Customer Rates (`customer-rate-list.ts`), Pricing Zones (`pricing-zone-list.ts`) and TBB Customer Billing (`billing-list.ts`) load their lists whole (one unpaged call each), so they are now paged on screen, 20 a page, with the usual pager. Filters / search go back to page 1; reloads after an action keep the page. Billing's Invoiced / Received / Outstanding totals still cover every invoice. Frontend only.
+- New `shared/utils/client-page.util.ts` (`clientPage(all, index, size)` builds the `Page<T>` app-pagination expects) + spec.
+- Verified locally: 245 zones = 13 pages on both Rate and Pricing Zone; page 2 starts at #21. Billing has no local invoices to show the pager.
+
 ## 2026-12-11 - Consignment Booking lists Docket / Mathadi / Packaging charges separately
 
 - Backend: freight calculation (`FreightCalculationResult` / `FreightCalculationResponse`) gains `customerCharges` = the TBB customer's zone extras line by line (docket, mathadi, pack, fuel surcharge, FOV); null when District Level Freight priced the booking. `customerExtraCharges` (their sum) unchanged. Test added in `FreightCalculationServiceImplTest`.

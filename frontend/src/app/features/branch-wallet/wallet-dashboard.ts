@@ -28,7 +28,7 @@ import { DebitDialog } from './components/debit-dialog';
 import { RequestTopupDialog } from './components/request-topup-dialog';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchOption } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { ALL_ROWS } from '@core/models/page.model';
 
@@ -221,7 +221,7 @@ export class WalletDashboard implements OnInit {
 
   private loadBranches(): void {
     this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
-      next: (p) => this.branchOptions.set(p.content.map((b) => ({ value: b.id, label: `${branchLabel(b)}` }))),
+      next: (p) => this.branchOptions.set(p.content.map((b) => branchOption(b))),
       error: () => this.branchOptions.set([])
     });
   }

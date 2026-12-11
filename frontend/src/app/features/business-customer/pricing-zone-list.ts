@@ -13,6 +13,8 @@ import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiTable, TableColumn } from '@shared/components/ui-table/ui-table';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { clientPage } from '@shared/utils/client-page.util';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BusinessCustomerService } from './business-customer.service';
 
@@ -26,7 +28,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
   selector: 'app-pricing-zone-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiButton, UiSearch, UiSelect, UiTable, StatusBadge, MatMenuModule, MatIconModule],
+  imports: [ReactiveFormsModule, UiButton, UiSearch, UiSelect, UiTable, StatusBadge, MatMenuModule, MatIconModule, UiPagination],
   template: `
     <div class="page">
       <header class="page__head">
@@ -43,7 +45,7 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
         <app-select [control]="statusCtl" label="Status" [options]="statusOpts" [allowEmpty]="true" emptyLabel="All" placeholder="All" />
       </div>
 
-      <app-table [columns]="columns" [rows]="zones()" [loading]="loading()"
+      <app-table [columns]="columns" [rows]="pageZones().content" [loading]="loading()" [startIndex]="pageZones().page * pageSize"
                  emptyTitle="No pricing zones" emptyHint="Create a zone for a TBB customer to start pricing by destination."
                  rowLink (rowClick)="open($event)">
         <ng-template #row let-z>
@@ -71,6 +73,9 @@ const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { val
           </td>
         </ng-template>
       </app-table>
+      @if (!loading() && zones().length) {
+        <app-pagination [page]="pageZones()" (pageChange)="pageIndex.set($event)" />
+      }
     </div>
   `,
   styles: [`
@@ -98,6 +103,11 @@ export class PricingZoneList implements OnInit {
   protected readonly loading = signal(true);
   private search = '';
 
+  /** The zones come back whole (one call), so paging is done here, 20 a page. */
+  protected readonly pageSize = 20;
+  protected readonly pageIndex = signal(0);
+  protected readonly pageZones = computed(() => clientPage(this.zones(), this.pageIndex(), this.pageSize));
+
   protected readonly columns: TableColumn<PricingZone>[] = [
     { key: 'zoneName', header: 'Zone' },
     { key: 'customerName', header: 'Customer' },
@@ -115,8 +125,8 @@ export class PricingZoneList implements OnInit {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Pricing Zone' }]);
     this.service.businessCustomers().subscribe((p) =>
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
-    this.customerCtl.valueChanges.subscribe(() => this.load());
-    this.statusCtl.valueChanges.subscribe(() => this.load());
+    this.customerCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
+    this.statusCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
     this.load();
   }
 
@@ -132,7 +142,7 @@ export class PricingZoneList implements OnInit {
     });
   }
 
-  onSearch(t: string): void { this.search = t; this.load(); }
+  onSearch(t: string): void { this.search = t; this.pageIndex.set(0); this.load(); }
   create(): void { this.router.navigate(['/business-customer/pricing-zones/new']); }
   open(z: PricingZone): void { this.router.navigate(['/business-customer/pricing-zones', z.id]); }
   openRate(z: PricingZone): void { this.router.navigate(['/business-customer/rates', z.id]); }

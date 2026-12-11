@@ -1,3 +1,4 @@
+import { isPickableBranch } from '@shared/utils/branch-label.util';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -200,7 +201,8 @@ export class UserForm {
       .map((r) => ({ value: r.id, label: `${r.roleName} (${r.roleCode})` }));
   });
   protected readonly branchOptions = computed<SelectOption[]>(() =>
-    this.branches().map((b) => ({ value: b.id, label: b.hint ? `${b.label} · ${b.hint}` : b.label })));
+    // Only CP / Hub are offered; any other branch shows only when it is already the user's.
+    this.branches().map((b) => ({ value: b.id, label: b.hint ? `${b.label} · ${b.hint}` : b.label, hidden: !isPickableBranch(b) })));
   protected readonly hubOptions = computed<SelectOption[]>(() =>
     this.hubs().map((h) => ({ value: h.id, label: h.hint ? `${h.label} · ${h.hint}` : h.label })));
   protected readonly managerOptions = computed<SelectOption[]>(() =>
