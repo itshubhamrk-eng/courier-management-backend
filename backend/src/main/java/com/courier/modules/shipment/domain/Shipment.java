@@ -271,6 +271,18 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "remarks", length = 500)
     private String remarks;
 
+    /** The consignor's invoice number, typed at booking (Invoice &amp; Instructions). */
+    @Column(name = "invoice_number", length = 50)
+    private String invoiceNumber;
+
+    /** DOD note — free text typed at booking, as on the old Consignment screen. */
+    @Column(name = "dod_text", length = 500)
+    private String dodText;
+
+    /** COD note — free text typed at booking, as on the old Consignment screen. */
+    @Column(name = "cod_text", length = 500)
+    private String codText;
+
     /** Optional at booking time — when true, {@link #appointmentDate}/{@link
      *  #appointmentTimeSlot} must be set and the operator may charge an Appointment
      *  Delivery Charge ({@code ShipmentCharge.appointmentDeliveryCharge}, deliberately

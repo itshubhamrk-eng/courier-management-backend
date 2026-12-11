@@ -6,6 +6,30 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Charges Summary matches the old Consignment screen
+
+- **DOD/COD Ch.** (new): typed at booking with no GST, added straight into the Grand Total. Saved as `shipment_charges.dod_cod_charge` (migration V174).
+  - `CreateShipmentRequest.dodCodCharge` sends it, and it is returned on `ShipmentChargeResponse`.
+  - An edit or recalculation keeps the stored figure.
+- **Docket / Mathadi / Packaging:** typeable for a booking not priced by a TBB customer's zone (walk-in). The typed amounts ride as Other Charges, taxed with GST, the same way a TBB zone's lines already do.
+  - For a TBB customer they stay read-only from the rate card, and anything typed for a walk-in is dropped when a customer's zone takes over.
+- **Rows after the charges:** a **Total Charges** row (every charge before FOV and GST), then **FOV** and **GST Tax**, both always shown even at 0.00.
+  - A TBB customer's FOV % now shows on the FOV row instead of as an extra line.
+- `app-charge-summary` gets `extraLinesEditable`, `oldScreenLayout`, `extraLineChange`, `dodCodChargeChange` and `dodCodCharge`. Other screens are unchanged.
+- Checked in the browser, walk-in, Pune Hub to 440001, 15 kg at Rate/KG 10:
+  - Freight 150, Docket 20, DOD/COD 30, Total Charges 200.
+  - GST Tax 30.60 (18% on 170, none on DOD/COD), Grand Total 230.
+
+## 2026-12-11 - Invoice No, DOD and COD on Consignment Booking
+
+- The "Invoice & Instructions" section now matches the old screen:
+  - **Invoice No** is always shown, next to Invoice Value. It is no longer hidden inside the E-Way Bill part.
+  - **DOD** and **COD** are free-text boxes beside Special Instructions.
+- **Invoice No** is now saved on the shipment itself (`shipments.invoice_number`). When an E-Way Bill is added, the same box also gives the E-Way Bill its invoice number. Removing the E-Way Bill on this screen keeps the Invoice No. The button now reads "+ Add E-Way Bill".
+- **DOD and COD** are saved as `shipments.dod_text` / `cod_text` (500 characters each).
+- Migration V173 adds the three columns. `CreateShipmentRequest` / `CreateShipmentCommand` take `invoiceNumber`, `dodText` and `codText` (the old command shape stays as an overload), and `ShipmentResponse` returns them.
+- Set at booking only: editing a shipment does not change them yet.
+
 ## 2026-12-11 - Operations Dashboard: one Manifest In-Scan column
 
 - "Manifest In-Scan at Hub (Next Manifest Due)" and "Manifest In-Scan (Ready for DRS)" are now one stage, **Manifest In-Scan** (`OperationsStage.IN_SCAN` counts READY_FOR_MANIFEST and IN_SCAN; the READY_FOR_MANIFEST stage is gone). One card on the Operations Dashboard, one column in the Branch Operations Report and the Excel export; each shipment's own Status column still tells hub (next manifest due) from delivery branch (ready for DRS).

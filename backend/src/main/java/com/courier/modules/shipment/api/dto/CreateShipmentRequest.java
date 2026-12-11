@@ -145,6 +145,11 @@ public record CreateShipmentRequest(
                 + "Freight is this rate x chargeable weight; no District Level Freight rate is needed. "
                 + "Ignored when businessCustomerId is given.")
         @DecimalMin(value = "0.0", inclusive = false, message = "must be greater than zero")
-        BigDecimal manualRatePerKg
+        BigDecimal manualRatePerKg,
+        @Schema(description = "The consignor's invoice number. Optional.") @Size(max = 50) String invoiceNumber,
+        @Schema(description = "DOD — free text. Optional.") @Size(max = 500) String dodText,
+        @Schema(description = "COD — free text. Optional.") @Size(max = 500) String codText,
+        @Schema(description = "DOD/COD Ch. typed at booking. Optional, GST-free.")
+        @DecimalMin(value = "0") BigDecimal dodCodCharge
 ) {
 }

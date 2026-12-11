@@ -63,7 +63,8 @@ public class ShipmentMapper {
                 r.appointmentDelivery(), r.appointmentDate(), r.appointmentTimeSlot(),
                 r.appointmentDeliveryCharge(), r.insuranceApplicable(),
                 r.deliveryType(), r.doorDeliveryCharge(), r.flowType(), r.deliveryBranchId(),
-                r.businessCustomerId(), r.manualRatePerKg());
+                r.businessCustomerId(), r.manualRatePerKg(),
+                r.invoiceNumber(), r.dodText(), r.codText(), r.dodCodCharge());
     }
 
     public UpdateShipmentCommand toCommand(UpdateShipmentRequest r) {
@@ -146,7 +147,8 @@ public class ShipmentMapper {
                 s.getInvoiceValue(), s.isEwayBillRequired(), toEwayBillInfo(ewayBill),
                 s.getCreatedBy(), createdByName(s), s.getCreatedAt(), s.getUpdatedBy(), s.getUpdatedAt(), s.getVersion(),
                 s.getFlowType() == null ? null : s.getFlowType().name(),
-                items.stream().map(this::toResponse).toList());
+                items.stream().map(this::toResponse).toList(),
+                s.getInvoiceNumber(), s.getDodText(), s.getCodText());
     }
 
     private String createdByName(Shipment s) {
@@ -250,7 +252,7 @@ public class ShipmentMapper {
                 c.charge().getNetAmount(),
                 c.charge().getMatchedRouteId(), c.matchedRouteCode(),
                 c.charge().getMatchedRateId(), c.matchedRateCode(),
-                c.charge().getAppliedFreightFactor());
+                c.charge().getAppliedFreightFactor(), c.charge().getDodCodCharge());
     }
 
     public com.courier.modules.shipment.api.dto.ShipmentPreviewResponse toResponse(ShipmentService.ShipmentPreview p) {

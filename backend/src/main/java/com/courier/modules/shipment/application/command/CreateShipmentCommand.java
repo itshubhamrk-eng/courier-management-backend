@@ -111,8 +111,37 @@ public record CreateShipmentCommand(
         FlowType flowType,
         UUID deliveryBranchId,
         UUID businessCustomerId,
-        BigDecimal manualRatePerKg
+        BigDecimal manualRatePerKg,
+        String invoiceNumber,
+        String dodText,
+        String codText,
+        BigDecimal dodCodCharge
 ) {
+    /** The shape before Invoice No / DOD / COD: none of them typed. */
+    public CreateShipmentCommand(
+            UUID bookingBranchId, String manualShipmentNumber, String pickupPincode, String deliveryPincode,
+            String senderName, String senderAddress, String senderContact,
+            String receiverName, String receiverAddress, String receiverContact,
+            UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType,
+            LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks,
+            BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride,
+            List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width,
+            BigDecimal height, Boolean crossing, List<UUID> crossingBranchIds, BigDecimal crossingCharge,
+            BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId,
+            BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate,
+            String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable,
+            DeliveryType deliveryType, BigDecimal doorDeliveryCharge, FlowType flowType, UUID deliveryBranchId,
+            UUID businessCustomerId, BigDecimal manualRatePerKg) {
+        this(bookingBranchId, manualShipmentNumber, pickupPincode, deliveryPincode, senderName, senderAddress,
+                senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId,
+                paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges,
+                odaCharge, freightFactorOverride, items, actualWeight, length, width, height, crossing,
+                crossingBranchIds, crossingCharge, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride,
+                appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge,
+                insuranceApplicable, deliveryType, doorDeliveryCharge, flowType, deliveryBranchId,
+                businessCustomerId, manualRatePerKg, null, null, null, null);
+    }
+
     /** The shape before Consignment Booking's manual rate: priced from the rate masters only. */
     public CreateShipmentCommand(
             UUID bookingBranchId, String manualShipmentNumber, String pickupPincode, String deliveryPincode,

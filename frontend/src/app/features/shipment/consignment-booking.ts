@@ -1,5 +1,5 @@
 import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { MatIconModule } from '@angular/material/icon';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -28,6 +28,9 @@ import { ShipmentCreate } from './shipment-create';
  * validate a booking differently. Only the template and styles are its own. The booking branch
  * is the inline "Branch" field (an admin's act-as branch), as in the old screen.
  */
+/** Walk-in rows typed on the Charges Summary, in the old screen's order. */
+const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
+
 @Component({
   selector: 'app-consignment-booking',
   standalone: true,
@@ -282,7 +285,8 @@ import { ShipmentCreate } from './shipment-create';
                   freight: freightCalc() ? effectiveBaseFreight() : p.chargeBreakup.freight, fuelCharge: p.chargeBreakup.fuelCharge,
                   handlingCharge: p.chargeBreakup.handlingCharge,
                   odaCharge: odaChargeOverride() ?? freightCalc()?.odaCharge ?? p.chargeBreakup.odaCharge,
-                  insuranceCharge: finalInsuranceCharge(),
+                  insuranceCharge: customerZonePriced() ? (freightCalc()?.customerCharges?.fovCharge ?? 0) : finalInsuranceCharge(),
+                  dodCodCharge: dodCodCharge(),
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
                   gstAmount: p.chargeBreakup.gstAmount + gstOnOtherCharges() + gstOnOdaChargeDelta() + gstOnFreightDelta()
@@ -294,7 +298,8 @@ import { ShipmentCreate } from './shipment-create';
                   toPayCharge: toPayCharge(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
                 }" [editable]="true" totalLabel="Grand Total" (netAmountChange)="onManualNetAmountChange($event)"
-                  [extraLines]="customerChargeLines()"
+                  [extraLines]="customerChargeLines()" [extraLinesEditable]="!customerZonePriced()" [oldScreenLayout]="true"
+                  (extraLineChange)="setWalkInLine($event)" (dodCodChargeChange)="dodCodCharge.set($event)"
                   (otherChargesChange)="setOwnOtherCharges($event)"
                   [minOdaCharge]="odaFloor()" (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
@@ -322,6 +327,8 @@ import { ShipmentCreate } from './shipment-create';
           <div>
             <h2 class="sec__h">Invoice &amp; Instructions</h2>
             <div class="row row--3">
+              <label class="f"><span class="f__l">Invoice No:</span>
+                <input class="f__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
               <label class="f"><span class="f__l">Invoice Value:</span>
                 <input class="f__i" type="number" [value]="c('invoiceValue').value ?? 0" readonly title="Sum of every item's Value" /></label>
               <div class="f">
@@ -329,13 +336,11 @@ import { ShipmentCreate } from './shipment-create';
                 @if (ewayBillMandatory()) { <span class="chip chip--bad">Mandatory</span> } @else { <span class="chip">Optional</span> }
               </div>
               @if (!ewayBillOpen()) {
-                <div class="f f--btn"><app-button variant="stroked" (pressed)="addEwayBill()">+ Add Invoice / E-Way Bill</app-button></div>
+                <div class="f f--btn"><app-button variant="stroked" (pressed)="addEwayBill()">+ Add E-Way Bill</app-button></div>
               }
             </div>
             @if (ewayBillOpen()) {
               <div class="row row--3 gap-top">
-                <label class="f"><span class="f__l">Invoice No:</span>
-                  <input class="f__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
                 <label class="f"><span class="f__l">Invoice Date:</span>
                   <input class="f__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
                 <div class="f f--btn"><app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button></div>
@@ -347,8 +352,14 @@ import { ShipmentCreate } from './shipment-create';
               <p class="hint gap-top">The E-Way Bill number is issued automatically after booking.</p>
             }
             @if (ewayBillReason(); as reason) { <p class="err gap-top">{{ reason }}</p> }
-            <label class="f gap-top"><span class="f__l">Special Instructions:</span>
-              <textarea class="ta" rows="3" [formControl]="c('remarks')" placeholder="Handle with care, deliver before noon…" maxlength="500"></textarea></label>
+            <div class="row row--3 gap-top">
+              <label class="f"><span class="f__l">DOD:</span>
+                <textarea class="ta" rows="3" [formControl]="c('dodText')" maxlength="500"></textarea></label>
+              <label class="f"><span class="f__l">COD:</span>
+                <textarea class="ta" rows="3" [formControl]="c('codText')" maxlength="500"></textarea></label>
+              <label class="f"><span class="f__l">Special Instructions:</span>
+                <textarea class="ta" rows="3" [formControl]="c('remarks')" placeholder="Handle with care, deliver before noon…" maxlength="500"></textarea></label>
+            </div>
           </div>
         </div>
       </section>
@@ -478,7 +489,14 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   /** The customer's zone extras as the old screen's separate rows (Docket Ch., Mathadi Ch.,
    *  Packaging Ch., plus Fuel and FOV when charged). Display only: what books is unchanged —
    *  their sum is still carried in Other Charges (see `applyZoneExtraCharges`). */
+  /** Docket / Mathadi / Packaging (and fuel) rows. A TBB customer's zone fills them from its
+   *  rate card, read-only; otherwise the desk types them (walk-in), as on the old screen.
+   *  The customer's FOV shows on the FOV row instead. */
   protected readonly customerChargeLines = computed(() => {
+    if (!this.customerZonePriced()) {
+      const w = this.walkInLines();
+      return WALK_IN_LINES.map((label) => ({ label, amount: w[label] ?? 0 }));
+    }
     const b = this.freightCalc()?.customerCharges;
     const lines = [
       { label: 'Docket Ch.', amount: b?.docketCharge ?? 0 },
@@ -486,18 +504,43 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
       { label: 'Packaging Ch.', amount: b?.packCharge ?? 0 }
     ];
     if (b?.fuelSurcharge) lines.push({ label: 'Fuel Surcharge', amount: b.fuelSurcharge });
-    if (b?.fovCharge) lines.push({ label: 'FOV (customer rate)', amount: b.fovCharge });
     return lines;
   });
 
-  /** Other Charges minus the customer's zone extras shown above it — only what the desk adds. */
-  protected ownOtherCharges(): number {
-    return Math.max(0, Math.round((this.otherCharges() - this.zoneExtraCharges()) * 100) / 100);
+  /** Walk-in Docket / Mathadi / Packaging typed by the desk. Like a TBB zone's lines they ride
+   *  to the server inside Other Charges (taxed with GST the same way). */
+  protected readonly walkInLines = signal<Record<string, number>>({});
+  private readonly walkInTotal = computed(() =>
+    Object.values(this.walkInLines()).reduce((n, v) => n + (v || 0), 0));
+
+  constructor() {
+    super();
+    // A TBB customer's rate card takes over these rows: drop anything typed for a walk-in.
+    effect(() => {
+      if (this.customerZonePriced() && untracked(() => this.walkInTotal()) > 0) {
+        untracked(() => {
+          this.otherCharges.update((o) => Math.max(0, o - this.walkInTotal()));
+          this.walkInLines.set({});
+        });
+      }
+    });
   }
 
-  /** The desk types only its own extra; the booking still carries zone extras + that. */
+  protected setWalkInLine(e: { label: string; amount: number }): void {
+    const prev = this.walkInLines()[e.label] ?? 0;
+    this.walkInLines.update((w) => ({ ...w, [e.label]: e.amount }));
+    this.otherCharges.update((o) => Math.max(0, o - prev + e.amount));
+  }
+
+  /** Other Charges minus the rows shown above it (zone extras or walk-in lines) — only what
+   *  the desk adds on its own. */
+  protected ownOtherCharges(): number {
+    return Math.max(0, Math.round((this.otherCharges() - this.zoneExtraCharges() - this.walkInTotal()) * 100) / 100);
+  }
+
+  /** The desk types only its own extra; the booking still carries the rows above + that. */
   protected setOwnOtherCharges(own: number): void {
-    this.otherCharges.set(Math.max(0, own) + this.zoneExtraCharges());
+    this.otherCharges.set(Math.max(0, own) + this.zoneExtraCharges() + this.walkInTotal());
   }
 
   /** The TBB (credit) payment mode's label, or null when the company has none. */
@@ -538,6 +581,13 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   /** A picked TBB customer books as TBB/CREDIT here, whatever their own default mode. */
   protected override customerModeCodes(): string[] { return ['TBB']; }
   private readonly cbBreadcrumb = inject(BreadcrumbService);
+
+  /** Invoice No sits outside the E-Way Bill part here, so removing the E-Way Bill keeps it. */
+  protected override removeEwayBill(): void {
+    const invoiceNumber = this.c('ewayBillInvoiceNumber').value;
+    super.removeEwayBill();
+    this.c('ewayBillInvoiceNumber').setValue(invoiceNumber);
+  }
 
   override ngOnInit(): void {
     super.ngOnInit();

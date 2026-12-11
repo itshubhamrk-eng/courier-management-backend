@@ -42,7 +42,9 @@ public record ShipmentChargeResponse(
         @Schema(description = "The Freight Factor grid cell's own factor, or an accepted "
                 + "override of it — null unless this shipment priced through the Freight "
                 + "Factor fallback (matchedRouteId/matchedRateId both null).")
-        BigDecimal appliedFreightFactor
+        BigDecimal appliedFreightFactor,
+        @Schema(description = "DOD/COD Ch., typed at booking. GST-free, added straight into netAmount.")
+        BigDecimal dodCodCharge
 ) {
     @Schema(name = "ApplicableChargeLine")
     public record ApplicableChargeLine(String chargeName, BigDecimal amount) {

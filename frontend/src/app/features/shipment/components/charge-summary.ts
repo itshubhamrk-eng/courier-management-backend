@@ -35,6 +35,8 @@ export interface ChargeSummaryData {
   /** Company-configured To-Pay charge — added by the backend on To-Pay bookings, never typed
    *  (read-only here), taxed with GST (folded into `gstAmount`). Zero/omitted hides the row. */
   toPayCharge?: number;
+  /** DOD/COD Ch., typed at booking — GST-free. Undefined/omitted hides the row. */
+  dodCodCharge?: number;
   netAmount: number;
 }
 
@@ -58,7 +60,7 @@ export interface ChargeSummaryData {
       @if (charges().handlingCharge) {
         <dt>Handling</dt><dd class="mono">{{ charges().handlingCharge | number: '1.2-2' }}</dd>
       }
-      @if (charges().insuranceCharge) {
+      @if (charges().insuranceCharge && !oldScreenLayout()) {
         <dt>FOV</dt><dd class="mono">{{ charges().insuranceCharge | number: '1.2-2' }}</dd>
       }
       @if (charges().applicableChargeLines?.length) {
@@ -69,7 +71,26 @@ export interface ChargeSummaryData {
         <dt>Applicable Charges</dt><dd class="mono">{{ charges().applicableCharges | number: '1.2-2' }}</dd>
       }
       @for (line of extraLines(); track line.label) {
-        <dt>{{ line.label }}</dt><dd class="mono">{{ line.amount | number: '1.2-2' }}</dd>
+        <dt>{{ line.label }}</dt>
+        @if (editable() && extraLinesEditable()) {
+          <dd class="mono">
+            <input class="net-input" type="number" step="0.01" min="0"
+                   [value]="line.amount" (input)="onExtraLineInput(line.label, $event)" />
+          </dd>
+        } @else {
+          <dd class="mono">{{ line.amount | number: '1.2-2' }}</dd>
+        }
+      }
+      @if (charges().dodCodCharge !== undefined) {
+        <dt>DOD/COD Ch. <span class="hint">(no GST)</span></dt>
+        @if (editable()) {
+          <dd class="mono">
+            <input class="net-input" type="number" step="0.01" min="0"
+                   [value]="charges().dodCodCharge" (input)="onDodCodChargeInput($event)" />
+          </dd>
+        } @else {
+          <dd class="mono">{{ charges().dodCodCharge | number: '1.2-2' }}</dd>
+        }
       }
       <dt>Other Charges</dt>
       @if (editable()) {
@@ -117,7 +138,11 @@ export interface ChargeSummaryData {
       @if (charges().toPayCharge) {
         <dt>To-Pay Charge</dt><dd class="mono">{{ charges().toPayCharge | number: '1.2-2' }}</dd>
       }
-      @if (charges().gstAmount) {
+      @if (oldScreenLayout()) {
+        <dt class="sub">Total Charges</dt><dd class="mono sub">{{ totalCharges() | number: '1.2-2' }}</dd>
+        <dt>FOV</dt><dd class="mono">{{ charges().insuranceCharge | number: '1.2-2' }}</dd>
+        <dt>GST Tax</dt><dd class="mono">{{ charges().gstAmount | number: '1.2-2' }}</dd>
+      } @else if (charges().gstAmount) {
         <dt>GST</dt><dd class="mono">{{ charges().gstAmount | number: '1.2-2' }}</dd>
       }
       @if (charges().discountAmount) {
@@ -148,6 +173,7 @@ export interface ChargeSummaryData {
       background:transparent; border:1px solid var(--surface-border); border-radius:6px; padding:2px 6px; }
     .net-input:focus { outline:0; border-color:var(--brand-500); }
     .hint { font:400 14px var(--font-sans); color:var(--content-muted); }
+    .kv .sub { font-weight:700; color:var(--content-fg); border-top:1px solid var(--surface-border); padding-top:8px; }
   `]
 })
 export class ChargeSummary {
@@ -176,6 +202,35 @@ export class ChargeSummary {
   /** Emits the typed Door Delivery Charge — sent to the server, same as
    *  {@link otherChargesChange}. */
   readonly doorDeliveryChargeChange = output<number>();
+  /** {@link extraLines} become typeable (with {@link editable}) — e.g. a walk-in booking's
+   *  Docket / Mathadi / Packaging on Consignment Booking. */
+  readonly extraLinesEditable = input(false);
+  /** Emits an {@link extraLines} row's typed amount. */
+  readonly extraLineChange = output<{ label: string; amount: number }>();
+  /** Emits the typed DOD/COD Ch. — sent to the server. */
+  readonly dodCodChargeChange = output<number>();
+  /** The old Consignment screen's layout: a "Total Charges" row (every charge before FOV and
+   *  GST), then FOV and GST Tax always shown, even at zero. */
+  readonly oldScreenLayout = input(false);
+
+  /** Every charge row above FOV and GST — what the old screen called Total Charges. */
+  protected totalCharges(): number {
+    const c = this.charges();
+    const extra = this.extraLines().reduce((n, l) => n + (l.amount || 0), 0);
+    return (c.freight || 0) + (c.fuelCharge || 0) + (c.handlingCharge || 0) + (c.applicableCharges || 0)
+      + extra + (c.dodCodCharge || 0) + (c.otherCharges || 0) + (c.odaCharge || 0)
+      + (c.appointmentDeliveryCharge || 0) + (c.doorDeliveryCharge || 0) + (c.toPayCharge || 0);
+  }
+
+  protected onExtraLineInput(label: string, e: Event): void {
+    const v = Number((e.target as HTMLInputElement).value);
+    this.extraLineChange.emit({ label, amount: Number.isNaN(v) || v < 0 ? 0 : v });
+  }
+
+  protected onDodCodChargeInput(e: Event): void {
+    const v = Number((e.target as HTMLInputElement).value);
+    this.dodCodChargeChange.emit(Number.isNaN(v) || v < 0 ? 0 : v);
+  }
 
   /** Only shown when the caller actually supplies a value — undefined means Appointment
    *  Delivery isn't checked (create) or the persisted shipment never had one (view), so

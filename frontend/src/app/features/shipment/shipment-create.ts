@@ -772,6 +772,8 @@ export class ShipmentCreate implements OnInit {
    *  this one IS sent to the server, see {@link book}; it survives a reprice since it's
    *  the desk's own figure, not a stale echo of one specific preview. */
   protected readonly otherCharges = signal<number>(0);
+  /** DOD/COD Ch., typed on Consignment Booking — GST-free, added straight into the total. */
+  protected readonly dodCodCharge = signal<number>(0);
 
   /** ODA Charge override — null until the operator types over the Pricing Engine's own
    *  `chargeBreakup.odaCharge` for this preview. Unlike {@link otherCharges} this one
@@ -924,6 +926,8 @@ export class ShipmentCreate implements OnInit {
     numberOfPackages: [1],
     declaredValue: [null as number | null],
     remarks: ['', Validators.maxLength(500)],
+    dodText: ['', Validators.maxLength(500)],
+    codText: ['', Validators.maxLength(500)],
     crossing: [false],
     crossingBranchIds: this.fb.array<FormControl<string | null>>([]),
     crossingCharge: [null as number | null],
@@ -1523,7 +1527,8 @@ export class ShipmentCreate implements OnInit {
       + appointmentCharge
       + doorCharge + this.gstOnDoorDeliveryCharge()
       + this.toPayCharge() + this.gstOnToPayCharge()
-      + this.insuranceChargeDelta() + this.gstOnInsuranceChargeDelta();
+      + this.insuranceChargeDelta() + this.gstOnInsuranceChargeDelta()
+      + this.dodCodCharge();
   }
 
   /** Rounds `amount` per the company's {@link companyRoundOffRule} — mirrors backend
@@ -1906,6 +1911,11 @@ export class ShipmentCreate implements OnInit {
       destinationAreaId: v.destinationAreaId || null,
       businessCustomerId: this.selectedBusinessCustomer() || null,
       manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null,
+      // One Invoice No: the same box feeds the shipment and, when added, its E-Way Bill.
+      invoiceNumber: v.ewayBillInvoiceNumber?.trim() || null,
+      dodText: v.dodText?.trim() || null,
+      codText: v.codText?.trim() || null,
+      dodCodCharge: this.dodCodCharge() || null,
       ratePerKgOverride: this.usesManualRate() ? null : this.ratePerKgOverride(),
       appointmentDelivery: v.appointmentDelivery || null,
       appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,

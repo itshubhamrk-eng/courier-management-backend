@@ -94,6 +94,12 @@ public class ShipmentCharge extends CompanyOwnedEntity {
     @Builder.Default
     private BigDecimal appointmentDeliveryCharge = BigDecimal.ZERO;
 
+    /** DOD/COD Ch. — typed at booking, GST-free like {@link #appointmentDeliveryCharge},
+     *  added straight into {@link #netAmount}. */
+    @Column(name = "dod_cod_charge", nullable = false, precision = 19, scale = 4)
+    @Builder.Default
+    private BigDecimal dodCodCharge = BigDecimal.ZERO;
+
     /** Manual, typed at booking time when {@code Shipment.deliveryType} is {@code DOOR} —
      *  taxed with GST (direct user request; folded into {@link #gstAmount}), unlike
      *  {@link #appointmentDeliveryCharge} which stays GST-free. Forced to zero

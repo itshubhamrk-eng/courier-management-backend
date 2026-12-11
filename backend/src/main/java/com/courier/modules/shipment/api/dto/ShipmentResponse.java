@@ -44,7 +44,8 @@ public record ShipmentResponse(
         BigDecimal invoiceValue, boolean ewayBillRequired, EwayBillInfo ewayBill,
         UUID createdBy, String createdByName, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
         @Schema(description = "STANDARD or MSRTC") String flowType,
-        List<ShipmentItemResponse> items
+        List<ShipmentItemResponse> items,
+        String invoiceNumber, String dodText, String codText
 ) {
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain
