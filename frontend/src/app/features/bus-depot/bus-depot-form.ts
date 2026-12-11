@@ -63,7 +63,7 @@ const TYPE_OPTS: SelectOption[] = (Object.keys(BUS_DEPOT_TYPE_LABEL) as BusDepot
             <app-input [control]="stateCtl" label="State" [maxLength]="100" />
             <app-input [control]="pincodeCtl" label="Pincode" [maxLength]="10" />
             <app-input [control]="personCtl" label="Contact Person" [maxLength]="150" />
-            <app-input [control]="mobileCtl" label="Contact Mobile" [maxLength]="20" />
+            <app-input [control]="mobileCtl" type="tel" [mobile]="true" label="Contact Mobile" />
           </div>
         </app-card>
 

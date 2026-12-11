@@ -117,7 +117,7 @@ import { HubOperationsService } from './hub-operations.service';
               <p class="warn warn--panel" role="alert">{{ wrongLane().length }} selected shipment(s) already have another next stop: {{ wrongLaneText() }}. Untick them or change the destination.</p>
             }
             <app-input [control]="c('driverName')" label="Driver name" [required]="true" placeholder="Enter driver name" [maxLength]="120" />
-            <app-input [control]="c('driverMobile')" type="tel" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" [maxLength]="20" />
+            <app-input [control]="c('driverMobile')" type="tel" [mobile]="true" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" />
             <app-select [control]="c('vehicleId')" label="Vehicle *" [options]="vehicleOptions()" placeholder="Select vehicle" />
             @if (needVehicle()) { <p class="text-caption bad" role="alert">Choose a vehicle.</p> }
             @if (addingVehicle()) {

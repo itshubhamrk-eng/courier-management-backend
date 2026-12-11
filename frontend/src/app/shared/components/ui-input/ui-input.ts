@@ -1,3 +1,4 @@
+import { cleanMobile } from '@shared/utils/mobile.util';
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
@@ -17,7 +18,8 @@ import { MatIconModule } from '@angular/material/icon';
         <input class="field__input" [type]="effectiveType()" [placeholder]="placeholder()"
                [formControl]="control()" [attr.autocomplete]="autocomplete()"
                [attr.min]="min()" [attr.max]="max()" [attr.step]="step()"
-               [attr.maxlength]="maxLength()" />
+               [attr.maxlength]="mobile() ? null : maxLength()" [attr.inputmode]="mobile() ? 'numeric' : null"
+               (input)="onInput($event)" />
         @if (canToggle()) {
           <button type="button" class="field__eye" (click)="reveal.set(!reveal())"
                   [attr.aria-label]="reveal() ? 'Hide password' : 'Show password'" tabindex="-1">
@@ -63,6 +65,17 @@ export class UiInput {
   readonly max = input<number | null>(null);
   readonly step = input<number | null>(null);
   readonly maxLength = input<number | null>(null);
+  /** A mobile number: digits only, at most 10 (typed or pasted text is cleaned as it arrives). */
+  readonly mobile = input(false);
+
+  protected onInput(e: Event): void {
+    if (!this.mobile()) return;
+    const el = e.target as HTMLInputElement;
+    const clean = cleanMobile(el.value);
+    if (clean === el.value) return;
+    el.value = clean;
+    this.control().setValue(clean);
+  }
   /**
    * Overrides the generic message when the caller knows a better one — a pattern the
    * caller declared, for instance, where "Invalid value." says nothing useful. Empty

@@ -73,7 +73,7 @@ const PAN = /^$|^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
         <app-card title="Contact">
           <div class="grid">
             <app-input [control]="c('email')" label="Email" type="email" [required]="true" [maxLength]="255" />
-            <app-input [control]="c('mobile')" label="Mobile" type="tel" [required]="true" [maxLength]="20" />
+            <app-input [control]="c('mobile')" type="tel" [mobile]="true" label="Mobile" [required]="true" />
             <app-input [control]="c('alternateMobile')" label="Telephone" type="tel" [maxLength]="20" />
             <app-input [control]="c('website')" label="Website" [maxLength]="255" />
           </div>
@@ -111,7 +111,7 @@ const PAN = /^$|^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
           subtitle="Leave blank to use the company's own email and mobile.">
           <div class="grid">
             <app-input [control]="c('adminEmail')" label="Admin email" type="email" [maxLength]="255" />
-            <app-input [control]="c('adminMobile')" label="Admin mobile" type="tel" [maxLength]="20" />
+            <app-input [control]="c('adminMobile')" type="tel" [mobile]="true" label="Admin mobile" />
             <app-input [control]="c('adminFirstName')" label="First name" [maxLength]="100" />
             <app-input [control]="c('adminLastName')" label="Last name" [maxLength]="100" />
           </div>

@@ -137,7 +137,7 @@ import { ALL_ROWS } from '@core/models/page.model';
                 <div><span class="num">{{ totalWeight() }}</span><span class="sub">total weight</span></div>
               </div>
               <app-input [control]="c('deliveryPersonName')" label="Driver name" [required]="true" placeholder="Enter driver name" [maxLength]="120" />
-              <app-input [control]="c('deliveryPersonMobile')" type="tel" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" [maxLength]="20" />
+              <app-input [control]="c('deliveryPersonMobile')" type="tel" [mobile]="true" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" />
               <app-select [control]="c('vehicleId')" label="Vehicle (optional)" [options]="vehicleOptions()" placeholder="Select vehicle" [allowEmpty]="true" emptyLabel="None" />
               @if (addingVehicle()) {
                 <div class="newveh" role="group" aria-label="Add vehicle" (keydown.enter)="$event.preventDefault(); saveNewVehicle()">

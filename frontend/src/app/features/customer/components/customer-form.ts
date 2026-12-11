@@ -77,8 +77,8 @@ function upperPattern(pattern: RegExp) {
 
       <app-card title="Contact" subtitle="How to reach this customer.">
         <div class="grid">
-          <app-input [control]="c('mobile')" label="Mobile" type="tel" [required]="true" placeholder="+91 90000 00000" [maxLength]="20" />
-          <app-input [control]="c('alternateMobile')" label="Alternate Mobile" type="tel" placeholder="+91 80 0000 0000" [maxLength]="20" />
+          <app-input [control]="c('mobile')" type="tel" [mobile]="true" label="Mobile" [required]="true" placeholder="10-digit mobile" />
+          <app-input [control]="c('alternateMobile')" type="tel" [mobile]="true" label="Alternate Mobile" placeholder="10-digit mobile" />
           <app-input [control]="c('email')" label="Email" type="email" placeholder="asha@company.com" [maxLength]="255" />
         </div>
       </app-card>

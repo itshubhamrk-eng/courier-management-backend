@@ -56,7 +56,7 @@ const CURRENCY = /^$|^[A-Za-z]{3}$/;
       <app-card title="Contact Information" subtitle="How customers and the platform reach you.">
         <div class="grid">
           <app-input [control]="c('email')" label="Email" type="email" [required]="true" placeholder="ops@company.com" [maxLength]="255" />
-          <app-input [control]="c('mobile')" label="Mobile" type="tel" [required]="true" placeholder="+91 90000 00000" [maxLength]="20" />
+          <app-input [control]="c('mobile')" type="tel" [mobile]="true" label="Mobile" [required]="true" placeholder="10-digit mobile" />
           <app-input [control]="c('alternateMobile')" label="Telephone" type="tel" placeholder="+91 80 0000 0000" [maxLength]="20" />
           <app-input [control]="c('website')" label="Website" placeholder="https://company.com" [maxLength]="255" />
         </div>

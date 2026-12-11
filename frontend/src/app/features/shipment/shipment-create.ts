@@ -1,3 +1,4 @@
+import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
 import { toMarathi } from '../../shared/utils/marathi-translit.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
@@ -70,7 +71,7 @@ type FreightOutcome =
   selector: 'app-shipment-create',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton, MobileInputDirective],
   template: `
     <div class="page">
       <header class="page__head" data-tour="booking-head">
@@ -271,8 +272,7 @@ type FreightOutcome =
                   <textarea class="ta" rows="2" [formControl]="c('senderAddress')" placeholder="Pickup address" maxlength="500"></textarea></label>
                 <div class="spacer"></div>
                 <label class="fld party__lookup"><span class="fld__l">Contact Number</span>
-                  <input class="fld__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile number, or search"
-                    maxlength="20" (focus)="openSuggest('sender', 'contact')" (blur)="closeSuggest('sender')" />
+                  <input appMobile class="fld__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile number, or search" (focus)="openSuggest('sender', 'contact')" (blur)="closeSuggest('sender')" />
                   @if (senderSuggestOpen() === 'contact' && senderSuggestions().length) {
                     <ul class="lookup__list">
                       @for (cust of senderSuggestions(); track cust.id) {
@@ -310,8 +310,7 @@ type FreightOutcome =
                   <textarea class="ta" rows="2" [formControl]="c('receiverAddress')" placeholder="Delivery address" maxlength="500"></textarea></label>
                 <div class="spacer"></div>
                 <label class="fld party__lookup"><span class="fld__l">Contact Number</span>
-                  <input class="fld__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile number, or search"
-                    maxlength="20" (focus)="openSuggest('receiver', 'contact')" (blur)="closeSuggest('receiver')" />
+                  <input appMobile class="fld__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile number, or search" (focus)="openSuggest('receiver', 'contact')" (blur)="closeSuggest('receiver')" />
                   @if (receiverSuggestOpen() === 'contact' && receiverSuggestions().length) {
                     <ul class="lookup__list">
                       @for (cust of receiverSuggestions(); track cust.id) {

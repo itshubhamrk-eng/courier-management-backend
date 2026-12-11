@@ -33,7 +33,7 @@ const SLOTS: SelectOption[] = ['Morning (9-12)', 'Afternoon (12-4)', 'Evening (4
           <app-card title="Contact &amp; address">
             <div class="grid">
               <app-input [control]="c('contactName')" label="Contact name" [maxLength]="150" />
-              <app-input [control]="c('contactMobile')" label="Contact mobile" type="tel" [maxLength]="20" />
+              <app-input [control]="c('contactMobile')" type="tel" [mobile]="true" label="Contact mobile" />
               <app-input [control]="c('pincode')" label="Pincode" [maxLength]="6" />
               <app-input class="wide" [control]="c('addressLine')" label="Pickup address" [maxLength]="255" />
               <app-input [control]="c('city')" label="City" [maxLength]="100" />

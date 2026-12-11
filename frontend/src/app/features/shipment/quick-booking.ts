@@ -1,3 +1,4 @@
+import { cleanMobile } from '@shared/utils/mobile.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
@@ -168,7 +169,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Phone <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb aria-label="Phone" inputmode="tel" maxlength="15" [value]="phone()" (input)="phone.set(digits($event))" />
+              <input class="in grow" data-qb aria-label="Phone" inputmode="numeric" placeholder="10-digit mobile" [value]="phone()" (input)="phone.set(mobile($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'phone' }" />
             </div>
           </div>
@@ -438,6 +439,14 @@ export class QuickBooking implements OnInit {
 
   // ---- input helpers -------------------------------------------------------
   protected val(e: Event): string { return (e.target as HTMLInputElement).value; }
+  /** Mobile: digits only, at most 10 (a pasted +91 / leading 0 is dropped). */
+  protected mobile(e: Event): string {
+    const el = e.target as HTMLInputElement;
+    const v = cleanMobile(el.value);
+    if (v !== el.value) el.value = v;
+    return v;
+  }
+
   protected digits(e: Event): string {
     const el = e.target as HTMLInputElement;
     const v = el.value.replace(/\D/g, '');

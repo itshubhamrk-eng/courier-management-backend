@@ -37,7 +37,7 @@ type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
         <div class="grid">
           <app-input [control]="form.controls.companyName" label="Company name *" placeholder="e.g. Welmade Locking Systems Pvt. Ltd." />
           <app-input [control]="form.controls.codePrefix" label="Customer code prefix *" placeholder="e.g. WELMADE" />
-          <app-input [control]="form.controls.mobile" type="tel" label="Mobile for all locations"
+          <app-input [control]="form.controls.mobile" type="tel" [mobile]="true" label="Mobile for all locations"
                      placeholder="Shared by every location without its own" />
           <app-select [control]="form.controls.paymentMode" label="Payment mode" [options]="paymentModes" />
           @if (form.controls.paymentMode.value === 'CREDIT') {

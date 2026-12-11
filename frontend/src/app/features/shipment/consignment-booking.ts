@@ -1,3 +1,4 @@
+import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { isTbbLabel } from '@core/utils/tbb.util';
@@ -31,7 +32,7 @@ import { ShipmentCreate } from './shipment-create';
   selector: 'app-consignment-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary, MobileInputDirective],
   template: `
     <div class="cb">
       <header class="cb__head"><h1 class="cb__title">Add New Consignment</h1></header>
@@ -91,7 +92,7 @@ import { ShipmentCreate } from './shipment-create';
                 }
               </label>
               <label class="f lookup"><span class="f__l">Mobile<b class="req">*</b>:</span>
-                <input class="f__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile, or search" maxlength="20"
+                <input appMobile class="f__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile, or search"
                   (focus)="openSuggest('sender', 'contact')" (blur)="closeSuggest('sender')" />
                 @if (senderSuggestOpen() === 'contact' && senderSuggestions().length) {
                   <ul class="lookup__list">
@@ -123,7 +124,7 @@ import { ShipmentCreate } from './shipment-create';
                 }
               </label>
               <label class="f lookup"><span class="f__l">Mobile<b class="req">*</b>:</span>
-                <input class="f__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile, or search" maxlength="20"
+                <input appMobile class="f__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile, or search"
                   (focus)="openSuggest('receiver', 'contact')" (blur)="closeSuggest('receiver')" />
                 @if (receiverSuggestOpen() === 'contact' && receiverSuggestions().length) {
                   <ul class="lookup__list">

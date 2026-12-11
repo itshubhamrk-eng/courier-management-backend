@@ -157,7 +157,7 @@ import { ALL_ROWS } from '@core/models/page.model';
               <div class="grid2">
                 <app-select [control]="c('vehicleId')" label="Vehicle" [options]="vehicleOptions()" placeholder="Select vehicle" />
                 <app-input [control]="c('driverName')" label="Driver Name" placeholder="Enter driver name" [maxLength]="120" />
-                <app-input [control]="c('driverMobile')" type="tel" label="Driver Contact Number" placeholder="e.g. 9876543210" [maxLength]="20" />
+                <app-input [control]="c('driverMobile')" type="tel" [mobile]="true" label="Driver Contact Number" placeholder="e.g. 9876543210" />
               </div>
 
               <label class="fld"><span class="fld__l">Departure Time</span>

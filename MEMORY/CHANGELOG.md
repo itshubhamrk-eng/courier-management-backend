@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Mobile number fields: digits only, 10 at most
+
+- New `shared/utils/mobile.util.ts` (`cleanMobile`: digits only, a pasted "+91 …" or leading 0 dropped, stops at 10; spec), `shared/directives/mobile-input.directive.ts` (`input[appMobile]` for plain inputs, keeps the form control in step, numeric keypad) and `app-input [mobile]="true"`. No `maxlength` on these fields on purpose: the browser would cut a paste to its first 10 characters before the clean-up runs.
+- Applied to every mobile field: Shipment Booking / Consignment Booking / Shipment Edit sender and receiver contact, Quick Booking phone, Customer form (mobile, alternate) and import, User form, Branch form, Company form and create (mobile, admin mobile), Super admin phone, Bus Depot contact, Pickup request contact, driver / delivery person mobile on DRS, Manifest Finalization and Hub Manifest. Placeholders say "10-digit mobile". Left alone: login (email or mobile) and the company "Telephone" fields (landlines).
+- Frontend only; values already stored are not changed. Verified locally on Shipment Booking: typing "98a76-54321099" gives 9876543210; 13 digits stop at 10; pasting "+91 98765 43211" gives 9876543211.
+
 ## 2026-12-11 - Branch / option dropdowns: readable two-line list
 
 - Reported on production (Consignment Booking > Branch): the suggestion panel was as narrow as the field, so "AKLUJ (CP-AKLJ) · Sudarshan Desai" wrapped over three lines on Material's default tinted panel.

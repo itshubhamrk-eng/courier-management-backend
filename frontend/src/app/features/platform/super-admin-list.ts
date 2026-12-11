@@ -76,7 +76,7 @@ import { SuperAdminService } from './super-admin.service';
             placeholder="ops@platform.test" [maxLength]="255" />
           <app-input [control]="ctrl('firstName')" label="First name" [maxLength]="100" />
           <app-input [control]="ctrl('lastName')" label="Last name" [maxLength]="100" />
-          <app-input [control]="ctrl('phone')" label="Phone" type="tel" [maxLength]="20" />
+          <app-input [control]="ctrl('phone')" type="tel" [mobile]="true" label="Phone" />
           <app-input [control]="ctrl('password')" label="Password (optional)" type="password"
             [togglePassword]="true" [maxLength]="72" />
 

@@ -1,3 +1,4 @@
+import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { AuthService } from '@core/auth/auth.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -31,7 +32,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
   selector: 'app-shipment-edit',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiSelect, UiButton, UiCard, UiLoader, ItemEntryGrid],
+  imports: [ReactiveFormsModule, UiSelect, UiButton, UiCard, UiLoader, ItemEntryGrid, MobileInputDirective],
   template: `
     <div class="page">
       <header class="page__head">
@@ -64,7 +65,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
                 <textarea class="ta" rows="2" [formControl]="c('senderAddress')" placeholder="Pickup address" maxlength="500"></textarea></label>
               <div class="spacer"></div>
               <label class="fld"><span class="fld__l">Contact Number</span>
-                <input class="fld__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile number" maxlength="20" /></label>
+                <input appMobile class="fld__i" type="tel" [formControl]="c('senderContact')" placeholder="10-digit mobile number" /></label>
             </div>
 
             <div class="party party--receiver">
@@ -76,7 +77,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
                 <textarea class="ta" rows="2" [formControl]="c('receiverAddress')" placeholder="Delivery address" maxlength="500"></textarea></label>
               <div class="spacer"></div>
               <label class="fld"><span class="fld__l">Contact Number</span>
-                <input class="fld__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile number" maxlength="20" /></label>
+                <input appMobile class="fld__i" type="tel" [formControl]="c('receiverContact')" placeholder="10-digit mobile number" /></label>
             </div>
           </div>
 
