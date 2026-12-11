@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Operations Dashboard: one Manifest In-Scan column
+
+- "Manifest In-Scan at Hub (Next Manifest Due)" and "Manifest In-Scan (Ready for DRS)" are now one stage, **Manifest In-Scan** (`OperationsStage.IN_SCAN` counts READY_FOR_MANIFEST and IN_SCAN; the READY_FOR_MANIFEST stage is gone). One card on the Operations Dashboard, one column in the Branch Operations Report and the Excel export; each shipment's own Status column still tells hub (next manifest due) from delivery branch (ready for DRS).
+
 ## 2026-12-11 - Operations Dashboard counts follow the shipment flow
 
 - The Operations Dashboard boxes, Branch Operations Report columns and the Excel export now run in flow order and use the flow's own words. Order and names come from `OperationsStage`, and the frontend icons were updated.

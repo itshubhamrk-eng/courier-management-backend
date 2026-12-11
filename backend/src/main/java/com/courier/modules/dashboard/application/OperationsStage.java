@@ -11,7 +11,8 @@ import java.util.UUID;
  * The Operations Dashboard's pipeline stages, in the order a shipment moves through them:
  * direct — Booked, Manifest Created, Manifest Finalized, Manifest In-Scan, Out for Delivery
  * (DRS), Delivered; via a hub — the same, with a Manifest In-Scan at Hub followed by the next
- * leg's Manifest Created and Manifest Finalized before the delivery branch's in-scan. Each owns the shipment statuses it counts. A shipment
+ * leg's Manifest Created and Manifest Finalized before the delivery branch's in-scan (both in-scans
+ * share one Manifest In-Scan stage). Each owns the shipment statuses it counts. A shipment
  * is counted at the branch where it physically is right now (its current location, which is
  * its booking branch until a branch in-scans it), so a branch's count for a stage is "shipments
  * sitting at this branch in that status" — including ones dispatched and still in transit from it.
@@ -39,15 +40,9 @@ public enum OperationsStage {
             return where(r);
         }
     },
-    /** In-scanned at a crossing hub (or returned there): waiting for its next manifest, or a hub DRS. */
-    READY_FOR_MANIFEST("Manifest In-Scan at Hub (Next Manifest Due)", EnumSet.of(ShipmentStatus.READY_FOR_MANIFEST)) {
-        @Override
-        UUID actingBranch(OperationsRow r) {
-            return where(r);
-        }
-    },
-    /** In-scanned at the delivery branch: waiting to go on a DRS. */
-    IN_SCAN("Manifest In-Scan (Ready for DRS)", EnumSet.of(ShipmentStatus.IN_SCAN)) {
+    /** In-scanned and waiting at a branch: at a crossing hub for its next manifest (or a hub DRS),
+     *  or at the delivery branch for a DRS. One column; each shipment's own status tells which. */
+    IN_SCAN("Manifest In-Scan", EnumSet.of(ShipmentStatus.READY_FOR_MANIFEST, ShipmentStatus.IN_SCAN)) {
         @Override
         UUID actingBranch(OperationsRow r) {
             return where(r);

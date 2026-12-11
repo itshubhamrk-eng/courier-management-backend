@@ -179,7 +179,6 @@ export class OperationsDashboard implements OnInit {
     BOOKED: { icon: 'inventory_2', tone: 'info' },
     PENDING_MANIFEST_FINALIZATION: { icon: 'fact_check', tone: 'warning' },
     PENDING_MANIFEST_INSCAN: { icon: 'local_shipping', tone: 'warning' },
-    READY_FOR_MANIFEST: { icon: 'warehouse', tone: 'brand' },
     IN_SCAN: { icon: 'qr_code_scanner', tone: 'brand' },
     OUT_FOR_DELIVERY: { icon: 'delivery_dining', tone: 'danger' },
     PENDING_POD_UPLOAD: { icon: 'upload_file', tone: 'success' }
