@@ -1118,3 +1118,27 @@ export interface PaymentModeChange {
   changedAt: string | null;
   targets: PaymentModeTarget[];
 }
+
+/** One line of a shipment's History (GET /shipments/{id}/activity): what happened, who did it
+ *  (and their branch or hub at that moment), when, and for edits each field's old and new value. */
+export interface ShipmentActivityEntry {
+  occurredAt: string;
+  action: string;
+  kind: 'BOOKED' | 'STATUS' | 'EDIT' | 'FILE' | 'VIEW' | 'OTHER';
+  title: string;
+  description: string | null;
+  userName: string | null;
+  userEmail: string | null;
+  userBranch: string | null;
+  location: string | null;
+  remarks: string | null;
+  changes: ShipmentActivityChange[];
+  ipAddress: string | null;
+  device: string | null;
+}
+
+export interface ShipmentActivityChange {
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+}

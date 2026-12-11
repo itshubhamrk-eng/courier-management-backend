@@ -15,6 +15,12 @@ import java.util.UUID;
 public interface ActivityLogRepository
         extends JpaRepository<ActivityLog, UUID>, JpaSpecificationExecutor<ActivityLog> {
 
+    /** Everything recorded against one record (shipment, manifest, DRS) by the record-level
+     *  recorder — module equals the entity type there; the request filter's rows use the
+     *  plural screen name and are left out. Oldest first. */
+    java.util.List<ActivityLog> findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+            UUID companyId, String module, String entityType, String entityId);
+
     boolean existsByEntityTypeAndEntityIdAndActionAndUsernameAndIpAddressAndOccurredAtAfter(
             String entityType, String entityId, String action, String username, String ipAddress,
             java.time.Instant after);

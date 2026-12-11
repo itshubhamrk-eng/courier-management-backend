@@ -40,8 +40,8 @@ class ActivityActorResolverImpl implements ActivityActorResolver {
         List<User> users = userRepository.findAllByIdIn(ids);
         Set<UUID> branchIds = new HashSet<>();
         for (User u : users) {
-            if (u.getBranchId() != null) {
-                branchIds.add(u.getBranchId());
+            if (placeOf(u) != null) {
+                branchIds.add(placeOf(u));
             }
         }
         Map<UUID, String> branchNames = new HashMap<>();
@@ -52,8 +52,13 @@ class ActivityActorResolverImpl implements ActivityActorResolver {
         }
         Map<UUID, ActivityActor> actors = new HashMap<>();
         for (User u : users) {
-            actors.put(u.getId(), new ActivityActor(u.displayName(), branchNames.get(u.getBranchId())));
+            actors.put(u.getId(), new ActivityActor(u.displayName(), branchNames.get(placeOf(u))));
         }
         return actors;
+    }
+
+    /** A hub user has a hub rather than a branch; both are rows of {@code branches}. */
+    private static UUID placeOf(User u) {
+        return u.getBranchId() != null ? u.getBranchId() : u.getHubId();
     }
 }

@@ -6,6 +6,21 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Bulk upload from Excel: TBB customers, and zones with rates
+
+- **TBB customers, one sheet with everything.** Customers > Bulk Upload (Excel) now opens on "Full customer sheet": Download template, fill one row per customer, Preview, Import. No form to type first. The older "One firm's locations" import stays as the second tab.
+  - Backend: new `CustomerBulkExcelImportService` with endpoints `GET /customers/import/template`, `POST /customers/import/full/preview` and `POST /customers/import/full`.
+  - Template sheet "Customers" columns: Customer Code (blank = generated), Company Name*, Contact Person*, Mobile*, Alternate Mobile, Email, GSTIN*, PAN, Payment Mode (CREDIT/PAID/TOPAY, drop-down, blank = CREDIT), Billing Cycle (MONTHLY/FIFTEEN_DAYS/WEEKLY, blank = MONTHLY), Address*, Address Line 2, City*, State*, Pin Code*. An "Instructions" sheet has an example row.
+  - Mobiles are cleaned to 10 digits (+91 / leading 0 dropped). Each row is created through `CustomerService.create` on its own. A code already on file is skipped; the same code twice in one sheet is an error.
+  - Tests: `CustomerBulkExcelImportServiceTest` (5).
+- **Zones with rates, one sheet.** Pricing Zone > Bulk Upload (Excel).
+  - Backend: new `ZoneRateExcelImportService` with endpoints `GET /pricing-zones/import/template`, `POST /pricing-zones/import/preview` and `POST /pricing-zones/import`.
+  - One row per zone of a TBB customer: Customer Code*, Zone Name*, Zone Type (NORMAL / REST_OF_STATE / OUT_OF_STATE), Districts and Cities (comma-separated; "Name (State)" / "City (District)" when a name is ambiguous), Description, Min Chargeable Weight, Docket, Mathadi, Packing, ODA, Fuel %, FOV %, Effective From / To (DD-MM-YYYY), and up to 5 slabs as Up To Kg n + Rate/Kg n (slab 1 starts at 0; blank Up To on the last slab = and above).
+  - Re-uploading updates instead of duplicating: an existing zone with the same name (or the customer's catch-all zone for REST_OF_STATE / OUT_OF_STATE) gets its missing districts added and its rate card replaced. A row without a Rate/Kg only creates or extends the zone.
+  - Preview resolves every customer, district and city, and checks slabs, percentages, dates and district clashes with the customer's other zones. Writes go through `PricingZoneService` / `ZoneRateService`, so their rules still apply.
+  - Tests: `ZoneRateExcelImportServiceTest` (4).
+- Verified locally against the API: the customer sheet created 2 customers and rejected 1 bad row with its reason. The zone sheet created "Local Pune" (2 cities, 3 slabs) and "Vidarbha", set the Rest of Maharashtra rate, and rejected an unknown district and an unknown customer. A second preview showed WOULD_UPDATE with nothing duplicated, and the DB slabs were correct.
+
 ## 2026-12-11 - Edit Shipment no longer clears Invoice Value
 
 - Bug: saving Edit Shipment sent no `invoiceValue` and `ShipmentServiceImpl.update` stored whatever came, so every edit wiped it to null (NAGPUR_MAIN-000006: 60000 → empty), which also dropped the FOV (2% of invoice) charge and flipped `ewayBillRequired` off.
@@ -13,6 +28,15 @@ All notable changes to this project. Format based on
 - Frontend `shipment-edit.ts`: sends Invoice Value = Declared Value (same mirror as Shipment Booking) via `editedInvoiceValue`, only for a shipment booked with one; null otherwise. New `shipment-edit.spec.ts`.
 - Tests: `ShipmentServiceImplTest` +3 (null keeps it + flag, unchanged skips gate, changed replaces + re-runs gate); 54/54. Frontend spec 3/3.
 - Verified locally (8081/4200): edited NAGPUR_MAIN-000005 remarks via Edit page; invoice_value stayed 1500. NAGPUR_MAIN-000006 already lost its 60000 before the fix — not restored (data, not code).
+
+## 2026-12-11 - Shipment History: every action, who did it, what changed
+
+- Shipment page (where Track lands) has a new **History** card, staff only: every action on the shipment newest first — booking, each status step with where it happened, edits / weight-rate / payment-mode changes as "Field: old → new", documents, photos, POD upload / attach / approval, manual commission credit — with the person's name, their branch or hub, and the time. Views and tracking lookups are hidden behind "Show views (n)". Service type / package type / payment mode ids are shown by name. The public tracking page is unchanged.
+- Backend: `GET /shipments/{id}/activity` (`ShipmentActivityService`, reader permission via `getById`) merges the record-level activity rows with `shipment_status_history`, so shipments from before the recorder still show their status steps and who moved them (same status within 30 s counted once). Tests: `ShipmentActivityServiceTest`.
+- V170: `activity_logs.actor_name`, `actor_branch` — `EntityActivityRecorder` stamps the person's name and branch (hub for hub users) when the action happens, so History keeps the branch they were at then. Older rows fall back to the person's current details.
+- New activity rows for actions that only had an audit entry: document added, booking photo uploaded, POD uploaded / attached / approved, commission credited manually.
+- Frontend: `features/shipment/components/shipment-history-card.ts` (+ spec), reloaded with the page details after an action.
+- Verified locally: edited NAGPUR_MAIN-000006 (weight 12 → 14, receiver mobile) and its History showed the edit by Demo Admin with old → new; HUB-PUNE-01-000001 shows Booked → Manifest Created → Dispatched at Pune Hub by Demo Admin, then In Scan → Out For Delivery → Delivered by Speedy Vendor Branch at Speedy Vendor. Backend 1804 tests, frontend 429 tests, production build pass.
 
 ## 2026-12-11 - Mobile number fields: digits only, 10 at most
 

@@ -1139,6 +1139,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, shipmentId,
                 Map.of("shipmentNumber", shipment.getShipmentNumber(),
                         "commissionCredited", commission.toPlainString()));
+        trail(EntityActivityRecorder.SHIPMENT, shipmentId, "SHIPMENT_COMMISSION_CREDITED",
+                "Branch commission credited manually: " + shipment.getShipmentNumber(),
+                null, Map.of("commission", commission));
     }
 
     private static BigDecimal sum(List<ShipmentCharge> charges, java.util.function.Function<ShipmentCharge, BigDecimal> field) {
@@ -1539,6 +1542,11 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         auditService.record(AuditAction.SHIPMENT_DOCUMENT_UPLOADED, ENTITY, shipment.getId(),
                 Map.of("shipmentNumber", shipment.getShipmentNumber(), "documentType", type.name()));
+        Map<String, Object> doc = new java.util.LinkedHashMap<>();
+        doc.put("documentType", type.name());
+        doc.put("documentName", command.documentName());
+        trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "SHIPMENT_DOCUMENT_ADDED",
+                "Document added: " + shipment.getShipmentNumber(), null, doc);
 
         return saved;
     }
@@ -2590,6 +2598,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!shipment.isPodApproved()) {
             shipment.setPodApproved(true);
             shipment = shipmentRepository.save(shipment);
+            trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "SHIPMENT_POD_APPROVED",
+                    "POD approved: " + shipment.getShipmentNumber(),
+                    Map.of("podApproved", false), Map.of("podApproved", true));
         }
         creditDeliveryCommissionsIfEligible(shipment, companyId);
     }
@@ -2613,14 +2624,18 @@ public class ShipmentServiceImpl implements ShipmentService {
     @PreAuthorize(WRITERS + " or hasAuthority('SHIPMENT_UPDATE')")
     public ShipmentAsset attachPodAsset(UUID shipmentId, String kind, String url) {
         UUID companyId = requireCompany();
-        loadOrThrow(shipmentId, companyId);
+        Shipment shipment = loadOrThrow(shipmentId, companyId);
         ShipmentAsset asset = ShipmentAsset.builder()
                 .shipmentId(shipmentId)
                 .assetType(ShipmentAssetType.POD)
                 .kind(kind)
                 .assetUrl(url.trim())
                 .build();
-        return shipmentAssetRepository.save(asset);
+        ShipmentAsset saved = shipmentAssetRepository.save(asset);
+        trail(EntityActivityRecorder.SHIPMENT, shipmentId, "SHIPMENT_POD_ATTACHED",
+                "POD " + (kind == null ? "file" : kind.toLowerCase()) + " attached: " + shipment.getShipmentNumber(),
+                null, Map.of("kind", kind == null ? "" : kind));
+        return saved;
     }
 
     private static final Set<String> BOOKING_IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "heic");
@@ -2646,6 +2661,8 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         auditService.record(AuditAction.SHIPMENT_IMAGE_UPLOADED, ENTITY, shipment.getId(),
                 Map.of("shipmentNumber", shipment.getShipmentNumber()));
+        trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "SHIPMENT_PHOTO_UPLOADED",
+                "Shipment photo uploaded: " + shipment.getShipmentNumber(), null, Map.of("kind", "PHOTO"));
 
         return stored.url();
     }
@@ -2703,6 +2720,8 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         auditService.record(AuditAction.SHIPMENT_POD_UPLOADED, ENTITY, shipment.getId(),
                 Map.of("shipmentNumber", shipment.getShipmentNumber(), "kind", kind));
+        trail(EntityActivityRecorder.SHIPMENT, shipment.getId(), "SHIPMENT_POD_UPLOADED",
+                "POD " + kind.toLowerCase() + " uploaded: " + shipment.getShipmentNumber(), null, Map.of("kind", kind));
 
         return stored.url();
     }

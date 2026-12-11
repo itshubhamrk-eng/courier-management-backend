@@ -37,6 +37,7 @@ public class EntityActivityRecorder {
 
     private final ActivityLogService activityLogService;
     private final com.courier.shared.activity.domain.ActivityLogRepository repository;
+    private final org.springframework.beans.factory.ObjectProvider<ActivityActorResolver> actorResolver;
 
     /** A DRS has no row of its own (it is a group of delivery assignments), so its activity is
      *  keyed by the DRS number itself. */
@@ -65,6 +66,7 @@ public class EntityActivityRecorder {
             UUID companyId = user != null ? user.companyId()
                     : CompanyContext.getCompanyId().orElse(fallbackCompanyId);
             UserAgentParser.Parsed agent = request == null ? null : UserAgentParser.parse(request.getHeader("User-Agent"));
+            ActivityActorResolver.ActivityActor actor = user == null ? null : actorOf(user.userId());
             activityLogService.log(entityType, null, action, entityType,
                     entityId, description, oldValue, newValue, companyId,
                     user != null ? user.userId() : null, user != null ? user.email() : "anonymous",
@@ -72,9 +74,21 @@ public class EntityActivityRecorder {
                     agent == null ? null : agent.device(), agent == null ? null : agent.browser(),
                     agent == null ? null : agent.os(), null,
                     request == null ? null : request.getMethod(),
-                    request == null ? null : request.getRequestURI(), ActivityStatus.SUCCESS, null);
+                    request == null ? null : request.getRequestURI(), ActivityStatus.SUCCESS, null,
+                    actor == null ? null : actor.fullName(), actor == null ? null : actor.branchName());
         } catch (Exception e) {
             log.warn("Could not record {} {} activity for {}", entityType, action, entityId, e);
+        }
+    }
+
+    /** The person's name and branch now — stamped on the row so it outlives later moves. */
+    private ActivityActorResolver.ActivityActor actorOf(UUID userId) {
+        try {
+            ActivityActorResolver resolver = actorResolver.getIfAvailable();
+            return resolver == null ? null : resolver.resolve(java.util.List.of(userId)).get(userId);
+        } catch (Exception e) {
+            log.warn("Could not resolve actor {} for activity", userId, e);
+            return null;
         }
     }
 

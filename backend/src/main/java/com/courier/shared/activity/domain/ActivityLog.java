@@ -132,4 +132,12 @@ public class ActivityLog extends BaseEntity {
 
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
+
+    /** The person's name when the action happened (record-level rows only; see V170). */
+    @Column(name = "actor_name", length = 150)
+    private String actorName;
+
+    /** Their branch or hub name when the action happened (record-level rows only). */
+    @Column(name = "actor_branch", length = 200)
+    private String actorBranch;
 }

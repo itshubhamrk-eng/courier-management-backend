@@ -8,8 +8,7 @@ import {
   ShipmentItem, CreateShipmentRequest, UpdateShipmentRequest, AddShipmentDocumentRequest,
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
   BranchCommissionSummary, CommissionLedgerRow, BranchPerformanceSummary, VendorAuditRow, BulkTrackResponse, PaymentModeChange,
-  SendOutcome, BranchSendStatus
-} from '@core/models/shipment.model';
+  SendOutcome, BranchSendStatus, ShipmentActivityEntry } from '@core/models/shipment.model';
 
 /**
  * Shipment Booking — talks to /api/v1/shipments via ApiService, mirroring
@@ -87,6 +86,8 @@ export class ShipmentService {
   history(id: string) { return this.api.get<ShipmentStatusHistoryEntry[]>(`${API.shipments}/${id}/history`); }
   documents(id: string) { return this.api.get<ShipmentDocument[]>(`${API.shipments}/${id}/documents`); }
   timeline(id: string) { return this.api.get<TimelineStep[]>(`${API.shipments}/${id}/timeline`); }
+  /** Every action recorded against the shipment, newest first (staff only). */
+  activity(id: string) { return this.api.get<ShipmentActivityEntry[]>(`${API.shipments}/${id}/activity`); }
 
   // ---- writes -----------------------------------------------------------------
   create(body: CreateShipmentRequest) { return this.api.post<ShipmentResponse>(API.shipments, body); }

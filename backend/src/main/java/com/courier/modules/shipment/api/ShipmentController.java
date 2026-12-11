@@ -86,6 +86,7 @@ public class ShipmentController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ShipmentService shipmentService;
+    private final com.courier.modules.shipment.application.ShipmentActivityService activityService;
     private final ShipmentMapper mapper;
     private final com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort pincodeCoverage;
 
@@ -425,6 +426,16 @@ public class ShipmentController {
         List<ShipmentStatusHistoryResponse> history = shipmentService.getHistory(id).stream()
                 .map(mapper::toResponse).toList();
         return ApiResponse.success(history);
+    }
+
+    @GetMapping("/{id}/activity")
+    @Operation(summary = "Fetch a shipment's full History",
+            description = "Every action recorded against the shipment — booking, status steps, edits with "
+                    + "old and new values, documents, POD, views — with who did it, their branch or hub, "
+                    + "and when. Newest first. Staff only.")
+    public ApiResponse<List<com.courier.modules.shipment.api.dto.ShipmentActivityEntryResponse>> getActivity(
+            @PathVariable UUID id) {
+        return ApiResponse.success(activityService.history(id));
     }
 
     @GetMapping("/{id}/documents")

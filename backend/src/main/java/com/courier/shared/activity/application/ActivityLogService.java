@@ -58,6 +58,17 @@ public class ActivityLogService {
                     UUID companyId, UUID userId, String username, String ipAddress, String device,
                     String browser, String os, UUID sessionId, String requestMethod, String apiEndpoint,
                     ActivityStatus status, String errorMessage) {
+        log(module, submodule, action, entityType, entityId, description, oldValue, newValue, companyId,
+                userId, username, ipAddress, device, browser, os, sessionId, requestMethod, apiEndpoint,
+                status, errorMessage, null, null);
+    }
+
+    /** As above, also stamping who the person was at that moment — name and branch/hub. */
+    public void log(String module, String submodule, String action, String entityType, String entityId,
+                    String description, Map<String, Object> oldValue, Map<String, Object> newValue,
+                    UUID companyId, UUID userId, String username, String ipAddress, String device,
+                    String browser, String os, UUID sessionId, String requestMethod, String apiEndpoint,
+                    ActivityStatus status, String errorMessage, String actorName, String actorBranch) {
 
         ActivityLog entry = ActivityLog.builder()
                 .companyId(companyId)
@@ -81,6 +92,8 @@ public class ActivityLogService {
                 .status(status)
                 .errorMessage(truncate(errorMessage, 500))
                 .occurredAt(Instant.now())
+                .actorName(truncate(actorName, 150))
+                .actorBranch(truncate(actorBranch, 200))
                 .build();
 
         writer.write(entry);

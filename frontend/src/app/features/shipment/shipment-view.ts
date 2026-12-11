@@ -1,6 +1,7 @@
+import { ShipmentHistoryCard } from './components/shipment-history-card';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -63,7 +64,7 @@ const TIMELINE_ICONS: Record<string, string> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard,
-    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard],
+    ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentHistoryCard],
   template: `
     @if (loading()) {
       <app-loader [minHeight]="320" caption="Loading…" />
@@ -200,6 +201,8 @@ const TIMELINE_ICONS: Record<string, string> = {
             }
           </app-card>
         </div>
+
+        <app-shipment-history-card [shipmentId]="id" />
 
         <app-card title="Manifest Creation / Finalization" subtitle="Every manifest creation this shipment has travelled on">
           @if (loadingMovement()) {
@@ -526,6 +529,8 @@ export class ShipmentView implements OnInit {
   readonly shipment = signal<ShipmentResponse | null>(null);
   readonly loadingDetails = signal(true);
   readonly steps = signal<TimelineStep[]>([]);
+  /** Reloaded with the details after an action here, so its line appears straight away. */
+  private readonly historyCard = viewChild(ShipmentHistoryCard);
   readonly charge = signal<ShipmentCharge | null>(null);
   readonly ewayBillBusy = signal(false);
 
@@ -702,6 +707,7 @@ export class ShipmentView implements OnInit {
 
   private loadDetails(): void {
     this.loadingDetails.set(true);
+    this.historyCard()?.load();
     forkJoin({
       steps: this.service.timeline(this.id),
       charge: this.service.charges(this.id).pipe(catchError(() => of(null)))

@@ -1,0 +1,133 @@
+package com.courier.modules.shipment.application;
+
+import com.courier.modules.shipment.api.dto.ShipmentActivityEntryResponse;
+import com.courier.modules.shipment.domain.BranchLookupPort;
+import com.courier.modules.shipment.domain.Shipment;
+import com.courier.modules.shipment.domain.ShipmentStatus;
+import com.courier.modules.shipment.domain.ShipmentStatusHistory;
+import com.courier.shared.activity.application.ActivityActorResolver;
+import com.courier.shared.activity.domain.ActivityLog;
+import com.courier.shared.activity.domain.ActivityLogRepository;
+import com.courier.shared.activity.domain.ActivityStatus;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class ShipmentActivityServiceTest {
+
+    private final UUID companyId = UUID.randomUUID();
+    private final UUID shipmentId = UUID.randomUUID();
+    private final UUID userId = UUID.randomUUID();
+    private final UUID hubId = UUID.randomUUID();
+    private final Instant t0 = Instant.parse("2026-12-01T10:00:00Z");
+
+    private ShipmentService shipmentService;
+    private ActivityLogRepository repository;
+    private ActivityActorResolver resolver;
+    private BranchLookupPort branches;
+    private ShipmentActivityService service;
+
+    @BeforeEach
+    void setUp() {
+        shipmentService = mock(ShipmentService.class);
+        repository = mock(ActivityLogRepository.class);
+        resolver = mock(ActivityActorResolver.class);
+        branches = mock(BranchLookupPort.class);
+        service = new ShipmentActivityService(shipmentService, repository, resolver, branches, new ObjectMapper());
+
+        Shipment shipment = new Shipment();
+        shipment.setId(shipmentId);
+        shipment.setCompanyId(companyId);
+        when(shipmentService.getById(shipmentId)).thenReturn(shipment);
+        when(branches.findBranch(hubId, companyId))
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(hubId, "PUNE_HUB", "Pune Hub", true)));
+        when(resolver.resolve(any())).thenReturn(Map.of(userId, new ActivityActorResolver.ActivityActor("Asha Shah", "Nagpur Main")));
+    }
+
+    private ActivityLog row(String action, Instant at, String oldJson, String newJson, String actorName, String actorBranch) {
+        return ActivityLog.builder().companyId(companyId).userId(userId).username("asha@demo.test")
+                .module("Shipment").action(action).entityType("Shipment").entityId(shipmentId.toString())
+                .oldValue(oldJson).newValue(newJson).status(ActivityStatus.SUCCESS).occurredAt(at)
+                .actorName(actorName).actorBranch(actorBranch).build();
+    }
+
+    private ShipmentStatusHistory step(ShipmentStatus status, ShipmentStatus previous, Instant at) {
+        ShipmentStatusHistory h = ShipmentStatusHistory.builder().shipmentId(shipmentId).status(status)
+                .previousStatus(previous).branchId(hubId).changedBy(userId).changedAt(at).build();
+        h.setCompanyId(companyId);
+        return h;
+    }
+
+    @Test
+    void editShowsEachFieldOldAndNewWithStampedUserAndBranch() {
+        when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+                eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
+                row("SHIPMENT_EDITED", t0, "{\"actualWeight\":2.5,\"receiverContact\":\"9876543210\"}",
+                        "{\"actualWeight\":4.2,\"receiverContact\":\"9876543211\"}", "Ravi Kumar", "Pune Hub")));
+        when(shipmentService.getHistory(shipmentId)).thenReturn(List.of());
+
+        List<ShipmentActivityEntryResponse> out = service.history(shipmentId);
+
+        assertThat(out).hasSize(1);
+        ShipmentActivityEntryResponse e = out.get(0);
+        assertThat(e.kind()).isEqualTo("EDIT");
+        assertThat(e.title()).isEqualTo("Shipment edited");
+        assertThat(e.userName()).isEqualTo("Ravi Kumar");
+        assertThat(e.userBranch()).isEqualTo("Pune Hub");
+        assertThat(e.changes()).extracting(ShipmentActivityEntryResponse.Change::field)
+                .containsExactly("actualWeight", "receiverContact");
+        assertThat(e.changes().get(0).oldValue()).isEqualTo(2.5);
+        assertThat(e.changes().get(0).newValue()).isEqualTo(4.2);
+    }
+
+    @Test
+    void statusStepWithActivityRowIsNotRepeatedAndLegacyStepIsAdded() {
+        when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+                eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
+                row("STATUS_DISPATCHED", t0.plusSeconds(3600), "{\"status\":\"MANIFEST_CREATED\"}",
+                        "{\"status\":\"DISPATCHED\",\"branchId\":\"" + hubId + "\"}", null, null)));
+        when(shipmentService.getHistory(shipmentId)).thenReturn(List.of(
+                step(ShipmentStatus.BOOKED, null, t0),                                       // legacy, no activity row
+                step(ShipmentStatus.DISPATCHED, ShipmentStatus.MANIFEST_CREATED, t0.plusSeconds(3602)))); // same step
+
+        List<ShipmentActivityEntryResponse> out = service.history(shipmentId);
+
+        assertThat(out).extracting(ShipmentActivityEntryResponse::title).containsExactly("Status: Dispatched", "Booked");
+        ShipmentActivityEntryResponse dispatched = out.get(0);
+        assertThat(dispatched.location()).isEqualTo("Pune Hub (PUNE_HUB)");
+        assertThat(dispatched.userName()).isEqualTo("Asha Shah");     // unstamped row: resolved now
+        assertThat(dispatched.userBranch()).isEqualTo("Nagpur Main");
+        assertThat(dispatched.changes()).singleElement().satisfies(c -> {
+            assertThat(c.field()).isEqualTo("status");
+            assertThat(c.oldValue()).isEqualTo("MANIFEST_CREATED");
+        });
+        assertThat(out.get(1).kind()).isEqualTo("BOOKED");
+        assertThat(out.get(1).changes()).isEmpty();
+    }
+
+    @Test
+    void viewsAreMarkedSoTheyCanBeHidden() {
+        when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+                eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
+                row("SHIPMENT_VIEWED", t0, null, "{\"shipmentNumber\":\"X-1\"}", "Asha Shah", null)));
+        when(shipmentService.getHistory(shipmentId)).thenReturn(List.of());
+
+        assertThat(service.history(shipmentId)).singleElement().satisfies(e -> {
+            assertThat(e.kind()).isEqualTo("VIEW");
+            assertThat(e.changes()).isEmpty();
+        });
+    }
+}
