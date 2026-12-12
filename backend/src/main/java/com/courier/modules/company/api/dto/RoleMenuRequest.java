@@ -21,7 +21,8 @@ public record RoleMenuRequest(
             boolean canCreate,
             boolean canRead,
             boolean canUpdate,
-            boolean canDelete
+            boolean canDelete,
+            boolean canDownload
     ) {
     }
 }

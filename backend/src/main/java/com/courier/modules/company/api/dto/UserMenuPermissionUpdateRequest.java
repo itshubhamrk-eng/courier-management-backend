@@ -20,10 +20,11 @@ public record UserMenuPermissionUpdateRequest(
             boolean create,
             boolean read,
             boolean update,
-            boolean delete
+            boolean delete,
+            @Schema(description = "The Download box; omit to leave it as stored") Boolean download
     ) {
         public MenuPermissionUpdateItem toCommand() {
-            return new MenuPermissionUpdateItem(menuItemId, create, read, update, delete);
+            return new MenuPermissionUpdateItem(menuItemId, create, read, update, delete, download);
         }
     }
 

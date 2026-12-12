@@ -65,6 +65,7 @@ class UserPermissionServiceImplTest {
     @Mock private com.courier.modules.company.domain.UserMenuGrantRepository menuGrantRepository;
     @Mock private com.courier.modules.company.domain.RoleMenuRepository roleMenuRepository;
     @Mock private AuditService auditService;
+    @Mock private com.courier.shared.security.TickLookupPort tickLookup;
 
     private UserPermissionServiceImpl service;
     private User targetUser;
@@ -76,7 +77,8 @@ class UserPermissionServiceImplTest {
     void setUp() {
         service = new UserPermissionServiceImpl(userRepository, userRoleRepository,
                 rolePermissionRepository, permissionRepository, overrideRepository,
-                menuItemRepository, menuGrantRepository, roleMenuRepository, auditService);
+                menuItemRepository, menuGrantRepository, roleMenuRepository, auditService,
+                new SwitchedMenus(), tickLookup);
         CompanyContext.setCompanyId(TENANT);
 
         targetUser = User.builder()
@@ -220,6 +222,117 @@ class UserPermissionServiceImplTest {
         // The stale READ override is reverted (READ goes from effective-true to effective-false).
         assertThat(result.revoked()).containsExactly("SHIPMENT_READ");
         assertThat(stale.isDeleted()).isTrue();
+    }
+
+    // ------------------------------------------------------------------- permission ticks
+
+    /** A service for which the "booking" menu is switched to ticks; role ticks: read yes, create no. */
+    private UserPermissionServiceImpl switchedService() {
+        com.courier.modules.company.domain.RoleMenu roleRow = com.courier.modules.company.domain.RoleMenu.builder()
+                .roleId(ROLE_ID).menuItemId(bookingLeaf.getId()).canRead(true).build();
+        when(roleMenuRepository.findAllByRoleIdIn(List.of(ROLE_ID))).thenReturn(List.of(roleRow));
+        return new UserPermissionServiceImpl(userRepository, userRoleRepository,
+                rolePermissionRepository, permissionRepository, overrideRepository,
+                menuItemRepository, menuGrantRepository, roleMenuRepository, auditService,
+                new SwitchedMenus(Set.of("booking")), tickLookup);
+    }
+
+    private com.courier.modules.company.domain.UserMenuGrant savedGrant() {
+        var captor = org.mockito.ArgumentCaptor.forClass(com.courier.modules.company.domain.UserMenuGrant.class);
+        org.mockito.Mockito.verify(menuGrantRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("switched menu: a box equal to the role's tick is stored as 'follow the role'")
+    void boxEqualToRoleDefaultStoredAsNull() {
+        plantedCompanyAdmin();
+
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, true, true, false, null)));
+
+        var grant = savedGrant();
+        assertThat(grant.getCanCreate()).isNull();      // role: no create, asked: no create
+        assertThat(grant.getCanRead()).isNull();        // role: read, asked: read
+        assertThat(grant.getCanUpdate()).isTrue();      // differs from the role
+        assertThat(grant.getCanDelete()).isNull();
+        assertThat(grant.getCanDownload()).isNull();
+    }
+
+    @Test
+    @DisplayName("switched menu: unticking what the role ticks is stored as an explicit no")
+    void explicitUntickStoredAsFalse() {
+        plantedCompanyAdmin();
+
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, false, false, false, false)));
+
+        assertThat(savedGrant().getCanRead()).isFalse();
+    }
+
+    @Test
+    @DisplayName("switched menu: the Download tick is saved for the user")
+    void downloadTickSavedForUser() {
+        plantedCompanyAdmin();
+
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, true, false, false, true)));
+
+        assertThat(savedGrant().getCanDownload()).isTrue();
+    }
+
+    @Test
+    @DisplayName("saving a user's ticks drops that user's cached ticks")
+    void userSaveEvictsThatUser() {
+        plantedCompanyAdmin();
+
+        service.updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, true, false, false)));
+
+        org.mockito.Mockito.verify(tickLookup).evictUser(USER_ID);
+    }
+
+    @Test
+    @DisplayName("a menu not yet switched keeps storing plain values, never 'follow the role'")
+    void unswitchedMenuStoresPlainValues() {
+        plantedCompanyAdmin();
+
+        service.updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, false, false, false)));
+
+        var grant = savedGrant();
+        assertThat(grant.getCanCreate()).isTrue();
+        assertThat(grant.getCanRead()).isFalse();
+        assertThat(grant.getCanUpdate()).isFalse();
+    }
+
+    @Test
+    @DisplayName("switched menu: the module permissions other screens still read keep being synced")
+    void switchedMenuStillSyncsModulePermissions() {
+        plantedCompanyAdmin();
+
+        var result = switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, true, false, false, null)));
+
+        assertThat(result.granted()).containsExactly("SHIPMENT_READ");
+    }
+
+    @Test
+    @DisplayName("switched menu: the tree shows the role's ticks and the user's effective ticks")
+    void treeShowsTicksForSwitchedMenu() {
+        plantedCompanyAdmin();
+        when(menuGrantRepository.findAllByUserId(USER_ID)).thenReturn(List.of(
+                com.courier.modules.company.domain.UserMenuGrant.builder().userId(USER_ID)
+                        .menuItemId(bookingLeaf.getId()).canDownload(Boolean.TRUE).canRead(null).build()));
+
+        var leaf = switchedService().getMenuPermissions(USER_ID).children().get(0);
+
+        assertThat(leaf.switched()).isTrue();
+        assertThat(leaf.tickRoleDefault()).containsEntry(com.courier.shared.security.TickAction.READ, true)
+                .containsEntry(com.courier.shared.security.TickAction.DOWNLOAD, false);
+        assertThat(leaf.tickEffective()).containsEntry(com.courier.shared.security.TickAction.READ, true)
+                .containsEntry(com.courier.shared.security.TickAction.DOWNLOAD, true)
+                .containsEntry(com.courier.shared.security.TickAction.CREATE, false);
     }
 
     @Test

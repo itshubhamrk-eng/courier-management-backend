@@ -53,6 +53,7 @@ class RoleMenuServiceImplTest {
     @Mock private PermissionRepository permissionRepository;
     @Mock private RolePermissionRepository rolePermissionRepository;
     @Mock private RolePermissionService rolePermissionService;
+    @Mock private com.courier.shared.security.TickLookupPort tickLookup;
 
     private RoleMenuServiceImpl service;
     private CompanyRole role;
@@ -72,7 +73,7 @@ class RoleMenuServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new RoleMenuServiceImpl(roleRepository, roleMenuRepository, menuItemRepository,
-                permissionRepository, rolePermissionRepository, rolePermissionService);
+                permissionRepository, rolePermissionRepository, rolePermissionService, tickLookup);
         CompanyContext.setCompanyId(COMPANY);
 
         role = CompanyRole.builder().roleCode("CRM").roleName("CRM")
@@ -126,6 +127,46 @@ class RoleMenuServiceImplTest {
         // Hard delete: a soft-deleted row would still hold the (role, menu) unique key and
         // make re-ticking that menu later fail with a duplicate-key conflict.
         verify(roleMenuRepository).deleteAll(List.of(old));
+    }
+
+    @Test
+    void replace_savesTheDownloadTick() {
+        service.replace(role.getId(), List.of(
+                new RoleMenuItem(tickets.getId(), false, true, false, false, true)));
+
+        ArgumentCaptor<List<RoleMenu>> saved = ArgumentCaptor.forClass(List.class);
+        verify(roleMenuRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).singleElement().satisfies(row -> {
+            assertThat(row.isCanDownload()).isTrue();
+            assertThat(row.isCanRead()).isTrue();
+        });
+    }
+
+    @Test
+    void replace_downloadAloneStillHoldsTheMenuWithRead() {
+        List<RoleMenuItem> result = service.replace(role.getId(), List.of(
+                new RoleMenuItem(tickets.getId(), false, false, false, false, true)));
+
+        assertThat(result).singleElement().satisfies(item -> {
+            assertThat(item.canDownload()).isTrue();
+            assertThat(item.canRead()).isTrue();
+        });
+    }
+
+    @Test
+    void replace_dropsEveryCachedUserOfTheCompany() {
+        service.replace(role.getId(), List.of(item(tickets, true, false, false, false)));
+
+        verify(tickLookup).evictCompany(COMPANY);
+    }
+
+    @Test
+    void get_returnsTheDownloadTick() {
+        RoleMenu row = stored(tickets, true, false, false, false);
+        row.setCanDownload(true);
+
+        assertThat(service.get(role.getId())).singleElement()
+                .satisfies(item -> assertThat(item.canDownload()).isTrue());
     }
 
     @Test

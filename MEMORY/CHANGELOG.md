@@ -6,6 +6,20 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 5/11: saving ticks (Download, follow-the-role boxes)
+
+Branch `permission-ticks` (not on main yet).
+
+- Role menus (`RoleMenuServiceImpl`, `RoleMenuRequest` / `RoleMenuResponse`): a `canDownload` box is saved and returned; ticking only Download still holds the menu with Read. Saving a role drops every cached user of the company.
+- User permissions (`UserPermissionServiceImpl`):
+  - request items accept an optional `download`;
+  - for a menu switched to ticks, a box equal to what the user's roles tick is stored as NULL ("follow the role"), anything else as an explicit yes / no;
+  - for a menu not yet switched, plain values are stored exactly as before;
+  - saving drops that user's cached ticks.
+- The user's menu tree now also returns `switched`, `tickRoleDefault` and `tickEffective` (five boxes) per leaf.
+- Decision: module permissions (`role_permissions`, user overrides) keep being synced for switched menus too, because screens and APIs not yet switched still read them. They stop mattering only in the final cleanup.
+
+
 ## 2026-12-12 — Permission ticks 4/11: `GET /api/v1/me/ticks`
 
 Branch `permission-ticks` (not on main yet).

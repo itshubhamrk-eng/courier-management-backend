@@ -62,16 +62,32 @@ public interface UserPermissionService {
      *  of a user holding such a role follows those menus instead of the built-in role rules. */
     List<String> menuAssignedRoleCodes(UUID userId);
 
+    /** @param download the Download box; {@code null} when the client did not send it (left as stored) */
     record MenuPermissionUpdateItem(UUID menuItemId, boolean create, boolean read,
-                                    boolean update, boolean delete) {
+                                    boolean update, boolean delete, Boolean download) {
+
+        /** Without the Download box. */
+        public MenuPermissionUpdateItem(UUID menuItemId, boolean create, boolean read,
+                                        boolean update, boolean delete) {
+            this(menuItemId, create, read, update, delete, null);
+        }
     }
 
-    /** One node of the annotated tree. {@code module}/action maps are null for a group node. */
+    /**
+     * One node of the annotated tree. {@code module}/action maps are null for a group node.
+     *
+     * @param switched        this menu is decided by permission ticks
+     * @param tickRoleDefault for a leaf: what the user's roles tick, per box
+     * @param tickEffective   for a leaf: what the user ends up with, per box
+     */
     record MenuPermissionNode(UUID id, String code, String title, String icon, String route,
                               PermissionModule module, int displayOrder,
                               Map<PermissionAction, Boolean> roleDefault,
                               Map<PermissionAction, Boolean> effective,
                               Map<PermissionAction, Boolean> overridden,
+                              boolean switched,
+                              Map<com.courier.shared.security.TickAction, Boolean> tickRoleDefault,
+                              Map<com.courier.shared.security.TickAction, Boolean> tickEffective,
                               List<MenuPermissionNode> children) {
     }
 

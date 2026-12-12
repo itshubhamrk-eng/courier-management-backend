@@ -27,6 +27,7 @@ import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
+import com.courier.shared.security.TickAction;
 import com.courier.shared.domain.TimeOrderedUuid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -85,6 +86,8 @@ public class UserPermissionServiceImpl implements UserPermissionService {
     private final UserMenuGrantRepository menuGrantRepository;
     private final RoleMenuRepository roleMenuRepository;
     private final AuditService auditService;
+    private final SwitchedMenus switchedMenus;
+    private final com.courier.shared.security.TickLookupPort tickLookup;
 
     @Override
     @Transactional(readOnly = true)
@@ -122,9 +125,10 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         Map<UUID, UserMenuGrant> grantByMenu = menuGrantRepository.findAllByUserId(userId).stream()
                 .collect(Collectors.toMap(UserMenuGrant::getMenuItemId, g -> g, (a, b) -> a));
 
-        List<MenuPermissionNode> roots = buildNodes(null, byParent, roleCodes, overrideByCode, grantByMenu);
+        List<MenuPermissionNode> roots = buildNodes(null, byParent, roleCodes, overrideByCode, grantByMenu,
+                roleTicksByMenu(userId));
         return new MenuPermissionNode(null, "root", "Menu", null, null, null, 0,
-                Map.of(), Map.of(), Map.of(), roots);
+                Map.of(), Map.of(), Map.of(), false, Map.of(), Map.of(), roots);
     }
 
     @Override
@@ -163,6 +167,7 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         Map<UUID, UserMenuGrant> grantByMenu = menuGrantRepository.findAllByUserId(userId).stream()
                 .collect(Collectors.toMap(UserMenuGrant::getMenuItemId, g -> g, (a, b) -> a));
         Map<UUID, MenuPermissionUpdateItem> requested = new LinkedHashMap<>();
+        Map<UUID, Set<TickAction>> roleTicks = roleTicksByMenu(userId);
         for (MenuPermissionUpdateItem item : items) {
             MenuItem menuItem = menuById.get(item.menuItemId());
             if (menuItem == null || menuItem.isGroup()) {
@@ -177,12 +182,30 @@ public class UserPermissionServiceImpl implements UserPermissionService {
                 grant = UserMenuGrant.builder().userId(userId).menuItemId(item.menuItemId()).build();
                 grantByMenu.put(item.menuItemId(), grant);
             }
-            grant.setCanCreate(item.create());
-            grant.setCanRead(item.read());
-            grant.setCanUpdate(item.update());
-            grant.setCanDelete(item.delete());
+            if (switchedMenus.contains(menuItem.getCode())) {
+                // Decided by ticks: a box equal to what the roles tick is stored as "follow the
+                // role", so a later change to the role keeps flowing through to this user.
+                Set<TickAction> role = roleTicks.getOrDefault(item.menuItemId(), Set.of());
+                grant.setCanCreate(explicitOrNull(item.create(), role.contains(TickAction.CREATE)));
+                grant.setCanRead(explicitOrNull(item.read(), role.contains(TickAction.READ)));
+                grant.setCanUpdate(explicitOrNull(item.update(), role.contains(TickAction.UPDATE)));
+                grant.setCanDelete(explicitOrNull(item.delete(), role.contains(TickAction.DELETE)));
+                if (item.download() != null) {
+                    grant.setCanDownload(explicitOrNull(item.download(), role.contains(TickAction.DOWNLOAD)));
+                }
+            } else {
+                grant.setCanCreate(item.create());
+                grant.setCanRead(item.read());
+                grant.setCanUpdate(item.update());
+                grant.setCanDelete(item.delete());
+                if (item.download() != null) {
+                    grant.setCanDownload(item.download());
+                }
+            }
             menuGrantRepository.save(grant);
         }
+        // The user must see their new ticks at once, not after the cache ages out.
+        tickLookup.evictUser(userId);
 
         // A module's right is the union over all of its menus, so unticking one menu only
         // revokes the module when no other menu on it is still ticked. A menu not in this
@@ -216,8 +239,8 @@ public class UserPermissionServiceImpl implements UserPermissionService {
                             case DELETE -> req.delete();
                             default -> false;
                         };
-                    } else if (stored != null) {
-                        value = stored.allows(permission.getAction());
+                    } else if (stored != null && storedChoice(stored, permission.getAction()) != null) {
+                        value = storedChoice(stored, permission.getAction());
                     } else {
                         value = currentModuleValue;
                     }
@@ -356,14 +379,64 @@ public class UserPermissionServiceImpl implements UserPermissionService {
     /** Sentinel key for top-level nodes in the parent-grouped map — {@code null} cannot be a map key. */
     private static final UUID ROOT = new UUID(0L, 0L);
 
+    /** {@code null} when the box follows the role; only the four module-level actions have a box here. */
+    private static Boolean storedChoice(UserMenuGrant grant, PermissionAction action) {
+        return switch (action) {
+            case CREATE -> grant.getCanCreate();
+            case READ -> grant.getCanRead();
+            case UPDATE -> grant.getCanUpdate();
+            case DELETE -> grant.getCanDelete();
+            default -> Boolean.FALSE;
+        };
+    }
+
+    private static Boolean explicitOrNull(boolean asked, boolean roleTicks) {
+        return asked == roleTicks ? null : asked;
+    }
+
+    /** What the user's roles tick, per menu: ticked when any role ticks it. */
+    private Map<UUID, Set<TickAction>> roleTicksByMenu(UUID userId) {
+        List<UUID> roleIds = userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(userId).stream()
+                .map(UserRole::getRoleId).toList();
+        Map<UUID, Set<TickAction>> byMenu = new java.util.HashMap<>();
+        if (roleIds.isEmpty()) {
+            return byMenu;
+        }
+        for (RoleMenu row : roleMenuRepository.findAllByRoleIdIn(roleIds)) {
+            Set<TickAction> ticked = byMenu.computeIfAbsent(row.getMenuItemId(),
+                    id -> java.util.EnumSet.noneOf(TickAction.class));
+            for (TickAction action : TickAction.values()) {
+                if (row.allows(action)) {
+                    ticked.add(action);
+                }
+            }
+        }
+        return byMenu;
+    }
+
     private List<MenuPermissionNode> buildNodes(UUID parentId, Map<UUID, List<MenuItem>> byParent,
                                                 Set<String> roleCodes, Map<String, Boolean> overrideByCode,
-                                                Map<UUID, UserMenuGrant> grantByMenu) {
+                                                Map<UUID, UserMenuGrant> grantByMenu,
+                                                Map<UUID, Set<TickAction>> roleTicks) {
         List<MenuItem> children = byParent.getOrDefault(parentId == null ? ROOT : parentId, List.of());
         List<MenuPermissionNode> nodes = new ArrayList<>();
         for (MenuItem item : children.stream()
                 .sorted(Comparator.comparingInt(MenuItem::getDisplayOrder)).toList()) {
-            List<MenuPermissionNode> kids = buildNodes(item.getId(), byParent, roleCodes, overrideByCode, grantByMenu);
+            List<MenuPermissionNode> kids = buildNodes(item.getId(), byParent, roleCodes, overrideByCode,
+                    grantByMenu, roleTicks);
+
+            boolean switched = !item.isGroup() && switchedMenus.contains(item.getCode());
+            Map<TickAction, Boolean> tickRoleDefault = new EnumMap<>(TickAction.class);
+            Map<TickAction, Boolean> tickEffective = new EnumMap<>(TickAction.class);
+            if (!item.isGroup()) {
+                Set<TickAction> role = roleTicks.getOrDefault(item.getId(), Set.of());
+                UserMenuGrant own = grantByMenu.get(item.getId());
+                for (TickAction action : TickAction.values()) {
+                    Boolean choice = own == null ? null : own.choice(action);
+                    tickRoleDefault.put(action, role.contains(action));
+                    tickEffective.put(action, choice != null ? choice : role.contains(action));
+                }
+            }
 
             Map<PermissionAction, Boolean> roleDefault = new EnumMap<>(PermissionAction.class);
             Map<PermissionAction, Boolean> effective = new EnumMap<>(PermissionAction.class);
@@ -375,7 +448,14 @@ public class UserPermissionServiceImpl implements UserPermissionService {
                     boolean roleHas = roleCodes.contains(permission.getPermissionCode());
                     Boolean override = overrideByCode.get(permission.getPermissionCode());
                     roleDefault.put(permission.getAction(), roleHas);
-                    if (grant != null) {
+                    if (switched) {
+                        // Decided by ticks: the same four boxes, read from the tick tables.
+                        TickAction tick = TickAction.valueOf(permission.getAction().name());
+                        roleDefault.put(permission.getAction(), tickRoleDefault.get(tick));
+                        overridden.put(permission.getAction(),
+                                !tickEffective.get(tick).equals(tickRoleDefault.get(tick)));
+                        effective.put(permission.getAction(), tickEffective.get(tick));
+                    } else if (grant != null && storedChoice(grant, permission.getAction()) != null) {
                         // This menu's own tick, independent of every other menu on the module.
                         boolean ticked = grant.allows(permission.getAction());
                         overridden.put(permission.getAction(), ticked != roleHas);
@@ -389,7 +469,7 @@ public class UserPermissionServiceImpl implements UserPermissionService {
 
             nodes.add(new MenuPermissionNode(item.getId(), item.getCode(), item.getTitle(), item.getIcon(),
                     item.getRoute(), item.getPermissionModule(), item.getDisplayOrder(),
-                    roleDefault, effective, overridden, kids));
+                    roleDefault, effective, overridden, switched, tickRoleDefault, tickEffective, kids));
         }
         return nodes;
     }

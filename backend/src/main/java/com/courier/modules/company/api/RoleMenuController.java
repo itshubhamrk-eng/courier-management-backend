@@ -42,7 +42,8 @@ public class RoleMenuController {
     public ApiResponse<List<RoleMenuResponse>> replace(@PathVariable UUID roleId,
                                                        @Valid @RequestBody RoleMenuRequest request) {
         List<RoleMenuItem> items = request.menus().stream()
-                .map(e -> new RoleMenuItem(e.menuItemId(), e.canCreate(), e.canRead(), e.canUpdate(), e.canDelete()))
+                .map(e -> new RoleMenuItem(e.menuItemId(), e.canCreate(), e.canRead(), e.canUpdate(),
+                        e.canDelete(), e.canDownload()))
                 .toList();
         return ApiResponse.success(
                 service.replace(roleId, items).stream().map(RoleMenuController::toResponse).toList(),
@@ -50,6 +51,7 @@ public class RoleMenuController {
     }
 
     private static RoleMenuResponse toResponse(RoleMenuItem i) {
-        return new RoleMenuResponse(i.menuItemId(), i.canCreate(), i.canRead(), i.canUpdate(), i.canDelete());
+        return new RoleMenuResponse(i.menuItemId(), i.canCreate(), i.canRead(), i.canUpdate(), i.canDelete(),
+                i.canDownload());
     }
 }

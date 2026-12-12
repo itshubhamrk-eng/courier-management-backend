@@ -26,6 +26,11 @@ public record MenuPermissionResponse(
         Map<PermissionAction, Boolean> roleDefault,
         Map<PermissionAction, Boolean> effective,
         Map<PermissionAction, Boolean> overridden,
+        @Schema(description = "This menu is decided by permission ticks") boolean switched,
+        @Schema(description = "What the user's roles tick, per box (CREATE/READ/UPDATE/DELETE/DOWNLOAD)")
+        Map<com.courier.shared.security.TickAction, Boolean> tickRoleDefault,
+        @Schema(description = "What the user ends up with, per box")
+        Map<com.courier.shared.security.TickAction, Boolean> tickEffective,
         List<MenuPermissionResponse> children
 ) {
 
@@ -34,6 +39,7 @@ public record MenuPermissionResponse(
                 node.id(), node.code(), node.title(), node.icon(), node.route(),
                 node.module() == null ? null : node.module().name(), node.displayOrder(),
                 node.roleDefault(), node.effective(), node.overridden(),
+                node.switched(), node.tickRoleDefault(), node.tickEffective(),
                 node.children().stream().map(MenuPermissionResponse::from).toList());
     }
 }

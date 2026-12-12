@@ -58,6 +58,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
     private final PermissionRepository permissionRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final RolePermissionService rolePermissionService;
+    private final com.courier.shared.security.TickLookupPort tickLookup;
 
     @Override
     @Transactional(readOnly = true)
@@ -78,7 +79,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
                 // Holding a menu always includes READ: without it the menu is hidden and its list
                 // API answers 403, whatever else was ticked.
                 desired.put(item.menuItemId(), new RoleMenuItem(item.menuItemId(), item.canCreate(),
-                        true, item.canUpdate(), item.canDelete()));
+                        true, item.canUpdate(), item.canDelete(), item.canDownload()));
             }
         }
         Map<UUID, RoleMenu> existing = roleMenuRepository.findAllByRoleId(roleId).stream()
@@ -106,6 +107,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
             row.setCanRead(item.canRead());
             row.setCanUpdate(item.canUpdate());
             row.setCanDelete(item.canDelete());
+            row.setCanDownload(item.canDownload());
             changes.add(row);
         }
         // Hard delete: this is pure assignment data, and a soft-deleted row would keep holding the
@@ -117,7 +119,11 @@ public class RoleMenuServiceImpl implements RoleMenuService {
         roleMenuRepository.deleteAll(removed);
         roleMenuRepository.saveAll(changes);
 
+        // Module permissions stay in step for every menu, switched to ticks or not: screens and
+        // APIs not yet switched still read them.
         syncModulePermissions(roleId, existing.keySet(), desired, menus);
+        // Everyone holding this role must see the new ticks at once.
+        tickLookup.evictCompany(companyId);
         return desired.values().stream().toList();
     }
 
@@ -166,7 +172,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
 
     private static RoleMenuItem toItem(RoleMenu row) {
         return new RoleMenuItem(row.getMenuItemId(), row.isCanCreate(), row.isCanRead(),
-                row.isCanUpdate(), row.isCanDelete());
+                row.isCanUpdate(), row.isCanDelete(), row.isCanDownload());
     }
 
     private CompanyRole loadRole(UUID roleId) {
