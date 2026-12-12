@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class SwitchedMenus {
 
-    private static final Set<String> BUILT_IN = Set.of();
+    private static final Set<String> BUILT_IN = Set.of(
+            // Shipments
+            "booking", "quick-booking", "business-booking", "consignment-booking", "shipment-search", "track");
 
     private final Set<String> codes;
 

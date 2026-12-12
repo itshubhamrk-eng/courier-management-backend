@@ -151,6 +151,15 @@ public class ShipmentServiceImpl implements ShipmentService {
             + Roles.BRANCH_MANAGER + "', '" + Roles.OPERATOR + "')";
     private static final String READERS = "isAuthenticated()";
 
+    // Decided by permission ticks (see docs/superpowers/plans/shipment-tick-map.md):
+    /** Book a shipment: Create on any of the four booking menus. */
+    private static final String CAN_BOOK = "@ticks.canAny('booking:CREATE', 'quick-booking:CREATE', "
+            + "'business-booking:CREATE', 'consignment-booking:CREATE')";
+    /** Edit a shipment: Update on Shipment Search. */
+    private static final String CAN_EDIT = "@ticks.can('shipment-search', 'UPDATE')";
+    /** Cancel a shipment: Delete on Shipment Search. */
+    private static final String CAN_CANCEL = "@ticks.can('shipment-search', 'DELETE')";
+
     /** Narrower than {@link #WRITERS} on purpose — {@link #overrideStatus} bypasses the
      *  normal per-screen flow entirely, so it stays out of an {@code OPERATOR}'s reach. */
     private static final String OVERRIDE_WRITERS =
@@ -282,7 +291,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     // Management example (Shipment Booking -> SHIPMENT_CREATE), retrofit onto the
     // permission catalogue rather than the coarser role-tier check every other WRITERS
     // method here still uses.
-    @PreAuthorize("hasAuthority('SHIPMENT_CREATE')")
+    @PreAuthorize(CAN_BOOK)
     public Shipment create(CreateShipmentCommand command) {
         UUID companyId = requireCompany();
 
@@ -524,7 +533,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasAuthority('SHIPMENT_CREATE')")
+    @PreAuthorize(CAN_BOOK)
     public ShipmentPreview preview(CreateShipmentCommand command) {
         UUID companyId = requireCompany();
         BookingQuote q = quote(command, companyId, true);
@@ -553,7 +562,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS + " or hasAuthority('SHIPMENT_UPDATE')")
+    @PreAuthorize(CAN_EDIT)
     public Shipment update(UUID id, UpdateShipmentCommand command) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(id, companyId);
@@ -1494,7 +1503,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS + " or hasAuthority('SHIPMENT_DELETE')")
+    @PreAuthorize(CAN_CANCEL)
     public Shipment cancel(UUID id, String remarks) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(id, companyId);
@@ -1537,7 +1546,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS + " or hasAuthority('SHIPMENT_UPDATE')")
+    @PreAuthorize(CAN_EDIT)
     public ShipmentDocument addDocument(UUID shipmentId, AddDocumentCommand command) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);

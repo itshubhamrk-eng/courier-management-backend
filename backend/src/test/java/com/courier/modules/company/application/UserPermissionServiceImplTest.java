@@ -79,7 +79,7 @@ class UserPermissionServiceImplTest {
         service = new UserPermissionServiceImpl(userRepository, userRoleRepository,
                 rolePermissionRepository, permissionRepository, overrideRepository,
                 menuItemRepository, menuGrantRepository, roleMenuRepository, auditService,
-                new SwitchedMenus(), tickLookup);
+                new SwitchedMenus(Set.of()), tickLookup);   // nothing switched unless a test says so
         CompanyContext.setCompanyId(TENANT);
 
         targetUser = User.builder()
@@ -524,6 +524,28 @@ class UserPermissionServiceImplTest {
                 roleMenu(ROLE_ID, bookingLeaf, true), roleMenu(ROLE_TWO, second, true)));
 
         assertThat(service.allowedMenuCodes(USER_ID)).containsExactlyInAnyOrder("booking", "communication-logs");
+    }
+
+    @Test
+    @DisplayName("a menu decided by ticks is left out of the old assigned-menus list")
+    void allowedMenuCodes_leavesOutSwitchedMenus() {
+        withTwoMenusAndTwoRoles();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(
+                roleMenu(ROLE_ID, bookingLeaf, true), roleMenu(ROLE_TWO, second, true)));
+
+        assertThat(switchedService().allowedMenuCodes(USER_ID)).containsExactly("communication-logs");
+    }
+
+    @Test
+    @DisplayName("a role whose only menus are decided by ticks still follows the built-in sidebar rules")
+    void menuAssignedRoleCodes_ignoresSwitchedMenus() {
+        withTwoMenusAndTwoRoles();
+        UserPermissionServiceImpl switched = switchedService();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(
+                roleMenu(ROLE_ID, bookingLeaf, true), roleMenu(ROLE_TWO, second, true)));
+
+        // Role A holds only "booking" (switched); role B holds an unswitched menu.
+        assertThat(switched.menuAssignedRoleCodes(USER_ID)).containsExactly("B");
     }
 
     @Test

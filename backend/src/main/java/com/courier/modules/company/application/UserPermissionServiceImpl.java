@@ -352,6 +352,8 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         return menuItemRepository.findAllById(menuIds).stream()
                 .filter(MenuItem::isActive)
                 .map(MenuItem::getCode)
+                // A menu decided by ticks is shown by its Read tick, not by this list.
+                .filter(code -> !switchedMenus.contains(code))
                 .filter(code -> !denied.contains(code))
                 .sorted()
                 .toList();
@@ -364,9 +366,21 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         if (roles.isEmpty()) {
             return List.of();
         }
-        Set<UUID> withMenus = roleMenuRepository.findAllByRoleIdIn(
+        List<RoleMenu> readable = roleMenuRepository.findAllByRoleIdIn(
                         roles.stream().map(UserRole::getRoleId).toList()).stream()
                 .filter(RoleMenu::isCanRead)
+                .toList();
+        // Rows on menus decided by ticks do not count: every role has those once its module is
+        // switched, and counting them would move a built-in role off the built-in sidebar rules
+        // for all the menus not switched yet.
+        Set<UUID> switchedIds = readable.isEmpty() ? Set.of()
+                : menuItemRepository.findAllById(
+                                readable.stream().map(RoleMenu::getMenuItemId).distinct().toList()).stream()
+                        .filter(m -> switchedMenus.contains(m.getCode()))
+                        .map(MenuItem::getId)
+                        .collect(Collectors.toSet());
+        Set<UUID> withMenus = readable.stream()
+                .filter(row -> !switchedIds.contains(row.getMenuItemId()))
                 .map(RoleMenu::getRoleId)
                 .collect(Collectors.toSet());
         return roles.stream()

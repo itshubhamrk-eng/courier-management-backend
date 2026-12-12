@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 9/11: shipments decided by ticks on the server
+
+Branch `permission-ticks` (not on main yet).
+
+- `ShipmentServiceImpl`: book (`create`, `preview`) needs Create on any of the four booking menus; edit (`update`, `addDocument`) needs Update on Shipment Search; cancel needs Delete on Shipment Search. The old role tier and `SHIPMENT_*` permissions no longer decide these.
+- `SwitchedMenus`: the six shipment menus (booking, quick-booking, business-booking, consignment-booking, shipment-search, track) are now decided by ticks.
+- `UserPermissionServiceImpl.allowedMenuCodes` / `menuAssignedRoleCodes`: menus decided by ticks no longer count towards the old "assigned menus" sidebar rule. Without this, the ticks seeded by V178 would have hidden every other menu of a built-in role.
+- Unchanged: shipment reads, admin-only edits, manifest / in-scan / delivery / POD methods (see `docs/superpowers/plans/shipment-tick-map.md`).
+- Tests: `ShipmentTickAccessTest` evaluates the real access check written on each service method. Full backend suite: 1880 run, 0 failed.
+
+
 ## 2026-12-12 — Permission ticks 8/11: shipments baseline and seed (nobody's access changes)
 
 Branch `permission-ticks` (not on main yet).
