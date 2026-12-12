@@ -552,7 +552,7 @@ export const routes: Routes = [
       // same booking logic as Shipment Booking. Company admins only; they pick the Branch inline.
       // Credit (TBB) shipments only: opens in business-booking mode, consignor = a TBB customer.
       {
-        path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [roleGuard], data: { roles: COMPANY_ONLY, businessBooking: true },
+        path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [roleGuard], data: { roles: HUB_WRITERS, businessBooking: true },
         loadComponent: () => import('@features/shipment/consignment-booking').then((m) => m.ConsignmentBooking)
       },
       // Quick Booking: rapid-entry counter screen (locked batch fields + per-parcel fields).

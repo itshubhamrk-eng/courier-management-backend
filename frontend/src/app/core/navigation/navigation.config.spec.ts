@@ -137,12 +137,15 @@ describe('NAVIGATION — security incidents', () => {
 });
 
 describe('NAVIGATION — Consignment Booking', () => {
-  // Head-office booking: the admin picks the Branch inline. Branch staff keep their own
-  // Shipment Booking page and must not see this one.
-  it('is for company admins only, under Operations next to Shipment Booking', () => {
+  // Moved from Operations to Hub Operations on request: hub managers book from their own hub,
+  // an admin picks the Branch inline. Branch staff keep their own Shipment Booking page.
+  it('is under Hub Operations right after the Dashboard, for admins and hub managers', () => {
+    const hub = NAVIGATION.find((n) => n.id === 'hub-operations')!.children!.map((c) => c.id);
+    expect(hub.indexOf('consignment-booking')).toBe(hub.indexOf('hub-dashboard') + 1);
+    expect(NAVIGATION.find((n) => n.id === 'operations')!.children!.some((c) => c.id === 'consignment-booking')).toBe(false);
     const node = leaf('consignment-booking');
     expect(node.route).toBe('/shipments/consignment');
-    expect(node.roles).toContain(AppRole.COMPANY_ADMIN);
+    expect(node.roles).toEqual(expect.arrayContaining([AppRole.COMPANY_ADMIN, AppRole.HUB_MANAGER]));
     for (const role of [AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.DELIVERY_OPERATOR]) {
       expect(node.roles).not.toContain(role);
     }

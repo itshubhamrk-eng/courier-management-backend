@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 - Consignment Booking moved to Hub Operations; hub managers can book
+
+- Sidebar: **Consignment Booking** left Operations and now sits under **Hub Operations**, right after Dashboard (`navigation.config.ts`, roles `HUB_OPS`).
+- Hub managers can open it too (route `shipments/consignment` now `HUB_WRITERS`: company admin + hub manager). A hub manager books from their own hub; an admin still picks the Branch inline. The server already let HUB_MANAGER book (`SHIPMENT_CREATE`).
+- V176: the `consignment-booking` menu row moves under `hub-operations` (after the Dashboard) on the role menu screen, and the missing `hub-manifest-dispatch` row is added after Manifest Creation. The rows below each are renumbered.
+- Spec: `navigation.config.spec.ts` checks the new place and roles.
+- Checked as company admin: Hub Operations lists Dashboard, Consignment Booking, In Scan…, and the page opens. Not checked signed in as a hub manager (no test login). Nothing was booked.
+
 ## 2026-12-12 - Search boxes keep typed text; match words in any order
 
 - **Bug:** in any `app-autocomplete` search box (e.g. the Consignor / TBB customer box on Consignment Booking), when the typed text matched no option, Material closed the suggestion panel. The `(closed)` handler then put back the last chosen label, usually empty, so the typed text vanished mid-typing.
