@@ -57,6 +57,19 @@ public class RoleMenu extends CompanyOwnedEntity {
     @Column(name = "can_delete", nullable = false)
     private boolean canDelete;
 
+    @Column(name = "can_download", nullable = false)
+    private boolean canDownload;
+
+    public boolean allows(TickAction action) {
+        return switch (action) {
+            case CREATE -> canCreate;
+            case READ -> canRead;
+            case UPDATE -> canUpdate;
+            case DELETE -> canDelete;
+            case DOWNLOAD -> canDownload;
+        };
+    }
+
     public boolean allows(PermissionAction action) {
         return switch (action) {
             case CREATE -> canCreate;

@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 1/11: Download tick, tri-state user boxes, menu leaf flag
+
+Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-12-12-permission-ticks-foundation-and-shipments.md`.
+
+- `V177__tick_columns.sql`: `role_menu.can_download`; `user_menu_grants` boxes nullable (NULL = follow the role) plus `can_download`; `menu_items.is_leaf`.
+- New `TickAction` (CREATE, READ, UPDATE, DELETE, DOWNLOAD). `RoleMenu.allows(TickAction)`, `UserMenuGrant.choice(TickAction)` (null = follow role), `MenuItem.isLeaf()`.
+- `UserPermissionServiceImpl.deniedMenuCodes`: only an explicit untick denies a menu; an unset box follows the role.
+- No behaviour change yet: nothing reads the new columns.
+
+
 ## 2026-12-12 - Consignment Booking moved to Hub Operations; hub managers can book
 
 - Sidebar: **Consignment Booking** left Operations and now sits under **Hub Operations**, right after Dashboard (`navigation.config.ts`, roles `HUB_OPS`).

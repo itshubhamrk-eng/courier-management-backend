@@ -93,7 +93,17 @@ public class MenuItem extends BaseEntity {
     @Builder.Default
     private boolean system = false;
 
+    /** Grantable: carries tick boxes. Set explicitly so a menu needs no permission module. */
+    @Column(name = "is_leaf", nullable = false)
+    @Builder.Default
+    private boolean leaf = false;
+
+    /** A leaf by its flag, or (rows built before the flag existed) by having a module. */
+    public boolean isLeaf() {
+        return leaf || permissionModule != null;
+    }
+
     public boolean isGroup() {
-        return permissionModule == null;
+        return !isLeaf();
     }
 }

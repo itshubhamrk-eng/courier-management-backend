@@ -292,7 +292,8 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         List<String> denied = new ArrayList<>();
         for (UserMenuGrant grant : grants) {
             MenuItem menu = menuById.get(grant.getMenuItemId());
-            if (menu == null || menu.isGroup() || grant.isCanRead()) {
+            // Only an explicit untick denies; an unset box follows the role.
+            if (menu == null || menu.isGroup() || !Boolean.FALSE.equals(grant.getCanRead())) {
                 continue;
             }
             // A module with no READ checkbox can never be "unticked" for reading.

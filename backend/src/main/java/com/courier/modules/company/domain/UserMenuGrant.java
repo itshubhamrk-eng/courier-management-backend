@@ -45,24 +45,41 @@ public class UserMenuGrant extends CompanyOwnedEntity {
     @Column(name = "menu_item_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID menuItemId;
 
-    @Column(name = "can_create", nullable = false)
-    private boolean canCreate;
+    // Each box is tri-state: null = follow the role, TRUE / FALSE = the admin's explicit
+    // choice for this one user.
+    @Column(name = "can_create")
+    private Boolean canCreate;
 
-    @Column(name = "can_read", nullable = false)
-    private boolean canRead;
+    @Column(name = "can_read")
+    private Boolean canRead;
 
-    @Column(name = "can_update", nullable = false)
-    private boolean canUpdate;
+    @Column(name = "can_update")
+    private Boolean canUpdate;
 
-    @Column(name = "can_delete", nullable = false)
-    private boolean canDelete;
+    @Column(name = "can_delete")
+    private Boolean canDelete;
 
-    public boolean allows(PermissionAction action) {
+    @Column(name = "can_download")
+    private Boolean canDownload;
+
+    /** The admin's explicit choice for this user's box; {@code null} = follow the role. */
+    public Boolean choice(TickAction action) {
         return switch (action) {
             case CREATE -> canCreate;
             case READ -> canRead;
             case UPDATE -> canUpdate;
             case DELETE -> canDelete;
+            case DOWNLOAD -> canDownload;
+        };
+    }
+
+    /** Module-level view for modules not yet switched to ticks: an unset box counts as unticked. */
+    public boolean allows(PermissionAction action) {
+        return switch (action) {
+            case CREATE -> Boolean.TRUE.equals(canCreate);
+            case READ -> Boolean.TRUE.equals(canRead);
+            case UPDATE -> Boolean.TRUE.equals(canUpdate);
+            case DELETE -> Boolean.TRUE.equals(canDelete);
             default -> false;
         };
     }
