@@ -23,7 +23,7 @@ import {
           <app-button variant="text" icon="unfold_more" (pressed)="expandAll()">Expand all</app-button>
           <app-button variant="text" icon="unfold_less" (pressed)="collapseAll()">Collapse all</app-button>
         </div>
-        <div class="tree__bar-r">
+        <div class="tree__bar-r" [hidden]="locked()">
           <app-button variant="text" icon="done_all" (pressed)="selectAll()">Select all</app-button>
           <app-button variant="text" icon="remove_done" (pressed)="deselectAll()">Deselect all</app-button>
         </div>
@@ -33,6 +33,7 @@ import {
         <ul class="tree__list">
           @for (node of nodes(); track node.id) {
             <app-menu-permission-node [node]="node" [pending]="pending()" [expanded]="open()" [keyBy]="keyBy()"
+                                       [locked]="locked()"
                                        (toggle)="toggle.emit($event)" (toggleMany)="toggleMany.emit($event)"
                                        (expandToggle)="toggleOpen($event)" />
           }
@@ -56,6 +57,9 @@ export class MenuPermissionTree {
   readonly pending = input.required<Map<string, ActionState>>();
   /** What `pending` is keyed by: a role's rights are per module, a user's ticks are per menu item. */
   readonly keyBy = input<'module' | 'menu'>('module');
+
+  /** Show every box ticked and not editable. */
+  readonly locked = input(false);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();

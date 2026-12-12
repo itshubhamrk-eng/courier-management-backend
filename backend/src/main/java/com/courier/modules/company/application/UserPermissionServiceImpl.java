@@ -128,7 +128,7 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         List<MenuPermissionNode> roots = buildNodes(null, byParent, roleCodes, overrideByCode, grantByMenu,
                 roleTicksByMenu(userId));
         return new MenuPermissionNode(null, "root", "Menu", null, null, null, 0,
-                Map.of(), Map.of(), Map.of(), false, Map.of(), Map.of(), roots);
+                Map.of(), Map.of(), Map.of(), false, Map.of(), Map.of(), holdsAdminRole(userId), roots);
     }
 
     @Override
@@ -437,6 +437,14 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         }
     }
 
+    /** An admin always has every tick, whatever is stored for them. */
+    private boolean holdsAdminRole(UUID userId) {
+        return userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(userId).stream()
+                .map(UserRole::getRoleCode)
+                .anyMatch(code -> Roles.COMPANY_ADMIN.equals(code) || Roles.SUPER_ADMIN.equals(code)
+                        || Roles.PLATFORM_ADMIN.equals(code));
+    }
+
     private static Boolean explicitOrNull(boolean asked, boolean roleTicks) {
         return asked == roleTicks ? null : asked;
     }
@@ -516,7 +524,7 @@ public class UserPermissionServiceImpl implements UserPermissionService {
 
             nodes.add(new MenuPermissionNode(item.getId(), item.getCode(), item.getTitle(), item.getIcon(),
                     item.getRoute(), item.getPermissionModule(), item.getDisplayOrder(),
-                    roleDefault, effective, overridden, switched, tickRoleDefault, tickEffective, kids));
+                    roleDefault, effective, overridden, switched, tickRoleDefault, tickEffective, false, kids));
         }
         return nodes;
     }

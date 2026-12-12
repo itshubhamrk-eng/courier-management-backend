@@ -88,6 +88,7 @@ public interface UserPermissionService {
                               boolean switched,
                               Map<com.courier.shared.security.TickAction, Boolean> tickRoleDefault,
                               Map<com.courier.shared.security.TickAction, Boolean> tickEffective,
+                              boolean admin,
                               List<MenuPermissionNode> children) {
     }
 

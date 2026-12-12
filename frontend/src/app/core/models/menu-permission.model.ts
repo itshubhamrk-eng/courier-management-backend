@@ -12,7 +12,10 @@ export const CRUD_ACTIONS: CrudAction[] = ['CREATE', 'READ', 'UPDATE', 'DELETE']
 
 /** The editor's own live state for one leaf — always all four keys, unlike the
  *  server's `roleDefault`/`effective` maps which omit an action the module lacks. */
-export type ActionState = Record<CrudAction, boolean>;
+/** The five boxes of a menu. Download has no module permission behind it: it is a tick only. */
+export type TickBox = CrudAction | 'DOWNLOAD';
+
+export type ActionState = Record<CrudAction, boolean> & { DOWNLOAD?: boolean };
 
 /** One node of the plain menu hierarchy — `GET /menu-items/tree`. */
 export interface MenuItemNode {
@@ -47,6 +50,13 @@ export interface MenuPermissionNode {
   roleDefault: Partial<Record<CrudAction, boolean>>;
   effective: Partial<Record<CrudAction, boolean>>;
   overridden: Partial<Record<CrudAction, boolean>>;
+  /** True when this menu is decided by permission ticks. */
+  switched?: boolean;
+  /** The five boxes as the user's roles tick them, and as they apply to this user. */
+  tickRoleDefault?: Partial<Record<TickBox, boolean>>;
+  tickEffective?: Partial<Record<TickBox, boolean>>;
+  /** On the root: the user is an admin, so every box is ticked and locked. */
+  admin?: boolean;
   children: MenuPermissionNode[];
 }
 
@@ -61,6 +71,8 @@ export interface UserMenuPermissionItem {
   read: boolean;
   update: boolean;
   delete: boolean;
+  /** Omitted leaves the stored Download tick as it is. */
+  download?: boolean;
 }
 
 /** Result of saving a user's menu permissions — mirrors backend
@@ -133,6 +145,7 @@ export interface RoleMenuEntry {
   canRead: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+  canDownload: boolean;
 }
 
 /**
@@ -154,6 +167,7 @@ export function buildRoleMenuTreeByMenu(
       id: item.id, code: item.code, title: item.title, icon: item.icon, route: item.route,
       module, displayOrder: item.displayOrder,
       roleDefault: state, effective: state, overridden: {},
+      tickRoleDefault: { DOWNLOAD: saved.get(item.id)?.DOWNLOAD === true },
       children: buildRoleMenuTreeByMenu(item.children, moduleActions, saved)
     };
   });
@@ -164,22 +178,33 @@ export function buildRoleMenuTreeByMenu(
  * action also ticks READ (when the module offers it) and unticking READ clears the rest.
  */
 export function applyMenuToggle(
-  current: ActionState, action: CrudAction, checked: boolean, offered: readonly CrudAction[]
+  current: ActionState, action: TickBox, checked: boolean, offered: readonly CrudAction[]
 ): ActionState {
   const next: ActionState = { ...current, [action]: checked };
   if (checked && action !== 'READ' && offered.includes('READ')) next.READ = true;
   if (!checked && action === 'READ') {
     for (const a of CRUD_ACTIONS) next[a] = false;
+    if (next.DOWNLOAD !== undefined) next.DOWNLOAD = false;
   }
   return next;
+}
+
+/** A leaf's five boxes as they apply to the user now. */
+export function tickState(leaf: MenuPermissionNode): ActionState {
+  const t = leaf.tickEffective ?? {};
+  return {
+    CREATE: t.CREATE === true, READ: t.READ === true, UPDATE: t.UPDATE === true,
+    DELETE: t.DELETE === true, DOWNLOAD: t.DOWNLOAD === true
+  };
 }
 
 /** The request body for saving: every menu with at least one tick. */
 export function toRoleMenuEntries(state: ReadonlyMap<string, ActionState>): RoleMenuEntry[] {
   const out: RoleMenuEntry[] = [];
   for (const [menuItemId, s] of state) {
-    if (s.CREATE || s.READ || s.UPDATE || s.DELETE) {
-      out.push({ menuItemId, canCreate: s.CREATE, canRead: s.READ, canUpdate: s.UPDATE, canDelete: s.DELETE });
+    if (s.CREATE || s.READ || s.UPDATE || s.DELETE || s.DOWNLOAD) {
+      out.push({ menuItemId, canCreate: s.CREATE, canRead: s.READ, canUpdate: s.UPDATE, canDelete: s.DELETE,
+        canDownload: s.DOWNLOAD === true });
     }
   }
   return out;

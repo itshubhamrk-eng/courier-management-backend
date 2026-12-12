@@ -10,7 +10,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UserService } from '@features/users/user.service';
 import { AppUser } from '@core/models/user.model';
 import {
-  ActionState, CRUD_ACTIONS, MenuPermissionNode, flattenLeaves, hasAction
+  ActionState, CRUD_ACTIONS, MenuPermissionNode, flattenLeaves, hasAction, tickState
 } from '@core/models/menu-permission.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -21,6 +21,9 @@ import { MenuPermissionTree } from './components/menu-permission-tree';
 import { PermissionToggle, PermissionToggleMany } from './components/menu-permission-node';
 import { UserPermissionService } from './user-permission.service';
 import { ALL_ROWS } from '@core/models/page.model';
+import { TicksService } from '@core/auth/ticks.service';
+
+const NO_TICKS: ActionState = { CREATE: false, READ: false, UPDATE: false, DELETE: false, DOWNLOAD: false };
 
 const EMPTY_ROOT: MenuPermissionNode = {
   id: '', code: 'root', title: 'Menu', icon: null, route: null, module: null, displayOrder: 0,
@@ -72,13 +75,14 @@ const EMPTY_ROOT: MenuPermissionNode = {
         <app-card [title]="'Menu Permissions for ' + currentUser()!.displayName"
                   [subtitle]="customCount() + ' overridden from the role default' + (dirty() ? ' · unsaved changes' : '')">
           <app-menu-permission-tree [nodes]="root().children" [pending]="pending()"
-                                     keyBy="menu"
+                                     keyBy="menu" [locked]="adminUser()"
                                     (toggle)="onToggle($event)" (toggleMany)="onToggleMany($event)" />
         </app-card>
 
         <footer class="up__foot">
           <div class="up__foot-info">
-            @if (dirty()) { <mat-icon class="warn">edit</mat-icon><span>Unsaved changes</span> }
+            @if (adminUser()) { <mat-icon>lock</mat-icon><span>An admin always has every permission. Nothing to change here.</span> }
+            @else if (dirty()) { <mat-icon class="warn">edit</mat-icon><span>Unsaved changes</span> }
             @else { <mat-icon>check_circle</mat-icon><span>All changes saved.</span> }
           </div>
           <div class="up__foot-actions">
@@ -113,6 +117,7 @@ export class UserPermissions implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
+  private readonly ticks = inject(TicksService);
 
   readonly userCtrl = new FormControl<string | null>(null);
   readonly users = signal<AppUser[]>([]);
@@ -139,6 +144,9 @@ export class UserPermissions implements OnInit {
 
   readonly dirty = computed(() => !sameMatrix(this.pending(), this.original()));
 
+  /** An admin always has every permission: the boxes show ticked and cannot be changed. */
+  readonly adminUser = computed(() => this.root().admin === true);
+
   readonly customCount = computed(() => {
     let n = 0;
     for (const leaf of this.leaves()) {
@@ -147,6 +155,7 @@ export class UserPermissions implements OnInit {
       for (const a of CRUD_ACTIONS) {
         if (hasAction(leaf.roleDefault, a) && state[a] !== (leaf.roleDefault[a] === true)) n++;
       }
+      if ((state.DOWNLOAD ?? false) !== (leaf.tickRoleDefault?.DOWNLOAD === true)) n++;
     }
     return n;
   });
@@ -204,7 +213,7 @@ export class UserPermissions implements OnInit {
   onToggle({ menuItemId, action, checked }: PermissionToggle): void {
     if (!this.leafById().has(menuItemId)) return;
     const next = new Map(this.pending());
-    const current = next.get(menuItemId) ?? { CREATE: false, READ: false, UPDATE: false, DELETE: false };
+    const current = next.get(menuItemId) ?? { ...NO_TICKS };
     next.set(menuItemId, { ...current, [action]: checked });
     this.pending.set(next);
   }
@@ -215,9 +224,10 @@ export class UserPermissions implements OnInit {
     for (const id of menuItemIds) {
       const leaf = byId.get(id);
       if (!leaf) continue;
-      const current = next.get(id) ?? { CREATE: false, READ: false, UPDATE: false, DELETE: false };
+      const current = next.get(id) ?? { ...NO_TICKS };
       const updated = { ...current };
       for (const a of CRUD_ACTIONS) if (hasAction(leaf.roleDefault, a)) updated[a] = checked;
+      updated.DOWNLOAD = checked;
       next.set(id, updated);
     }
     this.pending.set(next);
@@ -227,13 +237,13 @@ export class UserPermissions implements OnInit {
 
   save(): void {
     const userId = this.userCtrl.value;
-    if (!userId || this.saving()) return;
+    if (!userId || this.saving() || this.adminUser()) return;
 
     const pending = this.pending();
     const items = this.leaves().map((leaf) => {
-      const s = pending.get(leaf.id)
-        ?? { CREATE: false, READ: false, UPDATE: false, DELETE: false };
-      return { menuItemId: leaf.id, create: s.CREATE, read: s.READ, update: s.UPDATE, delete: s.DELETE };
+      const s = pending.get(leaf.id) ?? { ...NO_TICKS };
+      return { menuItemId: leaf.id, create: s.CREATE, read: s.READ, update: s.UPDATE, delete: s.DELETE,
+        download: s.DOWNLOAD === true };
     });
 
     this.saving.set(true);
@@ -246,6 +256,8 @@ export class UserPermissions implements OnInit {
         this.notify.success(`Saved — ${parts.join(', ') || 'no changes'}.`);
         // Reload so roleDefault/effective/overridden reflect what actually stuck.
         this.service.menuPermissions(userId).subscribe((root) => this.applyRoot(root));
+        // If the admin just changed their own access, show it without waiting for the timer.
+        this.ticks.refresh();
       },
       error: (e) => { this.saving.set(false); this.notify.error(e?.error?.message ?? 'Could not save permissions.'); }
     });
@@ -254,11 +266,14 @@ export class UserPermissions implements OnInit {
 
 /** A leaf's starting checkbox state — its current effective value per available action. */
 function effectiveState(leaf: MenuPermissionNode): ActionState {
+  // A menu decided by ticks reads all five boxes from the ticks themselves.
+  if (leaf.switched) return tickState(leaf);
   return {
     CREATE: leaf.effective.CREATE === true,
     READ: leaf.effective.READ === true,
     UPDATE: leaf.effective.UPDATE === true,
-    DELETE: leaf.effective.DELETE === true
+    DELETE: leaf.effective.DELETE === true,
+    DOWNLOAD: leaf.tickEffective?.DOWNLOAD === true
   };
 }
 
@@ -268,6 +283,7 @@ function sameMatrix(a: ReadonlyMap<string, ActionState>, b: ReadonlyMap<string, 
     const other = b.get(id);
     if (!other) return false;
     for (const action of CRUD_ACTIONS) if (state[action] !== other[action]) return false;
+    if ((state.DOWNLOAD ?? false) !== (other.DOWNLOAD ?? false)) return false;
   }
   return true;
 }

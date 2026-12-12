@@ -2,11 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatIconModule } from '@angular/material/icon';
 import {
-  ActionState, CRUD_ACTIONS, CrudAction, MenuPermissionNode, flattenLeaves, hasAction
+  ActionState, CRUD_ACTIONS, CrudAction, MenuPermissionNode, TickBox, flattenLeaves, hasAction
 } from '@core/models/menu-permission.model';
 
 /** Bubbled up when a single leaf's single checkbox changes. */
-export interface PermissionToggle { menuItemId: string; action: CrudAction; checked: boolean; }
+export interface PermissionToggle { menuItemId: string; action: TickBox; checked: boolean; }
 /** Bubbled up by a "select all" checkbox — every available action of every leaf under it. */
 export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean; }
 
@@ -26,7 +26,8 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
   template: `
     <li class="node" [style.--depth]="depth()">
       <div class="node__row" [class.node__row--group]="isGroup()">
-        <mat-checkbox class="node__all" [checked]="allChecked()" [indeterminate]="someChecked()"
+        <mat-checkbox class="node__all" [checked]="locked() || allChecked()" [disabled]="locked()"
+                      [indeterminate]="!locked() && someChecked()"
                       (change)="toggleMany.emit({ menuItemIds: leafIds(), checked: $event.checked })"
                       [attr.aria-label]="'Select all under ' + node().title" />
 
@@ -46,7 +47,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
             @for (action of actions; track action) {
               @if (available(action)) {
                 <label class="node__action" [class.node__action--custom]="isCustom(action)">
-                  <mat-checkbox [checked]="value(action)"
+                  <mat-checkbox [checked]="value(action)" [disabled]="locked()"
                                 (change)="toggle.emit({ menuItemId: node().id, action, checked: $event.checked })" />
                   <span>{{ action }}</span>
                   @if (isCustom(action)) { <span class="node__custom-dot" title="Overrides the role default"></span> }
@@ -54,6 +55,15 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
               } @else {
                 <span class="node__action node__action--na">{{ action }}</span>
               }
+            }
+            @if (hasDownload()) {
+              <label class="node__action node__action--wide" [class.node__action--custom]="isCustom('DOWNLOAD')"
+                     title="Excel / CSV export and file downloads. Printing follows Read.">
+                <mat-checkbox [checked]="value('DOWNLOAD')" [disabled]="locked()"
+                              (change)="toggle.emit({ menuItemId: node().id, action: 'DOWNLOAD', checked: $event.checked })" />
+                <span>DOWNLOAD</span>
+                @if (isCustom('DOWNLOAD')) { <span class="node__custom-dot" title="Overrides the role default"></span> }
+              </label>
             }
           </div>
         }
@@ -63,6 +73,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
         <ul class="node__children">
           @for (child of node().children; track child.id) {
             <app-menu-permission-node [node]="child" [pending]="pending()" [expanded]="expanded()" [keyBy]="keyBy()"
+                                       [locked]="locked()"
                                        [depth]="depth() + 1" (toggle)="toggle.emit($event)"
                                        (toggleMany)="toggleMany.emit($event)" (expandToggle)="expandToggle.emit($event)" />
           }
@@ -86,6 +97,7 @@ export interface PermissionToggleMany { menuItemIds: string[]; checked: boolean;
     .node__actions { display:flex; align-items:center; gap:14px; flex:0 0 auto; }
     .node__action { display:flex; align-items:center; gap:2px; font:600 14px var(--font-sans);
       color:var(--content-muted); min-width:70px; position:relative; }
+    .node__action--wide { min-width:112px; }
     .node__action--custom { color:var(--brand-700); }
     .node__action--na { min-width:70px; text-align:left; color:var(--surface-border); font:600 14px var(--font-sans); padding-left:26px; }
     .node__custom-dot { width:6px; height:6px; border-radius:50%; background:var(--brand-500); margin-left:2px; }
@@ -99,6 +111,9 @@ export class MenuPermissionNodeComponent {
   readonly depth = input(0);
   /** 'menu' = state is per menu item (a user's ticks); 'module' = shared by every menu on a module (a role). */
   readonly keyBy = input<'module' | 'menu'>('module');
+
+  /** Every box ticked and not editable (an admin always has everything). */
+  readonly locked = input(false);
 
   readonly toggle = output<PermissionToggle>();
   readonly toggleMany = output<PermissionToggleMany>();
@@ -126,33 +141,43 @@ export class MenuPermissionNodeComponent {
     return hasAction(this.node().roleDefault, action);
   }
 
-  value(action: CrudAction): boolean {
-    return this.state()?.[action] ?? false;
+  /** The Download box: a per-menu tick, so only where state is kept per menu. */
+  readonly hasDownload = computed(() => this.keyBy() === 'menu' && !this.isGroup());
+
+  value(action: TickBox): boolean {
+    return this.locked() || (this.state()?.[action] ?? false);
   }
 
-  isCustom(action: CrudAction): boolean {
+  isCustom(action: TickBox): boolean {
     const state = this.state();
-    if (!state) return false;
-    const roleDefault = this.node().roleDefault[action] === true;
-    return state[action] !== roleDefault;
+    if (!state || this.locked()) return false;
+    const roleDefault = action === 'DOWNLOAD'
+      ? this.node().tickRoleDefault?.DOWNLOAD === true
+      : this.node().roleDefault[action] === true;
+    return (state[action] ?? false) !== roleDefault;
   }
 
-  /** Across every leaf under this node, every available action currently checked. */
-  readonly allChecked = computed(() => {
+  /** Every box of every leaf under this node, as ticked / not. */
+  private cells(): boolean[] {
     const p = this.pending();
-    const leaves = this.leaves();
-    const cells = leaves.flatMap((leaf) =>
-      this.actions.filter((a) => hasAction(leaf.roleDefault, a))
-        .map((a) => (this.keyOf(leaf) ? p.get(this.keyOf(leaf)!)?.[a] : false) === true));
+    const perMenu = this.keyBy() === 'menu';
+    return this.leaves().flatMap((leaf) => {
+      const key = this.keyOf(leaf);
+      const state = key ? p.get(key) : undefined;
+      const boxes: TickBox[] = this.actions.filter((a) => hasAction(leaf.roleDefault, a));
+      if (perMenu) boxes.push('DOWNLOAD');
+      return boxes.map((a) => state?.[a] === true);
+    });
+  }
+
+  /** Across every leaf under this node, every available box currently checked. */
+  readonly allChecked = computed(() => {
+    const cells = this.cells();
     return cells.length > 0 && cells.every(Boolean);
   });
 
   readonly someChecked = computed(() => {
-    const p = this.pending();
-    const leaves = this.leaves();
-    const cells = leaves.flatMap((leaf) =>
-      this.actions.filter((a) => hasAction(leaf.roleDefault, a))
-        .map((a) => (this.keyOf(leaf) ? p.get(this.keyOf(leaf)!)?.[a] : false) === true));
+    const cells = this.cells();
     const checkedCount = cells.filter(Boolean).length;
     return checkedCount > 0 && checkedCount < cells.length;
   });

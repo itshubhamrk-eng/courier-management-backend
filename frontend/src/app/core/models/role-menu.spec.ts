@@ -1,5 +1,5 @@
 import {
-  ActionState, CrudAction, MenuItemNode, RoleMenuEntry, applyMenuToggle, buildRoleMenuTreeByMenu, toRoleMenuEntries
+  ActionState, CrudAction, MenuItemNode, RoleMenuEntry, applyMenuToggle, buildRoleMenuTreeByMenu, tickState, toRoleMenuEntries
 } from './menu-permission.model';
 
 const none = (): ActionState => ({ CREATE: false, READ: false, UPDATE: false, DELETE: false });
@@ -44,6 +44,27 @@ describe('role menu helpers', () => {
   it('toRoleMenuEntries sends only ticked menus', () => {
     const state = new Map<string, ActionState>([['m1', { ...none(), READ: true }], ['m2', none()]]);
     const entries: RoleMenuEntry[] = toRoleMenuEntries(state);
-    expect(entries).toEqual([{ menuItemId: 'm1', canCreate: false, canRead: true, canUpdate: false, canDelete: false }]);
+    expect(entries).toEqual([{ menuItemId: 'm1', canCreate: false, canRead: true, canUpdate: false, canDelete: false, canDownload: false }]);
+  });
+
+  it('ticking Download also ticks READ', () => {
+    const next = applyMenuToggle(none(), 'DOWNLOAD', true, ['CREATE', 'READ']);
+    expect(next).toEqual({ ...none(), READ: true, DOWNLOAD: true });
+  });
+
+  it('unticking READ clears Download too', () => {
+    const state: ActionState = { ...none(), READ: true, DOWNLOAD: true };
+    expect(applyMenuToggle(state, 'READ', false, ['READ']).DOWNLOAD).toBe(false);
+  });
+
+  it('toRoleMenuEntries sends the Download tick', () => {
+    const state = new Map<string, ActionState>([['m1', { ...none(), READ: true, DOWNLOAD: true }]]);
+    expect(toRoleMenuEntries(state)[0].canDownload).toBe(true);
+  });
+
+  it('tickState reads all five boxes of a switched leaf', () => {
+    const leaf = { ...buildRoleMenuTreeByMenu(TREE, ACTIONS, new Map())[0].children[0],
+      switched: true, tickEffective: { READ: true, DOWNLOAD: true } };
+    expect(tickState(leaf)).toEqual({ ...none(), READ: true, DOWNLOAD: true });
   });
 });

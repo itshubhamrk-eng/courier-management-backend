@@ -273,7 +273,8 @@ export class PermissionAssign implements OnInit {
     this.service.roleMenus(roleId).subscribe({
       next: (rows) => {
         const state = new Map<string, ActionState>(rows.map((r) => [r.menuItemId,
-          { CREATE: r.canCreate, READ: r.canRead, UPDATE: r.canUpdate, DELETE: r.canDelete }]));
+          { CREATE: r.canCreate, READ: r.canRead, UPDATE: r.canUpdate, DELETE: r.canDelete,
+            DOWNLOAD: r.canDownload === true }]));
         this.menuSelected.set(new Map(state));
         this.menuOriginal.set(new Map(state));
       },
@@ -306,7 +307,7 @@ export class PermissionAssign implements OnInit {
     for (const id of menuItemIds) {
       const leaf = byId.get(id);
       if (!leaf?.module) continue;
-      const state: ActionState = { CREATE: false, READ: false, UPDATE: false, DELETE: false };
+      const state: ActionState = { CREATE: false, READ: false, UPDATE: false, DELETE: false, DOWNLOAD: checked };
       for (const a of CRUD_ACTIONS) state[a] = checked && hasAction(leaf.roleDefault, a);
       next.set(id, state);
     }
@@ -399,7 +400,7 @@ function offeredActions(leaf: MenuPermissionNode): CrudAction[] {
 function sameState(a: ActionState | undefined, b: ActionState | undefined): boolean {
   const x = a ?? { CREATE: false, READ: false, UPDATE: false, DELETE: false };
   const y = b ?? { CREATE: false, READ: false, UPDATE: false, DELETE: false };
-  return CRUD_ACTIONS.every((act) => x[act] === y[act]);
+  return CRUD_ACTIONS.every((act) => x[act] === y[act]) && (x.DOWNLOAD ?? false) === (y.DOWNLOAD ?? false);
 }
 
 /** Order-independent equality on menu ticks; a missing menu equals an all-unticked one. */

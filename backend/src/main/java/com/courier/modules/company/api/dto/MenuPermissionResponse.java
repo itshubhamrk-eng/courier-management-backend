@@ -31,6 +31,7 @@ public record MenuPermissionResponse(
         Map<com.courier.shared.security.TickAction, Boolean> tickRoleDefault,
         @Schema(description = "What the user ends up with, per box")
         Map<com.courier.shared.security.TickAction, Boolean> tickEffective,
+        @Schema(description = "On the root: the user is an admin, so every box is ticked and locked") boolean admin,
         List<MenuPermissionResponse> children
 ) {
 
@@ -39,7 +40,7 @@ public record MenuPermissionResponse(
                 node.id(), node.code(), node.title(), node.icon(), node.route(),
                 node.module() == null ? null : node.module().name(), node.displayOrder(),
                 node.roleDefault(), node.effective(), node.overridden(),
-                node.switched(), node.tickRoleDefault(), node.tickEffective(),
+                node.switched(), node.tickRoleDefault(), node.tickEffective(), node.admin(),
                 node.children().stream().map(MenuPermissionResponse::from).toList());
     }
 }

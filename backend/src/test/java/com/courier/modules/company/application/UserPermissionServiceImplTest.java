@@ -319,6 +319,19 @@ class UserPermissionServiceImplTest {
     }
 
     @Test
+    @DisplayName("the tree says when the user is an admin, so the screen locks every box")
+    void treeMarksAnAdmin() {
+        plantedCompanyAdmin();
+        assertThat(service.getMenuPermissions(USER_ID).admin()).isFalse();
+
+        when(userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(USER_ID)).thenReturn(List.of(
+                com.courier.modules.company.domain.UserRole.builder()
+                        .userId(USER_ID).roleId(ROLE_ID).roleCode(Roles.COMPANY_ADMIN).build()));
+
+        assertThat(service.getMenuPermissions(USER_ID).admin()).isTrue();
+    }
+
+    @Test
     @DisplayName("switched menu: the tree shows the role's ticks and the user's effective ticks")
     void treeShowsTicksForSwitchedMenu() {
         plantedCompanyAdmin();

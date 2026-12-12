@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 7/11: screens foundation (ticks service, Download column, admin lock)
+
+Branch `permission-ticks` (not on main yet).
+
+- `core/auth/ticks.service.ts` (new): reads `GET /me/ticks` on sign-in and every 60 s; `can(menu, action)` answers true for a menu not yet switched to ticks.
+- `PermissionService.can(menu, action)`: the one call screens use for buttons.
+- Sidebar (`NavigationService.canSee`): a menu switched to ticks shows exactly when its Read box is ticked.
+- User Permissions and Role Menus screens: a **Download** box per menu (Excel / CSV export and file downloads; printing follows Read). Ticking Download ticks Read; unticking Read clears Download.
+- User Permissions: when the chosen user is an admin, every box shows ticked and locked, with a note; Save is off. The server now returns `admin` on the tree root for this.
+- After saving a user's permissions the signed-in user's ticks are read again at once.
+- Not yet browser-checked: needs the branch's backend running, which needs migration V177 on a database (decision pending).
+
+
 ## 2026-12-12 — Permission ticks 6/11: who may change ticks
 
 Branch `permission-ticks` (not on main yet).
