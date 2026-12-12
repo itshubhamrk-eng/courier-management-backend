@@ -352,18 +352,21 @@ class ShipmentServiceImplTest {
     }
 
     @Test
-    @DisplayName("a Rate/KG override below the calculated rate is refused before anything "
-            + "is persisted")
-    void ratePerKgOverrideBelowCalculatedRateRejected() {
+    @DisplayName("a Rate/KG override below the calculated rate is allowed: it lowers freight and "
+            + "its GST on the difference only")
+    void ratePerKgOverrideBelowCalculatedRateLowersFreight() {
         when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
 
-        assertThatThrownBy(() -> service.create(commandWithRatePerKgOverride(new BigDecimal("15.00"))))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("cannot be lowered");
+        service.create(commandWithRatePerKgOverride(new BigDecimal("15.00")));
 
-        verify(shipmentRepository, never()).save(any());
-        verify(chargeRepository, never()).save(any());
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository).save(captor.capture());
+
+        // 15.00 x 5.000 = 75.00, a -25.00 delta at 18%: 20.70 - 4.50 = 16.20.
+        assertThat(captor.getValue().getFreight()).isEqualByComparingTo("75.00");
+        assertThat(captor.getValue().getGstAmount()).isEqualByComparingTo("16.20");
     }
 
     @Test
@@ -1104,6 +1107,41 @@ class ShipmentServiceImplTest {
                         null, null, null, null, false, false)),
                 null, null, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("a typed FOV replaces the calculated one, with GST on the difference only")
+    void typedFovReplacesCalculatedFov() throws Exception {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+                .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
+
+        service.create(commandWithRatePerKgOverride(null));
+        service.create(withInsuranceChargeOverride(commandWithRatePerKgOverride(null), new BigDecimal("7.00")));
+
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        var calculated = captor.getAllValues().get(0);
+        var typed = captor.getAllValues().get(1);
+
+        BigDecimal delta = new BigDecimal("7.00").subtract(calculated.getInsuranceCharge());
+        assertThat(typed.getInsuranceCharge()).isEqualByComparingTo("7.00");
+        assertThat(typed.getGstAmount()).isEqualByComparingTo(
+                calculated.getGstAmount().add(delta.multiply(new BigDecimal("0.18"))));
+    }
+
+    /** {@code c} with only its typed FOV changed — every other component copied as is. */
+    private static CreateShipmentCommand withInsuranceChargeOverride(CreateShipmentCommand c, BigDecimal fov)
+            throws Exception {
+        var components = CreateShipmentCommand.class.getRecordComponents();
+        Object[] args = new Object[components.length];
+        Class<?>[] types = new Class<?>[components.length];
+        for (int i = 0; i < components.length; i++) {
+            types[i] = components[i].getType();
+            args[i] = "insuranceChargeOverride".equals(components[i].getName())
+                    ? fov : components[i].getAccessor().invoke(c);
+        }
+        return CreateShipmentCommand.class.getDeclaredConstructor(types).newInstance(args);
     }
 
     private static CreateShipmentCommand commandWithRatePerKgOverride(BigDecimal ratePerKgOverride) {

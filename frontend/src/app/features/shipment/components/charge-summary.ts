@@ -51,7 +51,13 @@ export interface ChargeSummaryData {
   imports: [DecimalPipe],
   template: `
     <dl class="kv">
-      @if (charges().freight) {
+      @if (editable() && freightEditable()) {
+        <dt>Freight</dt>
+        <dd class="mono">
+          <input class="net-input" type="number" step="0.01" min="0"
+                 [value]="charges().freight" (input)="onFreightInput($event)" />
+        </dd>
+      } @else if (charges().freight) {
         <dt>Freight</dt><dd class="mono">{{ charges().freight | number: '1.2-2' }}</dd>
       }
       @if (charges().fuelCharge) {
@@ -140,7 +146,15 @@ export interface ChargeSummaryData {
       }
       @if (oldScreenLayout()) {
         <dt class="sub">Total Charges</dt><dd class="mono sub">{{ totalCharges() | number: '1.2-2' }}</dd>
-        <dt>FOV</dt><dd class="mono">{{ charges().insuranceCharge | number: '1.2-2' }}</dd>
+        <dt>FOV</dt>
+        @if (editable() && fovEditable()) {
+          <dd class="mono">
+            <input class="net-input" type="number" step="0.01" min="0"
+                   [value]="charges().insuranceCharge" (input)="onFovInput($event)" />
+          </dd>
+        } @else {
+          <dd class="mono">{{ charges().insuranceCharge | number: '1.2-2' }}</dd>
+        }
         <dt>GST Tax</dt><dd class="mono">{{ charges().gstAmount | number: '1.2-2' }}</dd>
       } @else if (charges().gstAmount) {
         <dt>GST</dt><dd class="mono">{{ charges().gstAmount | number: '1.2-2' }}</dd>
@@ -212,6 +226,12 @@ export class ChargeSummary {
   /** The old Consignment screen's layout: a "Total Charges" row (every charge before FOV and
    *  GST), then FOV and GST Tax always shown, even at zero. */
   readonly oldScreenLayout = input(false);
+  /** Freight becomes typeable (with {@link editable}); emits {@link freightChange}. */
+  readonly freightEditable = input(false);
+  readonly freightChange = output<number>();
+  /** The old-layout FOV row becomes typeable (with {@link editable}); emits {@link fovChange}. */
+  readonly fovEditable = input(false);
+  readonly fovChange = output<number>();
 
   /** Every charge row above FOV and GST — what the old screen called Total Charges. */
   protected totalCharges(): number {
@@ -225,6 +245,16 @@ export class ChargeSummary {
   protected onExtraLineInput(label: string, e: Event): void {
     const v = Number((e.target as HTMLInputElement).value);
     this.extraLineChange.emit({ label, amount: Number.isNaN(v) || v < 0 ? 0 : v });
+  }
+
+  protected onFreightInput(e: Event): void {
+    const v = Number((e.target as HTMLInputElement).value);
+    this.freightChange.emit(Number.isNaN(v) || v < 0 ? 0 : v);
+  }
+
+  protected onFovInput(e: Event): void {
+    const v = Number((e.target as HTMLInputElement).value);
+    this.fovChange.emit(Number.isNaN(v) || v < 0 ? 0 : v);
   }
 
   protected onDodCodChargeInput(e: Event): void {

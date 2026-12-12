@@ -150,6 +150,9 @@ public record CreateShipmentRequest(
         @Schema(description = "DOD — free text. Optional.") @Size(max = 500) String dodText,
         @Schema(description = "COD — free text. Optional.") @Size(max = 500) String codText,
         @Schema(description = "DOD/COD Ch. typed at booking. Optional, GST-free.")
-        @DecimalMin(value = "0") BigDecimal dodCodCharge
+        @DecimalMin(value = "0") BigDecimal dodCodCharge,
+        @Schema(description = "FOV typed at booking, replacing the calculated one. Optional; ignored for a "
+                + "TBB customer priced by its own zone (its FOV rides in Other Charges).")
+        @DecimalMin(value = "0") BigDecimal insuranceChargeOverride
 ) {
 }

@@ -30,6 +30,8 @@ import { ShipmentCreate } from './shipment-create';
  */
 /** Walk-in rows typed on the Charges Summary, in the old screen's order. */
 const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
+/** A TBB customer's FOV row label (shown on the FOV row, not with the rows above). */
+const FOV_LINE = 'FOV';
 
 @Component({
   selector: 'app-consignment-booking',
@@ -261,8 +263,8 @@ const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
                 </div>
               } @else if (freightCalc(); as f) {
                 <div class="factor">
-                  <span class="f__l">Rate / KG <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }})</span></span>
-                  <input class="factor__i" type="number" step="0.01" [min]="f.ratePerKg"
+                  <span class="f__l">Rate / KG</span>
+                  <input class="factor__i" type="number" step="0.01" min="0"
                          [value]="ratePerKgOverride() ?? f.ratePerKg" (input)="onRatePerKgInput($event)" />
                 </div>
               } @else if (freightFactorApplicable()) {
@@ -285,7 +287,7 @@ const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
                   freight: freightCalc() ? effectiveBaseFreight() : p.chargeBreakup.freight, fuelCharge: p.chargeBreakup.fuelCharge,
                   handlingCharge: p.chargeBreakup.handlingCharge,
                   odaCharge: odaChargeOverride() ?? freightCalc()?.odaCharge ?? p.chargeBreakup.odaCharge,
-                  insuranceCharge: customerZonePriced() ? (freightCalc()?.customerCharges?.fovCharge ?? 0) : finalInsuranceCharge(),
+                  insuranceCharge: fovShown(),
                   dodCodCharge: dodCodCharge(),
                   applicableCharges: p.chargeBreakup.applicableCharges,
                   applicableChargeLines: p.chargeBreakup.applicableChargeLines,
@@ -298,10 +300,12 @@ const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
                   toPayCharge: toPayCharge(),
                   netAmount: manualNetAmount() ?? computedNetAmount()
                 }" [editable]="true" totalLabel="Grand Total" (netAmountChange)="onManualNetAmountChange($event)"
-                  [extraLines]="customerChargeLines()" [extraLinesEditable]="!customerZonePriced()" [oldScreenLayout]="true"
-                  (extraLineChange)="setWalkInLine($event)" (dodCodChargeChange)="dodCodCharge.set($event)"
+                  [extraLines]="customerChargeLines()" [extraLinesEditable]="true" [oldScreenLayout]="true"
+                  [freightEditable]="!!freightCalc()" (freightChange)="setFreight($event)"
+                  [fovEditable]="true" (fovChange)="setFov($event)"
+                  (extraLineChange)="setLine($event)" (dodCodChargeChange)="dodCodCharge.set($event)"
                   (otherChargesChange)="setOwnOtherCharges($event)"
-                  [minOdaCharge]="odaFloor()" (odaChargeChange)="odaChargeOverride.set($event)"
+                  [minOdaCharge]="null" (odaChargeChange)="odaChargeOverride.set($event)"
                   (appointmentDeliveryChargeChange)="appointmentDeliveryCharge.set($event)"
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
               }
@@ -486,17 +490,19 @@ const WALK_IN_LINES = ['Docket Ch.', 'Mathadi Ch.', 'Packaging Ch.'];
 export class ConsignmentBooking extends ShipmentCreate implements OnInit {
   private readonly cbRouter = inject(Router);
 
-  /** The customer's zone extras as the old screen's separate rows (Docket Ch., Mathadi Ch.,
-   *  Packaging Ch., plus Fuel and FOV when charged). Display only: what books is unchanged —
-   *  their sum is still carried in Other Charges (see `applyZoneExtraCharges`). */
-  /** Docket / Mathadi / Packaging (and fuel) rows. A TBB customer's zone fills them from its
-   *  rate card, read-only; otherwise the desk types them (walk-in), as on the old screen.
-   *  The customer's FOV shows on the FOV row instead. */
+  /** Docket / Mathadi / Packaging (and Fuel) rows, as on the old screen. A TBB customer's zone
+   *  fills them from its rate card; otherwise they start at 0 (walk-in). Every row is typeable,
+   *  higher or lower than the rate card. The customer's FOV shows on the FOV row instead. */
   protected readonly customerChargeLines = computed(() => {
-    if (!this.customerZonePriced()) {
-      const w = this.walkInLines();
-      return WALK_IN_LINES.map((label) => ({ label, amount: w[label] ?? 0 }));
-    }
+    const t = this.lineOverrides();
+    return this.lineDefaults()
+      .filter((l) => l.label !== FOV_LINE)
+      .map((l) => ({ label: l.label, amount: t[l.label] ?? l.amount }));
+  });
+
+  /** Each row's starting figure: the TBB customer's rate card, or 0 for a walk-in. */
+  private readonly lineDefaults = computed(() => {
+    if (!this.customerZonePriced()) return WALK_IN_LINES.map((label) => ({ label, amount: 0 }));
     const b = this.freightCalc()?.customerCharges;
     const lines = [
       { label: 'Docket Ch.', amount: b?.docketCharge ?? 0 },
@@ -504,43 +510,76 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
       { label: 'Packaging Ch.', amount: b?.packCharge ?? 0 }
     ];
     if (b?.fuelSurcharge) lines.push({ label: 'Fuel Surcharge', amount: b.fuelSurcharge });
+    lines.push({ label: FOV_LINE, amount: b?.fovCharge ?? 0 });
     return lines;
   });
 
-  /** Walk-in Docket / Mathadi / Packaging typed by the desk. Like a TBB zone's lines they ride
-   *  to the server inside Other Charges (taxed with GST the same way). */
-  protected readonly walkInLines = signal<Record<string, number>>({});
-  private readonly walkInTotal = computed(() =>
-    Object.values(this.walkInLines()).reduce((n, v) => n + (v || 0), 0));
+  /** What the desk typed over a row's starting figure, by row label. */
+  protected readonly lineOverrides = signal<Record<string, number>>({});
+  /** Only what the desk adds as Other Charges, on top of the rows above. */
+  private readonly ownOther = signal(0);
+  /** The TBB zone the rows were last filled from — typed figures are dropped when it changes. */
+  private lastZone: string | null | undefined = undefined;
 
-  constructor() {
-    super();
-    // A TBB customer's rate card takes over these rows: drop anything typed for a walk-in.
-    effect(() => {
-      if (this.customerZonePriced() && untracked(() => this.walkInTotal()) > 0) {
-        untracked(() => {
-          this.otherCharges.update((o) => Math.max(0, o - this.walkInTotal()));
-          this.walkInLines.set({});
-        });
-      }
-    });
+  /** Every row's figure (FOV included for a TBB customer). Like a TBB zone's lines always
+   *  did, they ride to the server inside Other Charges, taxed with GST the same way. */
+  private linesTotal(): number {
+    const t = this.lineOverrides();
+    return this.lineDefaults().reduce((n, l) => n + (t[l.label] ?? l.amount), 0);
   }
 
-  protected setWalkInLine(e: { label: string; amount: number }): void {
-    const prev = this.walkInLines()[e.label] ?? 0;
-    this.walkInLines.update((w) => ({ ...w, [e.label]: e.amount }));
-    this.otherCharges.update((o) => Math.max(0, o - prev + e.amount));
+  private syncOtherCharges(): void {
+    this.otherCharges.set(Math.round((this.linesTotal() + this.ownOther()) * 100) / 100);
   }
 
-  /** Other Charges minus the rows shown above it (zone extras or walk-in lines) — only what
-   *  the desk adds on its own. */
+  /** Replaces the base screen's "never below the rate card" handling: the rows above are
+   *  filled from the rate card and may then be typed over, higher or lower. */
+  protected override applyZoneExtraCharges(next: number): void {
+    this.zoneExtraCharges.set(next);
+    const zone = this.freightCalc()?.customerZoneName ?? null;
+    if (zone !== this.lastZone) {
+      this.lastZone = zone;
+      this.lineOverrides.set({});
+    }
+    this.syncOtherCharges();
+  }
+
+  protected setLine(e: { label: string; amount: number }): void {
+    this.lineOverrides.update((t) => ({ ...t, [e.label]: e.amount }));
+    this.syncOtherCharges();
+  }
+
+  /** FOV row: a TBB customer's FOV is one of the rate-card rows; a walk-in's replaces the
+   *  calculated FOV (2% of Invoice Value, or the engine's figure). */
+  protected setFov(amount: number): void {
+    if (this.customerZonePriced()) this.setLine({ label: FOV_LINE, amount });
+    else this.insuranceChargeOverride.set(amount);
+  }
+
+  protected fovShown(): number {
+    if (!this.customerZonePriced()) return this.finalInsuranceCharge();
+    return this.lineOverrides()[FOV_LINE] ?? this.freightCalc()?.customerCharges?.fovCharge ?? 0;
+  }
+
+  /** Freight typed directly: sent as the Rate/KG that gives it (freight ÷ chargeable weight). */
+  protected setFreight(freight: number): void {
+    const w = this.freightCalc()?.chargeableWeight ?? 0;
+    if (w <= 0) return;
+    const rate = Math.round((freight / w) * 10000) / 10000;
+    this.ratePerKgOverride.set(rate);
+    // A manual-rate booking is priced at the typed Rate/KG itself; no re-calculation, so the
+    // summary stays on screen while typing.
+    if (this.usesManualRate()) this.manualRatePerKg.set(rate > 0 ? rate : null);
+  }
+
+  /** Other Charges minus the rows shown above it — only what the desk adds on its own. */
   protected ownOtherCharges(): number {
-    return Math.max(0, Math.round((this.otherCharges() - this.zoneExtraCharges() - this.walkInTotal()) * 100) / 100);
+    return this.ownOther();
   }
 
-  /** The desk types only its own extra; the booking still carries the rows above + that. */
   protected setOwnOtherCharges(own: number): void {
-    this.otherCharges.set(Math.max(0, own) + this.zoneExtraCharges() + this.walkInTotal());
+    this.ownOther.set(Math.max(0, own));
+    this.syncOtherCharges();
   }
 
   /** The TBB (credit) payment mode's label, or null when the company has none. */

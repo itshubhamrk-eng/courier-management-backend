@@ -503,6 +503,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
   codText?: string | null;
   /** DOD/COD Ch. typed at booking — GST-free. */
   dodCodCharge?: number | null;
+  /** FOV typed at booking, replacing the calculated one. */
+  insuranceChargeOverride?: number | null;
   /** Optional — enter a specific shipment number instead of the auto-generated
    *  "<BRANCH_CODE>-<serial>" one. Must be unique within the company; booking is
    *  refused with a 422 if it's already in use. */

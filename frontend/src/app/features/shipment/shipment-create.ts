@@ -831,6 +831,9 @@ export class ShipmentCreate implements OnInit {
    *  module. `null` keeps the system rate; reset on every lane/weight/area change since a
    *  new preview's own floor may differ (see {@link scheduleFreightCalc}). */
   protected readonly ratePerKgOverride = signal<number | null>(null);
+  /** FOV typed on the Charges Summary, replacing the calculated one — sent as
+   *  `insuranceChargeOverride`. Null = calculated. */
+  protected readonly insuranceChargeOverride = signal<number | null>(null);
 
   /** Areas of the typed Destination Pincode, looked up via `master_pincode_areas` — the
    *  new pre-Delivery-Branch flow: pincode -> areas -> pick one -> freight recalculates
@@ -1495,6 +1498,9 @@ export class ShipmentCreate implements OnInit {
    *  `computed()` — same `FormControl.value`-staleness reason as {@link readyToPrice}. */
   protected finalInsuranceCharge(): number {
     const engineInsurance = this.pricing()?.chargeBreakup.insuranceCharge ?? 0;
+    // A typed FOV wins (walk-in only; a TBB customer's FOV rides in Other Charges).
+    const typed = this.insuranceChargeOverride();
+    if (typed != null && !this.customerZonePriced()) return typed;
     // A TBB Customer's FOV % is on its own rate card; the 2% checkbox does not apply.
     if (!this.c('insuranceApplicable').value || this.customerZonePriced()) return engineInsurance;
     const invoiceValue = Number(this.c('invoiceValue').value) || 0;
@@ -1817,7 +1823,7 @@ export class ShipmentCreate implements OnInit {
   /** A zone-priced booking carries its rate card's non-freight lines as Other Charges (the
    *  server refuses less). Replaces the previous zone figure, keeps anything the operator
    *  raised above it, and clears it again when the booking stops being zone-priced. */
-  private applyZoneExtraCharges(next: number): void {
+  protected applyZoneExtraCharges(next: number): void {
     const prev = this.zoneExtraCharges();
     if (next > 0 || prev > 0) {
       const current = this.otherCharges();
@@ -1916,7 +1922,10 @@ export class ShipmentCreate implements OnInit {
       dodText: v.dodText?.trim() || null,
       codText: v.codText?.trim() || null,
       dodCodCharge: this.dodCodCharge() || null,
-      ratePerKgOverride: this.usesManualRate() ? null : this.ratePerKgOverride(),
+      insuranceChargeOverride: this.insuranceChargeOverride(),
+      // Manual rate too: a typed Freight rides as its exact Rate/KG (4 dp), past the manual
+      // rate's own 2-dp rounding.
+      ratePerKgOverride: this.ratePerKgOverride(),
       appointmentDelivery: v.appointmentDelivery || null,
       appointmentDate: v.appointmentDelivery ? v.appointmentDate : null,
       appointmentTimeSlot: v.appointmentDelivery ? (v.appointmentTimeSlot?.trim() || null) : null,

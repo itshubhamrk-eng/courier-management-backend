@@ -6,6 +6,25 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-11 - Consignment Booking: every charge editable, lowering allowed
+
+- **Charges Summary on Consignment Booking:** Freight, Docket, Mathadi, Packaging, Fuel Surcharge (TBB), DOD/COD, Other, ODA, Door Delivery and FOV are all typeable, higher or lower than the rate card or calculated figure.
+  - "Docket Charge" on a TBB customer's rate card is the same charge as "Docket Ch." on the booking. It fills the row, and the desk may type over it.
+  - **Freight:** typed Freight is sent as its Rate/KG (freight ÷ chargeable weight, 4 dp). Manual-rate bookings now store that rate at 4 dp, not 2.
+  - **TBB rows:** typed over the rate card. They still ride as Other Charges; typed figures reset when the customer's zone changes.
+  - **FOV:** a walk-in's typed FOV is sent as new `insuranceChargeOverride` and replaces the 2% / engine figure, with GST on the difference. A TBB customer's FOV is one of its rate-card rows.
+  - No more "(min …)" on Rate/KG and no ODA minimum clamp on this screen.
+- **Server floors removed, for every booking screen:**
+  - Rate/KG may go below the calculated rate (`requireRateNotDecreased`).
+  - ODA may go below the company minimum (`requireOdaNotBelowMinimum`).
+  - Other Charges may go below a TBB zone's rate card (`requireCustomerExtraCharges`).
+- **Still read-only:** for a walk-in, the Pricing Engine's own Fuel / Handling / Applicable charge lines (shown only when the company has them), and GST.
+- **Editing a booked shipment** recalculates FOV from the checkbox. A typed FOV is not kept, as with other booking-time figures.
+- **Tests:**
+  - ShipmentServiceImplTest: the "lower rate refused" test now checks that a lower rate lowers freight and GST.
+  - New typed-FOV test.
+- **Browser check (walk-in, Pune Hub to 440001, 15 kg at 10/kg, no booking):** Freight typed 120 (Rate/KG became 8), Docket 20, Other 10, giving Total Charges 150. FOV 5, GST 27.90 (18% of 155), Grand Total 185.
+
 ## 2026-12-11 - DOD/COD Ch. on the consignment print
 
 - **AMBOX consignment print:** the "D.O.D / C.O.D SERVICE CHARGES" row now prints the DOD/COD Ch. typed at booking.

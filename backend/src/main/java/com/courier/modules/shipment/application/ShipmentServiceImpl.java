@@ -381,10 +381,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         // A manual-rate booking keeps its typed Rate/KG as the charge's override, so a later
         // edit or recalculation prices it at that rate again (see freightForBooked).
         BigDecimal storedRateOverride = command.businessCustomerId() == null && command.manualRatePerKg() != null
-                ? command.manualRatePerKg().setScale(2, java.math.RoundingMode.HALF_UP) : command.ratePerKgOverride();
+                ? command.manualRatePerKg().setScale(4, java.math.RoundingMode.HALF_UP) : command.ratePerKgOverride();
         persistCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
                 storedRateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
-                command.invoiceValue(), command.dodCodCharge());
+                command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
         appendHistory(saved, companyId, null, ShipmentStatus.BOOKED, "Shipment booked");
 
         if (crossing) {
@@ -487,9 +487,6 @@ public class ShipmentServiceImpl implements ShipmentService {
                 : freightCalculationService.calculate(
                         command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
                         weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue());
-        requireRateNotDecreased(command.ratePerKgOverride(), freightCalc);
-        requireCustomerExtraCharges(command.otherCharges(), freightCalc);
-        requireOdaNotBelowMinimum(command.odaCharge(), freightCalc);
 
         // Delivery Branch is no longer picked, decided, or even resolved at booking —
         // Manifest Creation is the only place a shipment's deliveryBranchId gets written, by
@@ -517,7 +514,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal toPayCharge = toPayChargeFor(paymentMode);
         BigDecimal netAmount = netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
                 freightCalc, command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable,
-                doorDeliveryCharge, toPayCharge, command.invoiceValue(), command.dodCodCharge());
+                doorDeliveryCharge, toPayCharge, command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
 
         return new BookingQuote(items, weight, bookingDate, crossing, firstCrossingBranch, bookingBranch, flowType,
                 msrtcDeliveryBranchId, manualShipmentNumber, ewayBillRequired, freightCalc, priced, paymentMode,
@@ -533,7 +530,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         BookingQuote q = quote(command, companyId, true);
         ShipmentCharge charge = toCharge(q.priced(), q.otherCharges(), command.odaCharge(), q.bookingBranch(),
                 q.freightCalc(), command.ratePerKgOverride(), q.appointmentDeliveryCharge(), q.insuranceApplicable(),
-                q.doorDeliveryCharge(), q.toPayCharge(), command.invoiceValue(), command.dodCodCharge());
+                q.doorDeliveryCharge(), q.toPayCharge(), command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
         int packages = command.numberOfPackages() == null ? 1 : command.numberOfPackages();
         List<com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator.Line> lines =
                 applicableChargesCalculator.resolve(command.serviceTypeId(), q.weight().chargeableWeight(),
@@ -617,11 +614,6 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getBusinessCustomerId(), command.declaredValue(), fallbackRate);
         BigDecimal rateOverride = command.ratePerKgOverride() == null && MANUAL_RATE_LABEL.equals(freightCalc.weightSlabLabel())
                 ? storedRate : command.ratePerKgOverride();
-        if (!chargesPinned) {
-            requireRateNotDecreased(rateOverride, freightCalc);
-            requireCustomerExtraCharges(command.otherCharges(), freightCalc);
-            requireOdaNotBelowMinimum(command.odaCharge(), freightCalc);
-        }
 
         // No delivery branch to resolve any more — pricing runs with none, same as
         // create(). A BOOKED shipment's deliveryBranchId stays whatever it already was
@@ -693,7 +685,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .map(ShipmentCharge::getDodCodCharge).orElse(BigDecimal.ZERO);
         replaceCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
                 rateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
-                invoiceValue, dodCodCharge);
+                invoiceValue, dodCodCharge, null);
 
         trailChange(saved, "SHIPMENT_EDITED", "Shipment edited:", before, snapshot(saved, companyId));
         log.info("Shipment {} ({}) updated in company {} by {}", saved.getShipmentNumber(),
@@ -702,7 +694,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 Map.of("shipmentNumber", saved.getShipmentNumber(),
                         "netAmount", netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
                                 freightCalc, rateOverride, appointmentDeliveryCharge, insuranceApplicable,
-                                doorDeliveryCharge, toPayCharge, invoiceValue, dodCodCharge)
+                                doorDeliveryCharge, toPayCharge, invoiceValue, dodCodCharge, null)
                                 .toPlainString()));
 
         return saved;
@@ -845,7 +837,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         ShipmentCharge fresh = toCharge(priced, stored.getOtherCharges(), stored.getOdaCharge(), bookingBranch,
                 freightCalc, ratePerKgOverride,
                 stored.getAppointmentDeliveryCharge(), shipment.isInsuranceApplicable(),
-                stored.getDoorDeliveryCharge(), toPayCharge, shipment.getInvoiceValue(), stored.getDodCodCharge());
+                stored.getDoorDeliveryCharge(), toPayCharge, shipment.getInvoiceValue(), stored.getDodCodCharge(), null);
         fresh.setShipmentId(shipment.getId());
         fresh.setCompanyId(companyId);
         return fresh;
@@ -3132,51 +3124,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
     }
 
-    /** District Level Freight's own matched-slab rate/KG is a floor, never a ceiling — an
-     *  operator may raise it at booking time (e.g. a negotiated premium), never lower it
-     *  below what the system calculated. */
-    private void requireRateNotDecreased(BigDecimal ratePerKgOverride, FreightCalculationResult freightCalc) {
-        if (ratePerKgOverride != null && ratePerKgOverride.compareTo(freightCalc.ratePerKg()) < 0) {
-            throw new BusinessRuleException(
-                    "Rate/KG cannot be lowered below the calculated rate of %s/KG for %s -> %s."
-                            .formatted(freightCalc.ratePerKg().toPlainString(), freightCalc.bookingBranchCode(),
-                                    freightCalc.districtName()));
-        }
-    }
-
-    /** The operator may lower ODA from the calculated figure, but not below the company's
-     *  {@code minOdaCharge} (e.g. 250 -> 150). A calculated figure already under the minimum is
-     *  its own floor, so a cheap ODA is never forced up. No-op when ODA is not overridden. */
-    private void requireOdaNotBelowMinimum(BigDecimal odaCharge, FreightCalculationResult freightCalc) {
-        BigDecimal minimum = companySettingsService.get().getMinOdaCharge();
-        if (odaCharge == null || minimum == null || minimum.signum() <= 0) {
-            return;
-        }
-        BigDecimal floor = freightCalc.odaCharge().min(minimum);
-        if (odaCharge.compareTo(floor) < 0) {
-            throw new BusinessRuleException(
-                    "ODA Charge cannot be lowered below %s.".formatted(floor.stripTrailingZeros().toPlainString()));
-        }
-    }
-
-    /** A TBB Customer zone's docket/mathadi/pack/fuel/FOV lines ride as Other Charges —
-     *  the operator may raise them, never go below the rate card. No-op for District Level Freight. */
-    private void requireCustomerExtraCharges(BigDecimal otherCharges, FreightCalculationResult freightCalc) {
-        BigDecimal required = freightCalc.customerExtraCharges();
-        if (freightCalc.customerZoneName() == null || required == null || required.signum() <= 0) {
-            return;
-        }
-        BigDecimal given = otherCharges == null ? BigDecimal.ZERO : otherCharges;
-        if (given.compareTo(required) < 0) {
-            throw new BusinessRuleException(
-                    "Other Charges must be at least %s — zone '%s' rate card (docket, mathadi, pack, fuel, FOV)."
-                            .formatted(required.toPlainString(), freightCalc.customerZoneName()));
-        }
-    }
-
-    /** {@code freightCalc.baseFreight()} unless the operator raised Rate/KG above the
-     *  matched slab's own rate — {@link #requireRateNotDecreased} has already refused a
-     *  lower one by the time this runs. */
+    /** {@code freightCalc.baseFreight()} unless the operator typed a Rate/KG (or a Freight,
+     *  sent as its Rate/KG) — higher or lower than the matched slab's own rate. */
     private static BigDecimal effectiveFreight(FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride) {
         if (ratePerKgOverride == null) {
             return freightCalc.baseFreight();
@@ -3191,10 +3140,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                                           FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride,
                                           BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                                           BigDecimal doorDeliveryCharge, BigDecimal toPayCharge, BigDecimal invoiceValue,
-                                          BigDecimal dodCodCharge) {
+                                          BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride) {
         ShipmentCharge charge = toCharge(priced, otherCharges, odaCharge, bookingBranch, freightCalc,
                 ratePerKgOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge, invoiceValue,
-                dodCodCharge);
+                dodCodCharge, insuranceChargeOverride);
         charge.setCompanyId(companyId);
         charge.setShipmentId(shipment.getId());
         return chargeRepository.save(charge);
@@ -3205,7 +3154,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                                 FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride,
                                 BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                                 BigDecimal doorDeliveryCharge, BigDecimal toPayCharge, BigDecimal invoiceValue,
-                                BigDecimal dodCodCharge) {
+                                BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride) {
         ShipmentCharge existing = chargeRepository
                 .findByShipmentIdWithinCompany(shipment.getId(), companyId)
                 .orElseGet(() -> {
@@ -3216,7 +3165,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 });
         copyCharge(priced, otherCharges, odaCharge, bookingBranch, freightCalc, ratePerKgOverride,
                 appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge, invoiceValue,
-                dodCodCharge, existing);
+                dodCodCharge, insuranceChargeOverride, existing);
         chargeRepository.save(existing);
     }
 
@@ -3225,11 +3174,11 @@ public class ShipmentServiceImpl implements ShipmentService {
                                     FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride,
                                     BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                                     BigDecimal doorDeliveryCharge, BigDecimal toPayCharge, BigDecimal invoiceValue,
-                                    BigDecimal dodCodCharge) {
+                                    BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride) {
         ShipmentCharge charge = ShipmentCharge.builder().build();
         copyCharge(priced, otherCharges, odaCharge, bookingBranch, freightCalc, ratePerKgOverride,
                 appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge, invoiceValue,
-                dodCodCharge, charge);
+                dodCodCharge, insuranceChargeOverride, charge);
         return charge;
     }
 
@@ -3329,7 +3278,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                             FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride,
                             BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                             BigDecimal doorDeliveryCharge, BigDecimal toPayCharge, BigDecimal invoiceValue,
-                            BigDecimal dodCodCharge, ShipmentCharge charge) {
+                            BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride, ShipmentCharge charge) {
         BigDecimal safeDodCodCharge = dodCodCharge == null ? BigDecimal.ZERO : dodCodCharge;
         priced = customerLevel(priced, freightCalc);
         insuranceApplicable = insuranceApplicable && !isCustomerZonePriced(freightCalc);
@@ -3350,8 +3299,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal odaChargeDelta = finalOdaCharge.subtract(priced.odaCharge());
         BigDecimal gstOnOdaChargeDelta = percentOf(odaChargeDelta, bookingBranch.getGstPercentage());
 
-        BigDecimal finalInsuranceCharge = insuranceApplicable
-                ? percentOf(safeInvoiceValue, INSURANCE_PERCENTAGE) : priced.insuranceCharge();
+        // A typed FOV wins over the checkbox's 2% and the engine's own figure, higher or lower.
+        BigDecimal finalInsuranceCharge = insuranceChargeOverride != null && !isCustomerZonePriced(freightCalc)
+                ? insuranceChargeOverride
+                : insuranceApplicable ? percentOf(safeInvoiceValue, INSURANCE_PERCENTAGE) : priced.insuranceCharge();
         BigDecimal insuranceChargeDelta = finalInsuranceCharge.subtract(priced.insuranceCharge());
         BigDecimal gstOnInsuranceChargeDelta = percentOf(insuranceChargeDelta, bookingBranch.getGstPercentage());
 
@@ -3468,7 +3419,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                                                   BigDecimal doorDeliveryCharge,
                                                   BigDecimal toPayCharge,
                                                   BigDecimal invoiceValue,
-                                                  BigDecimal dodCodCharge) {
+                                                  BigDecimal dodCodCharge,
+                                                  BigDecimal insuranceChargeOverride) {
         priced = customerLevel(priced, freightCalc);
         insuranceApplicable = insuranceApplicable && !isCustomerZonePriced(freightCalc);
         BigDecimal safeOtherCharges = otherCharges == null ? BigDecimal.ZERO : otherCharges;
@@ -3485,8 +3437,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal finalOdaCharge = odaCharge == null ? freightCalc.odaCharge() : odaCharge;
         BigDecimal odaChargeDelta = finalOdaCharge.subtract(priced.odaCharge());
         BigDecimal gstOnOdaChargeDelta = percentOf(odaChargeDelta, bookingBranch.getGstPercentage());
-        BigDecimal finalInsuranceCharge = insuranceApplicable
-                ? percentOf(safeInvoiceValue, INSURANCE_PERCENTAGE) : priced.insuranceCharge();
+        // A typed FOV wins over the checkbox's 2% and the engine's own figure, higher or lower.
+        BigDecimal finalInsuranceCharge = insuranceChargeOverride != null && !isCustomerZonePriced(freightCalc)
+                ? insuranceChargeOverride
+                : insuranceApplicable ? percentOf(safeInvoiceValue, INSURANCE_PERCENTAGE) : priced.insuranceCharge();
         BigDecimal insuranceChargeDelta = finalInsuranceCharge.subtract(priced.insuranceCharge());
         BigDecimal gstOnInsuranceChargeDelta = percentOf(insuranceChargeDelta, bookingBranch.getGstPercentage());
         BigDecimal totalBeforeRoundOff = priced.netAmount().subtract(priced.roundOff())
