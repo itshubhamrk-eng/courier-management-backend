@@ -1,0 +1,12 @@
+{
+  "(custom role, no permissions)": {"book": false, "edit": false, "cancel": false},
+  "ACCOUNTS": {"book": false, "edit": false, "cancel": false},
+  "BOOKING_OPERATOR": {"book": true, "edit": true, "cancel": false},
+  "BRANCH_MANAGER": {"book": true, "edit": true, "cancel": true},
+  "COMPANY_ADMIN": {"book": true, "edit": true, "cancel": true},
+  "CUSTOMER_SERVICE": {"book": false, "edit": true, "cancel": true},
+  "DELIVERY_OPERATOR": {"book": false, "edit": true, "cancel": false},
+  "FINANCE_USER": {"book": false, "edit": false, "cancel": false},
+  "HUB_MANAGER": {"book": false, "edit": true, "cancel": false},
+  "VIEWER": {"book": false, "edit": false, "cancel": false}
+}

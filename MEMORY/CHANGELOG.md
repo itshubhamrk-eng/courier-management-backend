@@ -6,6 +6,21 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 8/11: shipments baseline and seed (nobody's access changes)
+
+Branch `permission-ticks` (not on main yet).
+
+- `V178__shipment_tick_seed.sql`: sets the ticks on the six shipment menus (booking, quick-booking, business-booking, consignment-booking, shipment-search, track) to what each role and user can really do today. Adds table `tick_switch_report` listing boxes that said something the system did not do (they are then corrected). No tick is removed from a role.
+- `ShipmentAccessBaselineTest` + `src/test/resources/shipment-baseline.json`: what each built-in role can book / edit / cancel, checked in; and proof the seeded ticks give the same.
+- `docs/superpowers/plans/shipment-tick-map.md`: which box allows which shipment action, and what is deliberately left for later plans.
+- Decisions:
+  - Edit and Cancel live on **Shipment Search** only (Update / Delete); Book is Create on any of the four booking menus.
+  - Shipment reads stay open as today: manifests, delivery, wallet, reports and the driver app use them and are not on ticks yet. Read is enforced by sidebar and route guard for now.
+  - Rate-per-kg, payment-mode change and commission credit stay admin-only.
+  - Shipment export is built in the browser, so Download is a button rule, not a server rule.
+- Tested: V177 + V178 run on a throwaway MySQL (port 3327) holding a copy of the local data plus synthetic users (custom role, operator tier, granted / revoked permission, ineffective boxes). Book / edit / cancel identical before and after for every non-admin user.
+
+
 ## 2026-12-12 — Permission ticks 7/11: screens foundation (ticks service, Download column, admin lock)
 
 Branch `permission-ticks` (not on main yet).
