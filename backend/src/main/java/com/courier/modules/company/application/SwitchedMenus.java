@@ -1,23 +1,35 @@
 package com.courier.modules.company.application;
 
 import java.util.Set;
+import java.util.TreeSet;
+import org.springframework.stereotype.Component;
 
 /**
  * Menu codes whose module is decided by permission ticks. A menu not listed here still
  * follows the older role / module-permission rules. Each module's switch-over adds its codes.
  */
-public final class SwitchedMenus {
+@Component
+public class SwitchedMenus {
 
-    private static final Set<String> CODES = Set.of();
+    private static final Set<String> BUILT_IN = Set.of();
 
-    private SwitchedMenus() {
+    private final Set<String> codes;
+
+    public SwitchedMenus() {
+        this(BUILT_IN);
     }
 
-    public static boolean contains(String menuCode) {
-        return CODES.contains(menuCode);
+    /** For tests: pretend these menus are switched. */
+    public SwitchedMenus(Set<String> codes) {
+        this.codes = java.util.Collections.unmodifiableSortedSet(new TreeSet<>(codes));
     }
 
-    public static Set<String> all() {
-        return CODES;
+    public boolean contains(String menuCode) {
+        return codes.contains(menuCode);
+    }
+
+    /** Sorted by code. */
+    public Set<String> all() {
+        return codes;
     }
 }

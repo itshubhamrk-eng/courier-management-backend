@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 4/11: `GET /api/v1/me/ticks`
+
+Branch `permission-ticks` (not on main yet).
+
+- New `MyTicksController`: returns `{ admin, switchedMenus, ticks }` for the signed-in user. `ticks` lists, per switched menu, the actions they may do (fixed order CREATE, READ, UPDATE, DELETE, DOWNLOAD); a menu with none is absent; a menu locked for the company is absent even for the company admin.
+- `SwitchedMenus` is now a Spring bean (still empty), with a constructor tests use to pretend menus are switched.
+
+
 ## 2026-12-12 — Permission ticks 3/11: one-minute tick cache and the `@ticks` check
 
 Branch `permission-ticks` (not on main yet).
