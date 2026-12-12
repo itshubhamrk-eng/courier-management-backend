@@ -7,6 +7,7 @@ import { PartnerContextService } from '../auth/partner-context.service';
 import { storage } from '../utils/storage.util';
 import { MenuLockService } from './menu-lock.service';
 import { MenuGrantService } from './menu-grant.service';
+import { TicksService } from '../auth/ticks.service';
 import { NAVIGATION } from './navigation.config';
 import { NavNode } from './navigation.model';
 
@@ -32,6 +33,7 @@ export class NavigationService {
   private readonly partner = inject(PartnerContextService);
   private readonly menuLocks = inject(MenuLockService);
   private readonly menuGrants = inject(MenuGrantService);
+  private readonly ticks = inject(TicksService);
 
   /** Desktop rail collapsed to icons — remembered across sessions. */
   readonly collapsed = signal<boolean>(storage.get(COLLAPSE_KEY) === '1');
@@ -109,6 +111,8 @@ export class NavigationService {
 
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
+    // A menu decided by permission ticks shows exactly when its Read box is ticked.
+    if (this.ticks.isSwitched(node.id)) return this.ticks.can(node.id, 'READ');
     if (!node.permission && !node.roles?.length) return true;
     // A role with menus assigned (every custom role, and a built-in role once an admin assigns
     // it menus) shows exactly those menus. Built-in roles with none assigned, and admin roles,

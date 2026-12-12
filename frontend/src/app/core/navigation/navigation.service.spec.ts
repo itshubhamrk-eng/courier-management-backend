@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { PermissionService } from '../auth/permission.service';
 import { PartnerContextService } from '../auth/partner-context.service';
+import { TicksService } from '../auth/ticks.service';
 import { MenuLockService } from './menu-lock.service';
 import { MenuGrantService } from './menu-grant.service';
 import { NavigationService } from './navigation.service';
@@ -28,6 +29,9 @@ interface Setup {
   denied?: string[];
   canAccess?: (id: string) => boolean;
   permissions?: string[];
+  /** Menus decided by permission ticks, and what the user may do on each. */
+  switched?: string[];
+  ticks?: Record<string, string[]>;
 }
 
 function leaves(nav: NavigationService): string[] {
@@ -47,6 +51,11 @@ function build(s: Setup): NavigationService {
       } },
       { provide: PartnerContextService, useValue: { isPartner: () => false } },
       { provide: MenuLockService, useValue: { locked: () => new Set<string>() } },
+      { provide: TicksService, useValue: {
+        isSwitched: (menu: string) => (s.switched ?? []).includes(menu),
+        can: (menu: string, action: string) =>
+          !(s.switched ?? []).includes(menu) || (s.ticks?.[menu] ?? []).includes(action)
+      } },
       { provide: MenuGrantService, useValue: {
         denied: () => new Set(s.denied ?? []),
         allowed: () => new Set(s.allowed ?? []),
@@ -71,6 +80,26 @@ function flat(tree: NavNode[]): NavNode[] {
   walk(tree);
   return out;
 }
+
+describe('NavigationService permission ticks', () => {
+  it('hides a switched leaf without the Read tick, whatever the role rule says', () => {
+    const nav = build({ drives: false, canAccess: () => true, switched: ['tickets'], ticks: {} });
+
+    expect(leaves(nav)).toEqual(['dashboard', 'logs']);
+  });
+
+  it('shows a switched leaf with the Read tick, whatever the role rule says', () => {
+    const nav = build({ drives: false, canAccess: () => false, switched: ['tickets'], ticks: { tickets: ['READ'] } });
+
+    expect(leaves(nav)).toEqual(['dashboard', 'tickets']);
+  });
+
+  it('a switched leaf with only Create ticked stays hidden', () => {
+    const nav = build({ drives: true, allowed: ['tickets'], switched: ['tickets'], ticks: { tickets: ['CREATE'] } });
+
+    expect(leaves(nav)).toEqual(['dashboard']);
+  });
+});
 
 describe('NavigationService role-menu visibility', () => {
   it('shows a custom-role user only the allowed leaves', () => {

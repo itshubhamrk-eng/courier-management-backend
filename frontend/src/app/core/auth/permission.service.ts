@@ -1,5 +1,6 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, Injector, computed, inject } from '@angular/core';
 import { AuthService } from './auth.service';
+import { TickAction, TicksService } from './ticks.service';
 import { AppRole } from '../models/role.model';
 
 const BUILT_IN_ROLES = new Set<string>(Object.values(AppRole));
@@ -19,6 +20,17 @@ export interface AccessRequirement {
 @Injectable({ providedIn: 'root' })
 export class PermissionService {
   private readonly auth = inject(AuthService);
+  private readonly injector = inject(Injector);
+
+  /**
+   * May the user do `action` on the menu `menu` (a navigation.config.ts id)? For a menu decided
+   * by permission ticks this is the tick; for a menu not yet switched it answers true, and the
+   * older role / permission rule on that screen still decides.
+   */
+  can(menu: string, action: TickAction): boolean {
+    // Resolved on first use: role-only callers of this service never need the ticks fetch.
+    return this.injector.get(TicksService).can(menu, action);
+  }
 
   private readonly roleSet = computed(() => new Set(this.auth.roles()));
   private readonly permissionSet = computed(() => new Set(this.auth.permissions()));

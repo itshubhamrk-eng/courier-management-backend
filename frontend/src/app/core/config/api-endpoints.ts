@@ -18,6 +18,7 @@ export const API = {
   myMenuLocks: '/menu-locks/me',
   /** Menus an admin unticked for the signed-in user (User Permissions screen). */
   myMenuGrants: '/menu-grants/me',
+  myTicks: '/me/ticks',
   users: '/users',
   roles: '/roles',
   /** The menus one role holds; users with the role follow them live. */
