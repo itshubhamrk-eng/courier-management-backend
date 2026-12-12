@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 6/11: who may change ticks
+
+Branch `permission-ticks` (not on main yet).
+
+- `UserPermissionServiceImpl.updateUserPermissions`, for anyone who is not a company / super / platform admin:
+  - refused: changing your own permissions — "You cannot change your own permissions."
+  - refused, on a menu decided by ticks: giving a box you do not hold yourself — "You cannot give Create on Shipment Booking because you do not have it yourself."
+  - always allowed: unticking, and leaving a tick the user already has.
+- The whole request is checked before anything is written, so a refused save stores nothing.
+- Menus not yet switched to ticks are not checked for "do you hold it" (the caller's real access there still comes from the older rules).
+
+
 ## 2026-12-12 — Permission ticks 5/11: saving ticks (Download, follow-the-role boxes)
 
 Branch `permission-ticks` (not on main yet).

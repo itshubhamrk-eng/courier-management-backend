@@ -40,6 +40,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.courier.shared.exception.BusinessRuleException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -333,6 +334,91 @@ class UserPermissionServiceImplTest {
         assertThat(leaf.tickEffective()).containsEntry(com.courier.shared.security.TickAction.READ, true)
                 .containsEntry(com.courier.shared.security.TickAction.DOWNLOAD, true)
                 .containsEntry(com.courier.shared.security.TickAction.CREATE, false);
+    }
+
+    // ------------------------------------------------------------------- who may change ticks
+
+    private static final UUID BRANCH = UUID.randomUUID();
+
+    /** Branch manager of the target's branch, holding exactly these ticks on "booking". */
+    private void branchManagerHolding(com.courier.shared.security.TickAction... held) {
+        plantedBranchManager(BRANCH);
+        targetUser.setBranchId(BRANCH);
+        when(tickLookup.ticksOf(org.mockito.ArgumentMatchers.eq(CALLER), any(), any()))
+                .thenReturn(new com.courier.shared.security.EffectiveTicks(false, false,
+                        java.util.Map.of("booking", Set.of(held)), Set.of()));
+    }
+
+    @Test
+    @DisplayName("a branch manager cannot change their own permissions")
+    void branchManagerCannotEditOwnTicks() {
+        branchManagerHolding(com.courier.shared.security.TickAction.READ);
+        User self = userRepository.findByIdWithinCompany(CALLER, TENANT).orElseThrow();
+
+        assertThatThrownBy(() -> switchedService().updateUserPermissions(self.getId(), List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, true, false, false, null))))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("You cannot change your own permissions.");
+        org.mockito.Mockito.verify(menuGrantRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a branch manager cannot give a tick they do not hold; the message names the box")
+    void branchManagerCannotGrantTickTheyLack() {
+        branchManagerHolding(com.courier.shared.security.TickAction.READ);
+
+        assertThatThrownBy(() -> switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, true, false, false, null))))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("You cannot give Create on Shipment Booking because you do not have it yourself.");
+    }
+
+    @Test
+    @DisplayName("a refused save stores nothing")
+    void refusedSaveStoresNothing() {
+        branchManagerHolding(com.courier.shared.security.TickAction.READ);
+
+        assertThatThrownBy(() -> switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, true, false, false, true))))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Download");
+
+        org.mockito.Mockito.verify(menuGrantRepository, org.mockito.Mockito.never()).save(any());
+        org.mockito.Mockito.verify(overrideRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a branch manager can give a tick they hold")
+    void branchManagerCanGrantTickTheyHold() {
+        branchManagerHolding(com.courier.shared.security.TickAction.READ, com.courier.shared.security.TickAction.UPDATE);
+
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, true, true, false, null)));
+
+        assertThat(savedGrant().getCanUpdate()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a branch manager can untick anything, and may leave a tick the user already has")
+    void branchManagerCanUntickAnything() {
+        branchManagerHolding();   // holds nothing on this menu
+
+        // The role already ticks Read: sending it unchanged is not "giving" it. Everything else off.
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), false, true, false, false, false)));
+
+        assertThat(savedGrant().getCanRead()).isNull();
+    }
+
+    @Test
+    @DisplayName("a company admin is not limited by their own ticks")
+    void companyAdminCanGrantAnything() {
+        plantedCompanyAdmin();
+
+        switchedService().updateUserPermissions(USER_ID, List.of(
+                new UserPermissionService.MenuPermissionUpdateItem(bookingLeaf.getId(), true, true, true, true, true)));
+
+        assertThat(savedGrant().getCanDownload()).isTrue();
     }
 
     @Test

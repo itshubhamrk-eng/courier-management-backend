@@ -168,6 +168,8 @@ public class UserPermissionServiceImpl implements UserPermissionService {
                 .collect(Collectors.toMap(UserMenuGrant::getMenuItemId, g -> g, (a, b) -> a));
         Map<UUID, MenuPermissionUpdateItem> requested = new LinkedHashMap<>();
         Map<UUID, Set<TickAction>> roleTicks = roleTicksByMenu(userId);
+        // Checked for the whole request before anything is written: a refused save stores nothing.
+        requireAllowedToGrant(caller, userId, items, menuById, grantByMenu, roleTicks);
         for (MenuPermissionUpdateItem item : items) {
             MenuItem menuItem = menuById.get(item.menuItemId());
             if (menuItem == null || menuItem.isGroup()) {
@@ -388,6 +390,51 @@ public class UserPermissionServiceImpl implements UserPermissionService {
             case DELETE -> grant.getCanDelete();
             default -> Boolean.FALSE;
         };
+    }
+
+    /**
+     * Stops a non-admin from raising their own access through this screen: they may not edit
+     * their own permissions, and on a menu decided by ticks they may not give a box they do
+     * not hold themselves. Unticking, and leaving a tick the user already has, is always fine.
+     */
+    private void requireAllowedToGrant(AuthenticatedUser caller, UUID userId, List<MenuPermissionUpdateItem> items,
+                                       Map<UUID, MenuItem> menuById, Map<UUID, UserMenuGrant> grantByMenu,
+                                       Map<UUID, Set<TickAction>> roleTicks) {
+        if (caller.isSuperAdmin() || caller.isPlatformAdmin() || caller.hasRole(Roles.COMPANY_ADMIN)) {
+            return;
+        }
+        if (Objects.equals(caller.userId(), userId)) {
+            throw new BusinessRuleException("You cannot change your own permissions.");
+        }
+        com.courier.shared.security.EffectiveTicks own =
+                tickLookup.ticksOf(caller.userId(), caller.companyId(), caller.roles());
+        for (MenuPermissionUpdateItem item : items) {
+            MenuItem menu = menuById.get(item.menuItemId());
+            if (menu == null || menu.isGroup() || !switchedMenus.contains(menu.getCode())) {
+                continue;
+            }
+            Set<TickAction> role = roleTicks.getOrDefault(item.menuItemId(), Set.of());
+            UserMenuGrant stored = grantByMenu.get(item.menuItemId());
+            for (TickAction action : TickAction.values()) {
+                Boolean asked = switch (action) {
+                    case CREATE -> item.create();
+                    case READ -> item.read();
+                    case UPDATE -> item.update();
+                    case DELETE -> item.delete();
+                    case DOWNLOAD -> item.download();
+                };
+                if (!Boolean.TRUE.equals(asked)) {
+                    continue;
+                }
+                Boolean choice = stored == null ? null : stored.choice(action);
+                boolean alreadyHas = choice != null ? choice : role.contains(action);
+                if (!alreadyHas && !own.can(menu.getCode(), action)) {
+                    String box = action.name().charAt(0) + action.name().substring(1).toLowerCase();
+                    throw new BusinessRuleException("You cannot give %s on %s because you do not have it yourself."
+                            .formatted(box, menu.getTitle()));
+                }
+            }
+        }
     }
 
     private static Boolean explicitOrNull(boolean asked, boolean roleTicks) {
