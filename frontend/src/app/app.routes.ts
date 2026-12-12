@@ -761,6 +761,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/hub-operations/hub-manifest').then((m) => m.HubManifest)
       },
       {
+        path: 'hub-operations/manifest-dispatch', title: 'Manifest Dispatch', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
+        loadComponent: () => import('@features/hub-operations/hub-manifest-dispatch').then((m) => m.HubManifestDispatch)
+      },
+      {
         path: 'hub-operations/out-scan', title: 'Out Scan', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
         loadComponent: () => import('@features/hub-operations/out-scan').then((m) => m.HubOutScan)
       },

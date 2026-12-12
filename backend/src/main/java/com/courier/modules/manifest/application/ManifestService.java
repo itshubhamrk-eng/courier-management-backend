@@ -86,6 +86,14 @@ public interface ManifestService {
     void removeShipment(UUID manifestId, UUID shipmentId);
 
     /**
+     * Deletes a still-{@code CREATED} manifest: every shipment on it comes off (back to
+     * {@code BOOKED}, or {@code READY_FOR_MANIFEST} at a hub, via
+     * {@code ShipmentService.detachFromManifest}) and the manifest is cancelled. Refuses one
+     * already dispatched or cancelled.
+     */
+    void delete(UUID manifestId);
+
+    /**
      * Called when a shipment on this manifest creation was cancelled (and has already left it): if the sheet
      * has no live shipment left and has not been dispatched, it is cancelled too. A no-op otherwise.
      * Internal — driven by {@link ManifestCancellationListener}, not exposed over REST.

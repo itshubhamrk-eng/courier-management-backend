@@ -34,7 +34,7 @@ public class ManifestMapper {
 
     public UpdateManifestCommand toCommand(UpdateManifestRequest r) {
         return new UpdateManifestCommand(r.deliveryBranchId(), r.shipmentIds(), r.driverName(), r.driverMobile(),
-                r.vehicleId(), r.hireCharge(), r.version());
+                r.vehicleId(), r.hireCharge(), r.version(), r.bagCount());
     }
 
     public ManifestCriteria toCriteria(ManifestSearchRequest r) {
@@ -49,7 +49,7 @@ public class ManifestMapper {
                 m.getDispatchedAt(), m.getDepartureTime(), m.getCompletedAt(), m.getRemarks(),
                 m.getFuelCost(), m.getDriverAdvance(), m.getTollAmount(), m.getOtherAmount(),
                 m.getCreatedAt(), m.getUpdatedAt(), m.getVersion(),
-                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge());
+                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge(), m.getBagCount());
     }
 
     public ManifestSummaryStatsResponse toSummaryStats(ManifestSummaryStats s) {

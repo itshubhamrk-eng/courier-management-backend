@@ -31,6 +31,10 @@ export class ManifestService {
   eligibleDestinations(bookingBranchId: string) {
     return this.api.get<string[]>(`${API.manifests}/eligible-destinations`, { bookingBranchId });
   }
+  /** Deletes a still-CREATED manifest; its shipments go back to stock. */
+  delete(id: string) {
+    return this.api.delete<void>(`${API.manifests}/${id}`);
+  }
   removeShipment(id: string, shipmentId: string) {
     return this.api.delete<void>(`${API.manifests}/${id}/shipments/${shipmentId}`);
   }

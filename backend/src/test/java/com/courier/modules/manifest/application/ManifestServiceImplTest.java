@@ -4,6 +4,7 @@ import com.courier.modules.company.application.UserService;
 import com.courier.modules.company.domain.User;
 import com.courier.modules.manifest.application.command.CreateManifestCommand;
 import com.courier.modules.manifest.domain.DeliveryMode;
+import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestRepository;
 import com.courier.modules.manifest.domain.ManifestStatus;
@@ -169,6 +170,22 @@ class ManifestServiceImplTest {
     }
 
     @Test
+    @DisplayName("update saves a bag count, and keeps it when the edit leaves it out")
+    void updateSavesAndKeepsBagCount() {
+        UUID s1 = UUID.randomUUID();
+        Manifest m = openManifest(s1);
+        branchIs(DELIVERY_BRANCH, "BRANCH");
+        vehicleActive(true);
+        when(manifestRepository.save(any(Manifest.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.update(m.getId(), new UpdateManifestCommand(DELIVERY_BRANCH, List.of(s1), "Ravi", "9876543210", VEHICLE, null, 3L, 4));
+        assertThat(m.getBagCount()).isEqualTo(4);
+
+        service.update(m.getId(), edit(DELIVERY_BRANCH, List.of(s1), m.getVersion()));
+        assertThat(m.getBagCount()).isEqualTo(4);
+    }
+
+    @Test
     @DisplayName("update to the same destination only moves the shipments that differ")
     void updateMovesOnlyTheDifference() {
         UUID keep = UUID.randomUUID();
@@ -327,6 +344,33 @@ class ManifestServiceImplTest {
         assertThat(created.getDeliveryMode()).isEqualTo(DeliveryMode.DIRECT_COMPANY_DELIVERY);
         assertThat(created.getDeliveryBranchId()).isNull();
         verify(shipmentService).attachToManifest(s1, created.getId(), BOOKING_BRANCH, null, "Pune");
+    }
+
+    @Test
+    @DisplayName("delete takes every shipment off a created manifest and cancels it")
+    void deleteDetachesShipmentsAndCancels() {
+        UUID s1 = UUID.randomUUID();
+        UUID s2 = UUID.randomUUID();
+        Manifest m = openManifest(s1, s2);
+
+        service.delete(m.getId());
+
+        verify(shipmentService).detachFromManifest(s1, m.getId());
+        verify(shipmentService).detachFromManifest(s2, m.getId());
+        assertThat(m.getStatus()).isEqualTo(ManifestStatus.CANCELLED);
+        verify(manifestRepository).save(m);
+    }
+
+    @Test
+    @DisplayName("delete refuses a manifest already dispatched")
+    void deleteRefusesDispatched() {
+        Manifest manifest = existingManifest(ManifestStatus.DISPATCHED);
+        when(manifestRepository.findByIdWithinCompany(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+
+        assertThatThrownBy(() -> service.delete(manifest.getId()))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("can no longer be deleted");
+        verify(shipmentService, never()).detachFromManifest(any(), any());
     }
 
     @Test

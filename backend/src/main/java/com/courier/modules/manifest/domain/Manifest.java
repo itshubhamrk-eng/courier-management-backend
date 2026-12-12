@@ -146,6 +146,10 @@ public class Manifest extends CompanyOwnedEntity {
     @Column(name = "hire_charge", precision = 12, scale = 2)
     private BigDecimal hireCharge;
 
+    /** Bags the shipments travel in; typed on Manifest Dispatch. Null when never entered. */
+    @Column(name = "bag_count")
+    private Integer bagCount;
+
     /** BCrypt hash of the current dispatch OTP — never the raw code, matching this
      *  project's password/token storage convention. Null once verified-and-consumed by
      *  {@link #dispatch} or invalidated after {@link #OTP_MAX_ATTEMPTS} wrong guesses. */

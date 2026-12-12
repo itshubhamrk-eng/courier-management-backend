@@ -280,6 +280,9 @@ public class ManifestServiceImpl implements ManifestService {
         manifest.setDriverMobile(trimToNull(command.driverMobile()));
         manifest.setVehicleId(command.vehicleId());
         manifest.setHireCharge(command.hireCharge());
+        if (command.bagCount() != null) {
+            manifest.setBagCount(command.bagCount());
+        }
         attach.forEach(s -> shipmentService.attachToManifest(s, id, manifest.getBookingBranchId(), destination,
                 manifest.getDestinationCity(), toHub));
         // Moves the version on even when only the shipments changed: the request carries the whole
@@ -302,6 +305,7 @@ public class ManifestServiceImpl implements ManifestService {
         state.put("driverMobile", String.valueOf(m.getDriverMobile()));
         state.put("vehicleId", String.valueOf(m.getVehicleId()));
         state.put("hireCharge", String.valueOf(m.getHireCharge()));
+        state.put("bagCount", String.valueOf(m.getBagCount()));
         state.put("shipmentCount", shipmentCount);
         return state;
     }
@@ -588,6 +592,29 @@ public class ManifestServiceImpl implements ManifestService {
                 Map.of("shipmentId", shipmentId.toString()), null);
         auditService.record(AuditAction.MANIFEST_SHIPMENT_REMOVED, ENTITY, manifestId,
                 Map.of("shipmentId", shipmentId.toString()));
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasAuthority('MANIFEST_CREATE')")
+    public void delete(UUID manifestId) {
+        UUID companyId = requireCompany();
+        Manifest manifest = loadOrThrow(manifestId, companyId);
+        if (manifest.getStatus() != ManifestStatus.CREATED) {
+            throw new BusinessRuleException(
+                    "Manifest %s can no longer be deleted: it is %s.".formatted(manifest.getManifestNumber(),
+                            manifest.getStatus().name().toLowerCase()));
+        }
+        List<Shipment> onIt = shipmentService.findManifestCreatedShipments(manifestId);
+        onIt.forEach(s -> shipmentService.detachFromManifest(s.getId(), manifestId));
+        manifest.cancel();
+        manifestRepository.save(manifest);
+        log.info("Manifest {} ({}) deleted in company {} by {}: {} shipment(s) taken off",
+                manifest.getManifestNumber(), manifestId, companyId, currentActor(), onIt.size());
+        trail(manifestId, "MANIFEST_CANCELLED", "Manifest " + manifest.getManifestNumber() + " deleted",
+                Map.of("status", "ACTIVE"), Map.of("status", "CANCELLED"));
+        auditService.record(AuditAction.MANIFEST_CANCELLED, ENTITY, manifestId,
+                Map.of("reason", "Deleted before dispatch", "shipments", onIt.size()));
     }
 
     @Override

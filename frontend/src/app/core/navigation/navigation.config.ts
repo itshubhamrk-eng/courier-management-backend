@@ -304,6 +304,8 @@ export const NAVIGATION: NavNode[] = [
       { id: 'hub-sorting', title: 'Sorting', icon: 'sort', route: '/hub-operations/sorting', permission: 'HUB_SORT', roles: HUB_OPS },
       // Hub logins only, on request: an admin does not see it in the menu.
       { id: 'hub-load-sheet', title: 'Manifest Creation', icon: 'qr_code_scanner', route: '/hub-operations/load-sheet', permission: 'MANIFEST_CREATE', roles: [AppRole.HUB_MANAGER] },
+      // Created manifests wait here until they leave (moved off Manifest Creation on request).
+      { id: 'hub-manifest-dispatch', title: 'Manifest Dispatch', icon: 'local_shipping', route: '/hub-operations/manifest-dispatch', permission: 'MANIFEST_CREATE', roles: [AppRole.HUB_MANAGER] },
       { id: 'hub-out-scan', title: 'Out Scan', icon: 'outbox', route: '/hub-operations/out-scan', permission: 'HUB_OUT_SCAN', roles: HUB_OPS },
       { id: 'hub-dispatch', title: 'Dispatch', icon: 'outbound', route: '/hub-operations/dispatch', permission: 'HUB_DISPATCH', roles: HUB_OPS },
       { id: 'hub-exceptions', title: 'Exceptions', icon: 'report_problem', route: '/hub-operations/exceptions', permission: 'HUB_EXCEPTION_MANAGE', roles: HUB_OPS },

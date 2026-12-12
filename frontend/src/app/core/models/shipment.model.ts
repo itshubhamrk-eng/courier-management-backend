@@ -775,6 +775,8 @@ export interface Manifest {
   shipmentCount: number;
   totalWeight: number;
   totalPackages: number;
+  /** Bags it travels in, typed on Manifest Dispatch; null when never entered. */
+  bagCount?: number | null;
 }
 
 /** Body of POST /manifests — mirrors backend `CreateManifestRequest`. */
@@ -811,6 +813,8 @@ export interface UpdateManifestRequest {
   vehicleId?: string | null;
   hireCharge?: number | null;
   version: number;
+  /** Bags it travels in; left out keeps the saved count. */
+  bagCount?: number | null;
 }
 
 /** GET /manifests/summary — the Manifest Finalization Report summary row. Mirrors backend

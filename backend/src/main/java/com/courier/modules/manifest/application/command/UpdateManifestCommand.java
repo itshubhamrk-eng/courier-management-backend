@@ -13,6 +13,12 @@ public record UpdateManifestCommand(
         String driverMobile,
         UUID vehicleId,
         BigDecimal hireCharge,
-        Long expectedVersion
+        Long expectedVersion,
+        /** Null keeps the saved count. */
+        Integer bagCount
 ) {
+    public UpdateManifestCommand(UUID deliveryBranchId, List<UUID> shipmentIds, String driverName, String driverMobile,
+                                 UUID vehicleId, BigDecimal hireCharge, Long expectedVersion) {
+        this(deliveryBranchId, shipmentIds, driverName, driverMobile, vehicleId, hireCharge, expectedVersion, null);
+    }
 }

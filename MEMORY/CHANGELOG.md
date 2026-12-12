@@ -6,6 +6,37 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 - Hub Operations: Manifest Dispatch page
+
+- **New menu item: Hub Operations > Manifest Dispatch** (`/hub-operations/manifest-dispatch`, `HubManifestDispatch`). It sits right after Manifest Creation and has the same audience: hub logins (HUB_MANAGER) with MANIFEST_CREATE.
+- **Layout:** a search box (manifest no. or destination) and All / Ready / Needs details / Empty filters, then **one card per manifest**: manifest no. and status, **Edit / Dispatch / Print / Delete** buttons, Created, From → To (with Hub / Branch / Vendor tag), Vehicle / driver, a totals strip (shipments, pcs, kg) and a table of its shipments (shipment no, receiver, destination, qty, wt, paymode).
+- **Dispatch** opens the driver / contact / vehicle / hired vehicle form inside the card. **Confirm dispatch** saves a changed driver or vehicle onto the manifest first, then out-scans every shipment and dispatches. **Save details** shows only when something changed.
+- **Bags:** new `manifests.bag_count` column (V175), shown as "N bags" in the card's totals strip and printed on the sheet. Typed in the Dispatch form's **Bags** field and saved with Save details / Confirm dispatch (`UpdateManifestRequest.bagCount`; left out keeps the saved count, so Manifest Creation edits don't wipe it).
+- **Print** opens a printable manifest sheet (`hub-manifest-print.util.ts`); it is logged like a loading sheet print.
+- **Delete** (new backend `DELETE /api/v1/manifests/{id}`, `ManifestService.delete`, MANIFEST_CREATE): only while the manifest is still CREATED. Every shipment comes off (back to BOOKED, or READY_FOR_MANIFEST at a hub) and the manifest is marked CANCELLED. Two new `ManifestServiceImplTest` tests.
+- **Ready to dispatch cards removed from Manifest Creation.** Its success message now points to Manifest Dispatch.
+- **Edit shipments** opens Manifest Creation with `?edit=<id>`, the manifest loaded into the list and panel. **Save** or **Cancel edit** goes back to Manifest Dispatch with that manifest's card outlined (`?select=<id>`).
+- **Tests:** new `hub-manifest-dispatch.spec.ts`. `hub-manifest.spec.ts` drops the dispatch tests and adds the `?edit=` round trip.
+- **Browser check:** Nagpur Main was marked as a hub in the local DB for the check, then put back. The cards, the Dispatch form (opened and cancelled) and the Edit / Cancel round trip were checked. Nothing was dispatched or deleted.
+
+## 2026-12-12 - Hub Manifest Creation: "Delivery Vendor" box
+
+- Hub Operations › Manifest Creation: the single destination box (see the entry below) is labelled **Delivery Vendor**. It lists every other hub, CP, branch and vendor; the separate Branch / hub box is gone.
+
+## 2026-12-11 - Hub Manifest Creation: one Send To list
+
+- Hub Operations › Manifest Creation: the separate "Branch / hub (optional)" and "Vendor (optional)" boxes are now one searchable **Send To** list.
+  - It holds every other hub, CP, branch office and vendor, each tagged Hub, CP, Branch or Vendor.
+  - Branch offices are now offered too; before, only CP and hub were. The server only restricts CP senders, so a hub may send to any branch.
+- The form keeps a single `branchId` control; the `vendorId` control is gone. Editing a manifest card puts its destination back in the same list.
+- `hub-manifest.ts`: `destinationOptions` replaces `branchOptions` and `vendorOptions`. Spec updated.
+- Checked in the browser as Pune Hub: the list showed Nagpur Main · Branch, Pune Main · Branch and Speedy Vendor · Vendor. No manifest was created.
+
+## 2026-12-11 - Hub Manifest Creation: "Hired Vehicle" link
+
+- Hub Operations › Manifest Creation: the "Vehicle not in list? Add vehicle" link now reads **Hired Vehicle**. Its form's save button reads **Add Hired Vehicle**. (`hub-manifest.ts`)
+- The same link on Out for Delivery and Trip Hire Challan is unchanged.
+
 ## 2026-12-11 - Consignment Booking: every charge editable, lowering allowed
 
 - **Charges Summary on Consignment Booking:** Freight, Docket, Mathadi, Packaging, Fuel Surcharge (TBB), DOD/COD, Other, ODA, Door Delivery and FOV are all typeable, higher or lower than the rate card or calculated figure.

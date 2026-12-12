@@ -17,6 +17,7 @@ public record ManifestResponse(
         BigDecimal fuelCost, BigDecimal driverAdvance, BigDecimal tollAmount, BigDecimal otherAmount,
         Instant createdAt, Instant updatedAt, Long version,
         int shipmentCount, BigDecimal totalWeight, int totalPackages,
-        BigDecimal hireCharge
+        BigDecimal hireCharge,
+        Integer bagCount
 ) {
 }

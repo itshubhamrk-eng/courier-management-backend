@@ -2,6 +2,8 @@ package com.courier.modules.manifest.api.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -20,6 +22,7 @@ public record UpdateManifestRequest(
         @Size(max = 20) String driverMobile,
         UUID vehicleId,
         @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal hireCharge,
-        @NotNull Long version
+        @NotNull Long version,
+        @Min(0) @Max(9999) @Schema(description = "Bags it travels in; left out keeps the saved count") Integer bagCount
 ) {
 }

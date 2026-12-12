@@ -151,6 +151,15 @@ public class ManifestController {
         return ApiResponse.success(summaries);
     }
 
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a manifest",
+            description = "Only while the manifest is still CREATED — every shipment on it comes off "
+                    + "(back to BOOKED, or READY_FOR_MANIFEST at a hub) and the manifest is cancelled.")
+    public ApiResponse<Void> delete(@PathVariable UUID id) {
+        manifestService.delete(id);
+        return ApiResponse.success("Manifest deleted");
+    }
+
     @DeleteMapping("/{id}/shipments/{shipmentId}")
     @Operation(summary = "Remove a shipment from a manifest",
             description = "Only while the manifest is still CREATED — reverts the shipment to BOOKED "
