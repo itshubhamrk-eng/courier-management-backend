@@ -111,6 +111,50 @@ class TickServiceImplTest {
         assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isTrue();
 
         row.setCanRead(false);
+        service.evictCompany(COMPANY);
+
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isFalse();
+    }
+
+    @Test
+    void secondCallWithin60sHitsCache() {
+        roleRow(ROLE_A, booking, true);
+
+        service.ticksOf(USER, COMPANY, OPERATOR);
+        service.ticksOf(USER, COMPANY, OPERATOR);
+
+        org.mockito.Mockito.verify(userMenuGrantRepository, org.mockito.Mockito.times(1)).findAllByUserId(USER);
+    }
+
+    @Test
+    void evictUserReloads() {
+        RoleMenu row = roleRow(ROLE_A, booking, true);
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isTrue();
+
+        row.setCanRead(false);
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isTrue();   // still cached
+        service.evictUser(USER);
+
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isFalse();
+    }
+
+    @Test
+    void cacheExpiresAfter60Seconds() {
+        long[] now = {0L};
+        service.setNanoClock(() -> now[0]);
+        RoleMenu row = roleRow(ROLE_A, booking, true);
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isTrue();
+        row.setCanRead(false);
+
+        now[0] = java.time.Duration.ofSeconds(59).toNanos();
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isTrue();
+        now[0] = java.time.Duration.ofSeconds(61).toNanos();
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isFalse();
+    }
+
+    @Test
+    void roleChangeInTokenIsNotServedFromAnotherRolesCache() {
+        assertThat(service.ticksOf(USER, COMPANY, Set.of(Roles.COMPANY_ADMIN)).can("booking", TickAction.READ)).isTrue();
 
         assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("booking", TickAction.READ)).isFalse();
     }

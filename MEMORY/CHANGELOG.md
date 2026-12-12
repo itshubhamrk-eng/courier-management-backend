@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 3/11: one-minute tick cache and the `@ticks` check
+
+Branch `permission-ticks` (not on main yet).
+
+- `TickServiceImpl` keeps each user's computed ticks for 60 seconds (in-memory map, no new dependency). `evictUser` / `evictCompany` drop entries at once; a cached entry is also ignored when the caller's roles or company differ from what it was computed for.
+- New `Ticks` bean (`@ticks`) for `@PreAuthorize`: `@ticks.can('booking', 'CREATE')` and `@ticks.canAny('booking:READ', 'shipment-search:READ')`. A misspelt action throws; nobody signed in is denied.
+- Nothing uses `@ticks` yet: no behaviour change.
+
+
 ## 2026-12-12 — Permission ticks 2/11: effective tick calculation
 
 Branch `permission-ticks` (not on main yet).

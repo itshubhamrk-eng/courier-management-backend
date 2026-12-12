@@ -23,7 +23,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Computes a user's effective ticks.
@@ -42,9 +41,38 @@ public class TickServiceImpl implements TickService {
     private final CompanyMenuLockRepository companyMenuLockRepository;
     private final MenuItemRepository menuItemRepository;
 
+    /** How long a user's computed ticks are reused before being read again. */
+    private static final long TTL_NANOS = java.time.Duration.ofSeconds(60).toNanos();
+    private static final int MAX_ENTRIES = 10_000;
+
+    private record Cached(UUID companyId, Set<String> roles, EffectiveTicks ticks, long loadedAt) {
+    }
+
+    private final Map<UUID, Cached> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private java.util.function.LongSupplier nanoClock = System::nanoTime;
+
+    /** Test seam: replace the clock that ages cache entries. */
+    void setNanoClock(java.util.function.LongSupplier nanoClock) {
+        this.nanoClock = nanoClock;
+    }
+
     @Override
-    @Transactional(readOnly = true)
     public EffectiveTicks ticksOf(UUID userId, UUID companyId, Set<String> roles) {
+        long now = nanoClock.getAsLong();
+        Cached hit = cache.get(userId);
+        if (hit != null && now - hit.loadedAt() < TTL_NANOS
+                && java.util.Objects.equals(hit.companyId(), companyId) && hit.roles().equals(roles)) {
+            return hit.ticks();
+        }
+        EffectiveTicks fresh = load(userId, companyId, roles);
+        if (cache.size() >= MAX_ENTRIES) {
+            cache.clear();
+        }
+        cache.put(userId, new Cached(companyId, Set.copyOf(roles), fresh, now));
+        return fresh;
+    }
+
+    private EffectiveTicks load(UUID userId, UUID companyId, Set<String> roles) {
         boolean platform = roles.contains(Roles.SUPER_ADMIN) || roles.contains(Roles.PLATFORM_ADMIN);
         if (platform) {
             return new EffectiveTicks(true, true, Map.of(), Set.of());
@@ -59,12 +87,12 @@ public class TickServiceImpl implements TickService {
 
     @Override
     public void evictUser(UUID userId) {
-        // No cache yet.
+        cache.remove(userId);
     }
 
     @Override
     public void evictCompany(UUID companyId) {
-        // No cache yet.
+        cache.values().removeIf(entry -> java.util.Objects.equals(entry.companyId(), companyId));
     }
 
     private Map<String, Set<TickAction>> tickedByMenu(UUID userId, List<MenuItem> menus) {
