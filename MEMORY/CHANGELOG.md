@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks 2/11: effective tick calculation
+
+Branch `permission-ticks` (not on main yet).
+
+- New `TickServiceImpl.ticksOf(userId, companyId, roles)` returns `EffectiveTicks`: per menu and action, the user's own box when set, otherwise ticked when any of their roles ticks it.
+- `SUPER_ADMIN` / platform admin pass everything. `COMPANY_ADMIN` passes everything except a menu locked for the company. A locked group locks its children.
+- `TickAction`, `EffectiveTicks`, `TickLookupPort` live in `shared/security` so `shared` never imports a feature module.
+- `SwitchedMenus` (empty for now) lists the menu codes decided by ticks.
+- Nothing calls this yet: no behaviour change.
+
+
 ## 2026-12-12 — Permission ticks 1/11: Download tick, tri-state user boxes, menu leaf flag
 
 Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-12-12-permission-ticks-foundation-and-shipments.md`.

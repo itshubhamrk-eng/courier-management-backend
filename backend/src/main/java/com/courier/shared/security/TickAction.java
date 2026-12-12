@@ -1,4 +1,4 @@
-package com.courier.modules.company.domain;
+package com.courier.shared.security;
 
 /**
  * The five boxes an admin ticks per menu. Print follows {@link #READ}; dispatch, receive,

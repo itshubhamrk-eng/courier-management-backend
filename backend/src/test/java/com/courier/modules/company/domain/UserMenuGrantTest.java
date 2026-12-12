@@ -1,5 +1,7 @@
 package com.courier.modules.company.domain;
 
+import com.courier.shared.security.TickAction;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;

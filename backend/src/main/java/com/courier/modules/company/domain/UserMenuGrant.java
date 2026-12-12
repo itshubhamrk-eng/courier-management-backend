@@ -1,5 +1,7 @@
 package com.courier.modules.company.domain;
 
+import com.courier.shared.security.TickAction;
+
 import com.courier.shared.domain.CompanyOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
