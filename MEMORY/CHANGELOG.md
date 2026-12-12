@@ -6,6 +6,20 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 - Search boxes keep typed text; match words in any order
+
+- **Bug:** in any `app-autocomplete` search box (e.g. the Consignor / TBB customer box on Consignment Booking), when the typed text matched no option, Material closed the suggestion panel. The `(closed)` handler then put back the last chosen label, usually empty, so the typed text vanished mid-typing.
+  - Reported as "WELMADE disappears when I press space". Reproduced locally with a non-matching search ("betaq" was wiped).
+- **Fix:** `onClosed()` restores the text only once focus has left the box. While typing, the text stays so a typo can be fixed; leaving the box still snaps back to the chosen option, as before.
+- **Search now matches each typed word anywhere, in any order:** "welmade lock" finds "WELMADE-LOCKWELL …", and a trailing space changes nothing.
+- Checked in the browser:
+  - "betaq" stays.
+  - "beta biz " lists Beta Biz, and picking it fills the box.
+  - "zzz" then Tab clears back to the chosen value.
+- **Same change in `app-select`'s search mode** (89 screens), for consistency: it already showed a "No match" row, so its list never emptied and it did not wipe text. It now gets the same word matching and the same keep-text-while-focused close handler.
+- **Audit of every search box:** the app has only these two shared Material search components. `act-as-branch` uses `app-autocomplete`. The Sender / Receiver name and contact suggestions on booking are plain text boxes bound to the form, so typed text cannot be wiped.
+  - Checked on Consignment Booking: Branch "pune xyz" stays; Service Type "exp zzz" stays (showing "No match"); Tab out of Service Type restores "Same Day".
+
 ## 2026-12-12 - Hub Operations: Manifest Dispatch page
 
 - **New menu item: Hub Operations > Manifest Dispatch** (`/hub-operations/manifest-dispatch`, `HubManifestDispatch`). It sits right after Manifest Creation and has the same audience: hub logins (HUB_MANAGER) with MANIFEST_CREATE.
@@ -19,9 +33,14 @@ All notable changes to this project. Format based on
 - **Tests:** new `hub-manifest-dispatch.spec.ts`. `hub-manifest.spec.ts` drops the dispatch tests and adds the `?edit=` round trip.
 - **Browser check:** Nagpur Main was marked as a hub in the local DB for the check, then put back. The cards, the Dispatch form (opened and cancelled) and the Edit / Cancel round trip were checked. Nothing was dispatched or deleted.
 
-## 2026-12-12 - Hub Manifest Creation: "Delivery Vendor" box
+## 2026-12-12 - Hub Manifest Creation: "Delivery Vendor" box; faster shipment lists
 
 - Hub Operations › Manifest Creation: the single destination box (see the entry below) is labelled **Delivery Vendor**. It lists every other hub, CP, branch and vendor; the separate Branch / hub box is gone.
+- **Speed: `GET /api/v1/shipments` (used by every shipment list, including this page's stock list).**
+  - Before: each row's destination district walked pincode › area › city › district one query at a time, about 6 queries for every distinct pincode on the page. A hub with 168 shipments to many pincodes made hundreds of queries per load.
+  - Now: `PincodeCoverageLookupPort.districtNames` resolves a whole page in two queries, one by pincode and one by pincode + picked Area. The rule is unchanged: the picked Area's district, else the pincode's own.
+  - Real batch in `MasterDistrictFreightCoverageDirectory`. The port's default method keeps the one-by-one behaviour for any other implementation. `ShipmentController.districtOf` is removed.
+- Checked locally: `/shipments` returned the same `toDistrict` for every row before and after. Hub page checked as Pune Hub. Load time was not measured on production-size data.
 
 ## 2026-12-11 - Hub Manifest Creation: one Send To list
 
@@ -55,6 +74,17 @@ All notable changes to this project. Format based on
   - ShipmentServiceImplTest: the "lower rate refused" test now checks that a lower rate lowers freight and GST.
   - New typed-FOV test.
 - **Browser check (walk-in, Pune Hub to 440001, 15 kg at 10/kg, no booking):** Freight typed 120 (Rate/KG became 8), Docket 20, Other 10, giving Total Charges 150. FOV 5, GST 27.90 (18% of 155), Grand Total 185.
+
+## 2026-12-11 - Manifest Creation at a hub: one Send To list, no tabs
+
+- At a hub (own branch or "Create manifest as" a hub), Manifest Creation no longer shows the Send to Hub / Send to Branch / Send to Vendor / By Delivery Branch tabs. One **Send To** list holds every hub, branch, CP and vendor except the hub itself. Each entry is tagged Hub, Branch, CP or Vendor.
+- **Which shipments are offered:**
+  - Hub or vendor picked: the hub's unrouted shipments, as the old Hub and Vendor tabs offered.
+  - Branch or CP picked: shipments already routed to it plus unrouted ones, as the old By Delivery Branch tab offered.
+- A manifest to another hub is still sent as a hub transfer.
+- Non-hub branches keep their tabs, unchanged.
+- `loading-sheet.ts`: new mode `'all'`, `allDestinationOptions`, `sendsLikeHub`, `pickDefaultMode`.
+- Checked in the browser as Pune Hub: the list showed Nagpur Main, Pune Main and Speedy Vendor (no other hub exists in the demo data). Picking Pune Main listed 2 waiting shipments. No manifest was created.
 
 ## 2026-12-11 - DOD/COD Ch. on the consignment print
 

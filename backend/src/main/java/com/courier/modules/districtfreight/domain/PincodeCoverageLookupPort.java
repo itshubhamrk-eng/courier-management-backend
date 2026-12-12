@@ -49,4 +49,25 @@ public interface PincodeCoverageLookupPort {
      *  (not just any area — this exact pincode+area pairing) or its city/district chain is
      *  incomplete. */
     Optional<CoverageRef> findByPincodeAndArea(String pincodeCode, UUID areaId);
+
+    /** District name for many destinations at once — a list page's worth of shipments in a
+     *  couple of queries instead of a chain of lookups per pincode. Key: {@link #districtKey}.
+     *  Same rule as one shipment: its picked Area's district when that pincode+Area link is on
+     *  file, else the pincode's own district; absent when neither resolves. */
+    default java.util.Map<String, String> districtNames(java.util.Collection<DistrictQuery> queries) {
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        for (DistrictQuery q : queries) {
+            (q.areaId() != null
+                    ? findByPincodeAndArea(q.pincode(), q.areaId()).or(() -> findByPincode(q.pincode()))
+                    : findByPincode(q.pincode()))
+                    .ifPresent(ref -> out.put(districtKey(q.pincode(), q.areaId()), ref.districtName()));
+        }
+        return out;
+    }
+
+    record DistrictQuery(String pincode, UUID areaId) { }
+
+    static String districtKey(String pincode, UUID areaId) {
+        return pincode.trim() + "|" + areaId;
+    }
 }

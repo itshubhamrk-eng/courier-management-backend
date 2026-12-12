@@ -39,7 +39,7 @@ export interface SelectOption { value: string; label: string; hidden?: boolean;
           <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto"
                  [disabled]="disabled()"
                  (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-          <mat-autocomplete #auto="matAutocomplete" class="ui-opt-panel" (optionSelected)="onPick($event)" (closed)="restoreText()">
+          <mat-autocomplete #auto="matAutocomplete" class="ui-opt-panel" (optionSelected)="onPick($event)" (closed)="onClosed()">
             @if (allowEmpty()) { <mat-option [value]="null">{{ emptyLabel() }}</mat-option> }
             @for (opt of filtered(); track opt.value) {
               <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
@@ -92,9 +92,12 @@ export class UiSelect {
   });
 
   protected readonly filtered = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    // Every typed word must appear somewhere, in any order; a trailing space changes nothing.
+    const words = this.query().toLowerCase().split(/\s+/).filter(Boolean);
     const opts = this.offered();
-    return q ? opts.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q)) : opts;
+    return words.length
+      ? opts.filter((o) => { const text = `${o.label} ${o.hint ?? ''}`.toLowerCase(); return words.every((w) => text.includes(w)); })
+      : opts;
   });
 
   private labelOf(value: unknown): string {
@@ -152,6 +155,12 @@ export class UiSelect {
   protected onBlur(): void {
     this.control().markAsTouched();
     if (!this.trigger()?.panelOpen) this.restoreText();
+  }
+
+  /** The panel can close while the box still has focus (e.g. Escape): keep the typed text
+   *  then, so it can be corrected; leaving the box restores it (onBlur). */
+  protected onClosed(): void {
+    if (document.activeElement !== this.inputEl()?.nativeElement) this.restoreText();
   }
 
   /** Shows the chosen option's label again and ends the search. */

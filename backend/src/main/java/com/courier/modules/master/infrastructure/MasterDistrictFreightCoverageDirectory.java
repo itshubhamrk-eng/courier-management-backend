@@ -40,6 +40,50 @@ public class MasterDistrictFreightCoverageDirectory implements PincodeCoverageLo
     private final DistrictRepository districtRepository;
     private final StateRepository stateRepository;
     private final PincodeAreaRepository pincodeAreaRepository;
+    private final jakarta.persistence.EntityManager entityManager;
+
+    /** Two queries for a whole page: pincode -> its own district, and pincode+Area -> that
+     *  Area's district. Same chains as {@link #findByPincode} / {@link #findByPincodeAndArea}. */
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<String, String> districtNames(java.util.Collection<DistrictQuery> queries) {
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        for (DistrictQuery q : queries) {
+            if (q.pincode() != null && !q.pincode().isBlank()) codes.add(q.pincode().trim());
+        }
+        java.util.Map<String, String> out = new java.util.HashMap<>();
+        if (codes.isEmpty()) return out;
+        UUID platform = GlobalMasters.PLATFORM_COMPANY_ID;
+        return CompanyContext.runAs(platform, () -> {
+            java.util.Map<String, String> byPincode = new java.util.HashMap<>();
+            for (Object[] r : entityManager.createQuery(
+                    "select p.code, d.name from Pincode p, Area a, City c, District d "
+                            + "where a.id = p.areaId and c.id = a.cityId and d.id = c.districtId "
+                            + "and p.companyId = :cid and a.companyId = :cid and c.companyId = :cid "
+                            + "and d.companyId = :cid and p.code in :codes", Object[].class)
+                    .setParameter("cid", platform).setParameter("codes", codes).getResultList()) {
+                byPincode.put((String) r[0], (String) r[1]);
+            }
+            java.util.Map<String, String> byArea = new java.util.HashMap<>();
+            for (Object[] r : entityManager.createQuery(
+                    "select p.code, pa.areaId, d.name from Pincode p, PincodeArea pa, Area a, City c, District d "
+                            + "where pa.pincodeId = p.id and a.id = pa.areaId and c.id = a.cityId "
+                            + "and d.id = c.districtId and p.companyId = :cid and pa.companyId = :cid "
+                            + "and a.companyId = :cid and c.companyId = :cid and d.companyId = :cid "
+                            + "and p.code in :codes", Object[].class)
+                    .setParameter("cid", platform).setParameter("codes", codes).getResultList()) {
+                byArea.put(PincodeCoverageLookupPort.districtKey((String) r[0], (UUID) r[1]), (String) r[2]);
+            }
+            for (DistrictQuery q : queries) {
+                if (q.pincode() == null || q.pincode().isBlank()) continue;
+                String key = PincodeCoverageLookupPort.districtKey(q.pincode(), q.areaId());
+                String name = q.areaId() != null ? byArea.get(key) : null;
+                if (name == null) name = byPincode.get(q.pincode().trim());
+                if (name != null) out.put(key, name);
+            }
+            return out;
+        });
+    }
 
     @Override
     @Transactional(readOnly = true)

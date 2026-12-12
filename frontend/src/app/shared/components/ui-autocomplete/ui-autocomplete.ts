@@ -23,7 +23,7 @@ const MAX_VISIBLE_OPTIONS = 10;
       <mat-form-field appearance="outline" class="ac__field" subscriptSizing="dynamic">
         <input #inputEl matInput autocomplete="off" [placeholder]="placeholder()" [matAutocomplete]="auto" [disabled]="disabled()"
                (focus)="onFocus()" (input)="onType($event)" (blur)="onBlur()" />
-        <mat-autocomplete #auto="matAutocomplete" [class]="wrap() ? 'ui-opt-panel ui-opt-panel--wrap' : 'ui-opt-panel'" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="restoreText()">
+        <mat-autocomplete #auto="matAutocomplete" [class]="wrap() ? 'ui-opt-panel ui-opt-panel--wrap' : 'ui-opt-panel'" [panelWidth]="panelW()" (optionSelected)="onPick($event)" (closed)="onClosed()">
           @for (opt of filtered(); track opt.value) {
             <mat-option [value]="opt.value" [title]="opt.hint ? opt.label + ' · ' + opt.hint : opt.label">
               <span class="ui-opt__main">{{ opt.label }}</span>
@@ -68,12 +68,16 @@ export class UiAutocomplete {
   private readonly tick = signal(0);
 
   protected readonly filtered = computed(() => {
-    const q = this.query().trim().toLowerCase();
+    // Every typed word must appear somewhere, in any order: "welmade lock" finds
+    // "WELMADE-LOCKWELL", and a trailing space changes nothing.
+    const words = this.query().toLowerCase().split(/\s+/).filter(Boolean);
     this.tick();
     const v = this.control().value;
     // `hidden` options (e.g. vendor branches) are not offered, unless already the value.
     const opts = this.options().filter((o) => !o.hidden || o.value === v);
-    const matches = q ? opts.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q)) : opts;
+    const matches = words.length
+      ? opts.filter((o) => { const text = `${o.label} ${o.hint ?? ''}`.toLowerCase(); return words.every((w) => text.includes(w)); })
+      : opts;
     return matches.slice(0, MAX_VISIBLE_OPTIONS);
   });
 
@@ -135,6 +139,12 @@ export class UiAutocomplete {
   protected onBlur(): void {
     this.control().markAsTouched();
     if (!this.trigger()?.panelOpen) this.restoreText();
+  }
+
+  /** The panel also closes by itself when the search matches nothing. While the box still has
+   *  focus the typed text stays, so a typo can be fixed; leaving the box restores it (onBlur). */
+  protected onClosed(): void {
+    if (document.activeElement !== this.inputEl()?.nativeElement) this.restoreText();
   }
 
   /** Shows the chosen option's label again and ends the search. */
