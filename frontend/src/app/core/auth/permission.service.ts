@@ -24,12 +24,14 @@ export class PermissionService {
 
   /**
    * May the user do `action` on the menu `menu` (a navigation.config.ts id)? For a menu decided
-   * by permission ticks this is the tick; for a menu not yet switched it answers true, and the
-   * older role / permission rule on that screen still decides.
+   * by permission ticks this is the tick. For a menu not yet switched it is the older rule
+   * `legacy` when one is given, and true otherwise.
    */
-  can(menu: string, action: TickAction): boolean {
+  can(menu: string, action: TickAction, legacy?: AccessRequirement): boolean {
     // Resolved on first use: role-only callers of this service never need the ticks fetch.
-    return this.injector.get(TicksService).can(menu, action);
+    const ticks = this.injector.get(TicksService);
+    if (legacy && !ticks.isSwitched(menu)) return this.canAccess(legacy);
+    return ticks.can(menu, action);
   }
 
   private readonly roleSet = computed(() => new Set(this.auth.roles()));

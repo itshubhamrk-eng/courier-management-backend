@@ -51,7 +51,9 @@ const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_
           <app-button variant="stroked" icon="print" [loading]="printing()" [disabled]="!selectedCount()" (pressed)="printSelected()">
             Print Selected@if (selectedCount()) { ({{ selectedCount() }}) }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (can().download) {
+            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          }
           @if (can().create) { <app-button icon="add" (pressed)="create()">New Shipment</app-button> }
         </div>
       </header>
@@ -109,9 +111,14 @@ export class ShipmentList implements OnInit {
     Object.values(this.filters()).filter((v) => v != null && (!Array.isArray(v) || v.length)).length);
 
   readonly can = computed(() => ({
-    create: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_CREATE'] }),
-    update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
-    cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
+    // Permission ticks: New = Create on Shipment Booking; Edit / Cancel / Export = Update /
+    // Delete / Download on Shipment Search. Printing follows Read, so it has no rule here.
+    // New opens the booking screen, so it needs that screen's Read as well as its Create.
+    create: this.perms.can('booking', 'CREATE', { roles: WRITERS, permissions: ['SHIPMENT_CREATE'] })
+      && this.perms.can('booking', 'READ'),
+    update: this.perms.can('shipment-search', 'UPDATE', { roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
+    cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] }),
+    download: this.perms.can('shipment-search', 'DOWNLOAD')
   }));
   readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));
 
@@ -214,6 +221,7 @@ export class ShipmentList implements OnInit {
   }
 
   exportCsv(): void {
+    if (!this.can().download) return;
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },

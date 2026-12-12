@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from '@core/guards/auth.guard';
 import { guestGuard } from '@core/guards/guest.guard';
 import { roleGuard } from '@core/guards/role.guard';
+import { tickGuard } from '@core/auth/tick.guard';
 import { securityIncidentGuard } from '@core/guards/security-incident.guard';
 import { hubLandingGuard } from '@core/guards/hub-landing.guard';
 import { AppRole } from '@core/models/role.model';
@@ -464,11 +465,11 @@ export const routes: Routes = [
       // cancel/document-upload mirror ShipmentServiceImpl's WRITERS gate. 'new' is
       // declared before ':id' so the literal segment is not swallowed by the parameter.
       {
-        path: 'track', title: 'Track',
+        path: 'track', title: 'Track', canActivate: [tickGuard], data: { tick: { menu: 'track', action: 'READ' } },
         loadComponent: () => import('@features/shipment-movement/track').then((m) => m.Track)
       },
       {
-        path: 'shipments', title: 'Shipments', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        path: 'shipments', title: 'Shipments', canActivate: [tickGuard], data: { roles: SHIPMENT_READERS, tick: { menu: 'shipment-search', action: 'READ' } },
         loadComponent: () => import('@features/shipment/shipment-list').then((m) => m.ShipmentList)
       },
       {
@@ -545,25 +546,25 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/bulk-tracking-report').then((m) => m.BulkTrackingReport)
       },
       {
-        path: 'shipments/new', title: 'New Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/new', title: 'New Shipment', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
       // Consignment Booking: head-office booking in the old software's one-page layout, over the
       // same booking logic as Shipment Booking. Company admins only; they pick the Branch inline.
       // Credit (TBB) shipments only: opens in business-booking mode, consignor = a TBB customer.
       {
-        path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [roleGuard], data: { roles: HUB_WRITERS, businessBooking: true },
+        path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [tickGuard], data: { roles: HUB_WRITERS, businessBooking: true, tick: { menu: 'consignment-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/consignment-booking').then((m) => m.ConsignmentBooking)
       },
       // Quick Booking: rapid-entry counter screen (locked batch fields + per-parcel fields).
       {
-        path: 'shipments/quick', title: 'Quick Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/quick', title: 'Quick Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
       },
       // TBB Customer Booking: the same booking screen, but the customer is chosen first
       // (route data businessBooking) and fills the consignor + payment mode.
       {
-        path: 'business-customer/booking', title: 'TBB Customer Booking', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS, businessBooking: true },
+        path: 'business-customer/booking', title: 'TBB Customer Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, businessBooking: true, tick: { menu: 'business-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/shipment-create').then((m) => m.ShipmentCreate)
       },
       // MSRTC (V104): same booking / Manifest Finalization screens, flowType MSRTC via route data;
@@ -633,7 +634,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/shipment/shipment-view').then((m) => m.ShipmentView)
       },
       {
-        path: 'shipments/:id/edit', title: 'Edit Shipment', canActivate: [roleGuard], data: { roles: SHIPMENT_WRITERS },
+        path: 'shipments/:id/edit', title: 'Edit Shipment', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'shipment-search', action: 'UPDATE' } },
         loadComponent: () => import('@features/shipment/shipment-edit').then((m) => m.ShipmentEdit)
       },
       {

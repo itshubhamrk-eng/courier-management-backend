@@ -6,6 +6,28 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-12 — Permission ticks: shipment screens follow ticks (branch `permission-ticks`, Task 10)
+
+- New `tickGuard` (`frontend/src/app/core/auth/tick.guard.ts`): a route names its tick with
+  `data: { tick: { menu, action } }`. Switched menu: the tick decides. Menu not switched yet:
+  the older `roleGuard` decides, so one route definition works before and after switch-over.
+  On a cold page load it waits for `/me/ticks` instead of bouncing to `/unauthorized`.
+- Routes on the guard: `track`, `shipments`, `shipments/new`, `shipments/consignment`,
+  `shipments/quick`, `business-customer/booking` (Read of their menu), `shipments/:id/edit`
+  (Update on Shipment Search).
+- `PermissionService.can(menu, action, legacy?)`: optional older rule used while the menu is not switched.
+- Shipment list: New = Create + Read on Shipment Booking; Edit / Cancel = Update / Delete on
+  Shipment Search; Export = Download on Shipment Search. Print follows Read (unchanged).
+- Shipment view: Edit / Cancel follow the same ticks.
+- Booking screens (Shipment, TBB, Consignment, Quick): Book button disabled and `book()` refused
+  without the Create box of the menu the screen was opened from.
+- Checked in browser on a throwaway copy (ports 4210 / 8110 / 3327), no booking made: user without
+  Read on Shipment Search is sent to `/unauthorized`; user with Read but no Create on Quick Booking
+  sees the Book button disabled; server answers 403 on price preview without Create and on cancel
+  without Delete.
+- Tests: `tick.guard.spec.ts`, `permission.service.can.spec.ts`; frontend suite and `ng build` pass.
+
+
 ## 2026-12-12 — Permission ticks 9/11: shipments decided by ticks on the server
 
 Branch `permission-ticks` (not on main yet).

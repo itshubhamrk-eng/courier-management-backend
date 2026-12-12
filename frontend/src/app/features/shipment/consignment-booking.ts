@@ -380,7 +380,7 @@ const FOV_LINE = 'FOV';
         }
         <div class="foot__btns">
           <app-button icon="check" [loading]="submitting()"
-            [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
+            [disabled]="!canBook() || !pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
               || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
               || !c('declaredValue').value || busCrossingIncomplete()
               || (isTbbMode() && !selectedBusinessCustomer())"

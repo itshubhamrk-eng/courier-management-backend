@@ -6,6 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
+import { PermissionService } from '@core/auth/permission.service';
 import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable, Subject, catchError, debounceTime, distinctUntilChanged, filter, merge, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
@@ -504,7 +505,7 @@ type FreightOutcome =
             }
             <div class="sum__cta">
               <app-button icon="check" [loading]="submitting()"
-                [disabled]="!pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
+                [disabled]="!canBook() || !pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
                   || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
                   || !c('declaredValue').value || (isMsrtc && !msrtcDeliveryBranchId()) || busCrossingIncomplete()"
                 (pressed)="book()">Book Shipment</app-button>
@@ -659,6 +660,12 @@ export class ShipmentCreate implements OnInit {
   protected readonly isMsrtc = this.route.snapshot.data['flowType'] === 'MSRTC';
   /** Operations > TBB Customer Booking: the customer is chosen first, then the normal booking form opens. */
   protected readonly isBusinessBooking = this.route.snapshot.data['businessBooking'] === true;
+
+  // Permission ticks: booking from this screen needs the Create box of the menu it was opened
+  // from (route data `tick.menu`). A route without one (not on ticks yet) is not limited here.
+  private readonly tickPerms = inject(PermissionService);
+  private readonly bookingMenu: string | null = this.route.snapshot.data['tick']?.menu ?? null;
+  protected readonly canBook = computed(() => !this.bookingMenu || this.tickPerms.can(this.bookingMenu, 'CREATE'));
   /** MSRTC only: how the destination is chosen — a pincode (its mapped branch is looked up)
    *  or a branch picked directly (its own pincode drives pricing). */
   protected readonly destMode = signal<'PINCODE' | 'BRANCH'>(this.route.snapshot.data['flowType'] === 'MSRTC' ? 'BRANCH' : 'PINCODE');
@@ -1886,6 +1893,7 @@ export class ShipmentCreate implements OnInit {
   }
 
   protected book(): void {
+    if (!this.canBook()) { this.notify.error('You do not have permission to book from this screen.'); return; }
     const p = this.pricing();
     const f = this.freightCalc();
     if (!p || !f || this.form.invalid || this.ewayBillReason() !== null) return;

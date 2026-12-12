@@ -1,6 +1,8 @@
 import { cleanMobile } from '@shared/utils/mobile.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
+import { ActivatedRoute } from '@angular/router';
+import { PermissionService } from '@core/auth/permission.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -211,7 +213,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
 
         <footer class="foot">
           <span class="muted">Enter → next field · Ctrl+Enter → Generate</span>
-          <button type="button" class="book" [disabled]="submitting()" (click)="book()">
+          <button type="button" class="book" [disabled]="submitting() || !canBook()" (click)="book()">
             <mat-icon>bolt</mat-icon> {{ submitting() ? 'Booking…' : 'Book Shipment' }}
           </button>
         </footer>
@@ -298,6 +300,12 @@ export class QuickBooking implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly acting = inject(ActingBranchService);
+
+  // Permission ticks: booking from this screen needs the Create box of the menu it was opened
+  // from (route data `tick.menu`). A route without one (not on ticks yet) is not limited here.
+  private readonly tickPerms = inject(PermissionService);
+  private readonly bookingMenu: string | null = inject(ActivatedRoute).snapshot.data['tick']?.menu ?? null;
+  protected readonly canBook = computed(() => !this.bookingMenu || this.tickPerms.can(this.bookingMenu, 'CREATE'));
   /** Own branch, or — for a branch-less admin — the branch picked in "Book as branch / hub". */
   private get myBranchId(): string | null { return this.acting.effectiveId(); }
   private firstBranchRun = true;
@@ -611,6 +619,7 @@ export class QuickBooking implements OnInit {
   // ---- book ---------------------------------------------------------------------
   protected book(): void {
     if (this.submitting()) return;
+    if (!this.canBook()) { this.notify.error('You do not have permission to book from this screen.'); return; }
     const missing: string[] = [];
     if (!this.clientId()) missing.push('Credit Client');
     if (!this.consignor().trim()) missing.push('Consignor Name');

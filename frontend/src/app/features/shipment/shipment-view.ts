@@ -550,8 +550,8 @@ export class ShipmentView implements OnInit {
   private readonly paymentModeOptions = signal<SelectOption[]>([]);
 
   readonly can = computed(() => ({
-    update: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
-    cancel: this.perms.canAccess({ roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
+    update: this.perms.can('shipment-search', 'UPDATE', { roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
+    cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
   }));
   readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
   /** Commission is a company-level figure — hidden for branch-level roles tracking
