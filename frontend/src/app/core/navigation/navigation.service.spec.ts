@@ -114,8 +114,8 @@ describe('NavigationService role-menu visibility', () => {
     expect(leaves(build({ drives: false, allowed: [], canAccess: () => true }))).toEqual(['dashboard', 'tickets', 'logs']);
   });
 
-  it('ignores allowed menus while the built-in rules decide', () => {
-    expect(leaves(build({ drives: false, allowed: ['logs'], canAccess: () => false }))).toEqual(['dashboard']);
+  it('adds a menu ticked for that one user on top of the built-in rules', () => {
+    expect(leaves(build({ drives: false, allowed: ['logs'], canAccess: () => false }))).toEqual(['dashboard', 'logs']);
   });
 
   it('shows a built-in role with menus assigned exactly those menus, whatever its built-in rule says', () => {

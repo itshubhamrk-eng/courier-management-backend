@@ -12,7 +12,7 @@ const ROUTE = '/support/tickets';
 const MENU_WITH_ROUTE: NavNode[] = [{ id: 'tickets', title: 'Tickets', icon: 't', route: ROUTE }];
 
 describe('roleGuard for custom-role users', () => {
-  function setup(opts: { roles: string[]; settled: boolean; menu: () => NavNode[]; drives?: boolean }) {
+  function setup(opts: { roles: string[]; settled: boolean; menu: () => NavNode[]; drives?: boolean; allowed?: string[] }) {
     const settled = signal(opts.settled);
     TestBed.configureTestingModule({
       providers: [
@@ -21,7 +21,8 @@ describe('roleGuard for custom-role users', () => {
           roles: () => opts.roles,
           hasAnyRole: (req: string[]) => req.length === 0 || req.some((r) => opts.roles.includes(r)) } },
         { provide: NavigationService, useValue: { menu: opts.menu } },
-        { provide: MenuGrantService, useValue: { settled, drivesSidebar: () => opts.drives ?? true } }
+        { provide: MenuGrantService, useValue: { settled, drivesSidebar: () => opts.drives ?? true,
+          allowed: () => new Set(opts.allowed ?? []) } }
       ]
     });
     const route = { data: { roles: ['COMPANY_ADMIN'] } } as unknown as ActivatedRouteSnapshot;
@@ -55,6 +56,11 @@ describe('roleGuard for custom-role users', () => {
     expect(target(result)).toBe('/unauthorized');
   });
 
+  it('admits a built-in role with no role menus on a page ticked for that one user', () => {
+    const { result } = setup({ roles: ['BRANCH_MANAGER'], settled: true, menu: () => MENU_WITH_ROUTE, drives: false, allowed: ['tickets'] });
+    expect(result).toBe(true);
+  });
+
   it('admits a built-in role synchronously', () => {
     const { result } = setup({ roles: ['COMPANY_ADMIN'], settled: false, menu: () => [] });
     expect(result).toBe(true);
@@ -71,7 +77,7 @@ describe('roleGuard with route permissions', () => {
           permissions: () => permissions,
           hasAnyRole: (req: string[]) => req.length === 0 || req.some((r) => roles.includes(r)) } },
         { provide: NavigationService, useValue: { menu: () => [] } },
-        { provide: MenuGrantService, useValue: { settled: signal(true), drivesSidebar: () => false } }
+        { provide: MenuGrantService, useValue: { settled: signal(true), drivesSidebar: () => false, allowed: () => new Set<string>() } }
       ]
     });
     const route = { data: { roles: ['COMPANY_ADMIN'], permissions: ['CUSTOMER_CREATE'] } } as unknown as ActivatedRouteSnapshot;

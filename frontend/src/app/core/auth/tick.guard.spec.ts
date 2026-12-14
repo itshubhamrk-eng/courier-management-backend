@@ -36,7 +36,7 @@ describe('tickGuard', () => {
           roles: () => roles, hasAnyRole: (req: string[]) => req.length === 0 || req.some((r) => roles.includes(r)) } },
         { provide: PermissionService, useValue: { hasAnyPermission: () => false } },
         { provide: NavigationService, useValue: { menu: () => [] } },
-        { provide: MenuGrantService, useValue: { settled: signal(true), drivesSidebar: () => false } }
+        { provide: MenuGrantService, useValue: { settled: signal(true), drivesSidebar: () => false, allowed: () => new Set<string>() } }
       ]
     });
     const route = { data: s.data ?? { tick: { menu: 'booking', action: 'READ' }, roles: ['COMPANY_ADMIN'] } } as unknown as ActivatedRouteSnapshot;

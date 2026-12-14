@@ -30,7 +30,9 @@ export const roleGuard: CanActivateFn = (route, state) => {
   if (permissions.length > 0 && perms.hasAnyPermission(permissions)) return true;
 
   const path = state.url.split(/[?#]/)[0];
-  const decide = () => grants.drivesSidebar() && underVisibleLeaf(nav.menu(), path)
+  // Assigned menus admit: any visible leaf for a role that follows its assigned menus, and
+  // for other roles only a leaf ticked for this user (or held by one of their roles).
+  const decide = () => underVisibleLeaf(nav.menu(), path, grants.drivesSidebar() ? null : grants.allowed())
     ? true : router.createUrlTree(['/unauthorized']);
   // On a cold page load (refresh, typed URL) the guard runs before /menu-grants/me answers,
   // so wait for it rather than bounce to /unauthorized.
@@ -40,9 +42,9 @@ export const roleGuard: CanActivateFn = (route, state) => {
   );
 };
 
-function underVisibleLeaf(nodes: NavNode[], path: string): boolean {
+function underVisibleLeaf(nodes: NavNode[], path: string, only: ReadonlySet<string> | null): boolean {
   return nodes.some((n) =>
     n.children?.length
-      ? underVisibleLeaf(n.children, path)
-      : !!n.route && (path === n.route || path.startsWith(n.route + '/')));
+      ? underVisibleLeaf(n.children, path, only)
+      : !!n.route && (!only || only.has(n.id)) && (path === n.route || path.startsWith(n.route + '/')));
 }

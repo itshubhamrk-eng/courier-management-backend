@@ -337,20 +337,26 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         List<UUID> roleIds = userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(userId).stream()
                 .map(UserRole::getRoleId)
                 .toList();
-        if (roleIds.isEmpty()) {
-            return List.of();
+        Set<UUID> menuIds = new LinkedHashSet<>();
+        if (!roleIds.isEmpty()) {
+            roleMenuRepository.findAllByRoleIdIn(roleIds).stream()
+                    .filter(RoleMenu::isCanRead)
+                    .map(RoleMenu::getMenuItemId)
+                    .forEach(menuIds::add);
         }
-        List<UUID> menuIds = roleMenuRepository.findAllByRoleIdIn(roleIds).stream()
-                .filter(RoleMenu::isCanRead)
-                .map(RoleMenu::getMenuItemId)
-                .distinct()
-                .toList();
+        // A menu ticked for this one user (User Permissions screen) shows as well, even when
+        // none of the user's roles holds it.
+        menuGrantRepository.findAllByUserId(userId).stream()
+                .filter(g -> Boolean.TRUE.equals(g.getCanRead()))
+                .map(UserMenuGrant::getMenuItemId)
+                .forEach(menuIds::add);
         if (menuIds.isEmpty()) {
             return List.of();
         }
         Set<String> denied = new HashSet<>(deniedMenuCodes(userId));
         return menuItemRepository.findAllById(menuIds).stream()
                 .filter(MenuItem::isActive)
+                .filter(m -> !m.isGroup())
                 .map(MenuItem::getCode)
                 // A menu decided by ticks is shown by its Read tick, not by this list.
                 .filter(code -> !switchedMenus.contains(code))

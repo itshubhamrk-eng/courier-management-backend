@@ -577,6 +577,39 @@ class UserPermissionServiceImplTest {
         assertThat(service.allowedMenuCodes(USER_ID)).isEmpty();
     }
 
+    private com.courier.modules.company.domain.UserMenuGrant userGrant(MenuItem menu, boolean read) {
+        return com.courier.modules.company.domain.UserMenuGrant.builder()
+                .userId(USER_ID).menuItemId(menu.getId()).canRead(read).build();
+    }
+
+    @Test
+    void allowedMenuCodes_addsMenusTickedForThisUserThatTheRoleLacks() {
+        withTwoMenusAndTwoRoles();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(roleMenu(ROLE_ID, bookingLeaf, true)));
+        when(menuGrantRepository.findAllByUserId(USER_ID)).thenReturn(List.of(userGrant(second, true)));
+
+        assertThat(service.allowedMenuCodes(USER_ID)).containsExactlyInAnyOrder("booking", "communication-logs");
+    }
+
+    @Test
+    void allowedMenuCodes_addsUserTickedMenusEvenWhenNoRoleHoldsMenus() {
+        withTwoMenusAndTwoRoles();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of());
+        when(menuGrantRepository.findAllByUserId(USER_ID)).thenReturn(List.of(userGrant(second, true)));
+
+        assertThat(service.allowedMenuCodes(USER_ID)).containsExactly("communication-logs");
+    }
+
+    @Test
+    void allowedMenuCodes_skipsUserTickedMenuThatIsInactive() {
+        withTwoMenusAndTwoRoles();
+        second.setActive(false);
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(roleMenu(ROLE_ID, bookingLeaf, true)));
+        when(menuGrantRepository.findAllByUserId(USER_ID)).thenReturn(List.of(userGrant(second, true)));
+
+        assertThat(service.allowedMenuCodes(USER_ID)).containsExactly("booking");
+    }
+
     @Test
     void menuAssignedRoleCodes_listsOnlyRolesThatHoldMenus() {
         withTwoMenusAndTwoRoles();

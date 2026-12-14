@@ -125,7 +125,8 @@ export class NavigationService {
       const permOk = !node.permission || this.perm.hasPermission(node.permission);
       return roleOk && permOk;
     }
-    return this.perm.canAccess({
+    // Built-in rules decide, plus any menu ticked for this one user on User Permissions.
+    return this.menuGrants.allowed().has(node.id) || this.perm.canAccess({
       permissions: node.permission ? [node.permission] : [],
       roles: node.roles ?? []
     });

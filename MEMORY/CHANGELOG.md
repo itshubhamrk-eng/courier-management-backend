@@ -6,6 +6,21 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-14 — Menus ticked for one user now show in the sidebar (branch `fix-user-menu-show`)
+
+- Problem (prod, CRM-role user): a menu ticked on User Permissions for one user did not show
+  unless the user's role also held it. `allowedMenuCodes` read only `role_menu`; user rows
+  (`user_menu_grants`) could hide a menu but never add one.
+- `UserPermissionServiceImpl.allowedMenuCodes`: user rows with Read now add to the allowed list
+  (active, non-group menus; a user-level untick still wins). Works with no role menus at all.
+- `NavigationService.canSee`: for built-in roles on the built-in rules, an allowed menu shows too.
+- `roleGuard`: for those roles the route opens only under a leaf in the allowed list; roles that
+  follow assigned menus are unchanged.
+- Side effect to know: any menu already stored as ticked (Read) on a user's own screen starts
+  showing for that user after deploy. Company menu locks and hub/vendor narrowing still apply.
+- Tests: 3 new in `UserPermissionServiceImplTest`, 1 new + 1 changed in frontend specs; backend
+  suite, frontend suite (69 files) and `ng build` pass. Not browser-checked (no local database access).
+
 ## 2026-12-12 — Permission ticks: shipment screens follow ticks (branch `permission-ticks`, Task 10)
 
 - New `tickGuard` (`frontend/src/app/core/auth/tick.guard.ts`): a route names its tick with
