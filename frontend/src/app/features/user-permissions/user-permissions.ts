@@ -10,7 +10,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UserService } from '@features/users/user.service';
 import { AppUser } from '@core/models/user.model';
 import {
-  ActionState, CRUD_ACTIONS, MenuPermissionNode, flattenLeaves, hasAction, tickState
+  ActionState, CRUD_ACTIONS, MenuPermissionNode, flattenLeaves, hasAction, tickState, applyUserMenuToggle
 } from '@core/models/menu-permission.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -218,7 +218,8 @@ export class UserPermissions implements OnInit {
     if (!this.leafById().has(menuItemId)) return;
     const next = new Map(this.pending());
     const current = next.get(menuItemId) ?? { ...NO_TICKS };
-    next.set(menuItemId, { ...current, [action]: checked });
+    const byTicks = this.leafById().get(menuItemId)?.switched === true;
+    next.set(menuItemId, applyUserMenuToggle(byTicks, current, action, checked));
     this.pending.set(next);
   }
 

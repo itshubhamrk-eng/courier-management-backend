@@ -67,13 +67,16 @@ class RoleMenuServiceImplTest {
     private Permission manifestRead;
     private Permission manifestDispatch;
     private MenuItem dispatch;
+    private MenuItem track;
+    private MenuItem search;
     private final List<RoleMenu> stored = new ArrayList<>();
     private final List<RolePermission> held = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         service = new RoleMenuServiceImpl(roleRepository, roleMenuRepository, menuItemRepository,
-                permissionRepository, rolePermissionRepository, rolePermissionService, tickLookup);
+                permissionRepository, rolePermissionRepository, rolePermissionService, tickLookup,
+                new SwitchedMenus(java.util.Set.of("shipment-search", "track")));
         CompanyContext.setCompanyId(COMPANY);
 
         role = CompanyRole.builder().roleCode("CRM").roleName("CRM")
@@ -85,9 +88,11 @@ class RoleMenuServiceImplTest {
         communication = menu("communication-logs", PermissionModule.NOTIFICATION);
         group = menu("support", null);
         dispatch = menu("dispatch", PermissionModule.MANIFEST);
+        track = menu("track", PermissionModule.SHIPMENT);
+        search = menu("shipment-search", PermissionModule.SHIPMENT);
         when(menuItemRepository.findAllById(any())).thenAnswer(i -> {
             Collection<UUID> ids = i.getArgument(0);
-            return List.of(tickets, communication, group, dispatch).stream()
+            return List.of(tickets, communication, group, dispatch, track, search).stream()
                     .filter(m -> ids.contains(m.getId())).toList();
         });
 
@@ -238,6 +243,25 @@ class RoleMenuServiceImplTest {
             assertThat(row.isCanCreate()).isTrue();
         });
         assertThat(finalCodes()).contains("NOTIFICATION_READ", "NOTIFICATION_CREATE");
+    }
+
+    @Test
+    void replace_trackReadDoesNotGrantTheShipmentReadPermission() {
+        service.replace(role.getId(), List.of(item(track, true, false, false, false)));
+
+        assertThat(finalCodes()).doesNotContain("SHIPMENT_READ");
+    }
+
+    @Test
+    void replace_doesNotForceReadOnAMenuDecidedByTicks() {
+        service.replace(role.getId(), List.of(item(search, false, false, true, false)));
+
+        ArgumentCaptor<List<RoleMenu>> saved = ArgumentCaptor.forClass(List.class);
+        verify(roleMenuRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).singleElement().satisfies(row -> {
+            assertThat(row.isCanRead()).isFalse();
+            assertThat(row.isCanUpdate()).isTrue();
+        });
     }
 
     @Test

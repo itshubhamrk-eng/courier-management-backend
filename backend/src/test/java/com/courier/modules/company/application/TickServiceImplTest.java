@@ -201,6 +201,26 @@ class TickServiceImplTest {
         assertThat(service.ticksOf(USER, COMPANY, Set.of()).can("booking", TickAction.READ)).isFalse();
     }
 
+    @Test
+    void everyoneHoldsReadOnTrackEvenWithNoRoles() {
+        menu("track", shipments.getId(), true);
+        when(userRoleRepository.findAllByUserIdOrderByRoleCodeAsc(USER)).thenReturn(List.of());
+
+        EffectiveTicks ticks = service.ticksOf(USER, COMPANY, Set.of());
+
+        assertThat(ticks.can("track", TickAction.READ)).isTrue();
+        assertThat(ticks.can("track", TickAction.DOWNLOAD)).isFalse();
+    }
+
+    @Test
+    void trackUntickedForOneUserIsDenied() {
+        MenuItem track = menu("track", shipments.getId(), true);
+        userRows.add(UserMenuGrant.builder().userId(USER).menuItemId(track.getId())
+                .canRead(Boolean.FALSE).build());
+
+        assertThat(service.ticksOf(USER, COMPANY, OPERATOR).can("track", TickAction.READ)).isFalse();
+    }
+
     private RoleMenu roleRow(UUID roleId, MenuItem menu, boolean read) {
         RoleMenu row = RoleMenu.builder().roleId(roleId).menuItemId(menu.getId()).canRead(read).build();
         roleRows.add(row);

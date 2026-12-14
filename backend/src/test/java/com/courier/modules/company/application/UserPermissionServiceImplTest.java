@@ -537,15 +537,27 @@ class UserPermissionServiceImplTest {
     }
 
     @Test
-    @DisplayName("a role whose only menus are decided by ticks still follows the built-in sidebar rules")
-    void menuAssignedRoleCodes_ignoresSwitchedMenus() {
+    @DisplayName("a role holding only rows a tick seed wrote still follows the built-in sidebar rules")
+    void menuAssignedRoleCodes_ignoresSeededRowsOnSwitchedMenus() {
         withTwoMenusAndTwoRoles();
         UserPermissionServiceImpl switched = switchedService();
+        com.courier.modules.company.domain.RoleMenu seededRow = roleMenu(ROLE_ID, bookingLeaf, true);
+        seededRow.setSeeded(true);
         when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(
-                roleMenu(ROLE_ID, bookingLeaf, true), roleMenu(ROLE_TWO, second, true)));
+                seededRow, roleMenu(ROLE_TWO, second, true)));
 
-        // Role A holds only "booking" (switched); role B holds an unswitched menu.
+        // Role A holds only a seeded "booking" row (switched); role B holds an unswitched menu.
         assertThat(switched.menuAssignedRoleCodes(USER_ID)).containsExactly("B");
+    }
+
+    @Test
+    @DisplayName("a role the admin narrowed to switched menus only keeps following its assigned menus")
+    void menuAssignedRoleCodes_countsAdminAssignedRowsOnSwitchedMenus() {
+        withTwoMenusAndTwoRoles();
+        UserPermissionServiceImpl switched = switchedService();
+        when(roleMenuRepository.findAllByRoleIdIn(any())).thenReturn(List.of(roleMenu(ROLE_ID, bookingLeaf, true)));
+
+        assertThat(switched.menuAssignedRoleCodes(USER_ID)).containsExactly("A");
     }
 
     @Test

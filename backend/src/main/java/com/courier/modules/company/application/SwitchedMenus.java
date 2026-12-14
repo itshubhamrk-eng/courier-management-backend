@@ -15,6 +15,18 @@ public class SwitchedMenus {
             // Shipments
             "booking", "quick-booking", "business-booking", "consignment-booking", "shipment-search", "track");
 
+    /**
+     * Menus every signed-in user may read, whatever their roles: holding Read here is not a
+     * grant of the module (Track never needed the shipment-read permission), so these menus
+     * neither need a role row nor feed the module-permission sync. One user can still be
+     * unticked.
+     */
+    private static final Set<String> OPEN_TO_ALL = Set.of("track");
+
+    public static boolean isOpenToAll(String menuCode) {
+        return OPEN_TO_ALL.contains(menuCode);
+    }
+
     private final Set<String> codes;
 
     public SwitchedMenus() {

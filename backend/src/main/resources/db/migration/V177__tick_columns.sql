@@ -12,7 +12,10 @@
 -- =============================================================================
 
 ALTER TABLE role_menu
-    ADD COLUMN can_download BOOLEAN NOT NULL DEFAULT FALSE AFTER can_delete;
+    ADD COLUMN can_download BOOLEAN NOT NULL DEFAULT FALSE AFTER can_delete,
+    -- TRUE on a row written by a tick seed for a role that had no menus assigned. Such a row
+    -- gives the tick but does not make the role "follow its assigned menus" in the sidebar.
+    ADD COLUMN seeded BOOLEAN NOT NULL DEFAULT FALSE AFTER can_download;
 
 ALTER TABLE user_menu_grants
     MODIFY COLUMN can_create BOOLEAN NULL,

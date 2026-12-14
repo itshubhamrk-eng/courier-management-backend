@@ -125,6 +125,7 @@ public class UserServiceImpl implements UserService {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final CompanyRepository companyRepository;
+    private final RoleAssignmentTickGuard tickGuard;
 
     // ------------------------------------------------------------------- create
 
@@ -583,9 +584,12 @@ public class UserServiceImpl implements UserService {
             throw new ForbiddenException(
                     "A branch manager may not assign the role %s.".formatted(role.getRoleCode()));
         }
+        // A role carries permission ticks: the same grant rules as the User Permissions screen.
+        tickGuard.requireMayAssign(caller, id, roleId, role.getRoleName());
 
         if (!userRoleRepository.existsByUserIdAndRoleId(id, roleId)) {
             userRoleRepository.save(UserRole.assign(id, role));
+            tickGuard.rolesChanged(id);
             audit(AuditAction.USER_ROLE_ASSIGNED, user,
                     Map.of("email", user.getEmail(), "roleCode", role.getRoleCode()));
             eventPublisher.publishEvent(new UserEvent.RoleAssigned(
@@ -601,6 +605,7 @@ public class UserServiceImpl implements UserService {
         UUID companyId = requireCompany();
         User user = loadWritable(id, companyId);
         requireManageableByCaller(SecurityUtils.requireCurrentUser(), user);
+        tickGuard.requireMayRemove(SecurityUtils.requireCurrentUser(), id);
 
         Optional<UserRole> assignment = userRoleRepository.findByUserIdAndRoleId(id, roleId);
         if (assignment.isEmpty()) {
@@ -610,6 +615,7 @@ public class UserServiceImpl implements UserService {
         UserRole userRole = assignment.get();
         userRole.softDelete(SecurityUtils.getCurrentUserId().orElse(null));
         userRoleRepository.save(userRole);
+        tickGuard.rolesChanged(id);
 
         audit(AuditAction.USER_ROLE_REMOVED, user,
                 Map.of("email", user.getEmail(), "roleCode", userRole.getRoleCode()));
@@ -683,6 +689,7 @@ public class UserServiceImpl implements UserService {
                     throw new ForbiddenException(
                             "A branch manager may not assign the role %s.".formatted(role.getRoleCode()));
                 }
+                tickGuard.requireMayAssign(SecurityUtils.requireCurrentUser(), user.getId(), roleId, role.getRoleName());
                 roles.add(role);
             }
         }

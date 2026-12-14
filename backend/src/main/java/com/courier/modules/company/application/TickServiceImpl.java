@@ -112,6 +112,14 @@ public class TickServiceImpl implements TickService {
                 }
             }
         }
+        // Menus open to every signed-in user (Track): Read without any role row. A user's own
+        // untick below still removes it.
+        for (MenuItem menu : menus) {
+            if (SwitchedMenus.isOpenToAll(menu.getCode())) {
+                byMenuId.computeIfAbsent(menu.getId(), id -> EnumSet.noneOf(TickAction.class))
+                        .add(TickAction.READ);
+            }
+        }
         for (UserMenuGrant grant : userMenuGrantRepository.findAllByUserId(userId)) {
             Set<TickAction> ticked = byMenuId.computeIfAbsent(grant.getMenuItemId(),
                     id -> EnumSet.noneOf(TickAction.class));

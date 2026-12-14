@@ -59,6 +59,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
     private final RolePermissionRepository rolePermissionRepository;
     private final RolePermissionService rolePermissionService;
     private final com.courier.shared.security.TickLookupPort tickLookup;
+    private final SwitchedMenus switchedMenus;
 
     @Override
     @Transactional(readOnly = true)
@@ -76,10 +77,7 @@ public class RoleMenuServiceImpl implements RoleMenuService {
         Map<UUID, RoleMenuItem> desired = new LinkedHashMap<>();
         for (RoleMenuItem item : items) {
             if (item.anyTicked()) {
-                // Holding a menu always includes READ: without it the menu is hidden and its list
-                // API answers 403, whatever else was ticked.
-                desired.put(item.menuItemId(), new RoleMenuItem(item.menuItemId(), item.canCreate(),
-                        true, item.canUpdate(), item.canDelete(), item.canDownload()));
+                desired.put(item.menuItemId(), item);
             }
         }
         Map<UUID, RoleMenu> existing = roleMenuRepository.findAllByRoleId(roleId).stream()
@@ -89,6 +87,15 @@ public class RoleMenuServiceImpl implements RoleMenuService {
         lookupIds.addAll(desired.keySet());
         Map<UUID, MenuItem> menus = menuItemRepository.findAllById(lookupIds).stream()
                 .collect(Collectors.toMap(MenuItem::getId, m -> m));
+        // On a menu not decided by ticks, holding it always includes READ: without it the menu is
+        // hidden and its list API answers 403, whatever else was ticked. On a ticks menu each box
+        // stands alone, so a role keeps exactly what was sent (e.g. Update without the menu).
+        desired.replaceAll((menuId, item) -> {
+            MenuItem menu = menus.get(menuId);
+            boolean byTicks = menu != null && switchedMenus.contains(menu.getCode());
+            return byTicks || item.canRead() ? item : new RoleMenuItem(menuId, item.canCreate(),
+                    true, item.canUpdate(), item.canDelete(), item.canDownload());
+        });
         for (UUID id : desired.keySet()) {
             if (!menus.containsKey(id)) {
                 throw new ResourceNotFoundException("MenuItem", id);
@@ -131,11 +138,14 @@ public class RoleMenuServiceImpl implements RoleMenuService {
                                        Map<UUID, RoleMenuItem> desired, Map<UUID, MenuItem> menus) {
         Set<String> touchedModules = new LinkedHashSet<>();
         previousMenuIds.stream().map(menus::get)
-                .filter(m -> m != null && !m.isGroup())
+                .filter(m -> m != null && !m.isGroup() && !SwitchedMenus.isOpenToAll(m.getCode()))
                 .forEach(m -> touchedModules.add(m.getPermissionModule().name()));
 
         Set<String> wanted = new TreeSet<>();
         desired.values().forEach(item -> {
+            if (SwitchedMenus.isOpenToAll(menus.get(item.menuItemId()).getCode())) {
+                return;   // open to everyone: holding it is not a grant of the module
+            }
             String module = menus.get(item.menuItemId()).getPermissionModule().name();
             touchedModules.add(module);
             if (item.canCreate()) wanted.add(module + "_CREATE");

@@ -145,13 +145,15 @@ class TickCoverageTest {
         }
     }
 
-    /** Every migration that touches menu_items, concatenated: a menu code must be quoted in one. */
+    /** Every migration that inserts menu_items rows, concatenated: a menu code must be quoted in one. */
     private static String menuMigrations() throws IOException {
         StringBuilder all = new StringBuilder();
         try (Stream<Path> files = Files.list(Path.of("src/main/resources/db/migration"))) {
             for (Path file : files.sorted().toList()) {
                 String sql = Files.readString(file, StandardCharsets.UTF_8);
-                if (sql.contains("menu_items")) {
+                // Only migrations that create menu rows count: a seed that merely names a code
+                // (V178 names all six) must not make an unknown code look known.
+                if (sql.contains("INSERT INTO menu_items")) {
                     all.append(sql).append('\n');
                 }
             }

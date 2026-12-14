@@ -189,6 +189,18 @@ export function applyMenuToggle(
   return next;
 }
 
+/**
+ * One box changed on the User Permissions screen. On a menu decided by permission ticks, Read
+ * is the menu itself: unticking it clears the other boxes, and ticking another box ticks Read,
+ * so a user is never left able to edit or export something they cannot open. A menu not on
+ * ticks yet changes one box alone, as before.
+ */
+export function applyUserMenuToggle(
+  byTicks: boolean, current: ActionState, action: TickBox, checked: boolean
+): ActionState {
+  return byTicks ? applyMenuToggle(current, action, checked, ['READ']) : { ...current, [action]: checked };
+}
+
 /** A leaf's five boxes as they apply to the user now. */
 export function tickState(leaf: MenuPermissionNode): ActionState {
   const t = leaf.tickEffective ?? {};

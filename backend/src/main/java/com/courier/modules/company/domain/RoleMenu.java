@@ -62,6 +62,14 @@ public class RoleMenu extends CompanyOwnedEntity {
     @Column(name = "can_download", nullable = false)
     private boolean canDownload;
 
+    /**
+     * Written by a tick seed for a role that had no menus assigned (or the Track row every role
+     * gets). It gives the tick, but does not make the role "follow its assigned menus" in the
+     * sidebar. Saving the role keeps the flag; only a seed sets it.
+     */
+    @Column(name = "seeded", nullable = false)
+    private boolean seeded;
+
     public boolean allows(TickAction action) {
         return switch (action) {
             case CREATE -> canCreate;

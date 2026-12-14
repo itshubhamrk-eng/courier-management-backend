@@ -16,7 +16,13 @@
 -- A box that says something different from what really happens today is recorded in
 -- tick_switch_report and then set to what really happens. No tick is removed from a role.
 
-CREATE TABLE tick_switch_report (
+-- Safe to run again after a failure part-way: MySQL commits on every CREATE / DROP.
+DROP TABLE IF EXISTS tmp_tick_user_menu;
+DROP TABLE IF EXISTS tmp_tick_user;
+DROP TABLE IF EXISTS tmp_tick_role_menu;
+DROP TABLE IF EXISTS tmp_tick_role;
+
+CREATE TABLE IF NOT EXISTS tick_switch_report (
     id           BIGINT       NOT NULL AUTO_INCREMENT,
     company_id   BINARY(16)   NOT NULL,
     role_id      BINARY(16)   NULL COMMENT 'Set when the box belongs to a role',
@@ -84,6 +90,7 @@ CREATE TABLE tmp_tick_role_menu (
     u  BOOLEAN NOT NULL,
     d  BOOLEAN NOT NULL,
     dl BOOLEAN NOT NULL,
+    seeded BOOLEAN NOT NULL,
     PRIMARY KEY (role_id, menu_item_id)
 );
 
@@ -104,7 +111,10 @@ SELECT t.role_id, t.company_id, m.id, m.code,
        -- Update / Delete live on Shipment Search
        COALESCE(e.can_update, FALSE) OR (m.code = 'shipment-search' AND (t.p_update OR t.tier_w)),
        COALESCE(e.can_delete, FALSE) OR (m.code = 'shipment-search' AND (t.p_delete OR t.tier_w)),
-       FALSE
+       FALSE,
+       -- Not the admin's own assignment: the role had no menus assigned, or this is the Track
+       -- row every role gets. Such rows must not switch the role to "assigned menus only".
+       (NOT t.assigned) OR (m.code = 'track' AND COALESCE(e.can_read, FALSE) = FALSE)
 FROM tmp_tick_role t
 JOIN menu_items m ON m.deleted = FALSE
      AND m.code IN ('booking', 'quick-booking', 'business-booking', 'consignment-booking', 'shipment-search', 'track')
@@ -125,15 +135,15 @@ SELECT company_id, role_id, NULL, menu_code, 'DELETE', 'SHIPMENT', FALSE, TRUE, 
 FROM tmp_tick_role_menu WHERE had_row AND d = TRUE AND old_delete = FALSE;
 
 INSERT INTO role_menu (id, company_id, role_id, menu_item_id,
-                       can_create, can_read, can_update, can_delete, can_download,
+                       can_create, can_read, can_update, can_delete, can_download, seeded,
                        created_at, updated_at, deleted, version)
 SELECT UNHEX(REPLACE(UUID(), '-', '')), s.company_id, s.role_id, s.menu_item_id,
-       s.c, s.r, s.u, s.d, s.dl, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), FALSE, 0
+       s.c, s.r, s.u, s.d, s.dl, s.seeded, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), FALSE, 0
 FROM tmp_tick_role_menu s
 WHERE s.c OR s.r OR s.u OR s.d OR s.dl
 ON DUPLICATE KEY UPDATE
     can_create = VALUES(can_create), can_read = VALUES(can_read), can_update = VALUES(can_update),
-    can_delete = VALUES(can_delete), can_download = VALUES(can_download),
+    can_delete = VALUES(can_delete), can_download = VALUES(can_download), seeded = VALUES(seeded),
     deleted = FALSE, deleted_at = NULL, deleted_by = NULL,
     updated_at = VALUES(updated_at), version = role_menu.version + 1;
 
@@ -223,8 +233,11 @@ SET s.new_c = CASE WHEN s.menu_code IN ('shipment-search', 'track') THEN NULL
                    WHEN tu.t_update = s.rv_u THEN NULL ELSE tu.t_update END,
     s.new_d = CASE WHEN s.menu_code <> 'shipment-search' THEN NULL
                    WHEN tu.t_delete = s.rv_d THEN NULL ELSE tu.t_delete END,
-    -- Unticking Read already hides a menu today; ticking it for a user never showed one.
-    s.new_r = CASE WHEN s.old_r = FALSE AND s.rv_r = TRUE THEN FALSE ELSE NULL END;
+    -- Unticking Read hides a menu today, and ticking it for one user shows it even when no role
+    -- holds it: both are kept. A box that only repeats the roles follows the role (NULL).
+    s.new_r = CASE WHEN s.old_r = FALSE AND s.rv_r = TRUE THEN FALSE
+                   WHEN s.old_r = TRUE AND s.rv_r = FALSE THEN TRUE
+                   ELSE NULL END;
 
 -- User boxes that said something the system did not do.
 INSERT INTO tick_switch_report (company_id, role_id, user_id, menu_code, action, module, stored_value, real_value, created_at)
@@ -238,28 +251,28 @@ WHERE s.menu_code = 'shipment-search' AND s.old_u IS NOT NULL AND s.old_u <> tu.
 UNION ALL
 SELECT s.company_id, NULL, s.user_id, s.menu_code, 'DELETE', 'SHIPMENT', s.old_d, tu.t_delete, UTC_TIMESTAMP(6)
 FROM tmp_tick_user_menu s JOIN tmp_tick_user tu ON tu.user_id = s.user_id
-WHERE s.menu_code = 'shipment-search' AND s.old_d IS NOT NULL AND s.old_d <> tu.t_delete
-UNION ALL
-SELECT s.company_id, NULL, s.user_id, s.menu_code, 'READ', 'SHIPMENT', TRUE, FALSE, UTC_TIMESTAMP(6)
-FROM tmp_tick_user_menu s
-WHERE s.old_r = TRUE AND s.rv_r = FALSE;
+WHERE s.menu_code = 'shipment-search' AND s.old_d IS NOT NULL AND s.old_d <> tu.t_delete;
 
 UPDATE user_menu_grants g
 JOIN tmp_tick_user_menu s ON s.grant_id = g.id
 SET g.can_create = s.new_c, g.can_read = s.new_r, g.can_update = s.new_u, g.can_delete = s.new_d,
-    g.can_download = NULL, g.updated_at = UTC_TIMESTAMP(6), g.version = g.version + 1;
+    -- Whoever sees the shipment list can export it today; same for a user shown it personally.
+    g.can_download = CASE WHEN s.menu_code = 'shipment-search' AND s.new_r = TRUE THEN TRUE ELSE NULL END,
+    g.updated_at = UTC_TIMESTAMP(6), g.version = g.version + 1;
 
 INSERT INTO user_menu_grants (id, company_id, user_id, menu_item_id,
                               can_create, can_read, can_update, can_delete, can_download,
                               created_at, updated_at, deleted, version)
 SELECT UNHEX(REPLACE(UUID(), '-', '')), s.company_id, s.user_id, s.menu_item_id,
-       s.new_c, s.new_r, s.new_u, s.new_d, NULL, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), FALSE, 0
+       s.new_c, s.new_r, s.new_u, s.new_d,
+       CASE WHEN s.menu_code = 'shipment-search' AND s.new_r = TRUE THEN TRUE ELSE NULL END,
+       UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), FALSE, 0
 FROM tmp_tick_user_menu s
 WHERE s.grant_id IS NULL
   AND (s.new_c IS NOT NULL OR s.new_r IS NOT NULL OR s.new_u IS NOT NULL OR s.new_d IS NOT NULL)
 ON DUPLICATE KEY UPDATE
     can_create = VALUES(can_create), can_read = VALUES(can_read), can_update = VALUES(can_update),
-    can_delete = VALUES(can_delete), can_download = NULL,
+    can_delete = VALUES(can_delete), can_download = VALUES(can_download),
     deleted = FALSE, deleted_at = NULL, deleted_by = NULL,
     updated_at = VALUES(updated_at), version = user_menu_grants.version + 1;
 

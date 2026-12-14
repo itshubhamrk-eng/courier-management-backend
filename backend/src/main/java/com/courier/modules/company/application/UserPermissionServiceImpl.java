@@ -212,11 +212,14 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         // A module's right is the union over all of its menus, so unticking one menu only
         // revokes the module when no other menu on it is still ticked. A menu not in this
         // request counts as its stored tick, else as the user's current module-level value.
+        // A menu open to everyone (Track) is no grant of its module, so it takes no part here.
         Set<PermissionModule> touchedModules = requested.keySet().stream()
+                .filter(id -> !SwitchedMenus.isOpenToAll(menuById.get(id).getCode()))
                 .map(id -> menuById.get(id).getPermissionModule())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         List<MenuItem> allLeaves = menuItemRepository.findAllByOrderByDisplayOrderAsc().stream()
                 .filter(m -> m.isActive() && !m.isGroup() && touchedModules.contains(m.getPermissionModule()))
+                .filter(m -> !SwitchedMenus.isOpenToAll(m.getCode()))
                 .toList();
 
         Map<Permission, Boolean> wantedByPermission = new LinkedHashMap<>();
@@ -372,21 +375,14 @@ public class UserPermissionServiceImpl implements UserPermissionService {
         if (roles.isEmpty()) {
             return List.of();
         }
-        List<RoleMenu> readable = roleMenuRepository.findAllByRoleIdIn(
+        // A row a tick seed wrote does not count: every role gets those once its module is
+        // switched, and counting them would move a built-in role off the built-in sidebar rules
+        // for all the menus not switched yet. A row the admin assigned counts on any menu, so a
+        // role narrowed to a few menus stays narrowed.
+        Set<UUID> withMenus = roleMenuRepository.findAllByRoleIdIn(
                         roles.stream().map(UserRole::getRoleId).toList()).stream()
                 .filter(RoleMenu::isCanRead)
-                .toList();
-        // Rows on menus decided by ticks do not count: every role has those once its module is
-        // switched, and counting them would move a built-in role off the built-in sidebar rules
-        // for all the menus not switched yet.
-        Set<UUID> switchedIds = readable.isEmpty() ? Set.of()
-                : menuItemRepository.findAllById(
-                                readable.stream().map(RoleMenu::getMenuItemId).distinct().toList()).stream()
-                        .filter(m -> switchedMenus.contains(m.getCode()))
-                        .map(MenuItem::getId)
-                        .collect(Collectors.toSet());
-        Set<UUID> withMenus = readable.stream()
-                .filter(row -> !switchedIds.contains(row.getMenuItemId()))
+                .filter(row -> !row.isSeeded())
                 .map(RoleMenu::getRoleId)
                 .collect(Collectors.toSet());
         return roles.stream()

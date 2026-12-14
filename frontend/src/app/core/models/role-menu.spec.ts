@@ -1,6 +1,5 @@
 import {
-  ActionState, CrudAction, MenuItemNode, RoleMenuEntry, applyMenuToggle, buildRoleMenuTreeByMenu, tickState, toRoleMenuEntries
-} from './menu-permission.model';
+  ActionState, CrudAction, MenuItemNode, RoleMenuEntry, applyMenuToggle, buildRoleMenuTreeByMenu, tickState, toRoleMenuEntries, applyUserMenuToggle } from './menu-permission.model';
 
 const none = (): ActionState => ({ CREATE: false, READ: false, UPDATE: false, DELETE: false });
 
@@ -66,5 +65,22 @@ describe('role menu helpers', () => {
     const leaf = { ...buildRoleMenuTreeByMenu(TREE, ACTIONS, new Map())[0].children[0],
       switched: true, tickEffective: { READ: true, DOWNLOAD: true } };
     expect(tickState(leaf)).toEqual({ ...none(), READ: true, DOWNLOAD: true });
+  });
+});
+
+describe('applyUserMenuToggle (User Permissions screen)', () => {
+  const ALL = { CREATE: true, READ: true, UPDATE: true, DELETE: true, DOWNLOAD: true };
+  const NONE = { CREATE: false, READ: false, UPDATE: false, DELETE: false, DOWNLOAD: false };
+
+  it('on a ticks menu, unticking Read clears every other box', () => {
+    expect(applyUserMenuToggle(true, ALL, 'READ', false)).toEqual(NONE);
+  });
+
+  it('on a ticks menu, ticking another box ticks Read too', () => {
+    expect(applyUserMenuToggle(true, NONE, 'UPDATE', true)).toEqual({ ...NONE, READ: true, UPDATE: true });
+  });
+
+  it('on a menu not on ticks yet, a box changes alone as before', () => {
+    expect(applyUserMenuToggle(false, ALL, 'READ', false)).toEqual({ ...ALL, READ: false });
   });
 });

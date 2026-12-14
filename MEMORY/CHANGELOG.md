@@ -6,6 +6,33 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-14 — Permission ticks: fixes from the whole-branch review (branch `permission-ticks`)
+
+- **Seed (V178) no longer removes menus from users.** A menu ticked (Read) for one user that no
+  role holds is kept ticked, and on Shipment Search keeps Download; the old rule set it to
+  "follow the role" and logged it as never applied. Written before main's 2026-12-14 fix made
+  such ticks show.
+- V178 can be run again after a failure part-way (drops its work tables first, report table
+  `IF NOT EXISTS`).
+- **Roles narrowed by the admin stay narrowed.** New `role_menu.seeded` (V177): rows a seed wrote
+  for a role with no menus assigned do not count as "assigned menus"; rows the admin assigned
+  count on any menu. Before, a built-in role narrowed to shipment menus got its whole old sidebar back.
+- **Track is open to every signed-in user** (`SwitchedMenus.isOpenToAll`): Read without any role
+  row, so accounts with no company role keep Track; one user can still be unticked. Track takes
+  no part in the module-permission sync, so saving a role or user no longer grants `SHIPMENT_READ`.
+- **Role assignment obeys the grant rules** (`RoleAssignmentTickGuard`): a non-admin cannot change
+  their own roles, or assign (or create a user with) a role that gives a tick they lack; message
+  names the box. Assign / remove now drops the user's cached ticks.
+- Role save no longer forces Read on a ticks menu (a seeded "Update without the menu" stays as it
+  is instead of making the menu appear for the whole role).
+- User Permissions screen: on a ticks menu, unticking Read clears the other boxes and ticking
+  another box ticks Read.
+- `TickCoverageTest`: a menu code counts as known only if a migration inserting `menu_items` names it.
+- Rehearsed on an empty MySQL 8.4 throwaway: migrations V1–V178 apply; with synthetic rows the
+  seed kept a user-ticked menu, kept a user untick, marked seeded rows, left no work tables; the
+  report query runs. Not rehearsed on a copy of production data.
+- Tests: backend suite, frontend suite (74 files), `ng build` pass.
+
 ## 2026-12-14 — Permission ticks 11/11: coverage guard and switch-over report (branch `permission-ticks`)
 
 - Branch brought up to date with main (merge of the 2026-12-14 user-ticked-menus fix).

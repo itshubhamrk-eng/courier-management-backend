@@ -66,6 +66,7 @@ class UserServiceImplTest {
     private static final UUID TENANT = UUID.randomUUID();
     private static final UUID CALLER = UUID.randomUUID();
 
+    @Mock private RoleAssignmentTickGuard tickGuard;
     @Mock private CompanyUserRepository userRepository;
     @Mock private BranchRepository branchRepository;
     @Mock private UserRoleRepository userRoleRepository;
@@ -89,7 +90,7 @@ class UserServiceImplTest {
 
         service = new UserServiceImpl(userRepository, branchRepository, userRoleRepository, roleRepository,
                 departmentRepository, departmentRoleRepository,
-                passwordEncoder, passwordPolicy, auditService, eventPublisher, companyRepository);
+                passwordEncoder, passwordPolicy, auditService, eventPublisher, companyRepository, tickGuard);
 
         CompanyContext.setCompanyId(TENANT);
         planted(Roles.COMPANY_ADMIN);
@@ -606,6 +607,38 @@ class UserServiceImplTest {
         service.removeRole(user.getId(), roleId);
 
         verify(userRoleRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a role the tick rules refuse is not assigned")
+    void assignRoleStopsWhenTheTickRulesRefuse() {
+        User user = existing("asha@legacy.test");
+        UUID roleId = UUID.randomUUID();
+        CompanyRole booking = role("BOOKING_OPERATOR", true);
+        when(userRepository.findByIdWithinCompany(user.getId(), TENANT)).thenReturn(Optional.of(user));
+        when(roleRepository.findByIdWithinCompany(roleId, TENANT)).thenReturn(Optional.of(booking));
+        org.mockito.Mockito.doThrow(new BusinessRuleException("You cannot assign the role"))
+                .when(tickGuard).requireMayAssign(any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.assignRole(user.getId(), roleId))
+                .isInstanceOf(BusinessRuleException.class);
+        verify(userRoleRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("assigning a role drops the user's cached ticks")
+    void assignRoleTellsTheTickCache() {
+        User user = existing("asha@legacy.test");
+        UUID roleId = UUID.randomUUID();
+        CompanyRole booking = role("BOOKING_OPERATOR", true);
+        when(userRepository.findByIdWithinCompany(user.getId(), TENANT)).thenReturn(Optional.of(user));
+        when(roleRepository.findByIdWithinCompany(roleId, TENANT)).thenReturn(Optional.of(booking));
+
+        service.assignRole(user.getId(), roleId);
+
+        verify(tickGuard).requireMayAssign(any(), org.mockito.ArgumentMatchers.eq(user.getId()),
+                org.mockito.ArgumentMatchers.eq(roleId), any());
+        verify(tickGuard).rolesChanged(user.getId());
     }
 
     // ------------------------------------------------------------------- delete
