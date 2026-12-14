@@ -39,17 +39,21 @@ const EMPTY_ROOT: MenuPermissionNode = {
  * (see {@code UserPermissionService.updateUserPermissions}), so unticking one menu never
  * touches a sibling or a group.
  */
+import { TickSwitchReportPanel } from './components/tick-switch-report-panel';
+
 @Component({
   selector: 'app-user-permissions',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, MatIconModule, UiCard, UiLoader, UiButton, UiAutocomplete, MenuPermissionTree],
+  imports: [ReactiveFormsModule, MatIconModule, UiCard, UiLoader, UiButton, UiAutocomplete, MenuPermissionTree, TickSwitchReportPanel],
   template: `
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">User Permissions</h1>
           <p class="text-caption">Every user starts with their role's own defaults — override one user here without changing the role.</p></div>
       </header>
+
+      <app-tick-switch-report-panel />
 
       <app-card>
         <div class="up__pick">

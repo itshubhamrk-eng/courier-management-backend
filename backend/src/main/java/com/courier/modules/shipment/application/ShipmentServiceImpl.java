@@ -85,6 +85,7 @@ import com.courier.shared.domain.TimeOrderedUuid;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ErrorCode;
 import com.courier.shared.exception.ResourceNotFoundException;
+import com.courier.shared.security.PublicEndpoint;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1211,6 +1212,7 @@ public class ShipmentServiceImpl implements ShipmentService {
      *  caller's branch, and no authenticated lookups — a branch statement must show the same
      *  figures whoever triggers it. */
     @Override
+    @PublicEndpoint("System path for scheduler threads with no logged-in user; never exposed by a controller")
     @Transactional(readOnly = true)
     public List<VendorAuditRow> vendorAuditUnguarded(ShipmentCriteria criteria) {
         return computeVendorAudit(criteria, false);

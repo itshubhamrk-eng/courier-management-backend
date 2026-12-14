@@ -6,6 +6,26 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-14 — Permission ticks 11/11: coverage guard and switch-over report (branch `permission-ticks`)
+
+- Branch brought up to date with main (merge of the 2026-12-14 user-ticked-menus fix).
+- `TickCoverageTest` (backend): every `@ticks` check names a menu seeded by a `menu_items`
+  migration and a real action; every switched menu is checked somewhere (or listed as
+  screen-only with a reason: `track`); every public method of a switched class
+  (`ShipmentServiceImpl`) has an access check or `@PublicEndpoint("reason")`.
+- New marker `shared/security/PublicEndpoint`; `vendorAuditUnguarded` (scheduler path) carries it.
+- `tick-coverage.spec.ts` (frontend): every switched menu's route asks for its Read tick, and
+  every route naming a tick is opened by `tickGuard`.
+- Both proven to fail when a rule is removed (wrong menu / action, missing `data.tick`, unmarked method).
+- `GET /api/v1/tick-switch-report` (Company Admin only, own company): boxes that had no real
+  effect before switch-over, with user or role, branch, menu, action, and what the box said.
+- User Permissions screen: panel "Old ticks and unticks that were not applied", company admins
+  only, hidden when empty or after Dismiss (returns if the list changes).
+- Adding a module later: add menu codes to `SwitchedMenus` and to the spec's list, add the service
+  class to `SWITCHED_CLASSES`; the two tests then name what is missing.
+- Tests: backend suite, frontend suite (74 files), `ng build` pass. Report SQL and panel not run
+  against a real database (throwaway copy was gone).
+
 ## 2026-12-14 — Menus ticked for one user now show in the sidebar (branch `fix-user-menu-show`)
 
 - Problem (prod, CRM-role user): a menu ticked on User Permissions for one user did not show
