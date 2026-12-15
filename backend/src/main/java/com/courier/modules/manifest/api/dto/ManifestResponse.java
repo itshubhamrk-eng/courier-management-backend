@@ -18,6 +18,8 @@ public record ManifestResponse(
         Instant createdAt, Instant updatedAt, Long version,
         int shipmentCount, BigDecimal totalWeight, int totalPackages,
         BigDecimal hireCharge,
-        Integer bagCount
+        Integer bagCount,
+        @Schema(description = "Hub out-scans recorded for this manifest; set on create only")
+        Integer outScannedCount
 ) {
 }

@@ -43,13 +43,18 @@ public class ManifestMapper {
     }
 
     public ManifestResponse toResponse(Manifest m, ManifestShipmentAggregate aggregate) {
+        return toResponse(m, aggregate, null);
+    }
+
+    public ManifestResponse toResponse(Manifest m, ManifestShipmentAggregate aggregate, Integer outScannedCount) {
         return new ManifestResponse(m.getId(), m.getManifestNumber(), m.getBookingBranchId(),
                 m.getDeliveryBranchId(), m.getDeliveryMode(), m.getDestinationCity(),
                 m.getVehicleId(), m.getDriverUserId(), m.getDriverName(), m.getDriverMobile(), m.getStatus(),
                 m.getDispatchedAt(), m.getDepartureTime(), m.getCompletedAt(), m.getRemarks(),
                 m.getFuelCost(), m.getDriverAdvance(), m.getTollAmount(), m.getOtherAmount(),
                 m.getCreatedAt(), m.getUpdatedAt(), m.getVersion(),
-                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge(), m.getBagCount());
+                aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge(), m.getBagCount(),
+                outScannedCount);
     }
 
     public ManifestSummaryStatsResponse toSummaryStats(ManifestSummaryStats s) {

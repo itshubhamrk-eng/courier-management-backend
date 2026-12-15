@@ -72,7 +72,8 @@ public class ManifestController {
         return ResponseEntity
                 .created(UriComponentsBuilder.fromPath("/api/v1/manifests/{id}")
                         .buildAndExpand(created.getId()).toUri())
-                .body(ApiResponse.success(mapper.toResponse(created, aggregate), "Manifest created"));
+                .body(ApiResponse.success(mapper.toResponse(created, aggregate,
+                        manifestService.outScannedCount(created.getId())), "Manifest created"));
     }
 
     @PutMapping("/{id}")
