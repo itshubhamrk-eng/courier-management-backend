@@ -15,4 +15,6 @@ public interface HubOutScanRepository extends JpaRepository<HubOutScan, UUID> {
                                        @Param("shipmentIds") List<UUID> shipmentIds);
 
     boolean existsByCompanyIdAndManifestIdAndShipmentId(UUID companyId, UUID manifestId, UUID shipmentId);
+
+    long countByCompanyIdAndManifestId(UUID companyId, UUID manifestId);
 }
