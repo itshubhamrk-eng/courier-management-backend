@@ -15,6 +15,7 @@ import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.domain.BranchDirectoryPort;
 import com.courier.modules.manifest.domain.DeliveryMode;
 import com.courier.modules.manifest.domain.HubOutScanCheckPort;
+import com.courier.modules.manifest.domain.HubOutScanRecordPort;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestCriteria;
 import com.courier.modules.manifest.domain.ManifestNumberGenerator;
@@ -109,6 +110,7 @@ public class ManifestServiceImpl implements ManifestService {
     private final ObjectMapper objectMapper;
     private final BranchDirectoryPort branchDirectory;
     private final HubOutScanCheckPort hubOutScanCheck;
+    private final HubOutScanRecordPort hubOutScanRecord;
 
     private void requireCpMayTransferDirect(UUID bookingBranchId, UUID deliveryBranchId, UUID companyId) {
         var source = branchDirectory.findBranch(bookingBranchId, companyId).orElse(null);
@@ -149,6 +151,20 @@ public class ManifestServiceImpl implements ManifestService {
         }
         if (command.shipmentIds() == null || command.shipmentIds().isEmpty()) {
             throw new BusinessRuleException("A manifest needs at least one shipment.");
+        }
+        List<UUID> outScanIds = command.outScannedShipmentIds() == null ? List.of()
+                : command.outScannedShipmentIds().stream().distinct().toList();
+        if (!outScanIds.isEmpty()) {
+            if (!new java.util.HashSet<>(command.shipmentIds()).containsAll(outScanIds)) {
+                throw new BusinessRuleException("Out-scanned shipments must be on this manifest.");
+            }
+            boolean mayOutScan = org.springframework.security.core.context.SecurityContextHolder.getContext()
+                    .getAuthentication().getAuthorities().stream()
+                    .anyMatch(a -> "HUB_OUT_SCAN".equals(a.getAuthority()));
+            if (!mayOutScan) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "Hub Out Scan permission is needed to out-scan while creating.");
+            }
         }
         FlowType flowType = command.flowType() == null ? FlowType.STANDARD : command.flowType();
         if (flowType == FlowType.MSRTC) {
@@ -207,6 +223,11 @@ public class ManifestServiceImpl implements ManifestService {
             }
         }
 
+        if (!outScanIds.isEmpty()) {
+            hubOutScanRecord.record(saved.getId(), saved.getManifestNumber(), command.bookingBranchId(),
+                    outScanIds, SecurityUtils.requireCurrentUser().userId());
+        }
+
         log.info("Manifest {} ({}) created in company {} with {} shipment(s) by {}",
                 saved.getManifestNumber(), saved.getId(), companyId, command.shipmentIds().size(),
                 currentActor());
@@ -222,6 +243,13 @@ public class ManifestServiceImpl implements ManifestService {
                         "shipmentCount", command.shipmentIds().size()));
 
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('MANIFEST_READ') or hasAuthority('MANIFEST_CREATE')")
+    public int outScannedCount(UUID manifestId) {
+        return hubOutScanRecord.countScanned(requireCompany(), manifestId);
     }
 
     @Override

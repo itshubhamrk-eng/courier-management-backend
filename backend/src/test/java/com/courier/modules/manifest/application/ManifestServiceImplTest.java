@@ -68,6 +68,7 @@ class ManifestServiceImplTest {
     @Mock private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Mock private com.courier.modules.manifest.domain.BranchDirectoryPort branchDirectory;
     @Mock private com.courier.modules.manifest.domain.HubOutScanCheckPort hubOutScanCheck;
+    @Mock private com.courier.modules.manifest.domain.HubOutScanRecordPort hubOutScanRecord;
 
     private ManifestServiceImpl service;
 
@@ -76,7 +77,7 @@ class ManifestServiceImplTest {
         service = new ManifestServiceImpl(manifestRepository, shipmentService, vehicleService,
                 userService, auditService, ewayBillService, companySettingsService,
                 communicationSettingService, smsProvider, passwordEncoder, objectMapper,
-                branchDirectory, hubOutScanCheck);
+                branchDirectory, hubOutScanCheck, hubOutScanRecord);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -120,6 +121,70 @@ class ManifestServiceImplTest {
                 BOOKING_BRANCH, DELIVERY_BRANCH, DeliveryMode.BRANCH_DELIVERY, "Pune", List.of(s1), null, true));
 
         verify(shipmentService).attachToManifest(s1, created.getId(), BOOKING_BRANCH, DELIVERY_BRANCH, "Pune", true);
+    }
+
+    private void grantHubOutScan() {
+        AuthenticatedUser principal = new AuthenticatedUser(
+                CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
+        java.util.List<org.springframework.security.core.GrantedAuthority> auths =
+                new java.util.ArrayList<>(principal.authorities());
+        auths.add(new org.springframework.security.core.authority.SimpleGrantedAuthority("HUB_OUT_SCAN"));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, auths));
+    }
+
+    private CreateManifestCommand createCmd(List<UUID> ids, List<UUID> out) {
+        return new CreateManifestCommand(BOOKING_BRANCH, DELIVERY_BRANCH, DeliveryMode.BRANCH_DELIVERY, "Pune",
+                ids, null, false, com.courier.modules.shipment.domain.FlowType.STANDARD,
+                null, null, null, null, out);
+    }
+
+    @Test
+    @DisplayName("create records out-scans for the scanned shipments")
+    void createRecordsOutScansForScannedShipments() {
+        UUID s1 = UUID.randomUUID();
+        UUID s2 = UUID.randomUUID();
+        grantHubOutScan();
+
+        Manifest created = service.create(createCmd(List.of(s1, s2), List.of(s1)));
+
+        verify(hubOutScanRecord).record(created.getId(), created.getManifestNumber(), BOOKING_BRANCH,
+                List.of(s1), CALLER);
+    }
+
+    @Test
+    @DisplayName("create refuses an out-scan for a shipment not on the manifest")
+    void createRefusesOutScanNotOnManifest() {
+        UUID s1 = UUID.randomUUID();
+        UUID s3 = UUID.randomUUID();
+        grantHubOutScan();
+
+        assertThatThrownBy(() -> service.create(createCmd(List.of(s1), List.of(s3))))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Out-scanned shipments must be on this manifest.");
+        verify(manifestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("create refuses out-scans without the HUB_OUT_SCAN permission")
+    void createRefusesOutScanWithoutPermission() {
+        UUID s1 = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.create(createCmd(List.of(s1), List.of(s1))))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                .hasMessage("Hub Out Scan permission is needed to out-scan while creating.");
+        verify(manifestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("create with a null or empty out-scan list never records")
+    void createWithoutOutScanListNeverRecords() {
+        UUID s1 = UUID.randomUUID();
+
+        service.create(createCmd(List.of(s1), null));
+        service.create(createCmd(List.of(s1), List.of()));
+
+        org.mockito.Mockito.verifyNoInteractions(hubOutScanRecord);
     }
 
     private static final UUID VEHICLE = UUID.randomUUID();

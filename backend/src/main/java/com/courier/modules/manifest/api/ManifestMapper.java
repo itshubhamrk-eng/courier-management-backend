@@ -29,7 +29,7 @@ public class ManifestMapper {
                 r.deliveryMode() == null ? DeliveryMode.BRANCH_DELIVERY : r.deliveryMode(),
                 r.destinationCity(), r.shipmentIds(), r.remarks(), Boolean.TRUE.equals(r.hubTransfer()),
                 r.flowType() == null ? FlowType.STANDARD : r.flowType(),
-                r.driverName(), r.driverMobile(), r.vehicleId(), r.hireCharge());
+                r.driverName(), r.driverMobile(), r.vehicleId(), r.hireCharge(), r.outScannedShipmentIds());
     }
 
     public UpdateManifestCommand toCommand(UpdateManifestRequest r) {

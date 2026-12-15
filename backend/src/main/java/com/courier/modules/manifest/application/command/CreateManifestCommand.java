@@ -33,8 +33,17 @@ public record CreateManifestCommand(
         String driverName,
         String driverMobile,
         UUID vehicleId,
-        BigDecimal hireCharge
+        BigDecimal hireCharge,
+        List<UUID> outScannedShipmentIds
 ) {
+    public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
+                                 String destinationCity, List<UUID> shipmentIds, String remarks,
+                                 boolean hubTransfer, FlowType flowType, String driverName,
+                                 String driverMobile, UUID vehicleId, BigDecimal hireCharge) {
+        this(bookingBranchId, deliveryBranchId, deliveryMode, destinationCity, shipmentIds, remarks, hubTransfer,
+                flowType, driverName, driverMobile, vehicleId, hireCharge, null);
+    }
+
     public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
                                  String destinationCity, List<UUID> shipmentIds, String remarks,
                                  boolean hubTransfer, FlowType flowType) {

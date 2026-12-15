@@ -29,6 +29,9 @@ public interface ManifestService {
      */
     Manifest create(CreateManifestCommand command);
 
+    /** How many of the manifest's shipments have been hub out-scanned. */
+    int outScannedCount(UUID manifestId);
+
     /** Edits a manifest that is still {@code CREATED}: destination, trip details and shipments. */
     Manifest update(UUID id, UpdateManifestCommand command);
 

@@ -39,6 +39,9 @@ public record CreateManifestRequest(
         @Size(max = 120) @Schema(description = "Optional here; required by dispatch") String driverName,
         @Size(max = 20) String driverMobile,
         @Schema(description = "Optional here; required by dispatch") UUID vehicleId,
-        @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal hireCharge
+        @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal hireCharge,
+        @Schema(description = "Shipments physically scanned while creating; recorded as hub out-scans. "
+                + "Must be a subset of shipmentIds. Needs HUB_OUT_SCAN.")
+        List<UUID> outScannedShipmentIds
 ) {
 }
