@@ -29,6 +29,17 @@ export function editedInvoiceValue(bookedInvoiceValue: number | null | undefined
   return bookedInvoiceValue != null ? (declaredValue || null) : null;
 }
 
+/**
+ * Number of Packages to save from the edit screen: the sum of the item quantities, as on the
+ * booking screen, so cutting an item from 112 to 12 saves 12 and labels print 12. With no item
+ * rows the stored count is kept.
+ */
+export function editedPackageCount(items: readonly { quantity?: number | null }[],
+                                   stored: number | null | undefined): number {
+  const total = items.reduce((sum, i) => sum + (i.quantity ?? 0), 0);
+  return total > 0 ? total : Math.max(stored ?? 1, 1);
+}
+
 const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
 /**
@@ -100,7 +111,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
               <label class="fld"><span class="fld__l">Booking Date</span>
                 <input class="fld__i" type="date" [formControl]="c('bookingDate')" /></label>
               <label class="fld"><span class="fld__l">Number of Packages</span>
-                <input class="fld__i" type="number" min="1" [formControl]="c('numberOfPackages')" /></label>
+                <input class="fld__i" type="number" [value]="c('numberOfPackages').value" readonly title="Sum of every item's Qty below" /></label>
               <label class="fld"><span class="fld__l">Declared Value</span>
                 <input class="fld__i" type="number" [value]="c('declaredValue').value ?? 0" readonly title="Sum of every item's own Value below" /></label>
               @if (isAdmin) {
@@ -148,7 +159,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           </app-card>
 
           <app-card title="Items">
-            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (weightChange)="weight.set($event)" />
+            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
           </app-card>
 
           <app-card title="Remarks">
@@ -396,7 +407,7 @@ export class ShipmentEdit implements OnInit {
       receiverName: v.receiverName, receiverAddress: v.receiverAddress, receiverContact: v.receiverContact,
       serviceTypeId: v.serviceTypeId, packageTypeId: v.packageTypeId, paymentModeId: v.paymentModeId,
       shipmentType: v.shipmentType, bookingDate: v.bookingDate || null,
-      declaredValue: v.declaredValue || null, numberOfPackages: v.numberOfPackages || 1,
+      declaredValue: v.declaredValue || null, numberOfPackages: editedPackageCount(this.items(), v.numberOfPackages),
       invoiceValue: editedInvoiceValue(s.invoiceValue, v.declaredValue),
       remarks: v.remarks || null, otherCharges: v.otherCharges || null, items: this.items(),
       appointmentDelivery: v.appointmentDelivery || null,

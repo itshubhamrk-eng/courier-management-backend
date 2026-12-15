@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedInvoiceValue } from './shipment-edit';
+import { editedInvoiceValue, editedPackageCount } from './shipment-edit';
 
 describe('editedInvoiceValue', () => {
   it('mirrors Declared Value for a shipment booked with an Invoice Value', () => {
@@ -14,5 +14,23 @@ describe('editedInvoiceValue', () => {
 
   it('never sends zero when Declared Value is empty', () => {
     expect(editedInvoiceValue(60000, null)).toBeNull();
+  });
+});
+
+describe('editedPackageCount', () => {
+  it('follows the items: 112 cut to 12 saves 12', () => {
+    expect(editedPackageCount([{ quantity: 12 }], 112)).toBe(12);
+  });
+
+  it('adds up every item row', () => {
+    expect(editedPackageCount([{ quantity: 3 }, { quantity: 4 }], 1)).toBe(7);
+  });
+
+  it('keeps the stored count when there are no items', () => {
+    expect(editedPackageCount([], 5)).toBe(5);
+  });
+
+  it('never sends less than one', () => {
+    expect(editedPackageCount([], null)).toBe(1);
   });
 });

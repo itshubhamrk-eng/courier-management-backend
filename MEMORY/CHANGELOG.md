@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-15 — Shipment edit: Number of Packages follows the items (frontend only)
+
+- Bug: on Edit Shipment, cutting an item's Qty from 112 to 12 left "Number of Packages" at 112,
+  so the shipment saved 112 and Print Labels printed 112 stickers. The edit screen never listened
+  to the item grid's package total (the booking screen does, via `packagesChange`).
+- `shipment-edit.ts`: wires `(packagesChange)`; the field is read-only like on booking; save
+  sends `editedPackageCount(items, stored)` = sum of item quantities (stored count kept when
+  there are no item rows, never below 1).
+- Existing wrong shipments: open Edit and Save once to correct the count.
+- Tests: `shipment-edit.spec.ts` (+4, seen failing first), frontend suite 74 files, `ng build` OK.
+  Not checked in a browser (no local database reachable).
+
 ## 2026-12-14 — Permission ticks: fixes from the whole-branch review (branch `permission-ticks`)
 
 - **Seed (V178) no longer removes menus from users.** A menu ticked (Read) for one user that no
