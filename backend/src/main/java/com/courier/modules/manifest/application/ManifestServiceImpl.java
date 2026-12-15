@@ -44,7 +44,9 @@ import org.springframework.data.jpa.domain.Specification;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.SecurityUtils;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +56,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -155,14 +158,14 @@ public class ManifestServiceImpl implements ManifestService {
         List<UUID> outScanIds = command.outScannedShipmentIds() == null ? List.of()
                 : command.outScannedShipmentIds().stream().distinct().toList();
         if (!outScanIds.isEmpty()) {
-            if (!new java.util.HashSet<>(command.shipmentIds()).containsAll(outScanIds)) {
+            if (!new HashSet<>(command.shipmentIds()).containsAll(outScanIds)) {
                 throw new BusinessRuleException("Out-scanned shipments must be on this manifest.");
             }
-            boolean mayOutScan = org.springframework.security.core.context.SecurityContextHolder.getContext()
+            boolean mayOutScan = SecurityContextHolder.getContext()
                     .getAuthentication().getAuthorities().stream()
                     .anyMatch(a -> "HUB_OUT_SCAN".equals(a.getAuthority()));
             if (!mayOutScan) {
-                throw new org.springframework.security.access.AccessDeniedException(
+                throw new AccessDeniedException(
                         "Hub Out Scan permission is needed to out-scan while creating.");
             }
         }

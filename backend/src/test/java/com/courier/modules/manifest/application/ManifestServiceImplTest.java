@@ -38,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -212,6 +213,69 @@ class ManifestServiceImplTest {
         var vehicle = org.mockito.Mockito.mock(com.courier.modules.manifest.domain.Vehicle.class);
         when(vehicle.isActive()).thenReturn(active);
         when(vehicleService.getById(VEHICLE)).thenReturn(vehicle);
+    }
+
+    private Manifest createHubManifestWithOutScan(UUID s1, UUID s2, List<UUID> out, List<UUID> recorded) {
+        grantHubOutScan();
+        branchIs(BOOKING_BRANCH, "HUB");
+        org.mockito.Mockito.doAnswer(inv -> {
+            recorded.addAll(inv.<List<UUID>>getArgument(3));
+            return null;
+        }).when(hubOutScanRecord).record(any(), any(), any(), anyList(), any());
+        Manifest created = service.create(createCmd(List.of(s1, s2), out));
+        when(manifestRepository.findByIdWithinCompany(created.getId(), COMPANY))
+                .thenReturn(Optional.of(created));
+        List<Shipment> ready = java.util.stream.Stream.of(s1, s2).map(id -> {
+            Shipment s = new Shipment();
+            s.setId(id);
+            return s;
+        }).toList();
+        when(shipmentService.findManifestCreatedShipments(created.getId())).thenReturn(ready);
+        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(created.getId()), anyList())).thenAnswer(inv ->
+                recorded.containsAll(inv.<List<UUID>>getArgument(2)));
+        vehicleActive(true);
+        return created;
+    }
+
+    private Manifest dispatchIt(Manifest m) {
+        return service.dispatch(m.getId(), VEHICLE, null, "Ravi", "9876543210", null, null, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("create with out-scan ids records ledger rows and then dispatch passes for a hub manifest")
+    void createOutScannedHubManifestCanDispatch() {
+        UUID s1 = UUID.randomUUID();
+        UUID s2 = UUID.randomUUID();
+        List<UUID> recorded = new java.util.ArrayList<>();
+        Manifest created = createHubManifestWithOutScan(s1, s2, List.of(s1, s2), recorded);
+
+        assertThat(recorded).containsExactlyInAnyOrder(s1, s2);
+        Manifest dispatched = dispatchIt(created);
+
+        assertThat(dispatched.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+        verify(shipmentService).transitionToDispatched(anyList(), eq(created.getId()), eq(VEHICLE), eq(BOOKING_BRANCH));
+    }
+
+    @Test
+    @DisplayName("create out-scanning only some shipments leaves a hub manifest unable to dispatch")
+    void createPartiallyOutScannedHubManifestCannotDispatch() {
+        UUID s1 = UUID.randomUUID();
+        UUID s2 = UUID.randomUUID();
+        List<UUID> recorded = new java.util.ArrayList<>();
+        Manifest created = createHubManifestWithOutScan(s1, s2, List.of(s1), recorded);
+
+        assertThat(recorded).containsExactly(s1);
+        assertThatThrownBy(() -> dispatchIt(created))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("have not been out-scanned yet");
+    }
+
+    @Test
+    @DisplayName("outScannedCount returns the ledger's scanned count")
+    void outScannedCountDelegates() {
+        UUID id = UUID.randomUUID();
+        when(hubOutScanRecord.countScanned(COMPANY, id)).thenReturn(7);
+        assertThat(service.outScannedCount(id)).isEqualTo(7);
     }
 
     private static com.courier.modules.manifest.application.command.UpdateManifestCommand edit(
