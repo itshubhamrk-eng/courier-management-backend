@@ -414,20 +414,16 @@ class FreightCalculationServiceImplTest {
     }
 
     @Test
-    @DisplayName("a TBB customer with no zone for the destination falls back to District Level Freight")
-    void customerWithoutZoneFallsBack() {
+    @DisplayName("a TBB customer with no zone for the destination gets 'Rate not available', not the district rate")
+    void customerWithoutZoneIsRefused() {
         when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(withCity()));
         when(zoneService.resolve(CUSTOMER, DISTRICT, CITY)).thenReturn(Optional.empty());
-        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
-                .thenReturn(Optional.of(row()));
 
-        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
-                CUSTOMER, null);
-
-        assertThat(r.customerZoneName()).isNull();
-        assertThat(r.baseFreight()).isEqualByComparingTo("170.00");
-        assertThat(r.customerExtraCharges()).isEqualByComparingTo("0");
-        assertThat(r.customerCharges()).isNull();
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
+                CUSTOMER, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageStartingWith("Rate not available");
+        org.mockito.Mockito.verifyNoInteractions(repository);
     }
 
     @Test
