@@ -19,6 +19,10 @@ public record InScanRequest(
         @Size(max = 500) String remarks,
         /** Optional — URL from {@code /shipment-movement/in-scan-upload}, attached as a
          *  shared photo asset to every shipment this call actually receives. */
-        @Size(max = 1000) String photoUrl
+        @Size(max = 1000) String photoUrl,
+        /** Optional — package labels scanned ({@code <AWB>-NNN}). When present, a shipment in
+         *  {@code trackingNumbers} is received only if all its packages were scanned; the rest
+         *  stay pending and go on the shortage ticket. Absent = shipment-level In Scan. */
+        @Size(max = 5000) List<String> scannedPackages
 ) {
 }

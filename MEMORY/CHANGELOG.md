@@ -6,6 +6,26 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Manifest In Scan: scan every package sticker ("allow and report")
+
+- Requested for vendors (manifest sent to a vendor, vendor scans each package then in-scans);
+  applies to every branch, hub and vendor using Manifest In Scan.
+- Screen (`in-scan.ts`, new `package-scan.util.ts`): opening a manifest no longer shows a
+  pre-ticked checklist. The operator scans each package sticker (`<AWB>-NNN`; a one-package
+  shipment also takes its AWB or shipment no.). Each row shows "scanned / packages", short rows
+  first; duplicate, wrong-manifest, out-of-range and "scan the package sticker" scans are refused
+  with a message. "Finish In Scan" sends all pending shipments plus the scanned labels.
+- Server: `InScanRequest.scannedPackages` + `ShipmentService.inScan(…, scannedPackages)` with
+  `PackageScanTally`. Only shipments with every package scanned are received (history text
+  "… — all N package(s) scanned"); short ones stay DISPATCHED and go on the shortage ticket as
+  "AWB (x of n packages scanned)". Without `scannedPackages` the old shipment-level call is unchanged
+  (single AWB scan on the main In Scan box still works as before).
+- No new table: the record is the shipment history line and the shortage ticket.
+- DRS tagged to a vendor is still not visible to the vendor (unchanged).
+- Tests: `PackageScanTallyTest` (5), 2 new `ShipmentMovementServiceImplTest` cases,
+  `package-scan.util.spec.ts` (7), all seen failing first; backend suite green, frontend 78 files,
+  `ng build` OK. Not checked in a browser (no local database).
+
 ## 2026-12-16 — Users page: Vendor Users tab
 
 - Users placed at a vendor (branch type `PICKUP_DELIVERY_PARTNER`) showed on none of the Users

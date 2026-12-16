@@ -537,6 +537,47 @@ class ShipmentMovementServiceImplTest {
     }
 
     @Test
+    @DisplayName("package in-scan: a shipment with every package label scanned is received")
+    void packageInScanReceivesAFullyScannedShipment() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "numberOfPackages", 2);
+        String awb = shipment.getTrackingNumber();
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, awb)).thenReturn(Optional.of(shipment));
+
+        var result = service.inScan(DELIVERY_BRANCH, List.of(awb), "MFT-000001", List.of(), null, null,
+                List.of(awb + "-001", awb + "-002"));
+
+        assertThat(result.successCount()).isEqualTo(1);
+        assertThat(result.shortageTicketNumber()).isNull();
+        verify(ticketService, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("package in-scan: a shipment with packages unscanned stays pending and goes on the "
+            + "shortage ticket with its scanned count")
+    void packageInScanReportsAPartlyScannedShipment() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "numberOfPackages", 3);
+        String awb = shipment.getTrackingNumber();
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, awb)).thenReturn(Optional.of(shipment));
+        when(ticketCategoryService.listCategories()).thenReturn(List.of(
+                com.courier.modules.support.domain.TicketCategory.builder().name("Shipment Issue").active(true).build()));
+        when(ticketService.create(any())).thenReturn(
+                com.courier.modules.support.domain.Ticket.builder().ticketNumber("TKT-000043").build());
+
+        var result = service.inScan(DELIVERY_BRANCH, List.of(awb), "MFT-000001", List.of(), null, null,
+                List.of(awb + "-001", awb + "-002"));
+
+        assertThat(result.successCount()).isZero();
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.DISPATCHED);
+        assertThat(result.shortageTicketNumber()).isEqualTo("TKT-000043");
+        org.mockito.ArgumentCaptor<com.courier.modules.support.application.command.CreateTicketCommand> ticket =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.support.application.command.CreateTicketCommand.class);
+        verify(ticketService).create(ticket.capture());
+        assertThat(ticket.getValue().description()).contains(awb + " (2 of 3 packages scanned)");
+    }
+
+    @Test
     @DisplayName("inScan never touches the ticket service when nothing is reported missing")
     void inScanWithoutShortageRaisesNoTicket() {
         Shipment shipment = shipment(ShipmentStatus.DISPATCHED);

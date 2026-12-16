@@ -20,6 +20,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { matchesScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
+import { packageCount, receivedSplit, recordPackageScan, scannedLabels } from './package-scan.util';
 import { ManifestCard } from './components/manifest-card';
 import { ScannerIllustration } from '@shared/components/illustrations/scanner-illustration';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
@@ -33,12 +34,11 @@ import { ALL_ROWS } from '@core/models/page.model';
  *  for Booking Branch. What happens next to a received (IN_SCAN) shipment lives on its
  *  own page — see Pending Delivery.
  *
- *  Picking a manifest (Manifest Finalization action button, or typing its number into Scan) no longer
- *  bulk-receives every shipment on it blind — on direct request ("if 10 shipment in
- *  single THS ... able to uncheck if some shipment not physicaly available in THC"), it
- *  opens a checklist of that manifest's non-`IN_SCAN` shipments, every row checked by
- *  default; unchecking one just drops it from `selectedTrackingNumbers` client-side, and
- *  only the checked trackingNumbers go into the `inScan()` POST. Scanning a single
+ *  Picking a manifest (Manifest Finalization action button, or typing its number into Scan)
+ *  opens package-by-package scanning of that manifest's pending shipments: every package
+ *  sticker (`<AWB>-NNN`) is scanned and counted per shipment. Finish sends all pending
+ *  shipments plus the scanned labels; the server receives only fully scanned shipments and
+ *  puts the rest on a shortage ticket with their counts ("allow and report"). Scanning a single
  *  Shipment No./AWB directly (`runScan`) is unaffected — that flow already only ever
  *  submits the one number the operator physically scanned. */
 @Component({
@@ -66,7 +66,7 @@ import { ALL_ROWS } from '@core/models/page.model';
         <app-card>
           <div class="mh">
             <div><strong>{{ rm.manifestNumber }}</strong>
-              <span class="text-caption">{{ branchNames().get(rm.bookingBranchId) || '—' }} → {{ (rm.deliveryBranchId ? branchNames().get(rm.deliveryBranchId) : null) || '—' }} &nbsp;·&nbsp; Uncheck any shipment not physically in this Manifest Finalization before receiving.</span></div>
+              <span class="text-caption">{{ branchNames().get(rm.bookingBranchId) || '—' }} → {{ (rm.deliveryBranchId ? branchNames().get(rm.deliveryBranchId) : null) || '—' }} &nbsp;·&nbsp; Scan the sticker of every package. Shipments with a package not scanned stay pending and go on a shortage ticket.</span></div>
             <app-button variant="stroked" icon="close" (pressed)="cancelReceive()">Cancel</app-button>
           </div>
         </app-card>
@@ -82,6 +82,14 @@ import { ALL_ROWS } from '@core/models/page.model';
           </div>
         </app-card>
 
+        <app-card title="Scan packages" subtitle="Package sticker (AWB-001…); a one-package shipment also takes its AWB or shipment no.">
+          <div class="row">
+            <app-input [control]="packageScanControl" label="Package sticker" placeholder="AWB…-001" (keydown.enter)="onPackageScan()" />
+            <app-button icon="qr_code_scanner" (pressed)="onPackageScan()">Scan</app-button>
+            <span class="text-caption">{{ packageProgress().scanned }} of {{ packageProgress().total }} packages scanned</span>
+          </div>
+        </app-card>
+
         <app-card title="Shipments on this Manifest">
           @if (loadingReceivingShipments()) {
             <app-loader [minHeight]="100" caption="Loading…" />
@@ -91,27 +99,30 @@ import { ALL_ROWS } from '@core/models/page.model';
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
-                  <tr><th></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
+                  <tr><th>Packages</th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
                 </thead>
                 <tbody>
-                  @for (s of receivingManifestShipments(); track s.id; let i = $index) {
+                  @for (s of receivingRows(); track s.id; let i = $index) {
                     <tr>
-                      <td><input type="checkbox" [checked]="isChecked(s.trackingNumber)" (change)="toggleReceiveShipment(s.trackingNumber)" /></td>
+                      <td><strong>{{ scannedOf(s) }} / {{ countOf(s) }}</strong></td>
                       <td>{{ i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.senderName }} → {{ s.receiverName }}</td>
                       <td>{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ branchNames().get(s.deliveryBranchId ?? '') || '—' }}</td>
                       <td>{{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</td>
                       <td class="tbl--right">{{ s.chargeableWeight }} kg</td>
-                      <td><app-status-badge value="PENDING" label="Pending" tone="warning" /></td>
+                      <td>
+                        @if (scannedOf(s) === countOf(s)) { <app-status-badge value="SCANNED" label="All scanned" tone="success" /> }
+                        @else { <app-status-badge value="PENDING" label="Pending" tone="warning" /> }
+                      </td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
             <div class="df__bar">
-              <app-button icon="qr_code_scanner" [loading]="scanning()" [disabled]="!selectedCount()" (pressed)="confirmReceive()">
-                Receive{{ selectedCount() ? ' (' + selectedCount() + ')' : '' }}
+              <app-button icon="done_all" [loading]="scanning()" [disabled]="!packageProgress().scanned" (pressed)="confirmReceive()">
+                Finish In Scan ({{ packageProgress().complete }} of {{ receivingManifestShipments().length }} shipments complete)
               </app-button>
             </div>
           }
@@ -243,8 +254,24 @@ export class InScan implements OnInit {
   readonly receivingManifest = signal<Manifest | null>(null);
   readonly receivingManifestShipments = signal<Shipment[]>([]);
   readonly loadingReceivingShipments = signal(false);
-  readonly selectedTrackingNumbers = signal<Set<string>>(new Set());
-  protected readonly selectedCount = computed(() => this.selectedTrackingNumbers().size);
+  /** Package-by-package In Scan: scanned package numbers per tracking number. */
+  readonly scannedPackages = signal<Map<string, Set<number>>>(new Map());
+  readonly packageScanControl = new FormControl('');
+  protected readonly packageProgress = computed(() => {
+    const ships = this.receivingManifestShipments();
+    const scanned = this.scannedPackages();
+    return {
+      total: ships.reduce((n, s) => n + packageCount(s), 0),
+      scanned: ships.reduce((n, s) => n + (scanned.get(s.trackingNumber)?.size ?? 0), 0),
+      complete: receivedSplit(ships, scanned).complete.length
+    };
+  });
+  /** Shipments still short of packages first, fully scanned ones last. */
+  protected readonly receivingRows = computed(() => {
+    const scanned = this.scannedPackages();
+    const done = (s: Shipment) => (scanned.get(s.trackingNumber)?.size ?? 0) === packageCount(s);
+    return [...this.receivingManifestShipments()].sort((a, b) => Number(done(a)) - Number(done(b)));
+  });
 
   readonly scanControl = new FormControl('');
   /** Shared by both scanOne() and confirmReceive() — one remark/photo per receive action,
@@ -354,7 +381,7 @@ export class InScan implements OnInit {
       next: (shipments) => {
         const pending = shipments.filter((s) => s.status === 'DISPATCHED');
         this.receivingManifestShipments.set(pending);
-        this.selectedTrackingNumbers.set(new Set(pending.map((s) => s.trackingNumber)));
+        this.scannedPackages.set(new Map());
         this.receivingManifest.set(m);
         this.receivingId.set(null);
       },
@@ -362,43 +389,51 @@ export class InScan implements OnInit {
     });
   }
 
-  protected isChecked(trackingNumber: string): boolean {
-    return this.selectedTrackingNumbers().has(trackingNumber);
+  protected countOf(s: Shipment): number { return packageCount(s); }
+  protected scannedOf(s: Shipment): number { return this.scannedPackages().get(s.trackingNumber)?.size ?? 0; }
+
+  protected onPackageScan(): void {
+    const raw = (this.packageScanControl.value ?? '').trim();
+    if (!raw) return;
+    this.packageScanControl.setValue('');
+    const r = recordPackageScan(this.receivingManifestShipments(), this.scannedPackages(), raw);
+    switch (r.outcome) {
+      case 'added': this.scannedPackages.set(r.scanned); break;
+      case 'duplicate': this.notify.error(`${raw} is already scanned.`); break;
+      case 'not-on-manifest': this.notify.error(`${raw} is not on this manifest.`); break;
+      case 'out-of-range': this.notify.error(`${raw}: shipment ${r.trackingNumber} has only ${this.countOfTracking(r.trackingNumber)} package(s).`); break;
+      case 'scan-package-label': this.notify.error(`${raw} has several packages — scan each package sticker.`); break;
+    }
   }
 
-  protected toggleReceiveShipment(trackingNumber: string): void {
-    this.selectedTrackingNumbers.update((current) => {
-      const next = new Set(current);
-      if (next.has(trackingNumber)) next.delete(trackingNumber); else next.add(trackingNumber);
-      return next;
-    });
+  private countOfTracking(trackingNumber?: string): number {
+    const s = this.receivingManifestShipments().find((x) => x.trackingNumber === trackingNumber);
+    return s ? packageCount(s) : 0;
   }
 
   protected cancelReceive(): void {
     this.receivingManifest.set(null);
     this.receivingManifestShipments.set([]);
-    this.selectedTrackingNumbers.set(new Set());
+    this.scannedPackages.set(new Map());
+    this.packageScanControl.setValue('');
   }
 
-  /** Only the checked trackingNumbers go into the bulk `inScan` call — an unchecked
-   *  shipment (short-received, not physically on the vehicle) is simply left out, not
-   *  removed from the manifest itself. The unchecked complement goes along as
-   *  `missingTrackingNumbers` so the backend can auto-raise a Support ticket for the
-   *  company the instant a Manifest Finalization comes up short — the operator's own explicit answer,
-   *  not a guess. */
+  /** Sends every pending shipment and the scanned package labels; the server receives the
+   *  fully scanned ones and raises a shortage ticket for the rest. */
   protected confirmReceive(): void {
-    const selected = this.selectedTrackingNumbers();
-    const trackingNumbers = [...selected];
+    const ships = this.receivingManifestShipments();
+    const trackingNumbers = ships.map((s) => s.trackingNumber);
     if (!this.myBranchId || !trackingNumbers.length) return;
-    const missingTrackingNumbers = this.receivingManifestShipments()
-      .map((s) => s.trackingNumber)
-      .filter((t) => !selected.has(t));
+    const scannedPackages = scannedLabels(this.scannedPackages());
+    const short = receivedSplit(ships, this.scannedPackages()).short;
+    const missingTrackingNumbers: string[] = [];
     const manifestNumber = this.receivingManifest()?.manifestNumber ?? null;
     const remarks = this.remarkControl.value?.trim() || null;
     this.scanning.set(true);
     this.resolvePhotoUrl().pipe(
       switchMap((photoUrl) => this.movementService.inScan({
-        receivingBranchId: this.myBranchId!, trackingNumbers, manifestNumber, missingTrackingNumbers, remarks, photoUrl
+        receivingBranchId: this.myBranchId!, trackingNumbers, manifestNumber, missingTrackingNumbers, remarks, photoUrl,
+        scannedPackages
       }))
     ).subscribe({
       next: (r) => {
@@ -407,7 +442,7 @@ export class InScan implements OnInit {
         if (r.failureCount) this.notify.error(`${r.failureCount} of ${r.results.length} failed to receive.`);
         else this.notify.success(`${r.successCount} shipment(s) received.`);
         if (r.shortageTicketNumber) {
-          this.notify.error(`${missingTrackingNumbers.length} shipment(s) not received — ticket ${r.shortageTicketNumber} raised for the company.`);
+          this.notify.error(`${short.length} shipment(s) short of packages, not received — ticket ${r.shortageTicketNumber} raised for the company.`);
         }
         this.resetRemarkAndPhoto();
         this.cancelReceive();

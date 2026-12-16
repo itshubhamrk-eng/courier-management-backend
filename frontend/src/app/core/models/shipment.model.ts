@@ -994,6 +994,9 @@ export interface InScanRequest {
   /** URL from ShipmentMovementService.uploadInScanPhoto(), attached as a shared photo
    *  asset to every shipment this call actually receives. */
   photoUrl?: string | null;
+  /** Package stickers scanned (`<AWB>-NNN`). When sent, a shipment is received only if all
+   *  its packages were scanned; the rest stay pending and go on the shortage ticket. */
+  scannedPackages?: string[];
 }
 
 /** Body of POST /shipment-movement/out-for-delivery. vehicleId/fuelCost/deliveryCharge

@@ -129,7 +129,8 @@ public class ShipmentMovementController {
                     + "shipment actually received.")
     public ApiResponse<BulkMovementResponse> inScan(@Valid @RequestBody InScanRequest request) {
         var result = shipmentService.inScan(request.receivingBranchId(), request.trackingNumbers(),
-                request.manifestNumber(), request.missingTrackingNumbers(), request.remarks(), request.photoUrl());
+                request.manifestNumber(), request.missingTrackingNumbers(), request.remarks(), request.photoUrl(),
+                request.scannedPackages());
         return ApiResponse.success(shipmentMapper.toResponse(result));
     }
 

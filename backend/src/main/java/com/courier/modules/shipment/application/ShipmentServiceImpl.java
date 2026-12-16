@@ -36,6 +36,7 @@ import com.courier.modules.shipment.application.command.ShipmentItemCommand;
 import com.courier.modules.shipment.application.command.UpdateShipmentCommand;
 import com.courier.modules.shipment.application.event.ShipmentEvent;
 import com.courier.modules.shipment.application.storage.FileStoragePort;
+import com.courier.modules.shipment.domain.PackageScanTally;
 import com.courier.modules.shipment.domain.BranchShipmentSequenceRepository;
 import com.courier.modules.shipment.domain.ReleasedShipmentNumberRepository;
 import com.courier.modules.shipment.domain.CompanyDrsSequenceRepository;
@@ -1872,6 +1873,43 @@ public class ShipmentServiceImpl implements ShipmentService {
         String shortageTicketNumber = (missingTrackingNumbers == null || missingTrackingNumbers.isEmpty())
                 ? null
                 : raiseShortageTicket(receivingBranchId, manifestNumber, missingTrackingNumbers);
+        return new BulkMovementResult(outcomes, null, shortageTicketNumber);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('MANIFEST_RECEIVE') or hasAuthority('HUB_IN_SCAN')")
+    public BulkMovementResult inScan(UUID receivingBranchId, List<String> trackingNumbers, String manifestNumber,
+                                      List<String> missingTrackingNumbers, String remarks, String photoUrl,
+                                      List<String> scannedPackages) {
+        if (scannedPackages == null) {
+            return inScan(receivingBranchId, trackingNumbers, manifestNumber, missingTrackingNumbers, remarks, photoUrl);
+        }
+        UUID companyId = requireCompany();
+        PackageScanTally tally = PackageScanTally.of(scannedPackages);
+        List<MovementOutcome> outcomes = new ArrayList<>();
+        List<String> missing = new ArrayList<>(missingTrackingNumbers == null ? List.of() : missingTrackingNumbers);
+        for (String trackingNumber : trackingNumbers) {
+            Optional<Shipment> found = shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, trackingNumber);
+            if (found.isEmpty()) {
+                outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
+                continue;
+            }
+            int packages = found.get().getNumberOfPackages() == null ? 1 : found.get().getNumberOfPackages();
+            if (!tally.isComplete(trackingNumber, packages)) {
+                // Allow and report: a shipment short of packages is not received; it stays
+                // DISPATCHED on the manifest and goes on the shortage ticket with its count.
+                missing.add("%s (%d of %d packages scanned)"
+                        .formatted(trackingNumber, tally.scannedCount(trackingNumber, packages), packages));
+                continue;
+            }
+            String text = (remarks == null || remarks.isBlank() ? "In scan" : remarks)
+                    + " — all %d package(s) scanned".formatted(packages);
+            outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, text, photoUrl));
+        }
+        String shortageTicketNumber = missing.isEmpty()
+                ? null
+                : raiseShortageTicket(receivingBranchId, manifestNumber, missing);
         return new BulkMovementResult(outcomes, null, shortageTicketNumber);
     }
 

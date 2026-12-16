@@ -436,6 +436,18 @@ public interface ShipmentService {
                               List<String> missingTrackingNumbers, String remarks, String photoUrl);
 
     /**
+     * Package-by-package In Scan of a manifest. {@code scannedPackages} are the label values
+     * scanned ({@code <AWB>-NNN}, or a plain AWB for a single-package shipment). A shipment in
+     * {@code trackingNumbers} is received only when every one of its packages was scanned; one
+     * short of packages stays DISPATCHED and joins the shortage ticket as
+     * {@code "AWB (x of n packages scanned)"}. Null {@code scannedPackages} behaves exactly like
+     * the shipment-level {@link #inScan(UUID, List, String, List, String, String)}.
+     */
+    BulkMovementResult inScan(UUID receivingBranchId, List<String> trackingNumbers, String manifestNumber,
+                              List<String> missingTrackingNumbers, String remarks, String photoUrl,
+                              List<String> scannedPackages);
+
+    /**
      * Uploads one photo taken while receiving shipments at In Scan — not tied to a single
      * shipment up front (a batch scan may receive several), so it is stored under a
      * {@code companyId/in-scan/…} key rather than {@code companyId/shipmentId/…} the way
