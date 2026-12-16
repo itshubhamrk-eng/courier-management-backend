@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Quick Booking: Book / Book & Print, client fills sender pincode + address (frontend only)
+
+- Footer has two buttons: "Book" (books, no print) and "Book & Print" (books and prints the copies,
+  as before). Enter on the last field and Ctrl+Enter still Book & Print.
+- Picking the Credit Client fills Sender Pincode and a new visible, editable "Consignor Address"
+  from the client's default pickup address (else an active PICKUP/BOTH address, pincode looked up
+  from its pincode master id), falling back to billing address/pincode. Locked fields that already
+  hold a value are kept. The address is sent as `senderAddress` (was a hidden copy).
+- `consignee-from-customer.util.ts` gains `consignorFromCustomer` (pickup side); the pincode lookup
+  is shared (`pincodeOf`) by consignor and consignee picks.
+- Tests: 2 new cases in `consignee-from-customer.util.spec.ts` (seen failing first); frontend suite
+  82 files; `ng build` OK. Not checked in a browser (no local database).
+
 ## 2026-12-16 — Hub Manifest Dispatch: "You do not have permission" fixed (V180)
 
 - Reported for user Ashwini dispatching a manifest. Hub Operations > Manifest Dispatch calls hub

@@ -13,7 +13,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
-import { consigneeFromCustomer } from './consignee-from-customer.util';
+import { ConsigneeFill, consigneeFromCustomer, consignorFromCustomer } from './consignee-from-customer.util';
 import { INVOICE_TEXT_MAX, InvoiceLine, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -94,6 +94,12 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
                    (input)="senderPincode.set(digits($event))" />
             <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'senderPincode' }" />
           </div>
+        </div>
+
+        <div class="fld">
+          <label class="fld__l">Consignor Address</label>
+          <textarea class="in in--area" aria-label="Consignor Address" placeholder="Filled from the client; edit if needed"
+                    [value]="consignorAddress()" (input)="consignorAddress.set(val($event))"></textarea>
         </div>
 
         <div class="fld">
@@ -243,10 +249,15 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
         </div>
 
         <footer class="foot">
-          <span class="muted">Enter → next field · Ctrl+Enter → Generate</span>
-          <button type="button" class="book" [disabled]="submitting() || !canBook()" (click)="book()">
-            <mat-icon>bolt</mat-icon> {{ submitting() ? 'Booking…' : 'Book Shipment' }}
-          </button>
+          <span class="muted">Enter → next field · Ctrl+Enter → Book &amp; Print</span>
+          <div class="foot__btns">
+            <button type="button" class="book book--plain" [disabled]="submitting() || !canBook()" (click)="book(false)">
+              <mat-icon>check</mat-icon> Book
+            </button>
+            <button type="button" class="book" [disabled]="submitting() || !canBook()" (click)="book(true)">
+              <mat-icon>print</mat-icon> {{ submitting() ? 'Booking…' : 'Book & Print' }}
+            </button>
+          </div>
         </footer>
       </section>
     </div>
@@ -321,6 +332,8 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
     .book { display:inline-flex; align-items:center; gap:8px; height:50px; padding:0 30px; border:0; border-radius:14px; cursor:pointer;
             color:#fff; font:700 18px 'Outfit',sans-serif; background:linear-gradient(#d23a55,#a3223a); box-shadow:0 6px 16px rgba(163,34,58,.35); }
     .book:disabled { opacity:.6; cursor:wait; }
+    .book--plain { background:#fff; color:#a3223a; border:2px solid #d23a55; box-shadow:none; }
+    .foot__btns { display:flex; gap:12px; flex-wrap:wrap; }
   `]
 })
 export class QuickBooking implements OnInit {
@@ -361,7 +374,7 @@ export class QuickBooking implements OnInit {
   protected readonly senderPincode = signal('');
   protected readonly parcelType = signal<ParcelType>('PARCEL');
   private consignorMobile = '';
-  private consignorAddress = '';
+  protected readonly consignorAddress = signal('');
   private paymentModeId: string | null = null;
 
   // ---- parcel ----
@@ -545,11 +558,11 @@ export class QuickBooking implements OnInit {
       next: (c: CustomerResponse) => {
         if (!this.isLocked('consignor') || !this.consignor()) this.consignor.set(c.displayName);
         this.consignorMobile = c.mobile;
-        const pickup = c.addresses.find((a) => a.status === 'ACTIVE' && (a.isDefaultPickup))
-          ?? c.addresses.find((a) => a.status === 'ACTIVE' && (a.addressUsage === 'PICKUP' || a.addressUsage === 'BOTH' || !a.addressUsage));
-        this.consignorAddress = pickup
-          ? [pickup.addressLine1, pickup.addressLine2, pickup.landmark].filter((x) => !!x).join(', ')
-          : [c.billingAddressLine1, c.billingAddressLine2, c.billingCity, c.billingState, c.billingPincode].filter((x) => !!x).join(', ');
+        const from = consignorFromCustomer(c);
+        if (!this.isLocked('consignor') || !this.consignorAddress()) this.consignorAddress.set(from.address);
+        if (!this.isLocked('senderPincode') || !this.senderPincode()) {
+          this.pincodeOf(from).subscribe((code) => { if (code) this.senderPincode.set(code); this.scheduleRates(); });
+        }
         const codes = ({ CREDIT: ['TBB'], TOPAY: ['TOPAY', 'TO_PAY'], PAID: ['PAID'] } as Record<string, string[]>)[c.defaultPaymentMode ?? ''] ?? ['TBB'];
         this.paymentModeId = this.paymentModes.find((o) => codes.some((code) => o.label.toUpperCase().endsWith(`(${code})`)))?.value ?? null;
         this.scheduleRates();
@@ -579,6 +592,17 @@ export class QuickBooking implements OnInit {
     if (total > 0) this.declared.set(String(Math.round(total * 100) / 100));
   }
 
+  /** The 6-digit pincode of a filled address: looked up from its pincode master id, else the
+   *  billing pincode; null when neither gives a valid code. */
+  private pincodeOf(f: ConsigneeFill): Observable<string | null> {
+    const valid = (v: unknown) => (typeof v === 'string' && /^\d{6}$/.test(v) ? v : null);
+    if (!f.pincodeId) return of(valid(f.pincode));
+    return this.masters.get(MASTER_DEFINITIONS['pincodes'], f.pincodeId).pipe(
+      map((rec) => valid(rec['code']) ?? valid(f.pincode)),
+      catchError(() => of(valid(f.pincode)))
+    );
+  }
+
   // ---- consignee -------------------------------------------------------------
   protected onConsigneeInput(e: Event): void { this.consignee.set(this.val(e)); this.consigneeOpen.set(true); }
   protected closeConsignee(): void { setTimeout(() => this.consigneeOpen.set(false), 150); }
@@ -592,17 +616,10 @@ export class QuickBooking implements OnInit {
         this.consignee.set(fill.name);
         if (fill.address) this.address.set(fill.address);
         if (fill.phone) this.phone.set(fill.phone);
-        const setPincode = (code: string | null | undefined) => {
-          if (!code || !/^\d{6}$/.test(code)) { this.notify.error(`No pincode on file for ${fill.name} — type the receiver pincode.`); return; }
+        this.pincodeOf(fill).subscribe((code) => {
+          if (!code) { this.notify.error(`No pincode on file for ${fill.name} — type the receiver pincode.`); return; }
           this.receiverPincode.set(code); this.areaId = null; this.areaMsg.set(null); this.areaTrigger$.next(code);
-        };
-        if (fill.pincodeId) {
-          this.masters.get(MASTER_DEFINITIONS['pincodes'], fill.pincodeId).subscribe({
-            next: (rec) => setPincode(rec.code as string | undefined ?? fill.pincode), error: () => setPincode(fill.pincode)
-          });
-        } else {
-          setPincode(fill.pincode);
-        }
+        });
       },
       error: () => this.notify.error('Could not load that customer.')
     });
@@ -711,7 +728,8 @@ export class QuickBooking implements OnInit {
   }
 
   // ---- book ---------------------------------------------------------------------
-  protected book(): void {
+  /** Books the parcel; prints its copies too when `print` (Book & Print, Enter, Ctrl+Enter). */
+  protected book(print = true): void {
     if (this.submitting()) return;
     if (!this.canBook()) { this.notify.error('You do not have permission to book from this screen.'); return; }
     const missing: string[] = [];
@@ -738,7 +756,7 @@ export class QuickBooking implements OnInit {
       bookingBranchId: this.myBranchId,
       manualShipmentNumber: this.shipmentNo().trim() || null,
       pickupPincode: this.senderPincode(), deliveryPincode: this.receiverPincode(),
-      senderName: this.consignor().trim(), senderAddress: this.consignorAddress || this.consignor().trim(),
+      senderName: this.consignor().trim(), senderAddress: this.consignorAddress().trim() || this.consignor().trim(),
       senderContact: this.consignorMobile || this.phone(),
       receiverName: this.consignee().trim(), receiverAddress: this.address().trim(), receiverContact: this.phone(),
       serviceTypeId: this.serviceId() as string, paymentModeId: this.paymentModeId,
@@ -755,10 +773,12 @@ export class QuickBooking implements OnInit {
       next: (s) => {
         this.submitting.set(false);
         this.notify.success(`Shipment ${s.shipmentNumber} booked — AWB ${s.trackingNumber}.`);
-        this.printData.buildMany([s.id]).subscribe({
-          next: (list) => printShipmentCopies(list),
-          error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared.`)
-        });
+        if (print) {
+          this.printData.buildMany([s.id]).subscribe({
+            next: (list) => printShipmentCopies(list),
+            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared.`)
+          });
+        }
         this.resetParcel();
       },
       error: (err: HttpErrorResponse) => {
@@ -777,7 +797,7 @@ export class QuickBooking implements OnInit {
   /** Clears every field that is not locked, ready for the next parcel. */
   private resetParcel(): void {
     const keep = (k: LockKey) => this.isLocked(k);
-    if (!keep('client')) { this.clientText.set(''); this.clientId.set(''); this.paymentModeId = null; this.consignorMobile = ''; this.consignorAddress = ''; }
+    if (!keep('client')) { this.clientText.set(''); this.clientId.set(''); this.paymentModeId = null; this.consignorMobile = ''; this.consignorAddress.set(''); }
     if (!keep('consignor')) this.consignor.set('');
     if (!keep('senderPincode')) this.senderPincode.set('');
     if (!keep('parcelType')) this.parcelType.set('PARCEL');
