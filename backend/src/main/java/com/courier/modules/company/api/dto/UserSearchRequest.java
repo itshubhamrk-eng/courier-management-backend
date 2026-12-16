@@ -32,7 +32,7 @@ public record UserSearchRequest(
         @Size(max = 100)
         @Schema(description = "Free text over name, email, username, employee code, mobile")
         String search,
-        @Schema(description = "Which of the Users screen's three tabs to scope to; omitted: all")
+        @Schema(description = "Which of the Users screen tabs to scope to (COMPANY, CP, BRANCH, HUB, VENDOR); omitted: all")
         UserPlacement placement
 ) {
         public static UserSearchRequest empty() {

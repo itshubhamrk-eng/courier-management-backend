@@ -20,6 +20,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { UserTable, UserPerms, UserAction } from './components/user-table';
 import { UserFilter } from './components/user-filter';
 import { AssignRoleDialog } from './components/assign-role-dialog';
+import { USER_TABS, UserTabKey } from './user-tabs';
 import { AssignBranchDialog } from './components/assign-branch-dialog';
 import { AssignHubDialog } from './components/assign-hub-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
@@ -58,22 +59,12 @@ const BRANCH_STAFFING = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
       </header>
 
       <div class="tabs" role="tablist">
-        <button type="button" class="tabs__item" [class.tabs__item--active]="tab() === 'company'"
-                role="tab" [attr.aria-selected]="tab() === 'company'" (click)="setTab('company')">
-          Company Users
-        </button>
-        <button type="button" class="tabs__item" [class.tabs__item--active]="tab() === 'cp'"
-                role="tab" [attr.aria-selected]="tab() === 'cp'" (click)="setTab('cp')">
-          CP Users
-        </button>
-        <button type="button" class="tabs__item" [class.tabs__item--active]="tab() === 'branch'"
-                role="tab" [attr.aria-selected]="tab() === 'branch'" (click)="setTab('branch')">
-          Branch Users
-        </button>
-        <button type="button" class="tabs__item" [class.tabs__item--active]="tab() === 'hub'"
-                role="tab" [attr.aria-selected]="tab() === 'hub'" (click)="setTab('hub')">
-          Hub Users
-        </button>
+        @for (t of tabs; track t.key) {
+          <button type="button" class="tabs__item" [class.tabs__item--active]="tab() === t.key"
+                  role="tab" [attr.aria-selected]="tab() === t.key" (click)="setTab(t.key)">
+            {{ t.label }}
+          </button>
+        }
       </div>
 
       <app-user-table [rows]="page().content" [loading]="loading()" [sort]="sort()" [perms]="tablePerms()"
@@ -110,7 +101,8 @@ export class UserList implements OnInit {
   readonly loading = signal(true);
   readonly exporting = signal(false);
   readonly filterOpen = signal(false);
-  readonly tab = signal<'company' | 'cp' | 'branch' | 'hub'>('company');
+  readonly tabs = USER_TABS;
+  readonly tab = signal<UserTabKey>('company');
   readonly page = signal<Page<AppUser>>(emptyPage<AppUser>());
   readonly sort = signal<SortState | null>({ active: 'displayName', direction: 'asc' });
 
@@ -153,11 +145,11 @@ export class UserList implements OnInit {
       status: f.status as unknown as string | undefined, locked: f.locked, branchId: f.branchId, hubId: f.hubId,
       department: f.department, designation: f.designation, roleCode: f.roleCode,
       joinedFrom: f.joinedFrom, joinedTo: f.joinedTo,
-      placement: this.tab().toUpperCase()
+      placement: USER_TABS.find((t) => t.key === this.tab())!.placement
     };
   }
 
-  setTab(tab: 'company' | 'cp' | 'branch' | 'hub'): void {
+  setTab(tab: UserTabKey): void {
     if (this.tab() === tab) return;
     this.tab.set(tab);
     this.query = { ...this.query, page: 0 };

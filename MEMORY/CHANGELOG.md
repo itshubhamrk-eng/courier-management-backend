@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Users screen gets a Vendor Users tab (vendor logins, with Reset password)
+
+- A vendor's own login (created with the vendor, branch type `PICKUP_DELIVERY_PARTNER`) was listed
+  under none of the Users tabs (Company / CP / Branch / Hub), so an admin could not find it or reset
+  its password; the password was only ever shown once, when the vendor was created.
+- Backend: `UserPlacement.VENDOR`; each placement now carries its `BranchType` (`branchType()`),
+  which `UserSpecifications` uses instead of its own switch. `GET /users?placement=VENDOR` lists them.
+- Frontend: `user-tabs.ts` (`USER_TABS`) drives the tab strip; new "Vendor Users" tab sends
+  `placement=VENDOR`. Row actions (Reset password, Edit, Lock…) are the same as on the other tabs.
+- Tests: `UserPlacementTest` (2) and `user-tabs.spec.ts` (2), both seen failing first; company user
+  tests 61, frontend suite 77 files / 496, `ng build` OK. Checked locally: a new vendor's login shows
+  under Vendor Users and its Reset password dialog opens.
+
 ## 2026-12-16 — "Save as PDF" from any shipment print suggests the shipment number as file name
 
 - Shipment prints (consignment copies, AMBOX layout, Performa bill, shipment copies, labels) run in a

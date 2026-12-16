@@ -44,12 +44,7 @@ public final class UserSpecifications {
                 if (safe.placement() == UserPlacement.COMPANY) {
                     predicates.add(cb.isNull(root.get("branchId")));
                 } else {
-                    BranchType type = switch (safe.placement()) {
-                        case CP -> BranchType.CP;
-                        case BRANCH -> BranchType.BRANCH;
-                        case HUB -> BranchType.HUB;
-                        case COMPANY -> throw new IllegalStateException("handled above");
-                    };
+                    BranchType type = safe.placement().branchType();
                     // branchId carries no @ManyToOne, so the branch's type is looked up the
                     // same way roleCode looks up a role assignment: an EXISTS subquery, not
                     // a join — keeps the count query honest and needs no fetch.

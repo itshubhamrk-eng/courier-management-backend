@@ -123,7 +123,7 @@ export interface UserSearchRequest {
   joinedTo?: string;
   search?: string;
   /** Which of the Users screen's tabs to scope to; omit for all. */
-  placement?: 'COMPANY' | 'CP' | 'BRANCH' | 'HUB';
+  placement?: UserPlacement;
 }
 
 /** The /auth/me projection used to hydrate the session. */
@@ -142,3 +142,6 @@ export interface CurrentUser {
   /** Set only while a SUPER_ADMIN is impersonating this company's admin — see AuthService.impersonateCompany. */
   impersonatedBy?: { userId?: string; email: string } | null;
 }
+
+/** Which Users tab a user is listed under (server: UserPlacement). */
+export type UserPlacement = 'COMPANY' | 'CP' | 'BRANCH' | 'HUB' | 'VENDOR';
