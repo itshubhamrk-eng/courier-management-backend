@@ -578,6 +578,49 @@ class ShipmentMovementServiceImplTest {
     }
 
     @Test
+    @DisplayName("a short shipment is reported as an event with its package counts and ticket")
+    void packageInScanPublishesTheShortage() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "numberOfPackages", 3);
+        String awb = shipment.getTrackingNumber();
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, awb)).thenReturn(Optional.of(shipment));
+        when(ticketCategoryService.listCategories()).thenReturn(List.of(
+                com.courier.modules.support.domain.TicketCategory.builder().name("Shipment Issue").active(true).build()));
+        when(ticketService.create(any())).thenReturn(
+                com.courier.modules.support.domain.Ticket.builder().ticketNumber("TKT-000044").build());
+
+        service.inScan(DELIVERY_BRANCH, List.of(awb), "MFT-000002", List.of("AWB-GONE"), null, null,
+                List.of(awb + "-001", awb + "-002"));
+
+        org.mockito.ArgumentCaptor<Object> events = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, org.mockito.Mockito.atLeastOnce()).publishEvent(events.capture());
+        var reported = events.getAllValues().stream()
+                .filter(e -> e instanceof com.courier.modules.shipment.application.event.ShipmentEvent.ShortageReported)
+                .map(e -> (com.courier.modules.shipment.application.event.ShipmentEvent.ShortageReported) e)
+                .findFirst().orElseThrow();
+        assertThat(reported.receivingBranchId()).isEqualTo(DELIVERY_BRANCH);
+        assertThat(reported.manifestNumber()).isEqualTo("MFT-000002");
+        assertThat(reported.ticketNumber()).isEqualTo("TKT-000044");
+        assertThat(reported.entries()).containsExactly(
+                new com.courier.modules.shipment.application.event.ShipmentEvent.ShortEntry("AWB-GONE", null, null),
+                new com.courier.modules.shipment.application.event.ShipmentEvent.ShortEntry(awb, 2, 3));
+    }
+
+    @Test
+    @DisplayName("a received shipment is announced as in-scanned at the receiving branch")
+    void inScanPublishesInScanned() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, shipment.getTrackingNumber()))
+                .thenReturn(Optional.of(shipment));
+
+        service.inScan(DELIVERY_BRANCH, List.of(shipment.getTrackingNumber()), null, List.of(), null, null);
+
+        verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object e) ->
+                e instanceof com.courier.modules.shipment.application.event.ShipmentEvent.InScanned i
+                        && i.branchId().equals(DELIVERY_BRANCH) && i.shipmentId().equals(shipment.getId())));
+    }
+
+    @Test
     @DisplayName("inScan never touches the ticket service when nothing is reported missing")
     void inScanWithoutShortageRaisesNoTicket() {
         Shipment shipment = shipment(ShipmentStatus.DISPATCHED);

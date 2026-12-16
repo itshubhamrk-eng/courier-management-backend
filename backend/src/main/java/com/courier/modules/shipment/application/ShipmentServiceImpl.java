@@ -1870,10 +1870,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         for (String trackingNumber : trackingNumbers) {
             outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
         }
-        String shortageTicketNumber = (missingTrackingNumbers == null || missingTrackingNumbers.isEmpty())
-                ? null
-                : raiseShortageTicket(receivingBranchId, manifestNumber, missingTrackingNumbers);
-        return new BulkMovementResult(outcomes, null, shortageTicketNumber);
+        List<ShipmentEvent.ShortEntry> shorts = (missingTrackingNumbers == null ? List.<String>of() : missingTrackingNumbers)
+                .stream().map(t -> new ShipmentEvent.ShortEntry(t, null, null)).toList();
+        return new BulkMovementResult(outcomes, null, reportShortage(companyId, receivingBranchId, manifestNumber, shorts));
     }
 
     @Override
@@ -1888,7 +1887,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         PackageScanTally tally = PackageScanTally.of(scannedPackages);
         List<MovementOutcome> outcomes = new ArrayList<>();
-        List<String> missing = new ArrayList<>(missingTrackingNumbers == null ? List.of() : missingTrackingNumbers);
+        List<ShipmentEvent.ShortEntry> missing = new ArrayList<>();
+        (missingTrackingNumbers == null ? List.<String>of() : missingTrackingNumbers)
+                .forEach(t -> missing.add(new ShipmentEvent.ShortEntry(t, null, null)));
         for (String trackingNumber : trackingNumbers) {
             Optional<Shipment> found = shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, trackingNumber);
             if (found.isEmpty()) {
@@ -1899,18 +1900,31 @@ public class ShipmentServiceImpl implements ShipmentService {
             if (!tally.isComplete(trackingNumber, packages)) {
                 // Allow and report: a shipment short of packages is not received; it stays
                 // DISPATCHED on the manifest and goes on the shortage ticket with its count.
-                missing.add("%s (%d of %d packages scanned)"
-                        .formatted(trackingNumber, tally.scannedCount(trackingNumber, packages), packages));
+                missing.add(new ShipmentEvent.ShortEntry(trackingNumber, tally.scannedCount(trackingNumber, packages), packages));
                 continue;
             }
             String text = (remarks == null || remarks.isBlank() ? "In scan" : remarks)
                     + " — all %d package(s) scanned".formatted(packages);
             outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, text, photoUrl));
         }
-        String shortageTicketNumber = missing.isEmpty()
-                ? null
-                : raiseShortageTicket(receivingBranchId, manifestNumber, missing);
-        return new BulkMovementResult(outcomes, null, shortageTicketNumber);
+        return new BulkMovementResult(outcomes, null, reportShortage(companyId, receivingBranchId, manifestNumber, missing));
+    }
+
+    /** Raises the shortage ticket and announces the short shipments (the Short Shipment Report records
+     *  them from {@link ShipmentEvent.ShortageReported}). Returns the ticket number, null when none. */
+    private String reportShortage(UUID companyId, UUID receivingBranchId, String manifestNumber,
+                                  List<ShipmentEvent.ShortEntry> shorts) {
+        if (shorts.isEmpty()) {
+            return null;
+        }
+        List<String> lines = shorts.stream()
+                .map(e -> e.packagesTotal() == null ? e.trackingNumber()
+                        : "%s (%d of %d packages scanned)".formatted(e.trackingNumber(), e.packagesScanned(), e.packagesTotal()))
+                .toList();
+        String ticketNumber = raiseShortageTicket(receivingBranchId, manifestNumber, lines);
+        eventPublisher.publishEvent(new ShipmentEvent.ShortageReported(companyId, receivingBranchId, manifestNumber,
+                ticketNumber, List.copyOf(shorts), Instant.now()));
+        return ticketNumber;
     }
 
     /**
@@ -1999,6 +2013,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                     Map.of("shipmentNumber", saved.getShipmentNumber()));
             eventPublisher.publishEvent(new ShipmentEvent.ReceivedAtBranch(saved.getId(), companyId, Instant.now()));
+            eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
 
             // TO_PAY's freight is the branch's liability the instant the shipment is
             // physically here, not deferred to actual delivery like COD (the consignee's
@@ -2041,6 +2056,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         recordAsset(saved.getId(), companyId, ShipmentAssetType.IN_SCAN, "PHOTO", photoUrl);
         auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "crossingHub", true));
+        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
 
         // Booking-branch commission credits on the first in-scan at a hub, not only at the
         // final delivery branch — every payment mode, including TO_PAY/COD (company setting

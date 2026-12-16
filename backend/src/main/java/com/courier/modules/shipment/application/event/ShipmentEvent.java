@@ -224,6 +224,21 @@ public sealed interface ShipmentEvent {
     record OutForDelivery(UUID shipmentId, UUID companyId, Instant occurredAt) implements ShipmentEvent {
     }
 
+    /** One shipment left short at an In Scan: {@code packagesScanned}/{@code packagesTotal} are null when
+     *  the whole shipment was reported missing (shipment-level checklist) rather than counted by package. */
+    record ShortEntry(String trackingNumber, Integer packagesScanned, Integer packagesTotal) {
+    }
+
+    /** An In Scan at {@code receivingBranchId} left these shipments unreceived (they stay DISPATCHED).
+     *  {@code ticketNumber} is the auto-raised shortage ticket, null when none could be raised. */
+    record ShortageReported(UUID companyId, UUID receivingBranchId, String manifestNumber, String ticketNumber,
+                            java.util.List<ShortEntry> entries, Instant occurredAt) implements ShipmentEvent {
+    }
+
+    /** Any successful In Scan of a shipment at {@code branchId} (crossing hub or final branch). */
+    record InScanned(UUID shipmentId, UUID companyId, UUID branchId, Instant occurredAt) implements ShipmentEvent {
+    }
+
     record Delivered(UUID shipmentId, UUID companyId, Instant occurredAt) implements ShipmentEvent {
     }
 

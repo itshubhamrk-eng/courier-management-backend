@@ -542,6 +542,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/cancelled-orders-report').then((m) => m.CancelledOrdersReport)
       },
       {
+        path: 'reports/short-shipments', title: 'Short Shipment Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        loadComponent: () => import('@features/reports/short-shipment-report').then((m) => m.ShortShipmentReport)
+      },
+      {
         path: 'reports/bulk-tracking', title: 'Bulk Shipment Tracking', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/reports/bulk-tracking-report').then((m) => m.BulkTrackingReport)
       },

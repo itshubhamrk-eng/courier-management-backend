@@ -64,6 +64,7 @@ export const API = {
   charges: '/charges',
   chargeSettings: (chargeId: string) => `/charges/${chargeId}/settings`,
   shipments: '/shipments',
+  shortShipmentReport: '/reports/short-shipments',
   /** Public (no-login) Track Shipment — reached from the login screen. Redacted
    *  projection, matched against either tracking or shipment number. */
   publicTrack: (number: string) => `/track/${number}`,

@@ -6,6 +6,29 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Short Shipment Report (V181, V182)
+
+- New Reports > Short Shipments (`/reports/short-shipments`): one row per shipment received short
+  at a manifest In Scan — date, manifest, from branch, receiving branch, AWB, shipment no.,
+  packages scanned / total, ticket, and Pending / Received later (with the time). From/To date,
+  branch (admins only; branch users are pinned to their own branch) and status filters; CSV export.
+- In Scan now publishes `ShipmentEvent.ShortageReported` (missing shipments and package shorts,
+  with the auto-raised ticket number) and `ShipmentEvent.InScanned` on every successful In Scan.
+  `ShipmentShortageRecorder` turns them into `shipment_shortages` rows: one open row per short
+  shipment (refreshed, not duplicated, if it is short again), closed by its next In Scan.
+- `GET /api/v1/reports/short-shipments?from&to&status=ALL|OPEN|RECEIVED&branchId&page&size`
+  (`ShipmentShortageReportService`); branch matches the receiving branch, the manifest's sending
+  branch or the shipment's booking branch; dates are India days on the report time.
+- V181 creates `shipment_shortages` and backfills past shortages from their "Short shipment
+  received" tickets (AWB list and "x of n packages scanned" parsed from the description; a
+  shipment no longer DISPATCHED counts as received). V182 adds the `short-shipment-report` menu
+  row after Cancelled Orders and gives it to every role that holds Cancelled Orders.
+- Tests: `ShipmentShortageRecorderTest`, `ShipmentShortageReportServiceTest`, 2 new In Scan cases
+  in `ShipmentMovementServiceImplTest`, `short-shipment.util.spec.ts` (all seen failing first).
+  Backend suite green; frontend 83 files / 518 tests; `ng build` OK. V1–V181 applied and the app
+  started on a throwaway local MySQL 8.4 (caught and fixed a collation error in the backfill);
+  V182 run twice there (idempotent). Not checked in a browser (no local database with users).
+
 ## 2026-12-16 — Quick Booking: Book / Book & Print, client fills sender pincode + address (frontend only)
 
 - Footer has two buttons: "Book" (books, no print) and "Book & Print" (books and prints the copies,
