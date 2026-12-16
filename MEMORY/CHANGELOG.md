@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Quick Booking: Invoice No, TBB customer as consignee (frontend only)
+
+- `quick-booking.ts`: new optional "Invoice No" field (lockable, max 50) after Declared Value; sent as
+  `invoiceNumber` (the existing optional booking field). Cleared after each parcel unless locked.
+- Consignee Name is now a type-ahead over TBB customers (same list as Credit Client); free text still
+  works. Picking one fills consignee name, address, phone and receiver pincode (then its area and
+  rates as if typed). New `consignee-from-customer.util.ts`: default delivery address (else an active
+  DELIVERY/BOTH address, pincode looked up from its pincode master id), falling back to the billing
+  address and billing pincode. No pincode on file: a message asks for it to be typed.
+- Tests: `consignee-from-customer.util.spec.ts` (2, seen failing first); frontend suite 80 files;
+  `ng build` OK. Not checked in a browser (no local database).
+
 ## 2026-12-16 — Pricing Zone: copy cities from another zone
 
 - Zone screen (`pricing-zone-form.ts`, new `zone-copy.util.ts`): under Districts & Cities, a

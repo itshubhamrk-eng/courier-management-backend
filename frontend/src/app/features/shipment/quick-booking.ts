@@ -13,6 +13,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
+import { consigneeFromCustomer } from './consignee-from-customer.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { SettingsService } from '@features/settings/settings.service';
@@ -27,7 +28,7 @@ import { printShipmentCopies } from './shipment-copy-print.util';
 
 type ParcelType = 'DOCUMENT' | 'PARCEL';
 type LockKey = 'client' | 'consignor' | 'senderPincode' | 'parcelType'
-  | 'pieces' | 'weight' | 'consignee' | 'receiverPincode' | 'address' | 'phone' | 'declared' | 'service';
+  | 'pieces' | 'weight' | 'consignee' | 'receiverPincode' | 'address' | 'phone' | 'declared' | 'invoice' | 'service';
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
 interface ServiceRate { id: string; label: string; net: number | null; error: string | null; }
@@ -146,7 +147,17 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
           <div class="fld">
             <label class="fld__l">Consignee Name <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb aria-label="Consignee Name" [value]="consignee()" (input)="consignee.set(val($event))" />
+              <div class="grow pick">
+                <input class="in" data-qb aria-label="Consignee Name" autocomplete="off" placeholder="Type a name, or pick a TBB customer…"
+                       [value]="consignee()" (input)="onConsigneeInput($event)" (focus)="consigneeOpen.set(true)" (blur)="closeConsignee()" />
+                @if (consigneeOpen() && consigneeMatches().length) {
+                  <ul class="pick__list">
+                    @for (c of consigneeMatches(); track c.value) {
+                      <li (mousedown)="pickConsignee(c.value)">{{ c.label }}</li>
+                    }
+                  </ul>
+                }
+              </div>
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'consignee' }" />
             </div>
           </div>
@@ -181,6 +192,13 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
             <div class="row">
               <input class="in grow" data-qb aria-label="Declared Value (₹)" inputmode="decimal" [value]="declared()" (input)="declared.set(num($event))" />
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'declared' }" />
+            </div>
+          </div>
+          <div class="fld">
+            <label class="fld__l">Invoice No</label>
+            <div class="row">
+              <input class="in grow" data-qb aria-label="Invoice No" placeholder="Optional" maxlength="50" [value]="invoiceNo()" (input)="invoiceNo.set(val($event))" />
+              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'invoice' }" />
             </div>
           </div>
         </div>
@@ -332,6 +350,13 @@ export class QuickBooking implements OnInit {
   protected readonly pieces = signal('1');
   protected readonly weight = signal('');
   protected readonly consignee = signal('');
+  protected readonly consigneeOpen = signal(false);
+  protected readonly invoiceNo = signal('');
+  /** TBB customers matching the typed consignee name; shown only while typing. */
+  protected readonly consigneeMatches = computed(() => {
+    const q = this.consignee().trim().toLowerCase();
+    return q ? this.clientOptions().filter((o) => o.label.toLowerCase().includes(q)).slice(0, 10) : [];
+  });
   protected readonly receiverPincode = signal('');
   protected readonly address = signal('');
   protected readonly phone = signal('');
@@ -514,6 +539,35 @@ export class QuickBooking implements OnInit {
     });
   }
 
+  // ---- consignee -------------------------------------------------------------
+  protected onConsigneeInput(e: Event): void { this.consignee.set(this.val(e)); this.consigneeOpen.set(true); }
+  protected closeConsignee(): void { setTimeout(() => this.consigneeOpen.set(false), 150); }
+
+  /** A TBB customer as consignee: fills name, address, pincode (and its area) and phone. */
+  protected pickConsignee(id: string): void {
+    this.consigneeOpen.set(false);
+    this.customers.get(id).subscribe({
+      next: (c: CustomerResponse) => {
+        const fill = consigneeFromCustomer(c);
+        this.consignee.set(fill.name);
+        if (fill.address) this.address.set(fill.address);
+        if (fill.phone) this.phone.set(fill.phone);
+        const setPincode = (code: string | null | undefined) => {
+          if (!code || !/^\d{6}$/.test(code)) { this.notify.error(`No pincode on file for ${fill.name} — type the receiver pincode.`); return; }
+          this.receiverPincode.set(code); this.areaId = null; this.areaMsg.set(null); this.areaTrigger$.next(code);
+        };
+        if (fill.pincodeId) {
+          this.masters.get(MASTER_DEFINITIONS['pincodes'], fill.pincodeId).subscribe({
+            next: (rec) => setPincode(rec.code as string | undefined ?? fill.pincode), error: () => setPincode(fill.pincode)
+          });
+        } else {
+          setPincode(fill.pincode);
+        }
+      },
+      error: () => this.notify.error('Could not load that customer.')
+    });
+  }
+
   // ---- locks -----------------------------------------------------------------
   protected toggleLock(k: LockKey): void {
     const s = new Set(this.locks());
@@ -610,7 +664,7 @@ export class QuickBooking implements OnInit {
       const fields = Array.from(this.host.nativeElement.querySelectorAll<HTMLInputElement>('[data-qb]'));
       // Fields are in the same order as these keys.
       const order: (LockKey | 'shipmentNo')[] = ['client', 'consignor', 'senderPincode', 'shipmentNo', 'pieces', 'weight', 'consignee',
-        'receiverPincode', 'address', 'phone', 'declared'];
+        'receiverPincode', 'address', 'phone', 'declared', 'invoice'];
       const idx = order.findIndex((k) => k === 'shipmentNo' || !this.isLocked(k));
       (fields[idx < 0 ? 0 : idx] ?? fields[0])?.focus();
     });
@@ -650,6 +704,7 @@ export class QuickBooking implements OnInit {
       declaredValue: declared, invoiceValue: declared, numberOfPackages: pieces,
       items: [{ itemName: isDoc ? 'Document' : 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared }],
       destinationAreaId: this.areaId, businessCustomerId: this.clientId(),
+      invoiceNumber: this.invoiceNo().trim() || null,
       deliveryType: 'DOOR'
     } as CreateShipmentRequest;
 
@@ -692,6 +747,7 @@ export class QuickBooking implements OnInit {
     if (!keep('address')) this.address.set('');
     if (!keep('phone')) this.phone.set('');
     if (!keep('declared')) this.declared.set('');
+    if (!keep('invoice')) this.invoiceNo.set('');
     if (!keep('service')) this.serviceId.set(null);
     this.rates.set([]);
     this.scheduleRates();
