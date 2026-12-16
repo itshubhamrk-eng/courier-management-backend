@@ -54,6 +54,14 @@ export function matchesScan(s: { trackingNumber: string; shipmentNumber: string 
   return c.includes(s.trackingNumber.toLowerCase()) || c.includes(s.shipmentNumber.toLowerCase());
 }
 
+/** Booking date as printed on a label: `2026-10-02` (or an ISO date-time) becomes `02-10-2026`. */
+export function labelDate(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso ?? '—');
+}
+
+/** The label shows the shipment no. as its headline and never prints the AWB as text; the
+ *  barcode still encodes the AWB-based package id, which is what In Scan reads. */
 function label(d: ShipmentLabelData, n: number): string {
   const pkgId = packageId(d.trackingNumber, n);
   const weight = d.weight % 1 === 0 ? d.weight.toFixed(0) : d.weight.toFixed(3);
@@ -66,9 +74,9 @@ function label(d: ShipmentLabelData, n: number): string {
       <div class="svc">${esc(d.serviceTypeLabel)}</div>
     </div>
     <div class="awb">
-      <div class="k">AWB</div>
-      <div class="awb-no">${esc(d.trackingNumber)}</div>
-      <div class="shp-no">Shipment No. <b>${esc(d.shipmentNumber)}</b></div>
+      <div class="k">SHIPMENT NO.</div>
+      <div class="awb-no">${esc(d.shipmentNumber)}</div>
+      <div class="shp-no">Booking Date <b>${esc(labelDate(d.bookingDate))}</b></div>
     </div>
     <div class="codes">
       <div class="bar">${barcodeSvg(pkgId)}</div>
@@ -84,7 +92,7 @@ function label(d: ShipmentLabelData, n: number): string {
     <table>
       <tr><td class="k">To</td><td colspan="3"><b>${esc(d.receiverName)}</b> &nbsp; ${esc(d.receiverContact)}</td></tr>
       <tr><td class="k">Address</td><td colspan="3" class="addr">${esc(d.receiverAddress)}</td></tr>
-      <tr><td class="k">Origin</td><td>${esc(d.bookingBranchLabel)}</td><td class="k">Date</td><td>${esc(d.bookingDate)}</td></tr>
+      <tr><td class="k">Origin</td><td colspan="3">${esc(d.bookingBranchLabel)}</td></tr>
       <tr><td class="k">Weight</td><td>${esc(weight)} kg</td><td class="k">Payment</td><td><b>${esc(d.paymentModeLabel)}</b></td></tr>
       ${d.routing ? `<tr><td class="k">Route</td><td colspan="3">${esc(d.routing)}</td></tr>` : ''}
     </table>
@@ -98,8 +106,8 @@ function mobileLabel(d: ShipmentLabelData, n: number): string {
   return `
   <section class="label m">
     <div class="m-top"><span class="m-brand">${esc(d.companyName)}</span><span class="m-pkg">${n}/${d.numberOfPackages}</span></div>
-    <div class="m-awb">${esc(d.trackingNumber)}</div>
-    <div class="m-shp">Shp ${esc(d.shipmentNumber)}</div>
+    <div class="m-awb">${esc(d.shipmentNumber)}</div>
+    <div class="m-shp">Booked ${esc(labelDate(d.bookingDate))}</div>
     <div class="m-bar">${barcodeSvg(pkgId)}</div>
     <div class="m-dest">${esc(d.destinationLabel)} ${d.destinationPincode ? esc(d.destinationPincode) : ''}</div>
     <div class="m-to"><b>${esc(d.receiverName)}</b> ${esc(d.receiverContact)}</div>
@@ -201,7 +209,7 @@ export function renderLabelsHtml(d: ShipmentLabelData, packages?: number[], auto
     body = '';
     for (let i = 0; i < labels.length; i += 8) body += `<div class="sheet">${labels.slice(i, i + 8).join('')}</div>`;
   }
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.trackingNumber)} labels</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.shipmentNumber)} labels</title>
 <style>
 ${LABEL_CSS}
 ${size === 'a4' ? A4_CSS : size === 'mobile' ? MOBILE_CSS : THERMAL_PAGE_CSS}

@@ -23,6 +23,20 @@ describe('shipment labels', () => {
       expect(renderLabelsHtml(data, undefined, false, size)).toContain('CP-KRD-000020');
     }
   });
+  it('prints the shipment no., never the AWB as text (the barcode still encodes the package id)', () => {
+    for (const size of ['a4', 'thermal', 'mobile'] as const) {
+      const h = renderLabelsHtml(data, undefined, false, size);
+      const text = h.replace(/<svg[\s\S]*?<\/svg>/g, '');
+      expect(text).not.toContain('AWB10001');
+      expect(text).not.toContain('>AWB<');
+      expect(h).toContain('<title>CP-KRD-000020 labels</title>');
+    }
+  });
+  it('shows the booking date on every label size', () => {
+    for (const size of ['a4', 'thermal', 'mobile'] as const) {
+      expect(renderLabelsHtml(data, undefined, false, size)).toContain('02-10-2026');
+    }
+  });
   it('builds and parses package ids', () => {
     expect(packageId('AWB10001', 2)).toBe('AWB10001-002');
     expect(parsePackageId('AWB10001-002')).toEqual({ awb: 'AWB10001', packageNo: 2 });

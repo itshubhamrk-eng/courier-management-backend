@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Package labels: shipment no. instead of AWB, booking date (frontend only)
+
+- Every label size (A4 8-up, thermal 100x150, mobile 2x3in) prints the shipment no. as its
+  headline and no longer prints the AWB as text; the booking date (dd-mm-yyyy) sits beside it
+  ("Booking Date" / "Booked" on mobile). The Date cell in the label table is gone (Origin spans).
+- The barcode still encodes the AWB-based package id (`AWB-001`), so In Scan package scanning is
+  unchanged. The print document title uses the shipment no.
+- New `labelDate()` in `shipment-label-print.util.ts`.
+- Tests: 2 new cases in `shipment-label-print.util.spec.ts` (seen failing first); frontend suite
+  83 files / 520 tests; `ng build` OK. Checked all three sizes in a browser with a static preview.
+
 ## 2026-12-16 — Short Shipment Report (V181, V182)
 
 - New Reports > Short Shipments (`/reports/short-shipments`): one row per shipment received short
