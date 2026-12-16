@@ -18,6 +18,7 @@ import {
 } from '@core/models/shipment.model';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ShipmentService } from './shipment.service';
+import { declaredValueFromItems } from './declared-value.util';
 
 /**
  * Invoice Value to send on save. It mirrors Declared Value, same as Shipment Booking, but
@@ -113,7 +114,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
               <label class="fld"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" readonly title="Sum of every item's Qty below" /></label>
               <label class="fld"><span class="fld__l">Declared Value</span>
-                <input class="fld__i" type="number" [value]="c('declaredValue').value ?? 0" readonly title="Sum of every item's own Value below" /></label>
+                <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('declaredValue')" title="Type it here, or enter a Value per item below and it adds them up" /></label>
               @if (isAdmin) {
                 <label class="fld"><span class="fld__l">Other Charges</span>
                   <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('otherCharges')" /></label>
@@ -353,8 +354,7 @@ export class ShipmentEdit implements OnInit {
    *  the items). Invoice Value is mirrored from it on save (see save()). */
   protected onItems(items: ShipmentItemRequest[]): void {
     this.items.set(items);
-    const total = items.reduce((sum, i) => sum + (i.declaredValue ?? 0), 0);
-    this.c('declaredValue').setValue(total > 0 ? total : null);
+    this.c('declaredValue').setValue(declaredValueFromItems(items, this.c('declaredValue').value));
   }
 
   private load(): void {

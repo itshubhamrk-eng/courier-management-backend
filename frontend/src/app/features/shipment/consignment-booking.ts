@@ -209,7 +209,7 @@ const FOV_LINE = 'FOV';
               <label class="f"><span class="f__l">Chargeable Weight:</span>
                 <input class="f__i" [value]="weight().chargeable | number: '1.3-3'" disabled /></label>
               <label class="f"><span class="f__l">Declared Value:</span>
-                <input class="f__i" type="number" [value]="c('declaredValue').value ?? 0" readonly /></label>
+                <input class="f__i" type="number" min="0" step="0.01" [formControl]="c('declaredValue')" /></label>
             </div>
             <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
             <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />

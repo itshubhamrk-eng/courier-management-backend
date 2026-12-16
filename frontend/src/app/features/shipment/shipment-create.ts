@@ -38,6 +38,7 @@ import { VoiceMicButton } from './components/voice-mic-button';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { PickupService } from '@features/pdp/pickup.service';
+import { declaredValueFromItems } from './declared-value.util';
 import { FreightCalculationService } from './freight-calculation.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
@@ -174,7 +175,7 @@ type FreightOutcome =
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
-                <input class="fld__i" type="number" [value]="c('declaredValue').value ?? 0" readonly title="Sum of every item's own Value above" /></label>
+                <input class="fld__i" type="number" min="0" step="0.01" [formControl]="c('declaredValue')" title="Type it here, or enter a Value per item above and it adds them up" /></label>
             </app-item-entry-grid>
             <div class="spacer"></div>
             <label class="fld"><span class="fld__l">Remarks</span>
@@ -1031,6 +1032,8 @@ export class ShipmentCreate implements OnInit {
     this.c('invoiceValue').valueChanges.subscribe(() => {
       if (this.ewayBillMandatory()) this.ewayBillOpen.set(true);
     });
+    // Invoice Value (E-Way Bill) mirrors Declared Value, typed or summed from the items.
+    this.c('declaredValue').valueChanges.subscribe((v) => this.c('invoiceValue').setValue(v ?? null));
     // Crossing Branch's own picker (branchOptions) excludes the caller's own booking
     // branch — a shipment cannot be booked and crossed through the same branch.
     this.loadBranchContext();
@@ -1381,10 +1384,8 @@ export class ShipmentCreate implements OnInit {
    *  only place either one is ever set. */
   protected onItems(items: ShipmentItemRequest[]): void {
     this.items.set(items);
-    const total = items.reduce((sum, i) => sum + (i.declaredValue ?? 0), 0);
-    const value = total > 0 ? total : null;
+    const value = declaredValueFromItems(items, this.c('declaredValue').value);
     this.c('declaredValue').setValue(value);
-    this.c('invoiceValue').setValue(value);
   }
 
   protected onWeight(weight: { actual: number; volumetric: number; chargeable: number }): void {
@@ -1903,7 +1904,7 @@ export class ShipmentCreate implements OnInit {
       return;
     }
     if (!v.declaredValue || v.declaredValue <= 0) {
-      this.notify.error('Declared Value is required — enter a Value for at least one item.');
+      this.notify.error('Declared Value is required — type it, or enter a Value for at least one item.');
       return;
     }
 
