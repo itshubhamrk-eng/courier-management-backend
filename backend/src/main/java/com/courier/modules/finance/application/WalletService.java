@@ -251,6 +251,14 @@ public interface WalletService {
     List<WalletTransaction> refundBookingDebit(ShipmentReversalCommand command);
 
     /**
+     * Posts the differences a shipment edit makes to its wallet entries, in the edit's own
+     * transaction. A decrease never takes an entry below what was actually posted for it. An
+     * extra booking debit (SBK) the booking branch cannot cover is refused, failing the edit;
+     * every other re-post debit may overdraw, like TO_PAY. Entries are marked {@code [re-post X]}.
+     */
+    List<WalletTransaction> repostShipment(com.courier.modules.finance.application.command.ShipmentRepostCommand command);
+
+    /**
      * Derived view of a wallet, assembled for the summary endpoint.
      *
      * @param branchCode      / {@code branchName} — the labels a statement needs, resolved

@@ -570,11 +570,26 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment shipment = loadOrThrow(id, companyId);
         requireCurrentVersion(shipment, command.expectedVersion());
 
+        requireEditableNow(shipment);
         if (!shipment.isEditable()) {
-            throw new BusinessRuleException("Shipment %s can only be edited while BOOKED."
-                    .formatted(shipment.getShipmentNumber()));
+            // Past BOOKED the shipment is routed on manifests: its route stays as it is, and a
+            // payment mode change is limited to the switches whose money we can re-post.
+            if (!Objects.equals(command.pickupPincode(), shipment.getPickupPincode())
+                    || !Objects.equals(command.deliveryPincode(), shipment.getDeliveryPincode())) {
+                throw new BusinessRuleException(("Shipment %s is %s: its pickup / delivery pincode cannot change "
+                        + "any more, it is already routed on manifests.")
+                        .formatted(shipment.getShipmentNumber(), shipment.getStatus()));
+            }
+            if (!Objects.equals(command.paymentModeId(), shipment.getPaymentModeId())) {
+                requireSwitchable(paymentModeService.getById(shipment.getPaymentModeId()),
+                        paymentModeService.getById(command.paymentModeId()));
+            }
         }
         Map<String, Object> before = snapshot(shipment, companyId);
+        ShipmentCharge chargeBefore = chargeRepository.findByShipmentIdWithinCompany(id, companyId).orElse(null);
+        ShipmentMoneyPlanner.MoneyState moneyBefore = chargeBefore == null ? null
+                : moneyState(shipment, chargeBefore, paymentModeService.getById(shipment.getPaymentModeId()), companyId);
+        BigDecimal[] billedBefore = billed(chargeBefore);
 
         // Charges are an admin-only edit after booking: anyone else's edit keeps every charge
         // input exactly as booked (and the admin's Rate/KG, if any) and only re-derives from
@@ -698,7 +713,17 @@ public class ShipmentServiceImpl implements ShipmentService {
                 rateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 invoiceValue, dodCodCharge, null);
 
-        trailChange(saved, "SHIPMENT_EDITED", "Shipment edited:", before, snapshot(saved, companyId));
+        String moved = null;
+        ShipmentCharge chargeAfter = chargeRepository.findByShipmentIdWithinCompany(saved.getId(), companyId).orElse(null);
+        if (moneyBefore != null && chargeAfter != null) {
+            requireNotInvoiced(saved, companyId, billedBefore, chargeAfter);
+            moved = repostMoney(saved, moneyBefore,
+                    moneyState(saved, chargeAfter, paymentModeService.getById(saved.getPaymentModeId()), companyId),
+                    "Shipment " + saved.getShipmentNumber() + " edited");
+        }
+
+        trailChange(saved, "SHIPMENT_EDITED", moved == null ? "Shipment edited:" : "Shipment edited (wallet " + moved + "):",
+                before, snapshot(saved, companyId));
         log.info("Shipment {} ({}) updated in company {} by {}", saved.getShipmentNumber(),
                 saved.getId(), companyId, currentActor());
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, saved.getId(),
@@ -735,6 +760,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal[] w = planWeight(shipment, actualWeight);
         ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
         Map<String, Object> before = snapshot(shipment, stored);
+        PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
+        ShipmentMoneyPlanner.MoneyState moneyBefore = moneyState(shipment, stored, mode, companyId);
+        BigDecimal[] billedBefore = billed(stored);
 
         BigDecimal previousNet = stored.getNetAmount();
         BigDecimal previousWeight = shipment.getChargeableWeight();
@@ -755,11 +783,14 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         copyChargeValues(recalculated, stored);
         chargeRepository.save(stored);
+        requireNotInvoiced(shipment, companyId, billedBefore, stored);
+        String moved = repostMoney(shipment, moneyBefore, moneyState(shipment, stored, mode, companyId),
+                "Shipment " + shipment.getShipmentNumber() + " weight / Rate per kg changed");
 
         log.info("Shipment {} ({}) weight/rate edited (weight {}, Rate/KG {}) by {}", shipment.getShipmentNumber(), id,
                 w[1], recalculated.getRatePerKgOverride(), currentActor());
-        trailChange(shipment, "SHIPMENT_WEIGHT_RATE_CHANGED", "Weight / Rate per kg changed:", before,
-                snapshot(shipment, stored));
+        trailChange(shipment, "SHIPMENT_WEIGHT_RATE_CHANGED", moved == null ? "Weight / Rate per kg changed:"
+                : "Weight / Rate per kg changed (wallet " + moved + "):", before, snapshot(shipment, stored));
         Map<String, Object> audit = new java.util.HashMap<>();
         audit.put("shipmentNumber", shipment.getShipmentNumber());
         audit.put("ratePerKg", String.valueOf(recalculated.getRatePerKgOverride()));
@@ -854,6 +885,92 @@ public class ShipmentServiceImpl implements ShipmentService {
         return fresh;
     }
 
+    // ------------------------------------------------- edit at any status, money re-posted
+
+    /** BOOKED: anyone allowed to edit. Later: a company admin only. Cancelled: nobody. */
+    private void requireEditableNow(Shipment shipment) {
+        if (shipment.getStatus() == ShipmentStatus.CANCELLED) {
+            throw new BusinessRuleException("Shipment %s is cancelled and cannot be edited."
+                    .formatted(shipment.getShipmentNumber()));
+        }
+        if (!shipment.isEditable() && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
+            throw new BusinessRuleException(("Shipment %s can only be edited while BOOKED; after that only a "
+                    + "company admin can edit it.").formatted(shipment.getShipmentNumber()));
+        }
+    }
+
+    /** {net, GST} of a charge row, for the invoice check; nulls when there is none. */
+    private static BigDecimal[] billed(ShipmentCharge charge) {
+        return charge == null ? new BigDecimal[] {null, null} : new BigDecimal[] {charge.getNetAmount(), charge.getGstAmount()};
+    }
+
+    /** A shipment on a live customer invoice keeps its amount: that invoice copied it. */
+    private void requireNotInvoiced(Shipment shipment, UUID companyId, BigDecimal[] billedBefore, ShipmentCharge after) {
+        boolean amountChanged = !sameAmount(billedBefore[0], after.getNetAmount())
+                || !sameAmount(billedBefore[1], after.getGstAmount());
+        if (amountChanged && shipmentRepository.isOnLiveInvoice(companyId, shipment.getId())) {
+            throw new BusinessRuleException(("Shipment %s is on a customer invoice, so its amount cannot change. "
+                    + "Cancel that invoice first, then edit the shipment.").formatted(shipment.getShipmentNumber()));
+        }
+    }
+
+    private static boolean sameAmount(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
+    }
+
+    private ShipmentMoneyPlanner.MoneyState moneyState(Shipment s, ShipmentCharge c, PaymentMode mode, UUID companyId) {
+        boolean deliveryCredited = s.isCommissionCredited() && s.getDeliveryBranchId() != null;
+        DeliveryCredits credits = deliveryCredited ? deliveryCredits(s, companyId, c) : DeliveryCredits.NONE;
+        BigDecimal bookingCommission = nz(c.getCommissionOnBasicFreight()).add(nz(c.getBranchCommissionOnOtherAmount()));
+        return new ShipmentMoneyPlanner.MoneyState(s.getStatus(),
+                s.getDeliveryBranchId() != null && s.getDeliveryBranchId().equals(s.getCurrentLocationId()),
+                mode.isCollectAtBooking(), isToPay(mode), mode.isCashOnDelivery(), c.getNetAmount(),
+                s.getBookingCommissionCreditedAt() != null, bookingCommission,
+                deliveryCredited, credits.drs(), credits.weight(), credits.oda());
+    }
+
+    /** Posts what an edit changed in the shipment's wallet entries; returns a short summary, or null. */
+    private String repostMoney(Shipment s, ShipmentMoneyPlanner.MoneyState before, ShipmentMoneyPlanner.MoneyState after,
+                               String reason) {
+        List<ShipmentMoneyPlanner.Delta> deltas =
+                ShipmentMoneyPlanner.deltas(before, after, s.getBookingBranchId(), s.getDeliveryBranchId());
+        if (deltas.isEmpty()) {
+            return null;
+        }
+        walletService.repostShipment(new com.courier.modules.finance.application.command.ShipmentRepostCommand(
+                s.getShipmentNumber(), deltas.stream().map(d ->
+                        new com.courier.modules.finance.application.command.ShipmentRepostCommand.Line(
+                                d.category(), d.branchId(), d.amount())).toList(), reason));
+        if (after.bookingCommissionCredited()) {
+            s.setBookingCommissionCreditedAmount(after.bookingCommission());
+        }
+        return deltas.stream().map(d -> d.category() + " " + (d.amount().signum() > 0 ? "+" : "")
+                + d.amount().toPlainString()).collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    private record DeliveryCredits(BigDecimal drs, BigDecimal weight, BigDecimal oda) {
+        static final DeliveryCredits NONE = new DeliveryCredits(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
+    /** The delivery branch's DRS charge, delivery-weight commission and ODA amount for this
+     *  shipment, at the branch's configured rates — the same figures the delivery credits use. */
+    private DeliveryCredits deliveryCredits(Shipment shipment, UUID companyId, ShipmentCharge charge) {
+        int totalQty = itemRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId).stream()
+                .mapToInt(ShipmentItem::getQuantity).sum();
+        com.courier.modules.company.domain.Branch deliveryBranch = branchService.getById(shipment.getDeliveryBranchId());
+        BigDecimal drsCharge = nz(deliveryBranch.getDrsChargePerQty()).multiply(BigDecimal.valueOf(totalQty));
+        BigDecimal actualWeight = shipment.getActualWeight() == null ? BigDecimal.ZERO : shipment.getActualWeight();
+        BigDecimal billableWeight = actualWeight.max(nz(deliveryBranch.getDeliveryCommissionMinWeightKg()));
+        BigDecimal weightCommission = nz(deliveryBranch.getDeliveryCommissionRatePerKg()).multiply(billableWeight);
+        BigDecimal branchOda = nz(deliveryBranch.getOdaChargeAmount());
+        boolean hasOda = charge != null && charge.getOdaCharge() != null && charge.getOdaCharge().signum() > 0;
+        return new DeliveryCredits(drsCharge, weightCommission, hasOda ? branchOda : BigDecimal.ZERO);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     // ------------------------------------------------------- payment mode switch
 
     @Override
@@ -863,11 +980,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(id, companyId);
         requireCurrentVersion(shipment, expectedVersion);
-        if (!shipment.isEditable()) {
-            throw new BusinessRuleException(
-                    "Payment mode can only be changed while shipment %s is BOOKED."
-                            .formatted(shipment.getShipmentNumber()));
-        }
+        requireEditableNow(shipment);
         PaymentMode current = paymentModeService.getById(shipment.getPaymentModeId());
         PaymentMode target = paymentModeService.getById(paymentModeId);
         requireSwitchable(current, target);
@@ -878,21 +991,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 stored.getRatePerKgOverride(), toPayChargeFor(target));
 
         BigDecimal previousNet = stored.getNetAmount();
-        String direction;
-        if (target.isCollectAtBooking()) {
-            // TO_PAY -> PAID: debit now, inside this transaction, so a short balance refuses the
-            // whole switch instead of leaving a PAID shipment undebited.
-            requireSufficientBalance(shipment.getBookingBranchId(), recalculated.getNetAmount());
-            walletService.debitForBooking(new BookingDebitCommand(shipment.getBookingBranchId(),
-                    recalculated.getNetAmount(), shipment.getShipmentNumber(),
-                    "Freight for shipment " + shipment.getShipmentNumber() + " (changed TO_PAY to PAID)"));
-            direction = "debited";
-        } else {
-            // PAID -> TO_PAY: give back exactly what the ledger says was debited.
-            walletService.refundBookingDebit(new ShipmentReversalCommand(shipment.getShipmentNumber(),
-                    "Shipment " + shipment.getShipmentNumber() + " changed PAID to TO_PAY"));
-            direction = "refunded";
-        }
+        ShipmentMoneyPlanner.MoneyState moneyBefore = moneyState(shipment, stored, current, companyId);
+        BigDecimal[] billedBefore = billed(stored);
 
         Map<String, Object> beforePm = snapshot(shipment, stored);
         copyChargeValues(recalculated, stored);
@@ -901,7 +1001,13 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setPaymentModeChangedAt(Instant.now());
         shipment.setPaymentModeChangedBy(SecurityUtils.getCurrentUserId().orElse(null));
         shipment.setPaymentModeId(target.getId());
+        requireNotInvoiced(shipment, companyId, billedBefore, stored);
+        // Both sides move in this transaction: a booking branch that cannot cover a new PAID
+        // debit refuses the whole switch, never leaving a PAID shipment undebited.
+        String moved = repostMoney(shipment, moneyBefore, moneyState(shipment, stored, target, companyId),
+                "Shipment " + shipment.getShipmentNumber() + " changed " + current.getName() + " to " + target.getName());
         Shipment saved = shipmentRepository.save(shipment);
+        String direction = moved == null ? "unchanged" : moved;
 
         trailChange(saved, "SHIPMENT_PAYMENT_MODE_CHANGED", "Payment mode changed (" + current.getName() + " -> "
                 + target.getName() + ", wallet " + direction + "):", beforePm, snapshot(saved, stored));
@@ -926,7 +1032,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal balance = walletService.getForBranch(shipment.getBookingBranchId()).getAvailableBalance();
 
         List<com.courier.modules.shipment.api.dto.PaymentModeChangeResponse.Target> targets = new ArrayList<>();
-        if (shipment.isEditable() && stored != null && (current.isCollectAtBooking() || isToPay(current))) {
+        if (shipment.getStatus() != ShipmentStatus.CANCELLED && stored != null && switchKind(current) != null) {
             for (PaymentMode candidate : paymentModeService.search(com.courier.modules.master.domain.MasterDataCriteria.of(
                     companyId, java.util.Set.of(com.courier.modules.master.domain.MasterStatus.ACTIVE), null),
                     org.springframework.data.domain.Pageable.unpaged()).getContent()) {
@@ -948,7 +1054,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 boolean debit = candidate.isCollectAtBooking();
                 // A debit moves the new net; a credit moves what the ledger holds, which is the
                 // booked net for a normally-debited shipment.
-                BigDecimal walletAmount = debit ? fresh.getNetAmount() : stored.getNetAmount();
+                BigDecimal walletAmount = debit ? fresh.getNetAmount()
+                        : current.isCollectAtBooking() ? stored.getNetAmount() : BigDecimal.ZERO;
                 targets.add(new com.courier.modules.shipment.api.dto.PaymentModeChangeResponse.Target(
                         candidate.getId(), candidate.getName(), debit ? "DEBIT" : "CREDIT",
                         fresh.getNetAmount(), walletAmount, !debit || balance.compareTo(walletAmount) >= 0));
@@ -967,14 +1074,27 @@ public class ShipmentServiceImpl implements ShipmentService {
         return mode.isCollectAtDelivery() && !mode.isCashOnDelivery() && !mode.isRequiresCreditAccount();
     }
 
+    /** PAID, TO_PAY or COD — the modes whose wallet money a switch can re-post; null for TBB. */
+    private static String switchKind(PaymentMode mode) {
+        if (mode.isCollectAtBooking()) {
+            return "PAID";
+        }
+        if (mode.isCashOnDelivery()) {
+            return "COD";
+        }
+        return isToPay(mode) ? "TO_PAY" : null;
+    }
+
     private static boolean isSwitchPair(PaymentMode from, PaymentMode to) {
-        return (from.isCollectAtBooking() && isToPay(to)) || (isToPay(from) && to.isCollectAtBooking());
+        String a = switchKind(from);
+        String b = switchKind(to);
+        return a != null && b != null && !a.equals(b);
     }
 
     private static void requireSwitchable(PaymentMode from, PaymentMode to) {
         if (!isSwitchPair(from, to)) {
             throw new BusinessRuleException(
-                    "Payment mode can only be switched between PAID and TO_PAY (from %s to %s)."
+                    "Payment mode can only be switched between PAID, TO_PAY and COD (from %s to %s)."
                             .formatted(from.getName(), to.getName()));
         }
     }
@@ -2603,42 +2723,26 @@ public class ShipmentServiceImpl implements ShipmentService {
         // shipment has no delivery branch to own either rate or receive either credit, so
         // both are skipped for it entirely, on direct request (not deferred anywhere else).
         if (shipment.getDeliveryBranchId() != null) {
-            int totalQty = itemRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId).stream()
-                    .mapToInt(ShipmentItem::getQuantity).sum();
-            com.courier.modules.company.domain.Branch deliveryBranch = branchService.getById(shipment.getDeliveryBranchId());
             // A Vendor is a delivery branch like any other here: its own DRS charge, delivery
             // commission and ODA amount are credited to its wallet (no separate rate-card accrual).
-            BigDecimal drsCharge = deliveryBranch.getDrsChargePerQty().multiply(BigDecimal.valueOf(totalQty));
-            if (drsCharge.compareTo(BigDecimal.ZERO) > 0) {
+            // DRS = rate x total qty; delivery-weight commission = rate x max(ACTUAL weight, branch
+            // minimum); ODA = the branch's fixed amount when the shipment carries an ODA charge.
+            DeliveryCredits credits = deliveryCredits(shipment, companyId,
+                    chargeRepository.findByShipmentIdWithinCompany(shipment.getId(), companyId).orElse(null));
+            if (credits.drs().compareTo(BigDecimal.ZERO) > 0) {
                 eventPublisher.publishEvent(new ShipmentEvent.DrsChargeApplicable(
                         shipment.getId(), companyId, shipment.getDeliveryBranchId(), shipment.getShipmentNumber(),
-                        drsCharge, Instant.now()));
+                        credits.drs(), Instant.now()));
             }
-
-            // Independent of DRS charge: a per-kg commission on the shipment's own ACTUAL
-            // weight (not the chargeable/volumetric one), with a floor so a very light
-            // shipment still earns the floor's worth: rate x max(actual, minimum weight).
-            BigDecimal actualWeight = shipment.getActualWeight() == null
-                    ? BigDecimal.ZERO : shipment.getActualWeight();
-            BigDecimal billableWeight = actualWeight.max(deliveryBranch.getDeliveryCommissionMinWeightKg());
-            BigDecimal deliveryWeightCommission = deliveryBranch.getDeliveryCommissionRatePerKg()
-                    .multiply(billableWeight);
-            if (deliveryWeightCommission.compareTo(BigDecimal.ZERO) > 0) {
+            if (credits.weight().compareTo(BigDecimal.ZERO) > 0) {
                 eventPublisher.publishEvent(new ShipmentEvent.DeliveryWeightCommissionApplicable(
                         shipment.getId(), companyId, shipment.getDeliveryBranchId(), shipment.getShipmentNumber(),
-                        deliveryWeightCommission, Instant.now()));
+                        credits.weight(), Instant.now()));
             }
-
-            // ODA: when the shipment carries an ODA charge, the delivery branch earns its own
-            // configured fixed ODA amount (Branch.odaChargeAmount), same trigger as the two above.
-            BigDecimal branchOda = deliveryBranch.getOdaChargeAmount() == null
-                    ? BigDecimal.ZERO : deliveryBranch.getOdaChargeAmount();
-            if (branchOda.compareTo(BigDecimal.ZERO) > 0
-                    && chargeRepository.findByShipmentIdWithinCompany(shipment.getId(), companyId)
-                            .map(c -> c.getOdaCharge() != null && c.getOdaCharge().signum() > 0).orElse(false)) {
+            if (credits.oda().compareTo(BigDecimal.ZERO) > 0) {
                 eventPublisher.publishEvent(new ShipmentEvent.OdaChargeApplicable(
                         shipment.getId(), companyId, shipment.getDeliveryBranchId(), shipment.getShipmentNumber(),
-                        branchOda, Instant.now()));
+                        credits.oda(), Instant.now()));
             }
         }
 

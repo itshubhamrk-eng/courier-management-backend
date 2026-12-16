@@ -23,6 +23,7 @@ import com.courier.modules.shipment.application.command.UpdateShipmentCommand;
 import com.courier.modules.company.domain.Branch;
 import com.courier.modules.shipment.application.event.ShipmentEvent;
 import com.courier.modules.shipment.application.storage.FileStoragePort;
+import com.courier.modules.shipment.domain.ShipmentCharge;
 import com.courier.modules.shipment.domain.BranchShipmentSequenceRepository;
 import com.courier.modules.shipment.domain.ReleasedShipmentNumberRepository;
 import com.courier.modules.shipment.domain.CompanyShipmentSequenceRepository;
@@ -886,8 +887,9 @@ class ShipmentServiceImplTest {
     // ------------------------------------------------------------------- update
 
     @Test
-    @DisplayName("a shipment can only be edited while still BOOKED")
+    @DisplayName("after BOOKED only a company admin can edit a shipment")
     void updateRefusedOnceNotBooked() {
+        signedIn(Roles.BRANCH_MANAGER);
         Shipment existing = existingShipment(ShipmentStatus.MANIFEST_CREATED);
         when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
                 .thenReturn(Optional.of(existing));
@@ -971,6 +973,133 @@ class ShipmentServiceImplTest {
         assertThat(updated.getInvoiceValue()).isEqualByComparingTo("30000");
         assertThat(updated.isEwayBillRequired()).isFalse();
         verify(ewayBillService).requireBookingData(new BigDecimal("30000"), null);
+    }
+
+    // ------------------------------------------------- edit at any status, money re-posted
+
+    private static final UUID PAID_MODE = UUID.randomUUID();
+
+    private static UpdateShipmentCommand updateCommand(UUID paymentModeId, String deliveryPincode) {
+        return new UpdateShipmentCommand(
+                0L, PICKUP_PINCODE, deliveryPincode,
+                "Asha Shah", "221B Baker Street, Pune", "9876543210",
+                "Rahul Verma (updated)", "12 MG Road, Mumbai", "9876500000",
+                SERVICE_TYPE, PACKAGE_TYPE, paymentModeId,
+                null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, "updated", null, null, null,
+                List.of(new ShipmentItemCommand("Box", 1, new BigDecimal("5.000"),
+                        null, null, null, null, false, false)),
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null);
+    }
+
+    /** A delivered PAID shipment at its delivery branch whose booking debit was 500.00. */
+    private ShipmentCharge deliveredPaid(Shipment existing) {
+        existing.setPaymentModeId(PAID_MODE);
+        existing.setCurrentLocationId(DELIVERY_BRANCH);
+        when(paymentModeService.getById(PAID_MODE)).thenReturn(paymentMode(true));
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("500.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(stored));
+        return stored;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<com.courier.modules.finance.application.command.ShipmentRepostCommand.Line> repostedLines() {
+        org.mockito.ArgumentCaptor<com.courier.modules.finance.application.command.ShipmentRepostCommand> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.finance.application.command.ShipmentRepostCommand.class);
+        verify(walletService).repostShipment(captor.capture());
+        return captor.getValue().lines();
+    }
+
+    @Test
+    @DisplayName("an admin can edit a delivered shipment; the booking debit moves by the change in net")
+    void adminEditsDeliveredShipmentAndMoneyIsReposted() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        ShipmentCharge stored = deliveredPaid(existing);
+
+        service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE));
+
+        BigDecimal delta = stored.getNetAmount().subtract(new BigDecimal("500.00"));
+        assertThat(delta.signum()).isNotZero();
+        assertThat(repostedLines()).singleElement().satisfies(l -> {
+            assertThat(l.category()).isEqualTo(com.courier.modules.finance.domain.SubTransactionType.SBK);
+            assertThat(l.branchId()).isEqualTo(BOOKING_BRANCH);
+            assertThat(l.delta()).isEqualByComparingTo(delta);
+        });
+    }
+
+    @Test
+    @DisplayName("an admin switching a delivered shipment PAID to TO_PAY refunds the booking and charges TO_PAY")
+    void paidToToPayOnDeliveredShipment() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        ShipmentCharge stored = deliveredPaid(existing);
+
+        service.update(existing.getId(), updateCommand(PAYMENT_MODE, DELIVERY_PINCODE));
+
+        assertThat(repostedLines()).extracting(l -> l.category(), l -> l.delta().stripTrailingZeros().toPlainString())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(com.courier.modules.finance.domain.SubTransactionType.SBK, "-500"),
+                        org.assertj.core.groups.Tuple.tuple(com.courier.modules.finance.domain.SubTransactionType.TPY,
+                                stored.getNetAmount().stripTrailingZeros().toPlainString()));
+    }
+
+    @Test
+    @DisplayName("a cancelled shipment cannot be edited, even by an admin")
+    void cancelledShipmentLocked() {
+        Shipment existing = existingShipment(ShipmentStatus.CANCELLED);
+        deliveredPaid(existing);
+
+        assertThatThrownBy(() -> service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE)))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("cancelled");
+        verify(walletService, never()).repostShipment(any());
+    }
+
+    @Test
+    @DisplayName("after BOOKED the route (pincodes) cannot change — it is already on manifests")
+    void routeLockedAfterBooked() {
+        Shipment existing = existingShipment(ShipmentStatus.DISPATCHED);
+        deliveredPaid(existing);
+
+        assertThatThrownBy(() -> service.update(existing.getId(), updateCommand(PAID_MODE, "560001")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("pincode");
+    }
+
+    @Test
+    @DisplayName("an edit that changes the amount of a shipment on a live customer invoice is refused")
+    void invoicedShipmentAmountLocked() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        when(shipmentRepository.isOnLiveInvoice(COMPANY, existing.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE)))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("invoice");
+        verify(walletService, never()).repostShipment(any());
+    }
+
+    @Test
+    @DisplayName("the admin payment-mode switch works after delivery and re-posts both sides")
+    void changePaymentModeAfterDelivery() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        ShipmentCharge stored = deliveredPaid(existing);
+        existing.setVersion(0L);
+        PaymentMode paid = paymentMode(true);
+        paid.setName("Paid");
+        PaymentMode toPay = paymentMode(false);
+        toPay.setName("To Pay");
+        toPay.setId(PAYMENT_MODE);
+        paid.setId(PAID_MODE);
+        when(paymentModeService.getById(PAID_MODE)).thenReturn(paid);
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(toPay);
+
+        service.changePaymentMode(existing.getId(), 0L, PAYMENT_MODE);
+
+        assertThat(repostedLines()).extracting(l -> l.category())
+                .containsExactlyInAnyOrder(com.courier.modules.finance.domain.SubTransactionType.SBK,
+                        com.courier.modules.finance.domain.SubTransactionType.TPY);
+        assertThat(existing.getPaymentModeId()).isEqualTo(PAYMENT_MODE);
+        verify(walletService, never()).refundBookingDebit(any());
     }
 
     /** BOOKED, invoice = declared = 60000, E-Way Bill required — NAGPUR_MAIN-000006's shape. */

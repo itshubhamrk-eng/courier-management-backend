@@ -39,6 +39,7 @@ import { FollowUp } from '@core/models/follow-up.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { canEditShipment } from './shipment-edit-rules.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
 interface MovementDoc {
@@ -108,7 +109,7 @@ const TIMELINE_ICONS: Record<string, string> = {
           @if (charge(); as c) {
             <app-button variant="stroked" icon="print" (pressed)="printCopy(c)">Shipment Copy</app-button>
           }
-          @if (can().update && shipment()!.status === 'BOOKED') {
+          @if (can().update && canEdit(shipment()!.status)) {
             <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button>
           }
           @if (can().cancel && cancellable()) {
@@ -167,7 +168,7 @@ const TIMELINE_ICONS: Record<string, string> = {
                       <app-button variant="stroked" icon="swap_horiz" [loading]="paymentModeSaving()"
                                   (pressed)="changePaymentMode(pm, t)">Change to {{ t.name }}</app-button>
                     }
-                    <span class="rate-edit__h">Pending shipments only. Switching moves the booking wallet.</span>
+                    <span class="rate-edit__h">Any status except cancelled. Switching re-posts the wallet money (booking debit, TO_PAY, COD) to match.</span>
                   </div>
                 }
               }
@@ -604,6 +605,9 @@ export class ShipmentView implements OnInit {
 
   readonly isCompanyLevel = computed(() => this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]));
 
+  /** Edit button: BOOKED for anyone with edit rights, later statuses for a company admin. */
+  protected canEdit(status: string): boolean { return canEditShipment(status, this.isCompanyLevel()); }
+
   /** Admin-side PAID / TO_PAY switch state (null for branch users — the backend refuses them). */
   readonly paymentMode = signal<PaymentModeChange | null>(null);
   readonly paymentModeSaving = signal(false);
@@ -622,9 +626,11 @@ export class ShipmentView implements OnInit {
       this.notify.error(`Insufficient wallet balance: available ${money(pm.walletBalance)}, required ${money(target.walletAmount)}.`);
       return;
     }
-    const message = target.direction === 'DEBIT'
-      ? `${money(target.walletAmount)} will be debited from the booking branch wallet (available ${money(pm.walletBalance)}). Change ${pm.currentModeName} → ${target.name}?`
-      : `${money(target.walletAmount)} will be credited back to the booking branch wallet. Change ${pm.currentModeName} → ${target.name}?`;
+    const base = target.direction === 'DEBIT'
+      ? `${money(target.walletAmount)} will be debited from the booking branch wallet (available ${money(pm.walletBalance)}).`
+      : target.walletAmount > 0 ? `${money(target.walletAmount)} will be credited back to the booking branch wallet.` : '';
+    const message = `${base} Any TO_PAY / COD amount already due at the delivery branch is adjusted too. `
+      + `Change ${pm.currentModeName} → ${target.name}?`;
     this.confirmDialog.confirm({
       title: `Change to ${target.name}`, message, confirmLabel: `Change to ${target.name}`
     }).subscribe((ok) => {

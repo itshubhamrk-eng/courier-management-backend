@@ -940,8 +940,11 @@ public class WalletServiceImpl implements WalletService {
             }
             // A reversal never itself gets reversed — SRF/ADJ entries this same method wrote
             // (or a manual adjustment) are not something a cancellation should undo again.
-            if (original.getSubTransactionType() == SubTransactionType.SRF
-                    || original.getSubTransactionType() == SubTransactionType.ADJ) {
+            // A shipment-edit re-post ("[re-post X]") is shipment money like the original
+            // entries, so it is reversed too — otherwise an edited shipment would not net to zero.
+            if ((original.getSubTransactionType() == SubTransactionType.SRF
+                    || original.getSubTransactionType() == SubTransactionType.ADJ)
+                    && repostCategory(original) == null) {
                 continue;
             }
 
@@ -984,7 +987,8 @@ public class WalletServiceImpl implements WalletService {
                 .filter(t -> t.getSubTransactionType() == SubTransactionType.SBK).toList();
         java.util.Set<UUID> matched = new java.util.HashSet<>();
         for (WalletTransaction t : ledger) {
-            if (t.getSubTransactionType() != SubTransactionType.SRF) {
+            // A re-post refund answers an edit, not a whole booking debit.
+            if (t.getSubTransactionType() != SubTransactionType.SRF || repostCategory(t) != null) {
                 continue;
             }
             debits.stream()
@@ -992,6 +996,134 @@ public class WalletServiceImpl implements WalletService {
                     .findFirst().ifPresent(d -> matched.add(d.getId()));
         }
         return matched;
+    }
+
+    // ------------------------------------------------------------ shipment edit re-post
+
+    /** Entry kinds a shipment carries in a wallet, and which of them are debits to the branch. */
+    private static final java.util.Set<SubTransactionType> SHIPMENT_CATEGORIES = java.util.EnumSet.of(
+            SubTransactionType.SBK, SubTransactionType.TPY, SubTransactionType.COD, SubTransactionType.COM,
+            SubTransactionType.DRS, SubTransactionType.DWC, SubTransactionType.ODA);
+    private static final java.util.Set<SubTransactionType> DEBIT_CATEGORIES = java.util.EnumSet.of(
+            SubTransactionType.SBK, SubTransactionType.TPY, SubTransactionType.COD);
+    private static final java.util.regex.Pattern REPOST_MARK = java.util.regex.Pattern.compile("\\[re-post ([A-Z]{3})]");
+    private static final java.util.regex.Pattern REVERSING = java.util.regex.Pattern.compile("reversing (\\S+)");
+
+    @Override
+    @Transactional
+    @PreAuthorize(AUTHENTICATED)
+    public List<WalletTransaction> repostShipment(com.courier.modules.finance.application.command.ShipmentRepostCommand command) {
+        UUID companyId = requireCompany();
+        List<WalletTransaction> ledger = transactionRepository.findSettledByReferenceWithinCompany(
+                ReferenceType.SHIPMENT, command.shipmentNumber(), companyId);
+        java.util.Map<String, WalletTransaction> byNo = new java.util.HashMap<>();
+        ledger.forEach(t -> byNo.put(t.getTransactionNo(), t));
+
+        java.util.Map<SubTransactionType, BigDecimal> posted = new java.util.EnumMap<>(SubTransactionType.class);
+        java.util.Map<SubTransactionType, UUID> postedWallet = new java.util.EnumMap<>(SubTransactionType.class);
+        for (WalletTransaction t : ledger) {
+            SubTransactionType category = categoryOf(t, byNo, 0);
+            if (category == null) {
+                continue;
+            }
+            boolean addsToCategory = DEBIT_CATEGORIES.contains(category) == t.isDebit();
+            posted.merge(category, addsToCategory ? t.getAmount() : t.getAmount().negate(), BigDecimal::add);
+            postedWallet.putIfAbsent(category, t.getWalletId());
+        }
+
+        record Move(SubTransactionType category, UUID branchId, BigDecimal change) {
+        }
+        List<Move> moves = new java.util.ArrayList<>();
+        for (var line : command.lines()) {
+            if (line.delta() == null || line.delta().signum() == 0) {
+                continue;
+            }
+            BigDecimal already = posted.getOrDefault(line.category(), BigDecimal.ZERO);
+            // Never take an entry below what was actually posted: an edit refunds at most that.
+            BigDecimal target = already.add(line.delta()).max(BigDecimal.ZERO);
+            BigDecimal change = target.subtract(already);
+            if (change.signum() == 0) {
+                continue;
+            }
+            UUID walletId = postedWallet.get(line.category());
+            UUID branchId = walletId != null
+                    ? walletRepository.findByIdWithinCompany(walletId, companyId).map(Wallet::getBranchId).orElse(line.branchId())
+                    : line.branchId();
+            if (branchId == null) {
+                log.warn("Shipment {} edit moves {} {} but there is no branch wallet to post it to; reconcile manually",
+                        command.shipmentNumber(), line.category(), change.toPlainString());
+                continue;
+            }
+            moves.add(new Move(line.category(), branchId, change));
+        }
+        moves.sort(java.util.Comparator.comparing(Move::branchId));
+
+        List<WalletTransaction> entries = new java.util.ArrayList<>();
+        for (Move move : moves) {
+            boolean increase = move.change().signum() > 0;
+            boolean debitCategory = DEBIT_CATEGORIES.contains(move.category());
+            TransactionType type = debitCategory == increase ? TransactionType.DR : TransactionType.CR;
+            SubTransactionType reason = increase ? move.category() : switch (move.category()) {
+                case SBK -> SubTransactionType.SRF;
+                case COD, COM -> move.category();
+                default -> SubTransactionType.ADJ;
+            };
+            BigDecimal amount = move.change().abs();
+            Wallet wallet = lockOrThrow(move.branchId(), companyId);
+            requireOperational(wallet);
+            // Only a bigger booking debit must be covered up front, like a booking; every other
+            // correction is the branch's liability and may overdraw, like TO_PAY.
+            boolean allowOverdraft = !(move.category() == SubTransactionType.SBK && increase);
+            WalletTransaction entry = post(wallet, companyId, type, reason, amount, ReferenceType.SHIPMENT,
+                    command.shipmentNumber(), command.remarks() + " [re-post " + move.category() + "]",
+                    null, null, allowOverdraft);
+            log.info("Wallet {} {} {} {} for edit of shipment {} ({} {}) by {}", wallet.getWalletNumber(),
+                    type.isCredit() ? "credited" : "debited", wallet.getCurrency(), amount.toPlainString(),
+                    command.shipmentNumber(), move.category(), move.change().toPlainString(), currentActor());
+            auditService.record(type.isCredit() ? AuditAction.WALLET_CREDITED : AuditAction.WALLET_DEBITED,
+                    ENTITY, wallet.getId(), ledgerDetails(wallet, entry));
+            eventPublisher.publishEvent(type.isCredit()
+                    ? new WalletEvent.WalletCredited(wallet.getId(), companyId, wallet.getBranchId(),
+                            entry.getId(), reason, amount, entry.getBalanceAfter(), Instant.now())
+                    : new WalletEvent.WalletDebited(wallet.getId(), companyId, wallet.getBranchId(),
+                            entry.getId(), reason, amount, entry.getBalanceAfter(), Instant.now()));
+            entries.add(entry);
+        }
+        return entries;
+    }
+
+    /** The shipment entry kind {@code t} belongs to: its own type, its re-post mark, or the kind
+     *  of the entry it reverses. Null for anything else (a manual adjustment, a recharge). */
+    private static SubTransactionType categoryOf(WalletTransaction t, java.util.Map<String, WalletTransaction> byNo, int depth) {
+        SubTransactionType marked = repostCategory(t);
+        if (marked != null) {
+            return marked;
+        }
+        if (SHIPMENT_CATEGORIES.contains(t.getSubTransactionType())) {
+            return t.getSubTransactionType();
+        }
+        if (t.getRemarks() != null && depth < 5) {
+            java.util.regex.Matcher m = REVERSING.matcher(t.getRemarks());
+            if (m.find() && byNo.containsKey(m.group(1))) {
+                return categoryOf(byNo.get(m.group(1)), byNo, depth + 1);
+            }
+        }
+        return null;
+    }
+
+    private static SubTransactionType repostCategory(WalletTransaction t) {
+        if (t.getRemarks() == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = REPOST_MARK.matcher(t.getRemarks());
+        if (!m.find()) {
+            return null;
+        }
+        try {
+            return SubTransactionType.valueOf(m.group(1));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private WalletTransaction postReversal(WalletTransaction original, UUID companyId, String remarks) {
@@ -1039,6 +1171,15 @@ public class WalletServiceImpl implements WalletService {
                                    BigDecimal amount,
                                    ReferenceType referenceType, String referenceId, String remarks,
                                    String gateway, String paymentReference) {
+        return post(wallet, companyId, type, reason, amount, referenceType, referenceId, remarks, gateway,
+                paymentReference, reason == SubTransactionType.TPY);
+    }
+
+    private WalletTransaction post(Wallet wallet, UUID companyId,
+                                   TransactionType type, SubTransactionType reason,
+                                   BigDecimal amount,
+                                   ReferenceType referenceType, String referenceId, String remarks,
+                                   String gateway, String paymentReference, boolean allowOverdraft) {
 
         BigDecimal before = Wallet.normalise(wallet.getAvailableBalance());
         // TPY (TO_PAY received at branch) is a liability the branch owes the company the
@@ -1046,7 +1187,7 @@ public class WalletServiceImpl implements WalletService {
         // see Wallet.applyDebitAllowingOverdraft's own doc. Every other debit type still
         // enforces no-overdraft.
         BigDecimal after = type.isCredit() ? wallet.applyCredit(amount)
-                : reason == SubTransactionType.TPY ? wallet.applyDebitAllowingOverdraft(amount)
+                : allowOverdraft ? wallet.applyDebitAllowingOverdraft(amount)
                 : wallet.applyDebit(amount);
 
         WalletTransaction entry = WalletTransaction.builder()

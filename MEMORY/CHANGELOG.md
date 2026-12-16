@@ -6,6 +6,35 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Edit a shipment at any status; payment mode too; wallet money re-posted
+
+- A company admin can now edit a shipment at any status except CANCELLED (BOOKED edits are
+  unchanged for everyone with edit rights). Past BOOKED the pickup / delivery pincodes are fixed
+  (the shipment is routed on manifests) and a payment mode change must be PAID / TO_PAY / COD.
+- The admin payment-mode switch (Track page) works at any status except CANCELLED and now covers
+  PAID, TO_PAY and COD in any direction (TBB stays out: it bills a customer account).
+- Every edit, payment-mode switch and admin weight / Rate-per-kg change re-posts the money:
+  `ShipmentMoneyPlanner` works out each wallet entry (booking debit SBK, TO_PAY TPY, COD, booking
+  commission COM, DRS / DWC / ODA delivery credits) before and after under the normal posting
+  rules (only entries already due), and `WalletService.repostShipment` posts just the
+  differences in the same transaction, marked `[re-post X]`. A decrease never goes below what was
+  actually posted; a bigger booking debit the booking branch cannot cover refuses the edit; other
+  corrections may overdraw like TO_PAY. Before this, BOOKED edits and Rate/KG changes moved no
+  money at all.
+- A shipment on a live (not cancelled) customer invoice cannot change amount: cancel the
+  invoice first. Every edit's trail line shows the wallet moves.
+- Cancelling now also reverses re-post entries, and a re-post refund is never mistaken for a
+  booking-debit refund, so an edited shipment still nets to zero when cancelled.
+- Delivery credits (DRS / DWC / ODA) use one shared formula helper for both the normal credit and
+  the re-post.
+- Web: Edit button and list action show for a company admin at any status but CANCELLED
+  (`shipment-edit-rules.util.ts`); the edit page locks the pincodes past BOOKED; the payment-mode
+  card and its confirm text describe the re-post.
+- Tests: `ShipmentMoneyPlannerTest` (6), 7 re-post / cancel cases in `WalletServiceImplTest`,
+  6 cases in `ShipmentServiceImplTest` (all seen failing first), `shipment-edit-rules.util.spec.ts`.
+  Backend suite green; frontend 84 files / 523 tests; `ng build` OK. Not checked in a browser
+  (no local database).
+
 ## 2026-12-16 — Package labels: shipment no. instead of AWB, booking date (frontend only)
 
 - Every label size (A4 8-up, thermal 100x150, mobile 2x3in) prints the shipment no. as its

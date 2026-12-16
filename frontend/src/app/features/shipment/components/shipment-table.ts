@@ -8,8 +8,9 @@ import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from './shipment-status-badge';
 import { Shipment, CANCELLABLE_STATUSES } from '@core/models/shipment.model';
+import { canEditShipment } from '../shipment-edit-rules.util';
 
-export interface ShipmentPerms { update: boolean; cancel: boolean; }
+export interface ShipmentPerms { update: boolean; cancel: boolean; /** Company admin: may edit past BOOKED. */ editAnyStatus?: boolean; }
 export type ShipmentAction = 'view' | 'edit' | 'cancel';
 
 /** Shipment list table. Columns follow the backend list projection (ShipmentSummaryResponse). */
@@ -133,7 +134,7 @@ export class ShipmentTable {
   toggleAll(selected: boolean): void { this.selectionChange.emit({ ids: this.rows().map((r) => r.id), selected }); }
 
   act(type: ShipmentAction, shipment: Shipment): void { this.action.emit({ type, shipment }); }
-  isEditable(s: Shipment): boolean { return s.status === 'BOOKED'; }
+  isEditable(s: Shipment): boolean { return canEditShipment(s.status, !!this.perms().editAnyStatus); }
   isCancellable(s: Shipment): boolean { return CANCELLABLE_STATUSES.includes(s.status); }
   branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
   isTbb(id: string): boolean { return isTbbLabel(this.paymentModeLabel(id)); }

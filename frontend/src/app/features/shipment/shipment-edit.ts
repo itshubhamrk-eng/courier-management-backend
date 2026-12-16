@@ -1,5 +1,5 @@
 import { MobileInputDirective } from '@shared/directives/mobile-input.directive';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@core/auth/auth.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -19,6 +19,7 @@ import {
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ShipmentService } from './shipment.service';
 import { declaredValueFromItems } from './declared-value.util';
+import { routeLocked } from './shipment-edit-rules.util';
 
 /**
  * Invoice Value to send on save. It mirrors Declared Value, same as Shipment Booking, but
@@ -44,8 +45,9 @@ export function editedPackageCount(items: readonly { quantity?: number | null }[
 const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
 /**
- * Edit Shipment — full replacement, only while the shipment is still `BOOKED` (the
- * backend refuses otherwise). Booking Branch is immutable once booked, shown read-only;
+ * Edit Shipment — full replacement. Anyone with edit rights while `BOOKED`; after that a company
+ * admin only, with the pincodes fixed and the wallet money re-posted to match (the backend
+ * enforces all of it). Booking Branch is immutable once booked, shown read-only;
  * everything else UpdateShipmentRequest carries is editable, including the plain-text
  * Consignor/Consignee fields (no Customer module lookup). Saving re-prices the booking
  * server-side — this page does not run its own preview, unlike Create's wizard.
@@ -58,7 +60,8 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Edit Shipment</h1><p class="text-caption">Only while the shipment is still BOOKED.</p></div>
+        <div><h1 class="text-h1">Edit Shipment</h1>
+          <p class="text-caption">@if (locked()) {This shipment is {{ shipment()!.status }}: its pincodes are fixed. Saving re-prices it and re-posts the wallet money (booking debit, TO_PAY, COD, commissions) to match.} @else {Saving re-prices the booking.}</p></div>
       </header>
 
       @if (loading()) {
@@ -71,9 +74,9 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
             <div class="grid2">
               <div class="stat"><span class="stat__l">Booking Branch</span><span class="stat__v">{{ branchLabel(shipment()!.bookingBranchId) }}</span><span class="stat__h">Immutable once booked</span></div>
               <label class="fld"><span class="fld__l">From Pincode</span>
-                <input class="fld__i" [formControl]="c('pickupPincode')" placeholder="e.g. 411001" maxlength="10" /></label>
+                <input class="fld__i" [formControl]="c('pickupPincode')" [readonly]="locked()" placeholder="e.g. 411001" maxlength="10" /></label>
               <label class="fld"><span class="fld__l">To Pincode</span>
-                <input class="fld__i" [formControl]="c('deliveryPincode')" placeholder="e.g. 400008" maxlength="10" /></label>
+                <input class="fld__i" [formControl]="c('deliveryPincode')" [readonly]="locked()" placeholder="e.g. 400008" maxlength="10" /></label>
             </div>
           </app-card>
 
@@ -233,6 +236,8 @@ export class ShipmentEdit implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly shipment = signal<ShipmentResponse | null>(null);
+  /** Past BOOKED: route fixed (it is already on manifests). */
+  protected readonly locked = computed(() => routeLocked(this.shipment()?.status));
 
   readonly branchOptions = signal<SelectOption[]>([]);
   readonly serviceTypeOptions = signal<SelectOption[]>([]);

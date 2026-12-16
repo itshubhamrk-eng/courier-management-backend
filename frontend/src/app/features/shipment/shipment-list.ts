@@ -120,7 +120,8 @@ export class ShipmentList implements OnInit {
     cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] }),
     download: this.perms.can('shipment-search', 'DOWNLOAD')
   }));
-  readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel }));
+  readonly tablePerms = computed<ShipmentPerms>(() => ({ update: this.can().update, cancel: this.can().cancel,
+    editAnyStatus: this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]) }));
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Shipments' }]);

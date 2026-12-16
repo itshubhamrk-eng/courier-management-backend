@@ -37,6 +37,11 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
     @Query("select s from Shipment s where s.id = :id and s.companyId = :companyId")
     Optional<Shipment> findByIdWithinCompany(@Param("id") UUID id, @Param("companyId") UUID companyId);
 
+    /** True while the shipment is a line on a customer invoice that has not been cancelled
+     *  (cancelling an invoice soft-deletes its lines). Its amount is then frozen on that invoice. */
+    @Query("select count(l) > 0 from CustomerInvoiceLine l where l.companyId = :companyId and l.shipmentId = :shipmentId")
+    boolean isOnLiveInvoice(@Param("companyId") UUID companyId, @Param("shipmentId") UUID shipmentId);
+
     Optional<Shipment> findByCompanyIdAndTrackingNumber(UUID companyId, String trackingNumber);
 
     /** Bulk existence check for the legacy consignment import. */

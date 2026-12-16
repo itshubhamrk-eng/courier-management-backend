@@ -4,6 +4,7 @@ import com.courier.modules.finance.application.command.CodDeliveryDebitCommand;
 import com.courier.modules.finance.application.command.CreditCommand;
 import com.courier.modules.finance.application.command.DebitCommand;
 import com.courier.modules.finance.application.command.RechargeCommand;
+import com.courier.modules.finance.application.command.ShipmentRepostCommand;
 import com.courier.modules.finance.application.command.ShipmentReversalCommand;
 import com.courier.modules.finance.application.payment.PaymentGatewayPort;
 import com.courier.modules.finance.domain.BranchDirectoryPort;
@@ -827,5 +828,117 @@ class WalletServiceImplTest {
         assertThat(reversals.get(0).getSubTransactionType()).isEqualTo(SubTransactionType.SRF);
         assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("1200.00");
         assertThat(inactiveWallet.getAvailableBalance()).isEqualByComparingTo("500.00");
+    }
+
+    // ------------------------------------------------------------ shipment edit re-post
+
+    private WalletTransaction entry(String no, TransactionType type, SubTransactionType reason, String amount,
+                                    String remarks) {
+        return WalletTransaction.builder().transactionNo(no).walletId(wallet.getId()).transactionType(type)
+                .subTransactionType(reason).amount(new BigDecimal(amount)).balanceBefore(BigDecimal.ZERO)
+                .balanceAfter(BigDecimal.ZERO).referenceType(ReferenceType.SHIPMENT).referenceId("SHP-9")
+                .remarks(remarks).build();
+    }
+
+    private void ledger(WalletTransaction... entries) {
+        when(transactionRepository.findSettledByReferenceWithinCompany(ReferenceType.SHIPMENT, "SHP-9", TENANT))
+                .thenReturn(List.of(entries));
+        when(walletRepository.findByIdWithinCompany(wallet.getId(), TENANT)).thenReturn(Optional.of(wallet));
+    }
+
+    private List<WalletTransaction> repost(SubTransactionType category, UUID branch, String delta) {
+        return service.repostShipment(new ShipmentRepostCommand("SHP-9",
+                List.of(new ShipmentRepostCommand.Line(category, branch, new BigDecimal(delta))), "Shipment SHP-9 edited"));
+    }
+
+    @Test
+    @DisplayName("re-post: a smaller PAID amount refunds the difference as SRF, marked as a re-post")
+    void repostRefundsBookingDifference() {
+        ledger(entry("T1", TransactionType.DR, SubTransactionType.SBK, "500.00", "Freight"));
+
+        List<WalletTransaction> posted = repost(SubTransactionType.SBK, BRANCH, "-50");
+
+        assertThat(posted).hasSize(1);
+        assertThat(posted.get(0).getTransactionType()).isEqualTo(TransactionType.CR);
+        assertThat(posted.get(0).getSubTransactionType()).isEqualTo(SubTransactionType.SRF);
+        assertThat(posted.get(0).getAmount()).isEqualByComparingTo("50.00");
+        assertThat(posted.get(0).getRemarks()).contains("[re-post SBK]");
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("1050.00");
+    }
+
+    @Test
+    @DisplayName("re-post never refunds more than was actually posted")
+    void repostClampsAtWhatWasPosted() {
+        ledger();
+        assertThat(repost(SubTransactionType.SBK, BRANCH, "-500")).isEmpty();
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("re-post counts earlier reversals: a refunded booking debit is debited again in full")
+    void repostSeesReversals() {
+        ledger(entry("T1", TransactionType.DR, SubTransactionType.SBK, "500.00", "Freight"),
+                entry("T2", TransactionType.CR, SubTransactionType.SRF, "500.00", "PAID to TO_PAY — reversing T1"));
+
+        List<WalletTransaction> posted = repost(SubTransactionType.SBK, BRANCH, "450");
+
+        assertThat(posted).singleElement().satisfies(t -> {
+            assertThat(t.getSubTransactionType()).isEqualTo(SubTransactionType.SBK);
+            assertThat(t.getTransactionType()).isEqualTo(TransactionType.DR);
+            assertThat(t.getAmount()).isEqualByComparingTo("450.00");
+        });
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("550.00");
+    }
+
+    @Test
+    @DisplayName("re-post: an extra booking debit the wallet cannot cover is refused")
+    void repostRefusesShortBookingDebit() {
+        ledger(entry("T1", TransactionType.DR, SubTransactionType.SBK, "500.00", "Freight"));
+
+        assertThatThrownBy(() -> repost(SubTransactionType.SBK, BRANCH, "1500"))
+                .isInstanceOf(RuntimeException.class);
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("re-post goes to the wallet the entry was first posted on, and TO_PAY may overdraw")
+    void repostUsesPostedWalletAndToPayOverdraws() {
+        ledger(entry("T1", TransactionType.DR, SubTransactionType.TPY, "450.00", "TO_PAY"));
+
+        List<WalletTransaction> posted = repost(SubTransactionType.TPY, OTHER_BRANCH, "900");
+
+        assertThat(posted).singleElement().satisfies(t -> {
+            assertThat(t.getSubTransactionType()).isEqualTo(SubTransactionType.TPY);
+            assertThat(t.getAmount()).isEqualByComparingTo("900.00");
+        });
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    @DisplayName("re-post: a smaller commission debits COM back; a smaller DRS credit debits ADJ")
+    void repostCreditCategoriesDecrease() {
+        ledger(entry("T1", TransactionType.CR, SubTransactionType.COM, "40.00", "Commission"),
+                entry("T2", TransactionType.CR, SubTransactionType.DRS, "30.00", "DRS"));
+
+        List<WalletTransaction> posted = service.repostShipment(new ShipmentRepostCommand("SHP-9", List.of(
+                new ShipmentRepostCommand.Line(SubTransactionType.COM, BRANCH, new BigDecimal("-10")),
+                new ShipmentRepostCommand.Line(SubTransactionType.DRS, BRANCH, new BigDecimal("-30"))), "edit"));
+
+        assertThat(posted).extracting(WalletTransaction::getSubTransactionType, WalletTransaction::getTransactionType)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(SubTransactionType.COM, TransactionType.DR),
+                        org.assertj.core.groups.Tuple.tuple(SubTransactionType.ADJ, TransactionType.DR));
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("960.00");
+    }
+
+    @Test
+    @DisplayName("cancelling after an edit reverses the re-post too, so the shipment nets to zero")
+    void cancelAfterRepostNetsToZero() {
+        ledger(entry("T1", TransactionType.DR, SubTransactionType.SBK, "500.00", "Freight"),
+                entry("T2", TransactionType.CR, SubTransactionType.SRF, "50.00", "edit [re-post SBK]"));
+
+        service.reverseForShipment(new ShipmentReversalCommand("SHP-9", "cancelled"));
+
+        // -500 + 50 was posted; the cancellation must add back +500 - 50.
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("1450.00");
     }
 }
