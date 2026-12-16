@@ -1,5 +1,6 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ConsignmentPrintData, barcodeSvg } from './consignment-print.util';
+import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** "Shipment Copy" — compact black-and-white LR matching the legacy Ambox consignment
  *  copy (Consignment/Date/From/Destination box, consignor/consignee/QR code row, charges
@@ -120,7 +121,7 @@ function copy(d: ConsignmentPrintData, label: string): string {
 function renderHtml(list: ConsignmentPrintData[]): string {
   const body = list.flatMap((d) => COPIES.map((l) => copy(d, l)));
   // 3 slots per A4 page; the dashed line is each slot's bottom border.
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Shipment Copy</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(printFileTitle(list.map((d) => d.shipmentNumber)))}</title>
 <style>
   *{box-sizing:border-box}
   html,body{margin:0}
@@ -205,7 +206,8 @@ export function printShipmentCopies(list: ConsignmentPrintData[]): void {
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
-  const cleanup = () => { iframe.parentNode?.removeChild(iframe); };
+  const restoreTitle = usePrintTitle(printFileTitle(list.map((d) => d.shipmentNumber)));
+  const cleanup = () => { restoreTitle(); iframe.parentNode?.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 30_000);
   const doc = iframe.contentWindow?.document;

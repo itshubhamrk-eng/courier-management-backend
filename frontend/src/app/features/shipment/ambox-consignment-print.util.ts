@@ -1,5 +1,6 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ConsignmentPrintData, qrSvg } from './consignment-print.util';
+import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** "Print 2" — an alternate consignment-note layout matching a specific 12in × 6in
  *  physical stationery template (`ambox-consignment-note.html`, supplied as a design
@@ -401,7 +402,8 @@ export function printAmboxCopies(data: ConsignmentPrintData): void {
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
-  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  const restoreTitle = usePrintTitle(printFileTitle([data.shipmentNumber]));
+  const cleanup = () => { restoreTitle(); if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);
 

@@ -6,6 +6,41 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — "Save as PDF" from any shipment print suggests the shipment number as file name
+
+- Shipment prints (consignment copies, AMBOX layout, Performa bill, shipment copies, labels) run in a
+  hidden iframe; Chrome names the saved PDF after the main page's title, so it came out as the app's
+  page title. New `print-title.util.ts`: `usePrintTitle` switches the main page's title to the
+  shipment number for the print and restores it on afterprint / the fallback timer;
+  `printFileTitle` drops characters a file name cannot hold and names several as "first to last".
+- Labels use the tracking (AWB) number printed on the sticker. Shipment Copy's own title was the
+  fixed text "Shipment Copy"; now the number too.
+- Tests: `print-title.util.spec.ts` (4, seen failing first), frontend suite 76 files, `ng build` OK.
+  The PDF file name itself was not checked in a real print dialog.
+
+## 2026-12-16 — Declared Value can be typed (Shipment Booking, Consignment Booking, Edit Shipment)
+
+- The Declared Value box was read-only (always the sum of the item rows' Value). It is now typeable.
+- Rule (`declared-value.util.ts`, `declaredValueFromItems`): when any item row has a Value, Declared
+  Value is their sum, as before; when none does, the typed figure is kept.
+- Invoice Value (E-Way Bill) still mirrors Declared Value, now through a `declaredValue` change
+  subscription instead of being set inside `onItems`.
+- Tests: `declared-value.util.spec.ts` (3, seen failing first), frontend suite 75 files, `ng build` OK.
+  Not checked in a browser (no local database reachable).
+
+## 2026-12-16 — TBB customer with no zone for the destination: "Rate not available"
+
+- Before: booking for a TBB customer (Consignment / Business / Quick booking) whose pricing zones
+  do not cover the destination silently fell back to the walk-in District Level Freight rate.
+  Reported for customer 2703 on Consignment Booking.
+- Now `FreightCalculationServiceImpl.calculate` refuses with "Rate not available for this customer
+  to <district>." when a business customer is picked and no active zone (or catch-all zone with an
+  active rate) covers the destination; the screen shows that message and Book stays disabled.
+  Walk-in bookings unchanged.
+- Fix for the customer: add the destination's district (or a catch-all zone with a rate) to the
+  customer's pricing zones.
+- Tests: `customerWithoutZoneIsRefused` (replaces the fallback test; seen failing first), backend suite green.
+
 ## 2026-12-15 — Shipment edit: Number of Packages follows the items (frontend only)
 
 - Bug: on Edit Shipment, cutting an item's Qty from 112 to 12 left "Number of Packages" at 112,

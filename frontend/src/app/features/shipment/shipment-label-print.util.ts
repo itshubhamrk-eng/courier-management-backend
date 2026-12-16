@@ -1,4 +1,5 @@
 import { barcodeSvg, qrSvg } from './consignment-print.util';
+import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** Everything one package label needs. Built once per shipment; the same data renders
  *  `numberOfPackages` labels — there is never more than one shipment/AWB behind them. */
@@ -208,7 +209,8 @@ export function printLabels(d: ShipmentLabelData, packages?: number[], size: Lab
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
-  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  const restoreTitle = usePrintTitle(printFileTitle([d.trackingNumber]));
+  const cleanup = () => { restoreTitle(); if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);
   const doc = iframe.contentWindow?.document;

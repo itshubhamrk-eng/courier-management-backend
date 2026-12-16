@@ -1,5 +1,6 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ConsignmentPrintData, amountInWords, qrSvg } from './consignment-print.util';
+import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** "Print 3" — a third consignment-note layout matching a real courier's "Performa
  *  Invoice - Consignment Note" bill (`Bill_26091054986.pdf`, supplied as a design
@@ -317,7 +318,8 @@ export function printPerformaBillCopies(data: ConsignmentPrintData): void {
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
-  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  const restoreTitle = usePrintTitle(printFileTitle([data.shipmentNumber]));
+  const cleanup = () => { restoreTitle(); if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);
 

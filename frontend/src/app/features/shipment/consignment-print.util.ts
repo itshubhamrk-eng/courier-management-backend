@@ -3,6 +3,7 @@ import { ChargeBreakup, DeliveryType } from '@core/models/shipment.model';
 import { CompanyLetterhead } from '@features/company/company-profile.service';
 import JsBarcode from 'jsbarcode';
 import qrcode from 'qrcode-generator';
+import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** Formats `CompanyProfileService`'s address fields into the single line the receipt
  *  header prints — null when the company has none set, rather than a line of commas. */
@@ -466,7 +467,8 @@ export function printConsignmentCopies(data: ConsignmentPrintData): void {
   iframe.style.border = '0';
   document.body.appendChild(iframe);
 
-  const cleanup = () => { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
+  const restoreTitle = usePrintTitle(printFileTitle([data.shipmentNumber]));
+  const cleanup = () => { restoreTitle(); if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);
 
