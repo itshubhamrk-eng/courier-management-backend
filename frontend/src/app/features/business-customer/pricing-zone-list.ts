@@ -19,6 +19,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPage } from '@shared/utils/client-page.util';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BusinessCustomerService } from './business-customer.service';
+import { customerLabel } from '@shared/utils/customer-label';
 
 const STATUS_OPTS: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { value: 'INACTIVE', label: 'Inactive' }];
 
@@ -133,7 +134,7 @@ export class PricingZoneList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Pricing Zone' }]);
     this.service.businessCustomers().subscribe((p) =>
-      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))));
     this.customerCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
     this.statusCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
     this.load();

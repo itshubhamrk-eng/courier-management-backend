@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — TBB customer pickers read "Code - Name" (frontend only)
+
+- New `shared/utils/customer-label.ts` `customerLabel(c)` → "TBB0012 - Shree Traders" (name alone
+  when no code). Used by every picker that showed "Name (Code)": Quick Booking (Credit Client and
+  the TBB consignee list), Consignment Booking / New Shipment TBB customer, Pricing Zone list +
+  form, Customer Rate list, TBB Billing list. Typing still matches code or name.
+- Tests: `customer-label.spec.ts` (2, seen failing first); frontend suite 81 files; `ng build` OK.
+
 ## 2026-12-16 — Quick Booking: Invoice No, TBB customer as consignee (frontend only)
 
 - `quick-booking.ts`: new optional "Invoice No" field (lockable, max 50) after Declared Value; sent as

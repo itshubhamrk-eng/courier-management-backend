@@ -23,6 +23,7 @@ import { BusinessBillingService } from './business-billing.service';
 import { localIsoDate } from '@shared/utils/date.util';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { BillingFirms } from './billing-firms';
+import { customerLabel } from '@shared/utils/customer-label';
 
 const APPROVAL_OPTS: SelectOption[] = (Object.keys(APPROVAL_LABELS) as ApprovalStatus[]).map((s) => ({ value: s, label: APPROVAL_LABELS[s] }));
 const STATUS_OPTS: SelectOption[] = (Object.keys(INVOICE_STATUS_LABELS) as InvoiceStatus[])
@@ -187,7 +188,7 @@ export class BillingList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Billing' }]);
     this.customers.businessCustomers().subscribe((p) =>
-      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))));
     [this.customerFilter, this.statusFilter, this.approvalFilter, this.fromFilter, this.toFilter].forEach((c) => c.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); }));
     this.genCustomer.valueChanges.subscribe((raw) => {
       const id = this.customerOpts().some((o) => o.value === raw) ? raw : '';

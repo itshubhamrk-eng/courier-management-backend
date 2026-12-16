@@ -18,6 +18,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from './business-customer.service';
 import { PendingLocation, addCopiedLocations, locationLabel, zoneCopyOptions } from './zone-copy.util';
+import { customerLabel } from '@shared/utils/customer-label';
 
 /**
  * Create / manage one pricing zone. Create posts the zone with its locations in one call.
@@ -200,7 +201,7 @@ export class PricingZoneForm implements OnInit {
     ]);
     if (this.isCreate()) {
       this.service.businessCustomers().subscribe((p) =>
-        this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+        this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))));
       this.loading.set(false);
     } else {
       this.reload(true);

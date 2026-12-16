@@ -15,6 +15,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { clientPage } from '@shared/utils/client-page.util';
 import { BusinessCustomerService } from './business-customer.service';
 import { CopyRatesDialog } from './copy-rates-dialog';
+import { customerLabel } from '@shared/utils/customer-label';
 
 /** One list row: a zone and, if it has one, its rate card. */
 interface RateRow { zone: PricingZone; rate?: CustomerRate; }
@@ -106,7 +107,7 @@ export class CustomerRateList implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'TBB Customer' }, { label: 'Rate' }]);
     this.service.businessCustomers().subscribe((p) =>
-      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+      this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))));
     this.customerCtl.valueChanges.subscribe(() => { this.pageIndex.set(0); this.load(); });
     this.load();
   }

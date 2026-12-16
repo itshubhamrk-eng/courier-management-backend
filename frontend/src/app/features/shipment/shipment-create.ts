@@ -44,6 +44,7 @@ import { printShipmentCopies } from './shipment-copy-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { parseVoiceBooking } from './voice-booking.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
+import { customerLabel } from '@shared/utils/customer-label';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
  *  `bookingDate` defaults to on the server if omitted; setting it explicitly here just
@@ -1270,7 +1271,7 @@ export class ShipmentCreate implements OnInit {
     if (!this.businessCustomerOptions().length) {
       this.businessCustomerService.businessCustomers().subscribe({
         next: (p) => this.businessCustomerOptions.set(
-          p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})`,
+          p.content.map((c) => ({ value: c.id, label: customerLabel(c),
             hint: [c.contactPerson, c.mobile].filter(Boolean).join(' · ') || undefined }))),
         error: () => this.notify.error('Could not load TBB customers.')
       });
