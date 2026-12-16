@@ -272,7 +272,7 @@ public class Shipment extends CompanyOwnedEntity {
     private String remarks;
 
     /** The consignor's invoice number, typed at booking (Invoice &amp; Instructions). */
-    @Column(name = "invoice_number", length = 50)
+    @Column(name = "invoice_number", length = 500)
     private String invoiceNumber;
 
     /** DOD note — free text typed at booking, as on the old Consignment screen. */

@@ -14,6 +14,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { consigneeFromCustomer } from './consignee-from-customer.util';
+import { INVOICE_TEXT_MAX, InvoiceLine, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { SettingsService } from '@features/settings/settings.service';
@@ -25,6 +26,7 @@ import { ShipmentService } from './shipment.service';
 import { FreightCalculationService } from './freight-calculation.service';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
+import { customerLabel } from '@shared/utils/customer-label';
 
 type ParcelType = 'DOCUMENT' | 'PARCEL';
 type LockKey = 'client' | 'consignor' | 'senderPincode' | 'parcelType'
@@ -194,12 +196,23 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
               <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'declared' }" />
             </div>
           </div>
-          <div class="fld">
-            <label class="fld__l">Invoice No</label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Invoice No" placeholder="Optional" maxlength="50" [value]="invoiceNo()" (input)="invoiceNo.set(val($event))" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'invoice' }" />
-            </div>
+          <div class="fld inv">
+            <label class="fld__l">Invoices <span class="muted">(optional — values add up to Declared Value)</span></label>
+            @for (l of invoices(); track $index; let i = $index) {
+              <div class="row">
+                <input class="in grow" data-qb [attr.aria-label]="'Invoice No ' + (i + 1)" placeholder="Invoice No" maxlength="50"
+                       [value]="l.no" (input)="setInvoice(i, 'no', val($event))" />
+                <input class="in grow" data-qb [attr.aria-label]="'Invoice Value ' + (i + 1)" placeholder="Value ₹" inputmode="decimal"
+                       [value]="l.value" (input)="setInvoice(i, 'value', num($event))" />
+                @if (invoices().length > 1) {
+                  <button class="icon-btn" type="button" aria-label="Remove invoice" (click)="removeInvoice(i)"><mat-icon>close</mat-icon></button>
+                }
+                @if (i === invoices().length - 1) {
+                  <button class="icon-btn" type="button" aria-label="Add invoice" title="Add another invoice" (click)="addInvoice()"><mat-icon>add</mat-icon></button>
+                  <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'invoice' }" />
+                }
+              </div>
+            }
           </div>
         </div>
 
@@ -283,6 +296,12 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
             color:var(--sub); display:grid; place-items:center; cursor:pointer; }
     .lock mat-icon { font-size:20px; width:20px; height:20px; }
     .lock--on { background:var(--rose); border-color:var(--rose); color:#fff; }
+    .icon-btn { flex-shrink:0; width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:#fff;
+                color:var(--sub); display:grid; place-items:center; cursor:pointer; }
+    .icon-btn:hover { color:var(--rose); border-color:var(--rose); }
+    .icon-btn mat-icon { font-size:20px; width:20px; height:20px; }
+    .inv { grid-column:1 / -1; }
+    .inv .row + .row { margin-top:8px; }
     .seg { display:flex; gap:10px; }
     .seg__b { height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink);
               display:inline-flex; align-items:center; gap:8px; font:600 15px 'Outfit',sans-serif; cursor:pointer; }
@@ -351,7 +370,7 @@ export class QuickBooking implements OnInit {
   protected readonly weight = signal('');
   protected readonly consignee = signal('');
   protected readonly consigneeOpen = signal(false);
-  protected readonly invoiceNo = signal('');
+  protected readonly invoices = signal<InvoiceLine[]>([{ no: '', value: '' }]);
   /** TBB customers matching the typed consignee name; shown only while typing. */
   protected readonly consigneeMatches = computed(() => {
     const q = this.consignee().trim().toLowerCase();
@@ -409,7 +428,7 @@ export class QuickBooking implements OnInit {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Quick Booking' }]);
 
     this.businessCustomers.businessCustomers().subscribe({
-      next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
+      next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))),
       error: () => this.notify.error('Could not load credit clients.')
     });
     this.masters.options('service-types').subscribe((o) => this.serviceTypes = o);
@@ -537,6 +556,27 @@ export class QuickBooking implements OnInit {
       },
       error: () => this.notify.error('Could not load that client.')
     });
+  }
+
+  // ---- invoices --------------------------------------------------------------
+  protected setInvoice(i: number, key: keyof InvoiceLine, v: string): void {
+    this.invoices.update((ls) => ls.map((l, j) => (j === i ? { ...l, [key]: v } : l)));
+    if (key === 'value') {
+      const total = invoiceTotal(this.invoices());
+      if (total > 0) this.declared.set(String(Math.round(total * 100) / 100));
+    }
+  }
+  protected addInvoice(): void {
+    this.invoices.update((ls) => [...ls, { no: '', value: '' }]);
+    setTimeout(() => {
+      const ins = this.host.nativeElement.querySelectorAll<HTMLInputElement>('[aria-label^="Invoice No "]');
+      ins[ins.length - 1]?.focus();
+    });
+  }
+  protected removeInvoice(i: number): void {
+    this.invoices.update((ls) => ls.filter((_, j) => j !== i));
+    const total = invoiceTotal(this.invoices());
+    if (total > 0) this.declared.set(String(Math.round(total * 100) / 100));
   }
 
   // ---- consignee -------------------------------------------------------------
@@ -687,6 +727,8 @@ export class QuickBooking implements OnInit {
     if (!(Number(this.declared()) > 0)) missing.push('Declared Value');
     if (!this.serviceId()) missing.push('Service');
     if (missing.length) { this.notify.error(`Required: ${missing.join(', ')}.`); return; }
+    const invoiceText = invoiceNumberText(this.invoices());
+    if (invoiceText && invoiceText.length > INVOICE_TEXT_MAX) { this.notify.error('Too many invoices for one shipment — shorten the invoice numbers.'); return; }
     if (!this.myBranchId || !this.paymentModeId) { this.notify.error(this.myBranchId ? 'Payment mode is missing.' : 'Pick a branch to book for.'); return; }
 
     const declared = Number(this.declared());
@@ -704,7 +746,7 @@ export class QuickBooking implements OnInit {
       declaredValue: declared, invoiceValue: declared, numberOfPackages: pieces,
       items: [{ itemName: isDoc ? 'Document' : 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared }],
       destinationAreaId: this.areaId, businessCustomerId: this.clientId(),
-      invoiceNumber: this.invoiceNo().trim() || null,
+      invoiceNumber: invoiceText,
       deliveryType: 'DOOR'
     } as CreateShipmentRequest;
 
@@ -747,7 +789,7 @@ export class QuickBooking implements OnInit {
     if (!keep('address')) this.address.set('');
     if (!keep('phone')) this.phone.set('');
     if (!keep('declared')) this.declared.set('');
-    if (!keep('invoice')) this.invoiceNo.set('');
+    if (!keep('invoice')) this.invoices.set([{ no: '', value: '' }]);
     if (!keep('service')) this.serviceId.set(null);
     this.rates.set([]);
     this.scheduleRates();

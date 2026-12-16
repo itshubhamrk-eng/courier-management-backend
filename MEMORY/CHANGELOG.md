@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Quick Booking: several invoices per shipment (V179)
+
+- `quick-booking.ts`: the single Invoice No field became an "Invoices" block — rows of Invoice No +
+  Invoice Value (₹), "+" adds a row, "x" removes one, lock keeps all rows for the next parcel.
+  The values add up into Declared Value (still editable). New `invoice-lines.util.ts`:
+  one invoice is saved as its number; several as "INV-101 (₹5,000), INV-102 (₹3,000)" in the
+  shipment's invoice number, so each value is kept. Over 500 characters is refused on screen.
+- Server: V179 widens `shipments.invoice_number` to VARCHAR(500); `Shipment` column and
+  `CreateShipmentRequest.invoiceNumber` (@Size) to 500. E-Way Bill invoice numbers stay at 50.
+- Tests: `invoice-lines.util.spec.ts` (3, seen failing first); frontend suite 82 files, `ng build` OK;
+  backend suite green. Not checked in a browser (no local database).
+
 ## 2026-12-16 — TBB customer pickers read "Code - Name" (frontend only)
 
 - New `shared/utils/customer-label.ts` `customerLabel(c)` → "TBB0012 - Shree Traders" (name alone

@@ -146,7 +146,7 @@ public record CreateShipmentRequest(
                 + "Ignored when businessCustomerId is given.")
         @DecimalMin(value = "0.0", inclusive = false, message = "must be greater than zero")
         BigDecimal manualRatePerKg,
-        @Schema(description = "The consignor's invoice number. Optional.") @Size(max = 50) String invoiceNumber,
+        @Schema(description = "The consignor's invoice number(s). Optional; several invoices are saved together, e.g. \"INV-1 (₹5,000), INV-2 (₹3,000)\".") @Size(max = 500) String invoiceNumber,
         @Schema(description = "DOD — free text. Optional.") @Size(max = 500) String dodText,
         @Schema(description = "COD — free text. Optional.") @Size(max = 500) String codText,
         @Schema(description = "DOD/COD Ch. typed at booking. Optional, GST-free.")
