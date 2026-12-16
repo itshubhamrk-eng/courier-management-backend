@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CustomerResponse } from '@core/models/customer.model';
-import { consigneeFromCustomer, consignorFromCustomer } from './consignee-from-customer.util';
+import { consigneeFromCustomer, consignorFromCustomer, senderPincodeOnClientPick } from './consignee-from-customer.util';
 
 const base = {
   displayName: 'Shree Traders', mobile: '9876543210',
@@ -33,5 +33,14 @@ describe('consignorFromCustomer', () => {
   });
   it('falls back to the billing address and billing pincode', () => {
     expect(consignorFromCustomer(base).pincode).toBe('411001');
+  });
+});
+
+describe('senderPincodeOnClientPick', () => {
+  it('takes the picked client\'s pincode even when the field already holds another (the hub\'s own)', () => {
+    expect(senderPincodeOnClientPick('411026', '411001')).toEqual({ pincode: '411026', missing: false });
+  });
+  it('keeps what is there and flags it when the client has no pincode on file', () => {
+    expect(senderPincodeOnClientPick(null, '411001')).toEqual({ pincode: '411001', missing: true });
   });
 });

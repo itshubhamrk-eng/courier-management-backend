@@ -13,7 +13,7 @@ import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
-import { ConsigneeFill, consigneeFromCustomer, consignorFromCustomer } from './consignee-from-customer.util';
+import { ConsigneeFill, consigneeFromCustomer, consignorFromCustomer, senderPincodeOnClientPick } from './consignee-from-customer.util';
 import { INVOICE_TEXT_MAX, InvoiceLine, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -497,7 +497,8 @@ export class QuickBooking implements OnInit {
     const id = this.myBranchId;
     this.masters.branchDirectory().subscribe((list) => {
       const mine = list.find((b) => b.id === id);
-      if (mine?.postalCode && (force || !this.senderPincode())) this.senderPincode.set(mine.postalCode);
+      // The hub's pincode is only a default: a picked Credit Client's own pincode wins.
+      if (mine?.postalCode && ((force && !this.clientId()) || !this.senderPincode())) this.senderPincode.set(mine.postalCode);
       if (mine?.gstPercentage != null) this.gstPct = mine.gstPercentage;
     });
   }
@@ -560,9 +561,12 @@ export class QuickBooking implements OnInit {
         this.consignorMobile = c.mobile;
         const from = consignorFromCustomer(c);
         if (!this.isLocked('consignor') || !this.consignorAddress()) this.consignorAddress.set(from.address);
-        if (!this.isLocked('senderPincode') || !this.senderPincode()) {
-          this.pincodeOf(from).subscribe((code) => { if (code) this.senderPincode.set(code); this.scheduleRates(); });
-        }
+        this.pincodeOf(from).subscribe((code) => {
+          const next = senderPincodeOnClientPick(code, this.senderPincode());
+          this.senderPincode.set(next.pincode);
+          if (next.missing) this.notify.error(`No pincode on file for ${c.displayName} — check the Sender Pincode.`);
+          this.scheduleRates();
+        });
         const codes = ({ CREDIT: ['TBB'], TOPAY: ['TOPAY', 'TO_PAY'], PAID: ['PAID'] } as Record<string, string[]>)[c.defaultPaymentMode ?? ''] ?? ['TBB'];
         this.paymentModeId = this.paymentModes.find((o) => codes.some((code) => o.label.toUpperCase().endsWith(`(${code})`)))?.value ?? null;
         this.scheduleRates();

@@ -31,3 +31,10 @@ export function consigneeFromCustomer(c: CustomerResponse): ConsigneeFill {
 export function consignorFromCustomer(c: CustomerResponse): ConsigneeFill {
   return fill(c, (a) => a.isDefaultPickup, 'PICKUP');
 }
+
+/** Sender pincode once a Credit Client is picked: the client's own code replaces whatever the field
+ *  held (the hub's pincode default, or the last client's, even when locked — picking a client is a
+ *  deliberate change). With no code on file the field is kept and `missing` asks the user to type it. */
+export function senderPincodeOnClientPick(clientCode: string | null, current: string): { pincode: string; missing: boolean } {
+  return clientCode ? { pincode: clientCode, missing: false } : { pincode: current, missing: true };
+}

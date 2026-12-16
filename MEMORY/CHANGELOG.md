@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Quick Booking: sender pincode follows the picked Credit Client
+
+- Picking a Credit Client now always sets the Sender Pincode to that client's pincode (default
+  pickup address, else billing), even when the field is locked or already holds the hub's own
+  pincode. Before, a locked / pre-filled field kept the hub's pincode (e.g. PUNE 411001) under
+  the client's name and address. A client with no pincode on file keeps the field and shows an
+  error asking to check it.
+- Switching "Book as branch / hub" no longer overwrites a picked client's pincode with the hub's.
+- `senderPincodeOnClientPick` in `consignee-from-customer.util.ts`, 2 new spec cases (seen
+  failing first). Frontend 84 files / 525 tests; `ng build` OK. Not checked in a browser.
+
 ## 2026-12-16 — Edit a shipment at any status; payment mode too; wallet money re-posted
 
 - A company admin can now edit a shipment at any status except CANCELLED (BOOKED edits are
