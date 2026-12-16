@@ -414,7 +414,7 @@ class FreightCalculationServiceImplTest {
     }
 
     @Test
-    @DisplayName("a TBB customer with no zone for the destination gets 'Rate not available', not the district rate")
+    @DisplayName("a TBB customer with no zone for the destination gets 'Customer rate not set up', not the district rate")
     void customerWithoutZoneIsRefused() {
         when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(withCity()));
         when(zoneService.resolve(CUSTOMER, DISTRICT, CITY)).thenReturn(Optional.empty());
@@ -422,7 +422,9 @@ class FreightCalculationServiceImplTest {
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
                 CUSTOMER, null))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessageStartingWith("Rate not available");
+                .hasMessage("Customer rate not set up for Pune. None of this customer's pricing zones "
+                        + "covers Pune. Add Pune to one of its zones under TBB Customer > Pricing Zone, "
+                        + "and make sure that zone has a rate.");
         org.mockito.Mockito.verifyNoInteractions(repository);
     }
 

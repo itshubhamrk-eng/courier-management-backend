@@ -96,8 +96,9 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
             }
             // A TBB customer is priced only from its own rate card: no zone for this
             // destination means no rate, never the walk-in District Level Freight.
-            throw new BusinessRuleException("Rate not available for this customer to %s."
-                    .formatted(coverage.districtName()));
+            throw new BusinessRuleException(("Customer rate not set up for %1$s. None of this customer's "
+                    + "pricing zones covers %1$s. Add %1$s to one of its zones under TBB Customer > Pricing Zone, "
+                    + "and make sure that zone has a rate.").formatted(coverage.districtName()));
         }
 
         // District first; a missing or deactivated district row falls through to the state row.
@@ -190,7 +191,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of
-     *  theirs covers it (the caller then refuses with "Rate not available"). */
+     *  theirs covers it (the caller then refuses with "Customer rate not set up"). */
     private FreightCalculationResult priceFromCustomerZone(UUID customerId, BranchLookupPort.BranchRef branch,
                                                            PincodeCoverageLookupPort.CoverageRef coverage,
                                                            BigDecimal chargeableWeight, BigDecimal declaredValue) {
