@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Users page: Vendor Users tab
+
+- Users placed at a vendor (branch type `PICKUP_DELIVERY_PARTNER`) showed on none of the Users
+  tabs. New `UserPlacement.VENDOR`; each placement now carries its branch type
+  (`UserPlacement.branchType()`), which `UserSpecifications` uses instead of its own switch.
+- Users page tabs come from `user-tabs.ts` (`USER_TABS`, `placementOf`); fifth tab "Vendor Users".
+  Same table, filters and row actions as the other tabs.
+- Tests: `UserPlacementTest` (3) and `user-tabs.spec.ts` (2), both seen failing first; backend
+  suite green, frontend 77 files, `ng build` OK. Not checked in a browser (no local database).
+
 ## 2026-12-16 — "Save as PDF" from any shipment print suggests the shipment number as file name
 
 - Shipment prints (consignment copies, AMBOX layout, Performa bill, shipment copies, labels) run in a
