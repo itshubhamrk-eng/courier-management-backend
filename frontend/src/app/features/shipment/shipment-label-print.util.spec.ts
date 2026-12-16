@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { matchesScan, packageId, parsePackageId, renderLabelsHtml, ShipmentLabelData } from './shipment-label-print.util';
 
 const data: ShipmentLabelData = {
-  companyName: 'Acme', companyLogo: null, trackingNumber: 'AWB10001', bookingDate: '2026-10-02',
+  companyName: 'Acme', companyLogo: null, trackingNumber: 'AWB10001', shipmentNumber: 'CP-KRD-000020', bookingDate: '2026-10-02',
   bookingBranchLabel: 'Pune', destinationLabel: 'Raipur', destinationPincode: '492001',
   senderName: 'S', receiverName: 'R', receiverContact: '9999999999', receiverAddress: 'Addr',
   weight: 12, paymentModeLabel: 'Prepaid (PAID)', serviceTypeLabel: 'Express', routing: null, numberOfPackages: 3
 };
 
 describe('shipment labels', () => {
+  it('shows the shipment no. on every label size', () => {
+    for (const size of ['a4', 'thermal', 'mobile'] as const) {
+      expect(renderLabelsHtml(data, undefined, false, size)).toContain('CP-KRD-000020');
+    }
+  });
   it('builds and parses package ids', () => {
     expect(packageId('AWB10001', 2)).toBe('AWB10001-002');
     expect(parsePackageId('AWB10001-002')).toEqual({ awb: 'AWB10001', packageNo: 2 });

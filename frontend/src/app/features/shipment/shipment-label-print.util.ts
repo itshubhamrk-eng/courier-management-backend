@@ -7,6 +7,7 @@ export interface ShipmentLabelData {
   companyName: string;
   companyLogo: string | null;
   trackingNumber: string;
+  shipmentNumber: string;
   bookingDate: string;
   bookingBranchLabel: string;
   /** Destination city/branch label. */
@@ -67,6 +68,7 @@ function label(d: ShipmentLabelData, n: number): string {
     <div class="awb">
       <div class="k">AWB</div>
       <div class="awb-no">${esc(d.trackingNumber)}</div>
+      <div class="shp-no">Shipment No. <b>${esc(d.shipmentNumber)}</b></div>
     </div>
     <div class="codes">
       <div class="bar">${barcodeSvg(pkgId)}<div class="pid">${esc(pkgId)}</div></div>
@@ -99,6 +101,7 @@ function mobileLabel(d: ShipmentLabelData, n: number): string {
   <section class="label m">
     <div class="m-top"><span class="m-brand">${esc(d.companyName)}</span><span class="m-pkg">${n}/${d.numberOfPackages}</span></div>
     <div class="m-awb">${esc(d.trackingNumber)}</div>
+    <div class="m-shp">Shp ${esc(d.shipmentNumber)}</div>
     <div class="m-bar">${barcodeSvg(pkgId)}<div class="m-pid">${esc(pkgId)}</div></div>
     <div class="m-dest">${esc(d.destinationLabel)} ${d.destinationPincode ? esc(d.destinationPincode) : ''}</div>
     <div class="m-to"><b>${esc(d.receiverName)}</b> ${esc(d.receiverContact)}</div>
@@ -115,6 +118,7 @@ const MOBILE_CSS = `
   .m-brand{font-size:7pt;font-weight:800;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:34mm}
   .m-pkg{font-size:10pt;font-weight:900;border:1.5px solid #000;padding:0 1.5mm}
   .m-awb{font-size:12pt;font-weight:900;letter-spacing:.3px;text-align:center;line-height:1.1;overflow-wrap:anywhere}
+  .m-shp{font-size:7.5pt;font-weight:800;text-align:center;line-height:1.1;overflow-wrap:anywhere}
   .m-bar{text-align:center}
   .m-bar svg{width:100%;height:12mm}
   .m-pid{font-size:6.5pt;font-weight:700;letter-spacing:.5px}
@@ -139,6 +143,7 @@ const LABEL_CSS = `
   .svc{font-size:9pt;font-weight:700;border:1.5px solid #000;padding:0 2mm}
   .awb{border-bottom:2px solid #000;padding-bottom:1mm}
   .awb-no{font-size:22pt;font-weight:900;letter-spacing:1px;line-height:1.1}
+  .shp-no{font-size:10pt;line-height:1.2}
   .codes{display:flex;align-items:center;justify-content:space-between;gap:2mm;border-bottom:2px solid #000;padding-bottom:1.5mm}
   .bar{flex:1;text-align:center}
   .bar svg{width:100%;height:18mm}
@@ -209,7 +214,7 @@ export function printLabels(d: ShipmentLabelData, packages?: number[], size: Lab
   const iframe = document.createElement('iframe');
   iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(iframe);
-  const restoreTitle = usePrintTitle(printFileTitle([d.trackingNumber]));
+  const restoreTitle = usePrintTitle(printFileTitle([d.shipmentNumber]));
   const cleanup = () => { restoreTitle(); if (iframe.parentNode) iframe.parentNode.removeChild(iframe); };
   iframe.contentWindow?.addEventListener('afterprint', cleanup);
   setTimeout(cleanup, 15_000);

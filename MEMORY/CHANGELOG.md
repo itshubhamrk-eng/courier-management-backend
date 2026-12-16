@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Shipment No. printed on package labels (frontend only)
+
+- `ShipmentLabelData` gained `shipmentNumber` (filled in `shipment-view.ts`). The big label
+  (A4 / thermal 100x150) shows "Shipment No. <no>" under the AWB; the 2x3in roll label shows
+  "Shp <no>" under the AWB. Barcode/QR unchanged (package id `<AWB>-NNN`), so scanning is unaffected.
+- Labels' "Save as PDF" name now uses the shipment no. too (was the AWB).
+- Tests: new `shipment-label-print.util.spec.ts` case (seen failing first), frontend suite 78 files,
+  `ng build` OK. Label layout not checked visually.
+
 ## 2026-12-16 — Manifest In Scan: scan every package sticker ("allow and report")
 
 - Requested for vendors (manifest sent to a vendor, vendor scans each package then in-scans);

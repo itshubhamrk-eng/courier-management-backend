@@ -820,7 +820,7 @@ export class ShipmentView implements OnInit {
       const data: ShipmentLabelData & { initialSize?: LabelSize } = {
         companyName: company?.companyName ?? this.auth.companyName() ?? 'Courier SaaS',
         companyLogo: company?.logo ?? this.auth.companyLogo(),
-        trackingNumber: s.trackingNumber,
+        trackingNumber: s.trackingNumber, shipmentNumber: s.shipmentNumber,
         bookingDate: s.bookingDate,
         bookingBranchLabel: this.branchLabel(s.bookingBranchId),
         destinationLabel: s.toCity || (s.deliveryBranchId ? this.branchLabel(s.deliveryBranchId) : '—'),
