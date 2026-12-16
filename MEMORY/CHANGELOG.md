@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Hub Manifest Dispatch: "You do not have permission" fixed (V180)
+
+- Reported for user Ashwini dispatching a manifest. Hub Operations > Manifest Dispatch calls hub
+  out-scan (`HUB_OUT_SCAN`) and then manifest dispatch (`MANIFEST_DISPATCH`); ticking its menu
+  (`hub-manifest-dispatch`, added in V176) granted neither, only MANIFEST create/read/update/delete.
+- `RoleMenuServiceImpl.MENU_ACTION_CODES`: `hub-manifest-dispatch` now grants both codes on save.
+- V180 gives both codes to every role already holding that menu (revives soft-deleted rows, inserts
+  missing ones), same pattern as V165.
+- Not covered: a user given the menu only by a per-user tick (not through a role) still lacks the
+  two codes; per-user saves manage create/read/update/delete only.
+- Tests: `RoleMenuServiceImplTest.replace_grantsDispatchAndOutScanWithTheHubManifestDispatchMenu`
+  (seen failing first); backend suite green. Ashwini's actual role not checked (no prod DB access).
+
 ## 2026-12-16 — Quick Booking: several invoices per shipment (V179)
 
 - `quick-booking.ts`: the single Invoice No field became an "Invoices" block — rows of Invoice No +

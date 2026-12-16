@@ -50,7 +50,9 @@ public class RoleMenuServiceImpl implements RoleMenuService {
      *  or the page opens and its button answers "You do not have permission". */
     private static final Map<String, List<String>> MENU_ACTION_CODES = Map.of(
             "dispatch", List.of("MANIFEST_DISPATCH"),
-            "receive", List.of("MANIFEST_RECEIVE"));
+            "receive", List.of("MANIFEST_RECEIVE"),
+            // Hub Manifest Dispatch out-scans every shipment, then dispatches the manifest.
+            "hub-manifest-dispatch", List.of("MANIFEST_DISPATCH", "HUB_OUT_SCAN"));
 
     private final CompanyRoleRepository roleRepository;
     private final RoleMenuRepository roleMenuRepository;

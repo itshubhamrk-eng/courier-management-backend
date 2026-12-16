@@ -67,6 +67,8 @@ class RoleMenuServiceImplTest {
     private Permission manifestRead;
     private Permission manifestDispatch;
     private MenuItem dispatch;
+    private MenuItem hubDispatch;
+    private Permission hubOutScan;
     private MenuItem track;
     private MenuItem search;
     private final List<RoleMenu> stored = new ArrayList<>();
@@ -88,11 +90,12 @@ class RoleMenuServiceImplTest {
         communication = menu("communication-logs", PermissionModule.NOTIFICATION);
         group = menu("support", null);
         dispatch = menu("dispatch", PermissionModule.MANIFEST);
+        hubDispatch = menu("hub-manifest-dispatch", PermissionModule.MANIFEST);
         track = menu("track", PermissionModule.SHIPMENT);
         search = menu("shipment-search", PermissionModule.SHIPMENT);
         when(menuItemRepository.findAllById(any())).thenAnswer(i -> {
             Collection<UUID> ids = i.getArgument(0);
-            return List.of(tickets, communication, group, dispatch, track, search).stream()
+            return List.of(tickets, communication, group, dispatch, hubDispatch, track, search).stream()
                     .filter(m -> ids.contains(m.getId())).toList();
         });
 
@@ -102,9 +105,10 @@ class RoleMenuServiceImplTest {
         notifExport = permission(PermissionModule.NOTIFICATION, PermissionAction.EXPORT);
         manifestRead = permission(PermissionModule.MANIFEST, PermissionAction.READ);
         manifestDispatch = permission(PermissionModule.MANIFEST, PermissionAction.DISPATCH);
+        hubOutScan = permission(PermissionModule.HUB, PermissionAction.OUT_SCAN);
         when(permissionRepository.findAllByPermissionCodeIn(any())).thenAnswer(i -> {
             Collection<String> codes = i.getArgument(0);
-            return List.of(notifRead, notifCreate, shipmentRead, notifExport, manifestRead, manifestDispatch).stream()
+            return List.of(notifRead, notifCreate, shipmentRead, notifExport, manifestRead, manifestDispatch, hubOutScan).stream()
                     .filter(p -> codes.contains(p.getPermissionCode())).toList();
         });
 
@@ -230,6 +234,15 @@ class RoleMenuServiceImplTest {
         service.replace(role.getId(), List.of(item(dispatch, true, false, false, false)));
 
         assertThat(finalCodes()).contains("MANIFEST_READ", "MANIFEST_DISPATCH");
+    }
+
+    @Test
+    void replace_grantsDispatchAndOutScanWithTheHubManifestDispatchMenu() {
+        // Hub Manifest Dispatch out-scans then dispatches; without these its Dispatch button
+        // answered "You do not have permission to perform this action".
+        service.replace(role.getId(), List.of(item(hubDispatch, true, false, true, false)));
+
+        assertThat(finalCodes()).contains("MANIFEST_DISPATCH", "HUB_OUT_SCAN");
     }
 
     @Test
