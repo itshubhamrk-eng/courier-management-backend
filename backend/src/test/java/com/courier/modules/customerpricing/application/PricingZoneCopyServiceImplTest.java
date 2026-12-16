@@ -334,4 +334,48 @@ class PricingZoneCopyServiceImplTest {
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Out of Maharashtra");
         assertNothingWritten();
     }
+
+    // ---- copy one zone's districts/cities into another customer's zone ------------------------
+
+    private PricingZoneView zoneView(UUID customerId, String name, FallbackScope scope, LocationView... locs) {
+        PricingZoneView v = new PricingZoneView(zone(customerId, name, scope, ZoneStatus.ACTIVE),
+                customerId.equals(SOURCE) ? "Alpha" : "Beta", List.of(locs), false);
+        when(zoneService.getById(v.zone().getId())).thenReturn(v);
+        return v;
+    }
+
+    @Test
+    @DisplayName("copies a zone's districts/cities into another customer's zone, skipping ones it already covers")
+    void copiesLocationsSkippingCovered() {
+        PricingZoneView from = zoneView(SOURCE, "Pune Local", null, loc(D1, C1), loc(D1, C2), loc(D2, null));
+        PricingZoneView into = zoneView(TARGET, "Pune", null);
+        targetZones.add(into);
+        targetZones.add(new PricingZoneView(zone(TARGET, "West", null, ZoneStatus.ACTIVE), "Beta",
+                List.of(new LocationView(UUID.randomUUID(), D1, "Pune", C2, "Hadapsar")), false));
+
+        PricingZoneCopyService.LocationCopyResult result = service.copyLocations(from.zone().getId(), into.zone().getId());
+
+        assertThat(result.added()).isEqualTo(2);
+        assertThat(result.skipped()).singleElement().asString().contains("West");
+        verify(zoneService).addLocation(into.zone().getId(), new LocationInput(D1, C1));
+        verify(zoneService).addLocation(into.zone().getId(), new LocationInput(D2, null));
+        verify(zoneService, never()).addLocation(into.zone().getId(), new LocationInput(D1, C2));
+    }
+
+    @Test
+    @DisplayName("refuses copying into a catch-all zone, into itself, or from a zone with no locations")
+    void refusesUnsuitableZones() {
+        PricingZoneView from = zoneView(SOURCE, "Pune Local", null, loc(D1, C1));
+        PricingZoneView empty = zoneView(SOURCE, "Empty", null);
+        PricingZoneView catchAll = zoneView(TARGET, "Rest of Maharashtra", FallbackScope.REST_OF_STATE);
+        PricingZoneView into = zoneView(TARGET, "Pune", null);
+
+        assertThatThrownBy(() -> service.copyLocations(from.zone().getId(), catchAll.zone().getId()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.copyLocations(from.zone().getId(), from.zone().getId()))
+                .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(() -> service.copyLocations(empty.zone().getId(), into.zone().getId()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Empty");
+        verify(zoneService, never()).addLocation(any(), any());
+    }
 }

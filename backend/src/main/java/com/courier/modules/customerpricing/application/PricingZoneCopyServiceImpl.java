@@ -124,6 +124,43 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
         return result;
     }
 
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_CREATE')")
+    public LocationCopyResult copyLocations(UUID sourceZoneId, UUID targetZoneId) {
+        if (Objects.equals(sourceZoneId, targetZoneId)) {
+            throw new BusinessRuleException("Choose a different zone to copy from: a zone cannot be copied onto itself.");
+        }
+        PricingZoneView source = zoneService.getById(sourceZoneId);
+        PricingZoneView target = zoneService.getById(targetZoneId);
+        if (target.zone().isFallback()) {
+            throw new BusinessRuleException("A rest-of / out-of Maharashtra zone covers everything else, so it takes no districts or cities.");
+        }
+        if (source.locations().isEmpty()) {
+            throw new BusinessRuleException("Zone %s has no districts or cities to copy.".formatted(source.zone().getZoneName()));
+        }
+        List<PricingZoneView> customerZones = zoneService.search(target.zone().getCustomerId(), null, null);
+        int added = 0;
+        List<String> skipped = new ArrayList<>();
+        PricingZoneView latest = target;
+        for (LocationView sl : source.locations()) {
+            String coveredBy = customerZones.stream()
+                    .filter(z -> z.locations().stream().anyMatch(tl -> overlaps(sl, tl)))
+                    .map(z -> z.zone().getZoneName()).findFirst().orElse(null);
+            if (coveredBy != null) {
+                skipped.add("%s (already in zone %s)".formatted(label(sl), coveredBy));
+                continue;
+            }
+            PricingZoneView after = zoneService.addLocation(targetZoneId, new LocationInput(sl.districtId(), sl.cityId()));
+            if (after != null) {
+                latest = after;
+            }
+            added++;
+        }
+        log.info("Copied {} location(s) from zone {} into zone {} ({} skipped)", added, sourceZoneId, targetZoneId, skipped.size());
+        return new LocationCopyResult(added, skipped, latest);
+    }
+
     private Customer requireBusiness(Customer c) {
         if (c.getCustomerType() != CustomerType.BUSINESS) {
             throw new BusinessRuleException("Pricing zones are for TBB customers; %s is an individual customer."

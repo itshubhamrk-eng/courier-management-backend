@@ -17,9 +17,7 @@ import { QuickRateCard } from './quick-rate-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from './business-customer.service';
-
-/** A location chosen in the create flow, before the zone exists to post it to. */
-interface PendingLocation { districtId: string; cityId: string | null; label: string; }
+import { PendingLocation, addCopiedLocations, locationLabel, zoneCopyOptions } from './zone-copy.util';
 
 /**
  * Create / manage one pricing zone. Create posts the zone with its locations in one call.
@@ -28,6 +26,9 @@ interface PendingLocation { districtId: string; cityId: string | null; label: st
  *
  * A location is a district, or a city inside one (blank city = whole district). The
  * server refuses a location already in any other zone of the same customer.
+ *
+ * "Copy from zone" adds every district/city of another zone (usually another customer's) at once;
+ * ones already covered are skipped and counted.
  */
 @Component({
   selector: 'app-pricing-zone-form',
@@ -84,6 +85,10 @@ interface PendingLocation { districtId: string; cityId: string | null; label: st
               <app-select [control]="cityCtl" label="City (optional)" [options]="cityOpts()" [allowEmpty]="true" emptyLabel="Whole district" placeholder="Whole district" />
               <app-button icon="add" [disabled]="!districtCtl.value || adding()" [loading]="adding()" (pressed)="addLocation()">Add</app-button>
             </div>
+            <div class="copy">
+              <app-select [control]="copyFromCtl" label="Copy cities from zone" [options]="copyOpts()" placeholder="Select a zone (any customer)" />
+              <app-button variant="stroked" icon="content_copy" [disabled]="!copyFromCtl.value || copying()" [loading]="copying()" (pressed)="copyFromZone()">Copy cities</app-button>
+            </div>
           }
 
           @if (rows().length === 0) {
@@ -121,6 +126,7 @@ interface PendingLocation { districtId: string; cityId: string | null; label: st
   styles: [`
     .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 20px; }
     .picker { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:12px 16px; align-items:end; margin-bottom:16px; }
+    .copy { display:grid; grid-template-columns:minmax(0,3fr) auto; gap:12px 16px; align-items:end; margin-bottom:16px; }
     .stat { display:flex; flex-direction:column; gap:6px; justify-content:center; }
     .stat__l { font:500 16px var(--font-sans); color:var(--content-fg); }
     .stat__v { font:600 17px var(--font-sans); color:var(--content-fg); }
@@ -135,7 +141,7 @@ interface PendingLocation { districtId: string; cityId: string | null; label: st
     .fb { display:flex; align-items:center; gap:8px; margin-top:16px; font:500 17px var(--font-sans); cursor:pointer; }
     .fb-note { margin:16px 0 0; font:500 16px var(--font-sans); color:var(--content-muted); }
     .bar { display:flex; justify-content:flex-end; gap:10px; margin-top:8px; }
-    @media (max-width:760px){ .grid, .picker { grid-template-columns:1fr; } }
+    @media (max-width:760px){ .grid, .picker, .copy { grid-template-columns:1fr; } }
   `]
 })
 export class PricingZoneForm implements OnInit {
@@ -154,6 +160,10 @@ export class PricingZoneForm implements OnInit {
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly adding = signal(false);
+  protected readonly copying = signal(false);
+  private readonly allZones = signal<PricingZone[]>([]);
+  protected readonly copyOpts = computed(() => zoneCopyOptions(this.allZones(), this.zoneId));
+  protected readonly copyFromCtl = new FormControl<string>('', { nonNullable: true });
   protected readonly zone = signal<PricingZone | null>(null);
   protected readonly fallbackScope = signal<FallbackScope | null>(null);
   protected readonly scopeNote = computed(() => this.zone()?.fallbackScope === 'OUT_OF_STATE'
@@ -195,6 +205,7 @@ export class PricingZoneForm implements OnInit {
     } else {
       this.reload(true);
     }
+    this.service.zones().subscribe({ next: (zs) => this.allZones.set(zs), error: () => this.allZones.set([]) });
     // Cascading geography pickers: first country (the platform catalogue is India-only today).
     this.geo.countries().subscribe((cs) => {
       if (cs.length) this.geo.states(cs[0].id).subscribe((s) => {
@@ -224,7 +235,7 @@ export class PricingZoneForm implements OnInit {
     });
   }
 
-  private label(l: ZoneLocation): string { return l.cityName ? `${l.cityName}, ${l.districtName}` : (l.districtName ?? l.districtId); }
+  private label(l: ZoneLocation): string { return locationLabel(l); }
   private optionLabel(opts: SelectOption[], id: string): string { return (opts.find((o) => o.value === id)?.label ?? id).replace(/\s*\([^)]*\)$/, ''); }
 
   protected addLocation(): void {
@@ -244,6 +255,29 @@ export class PricingZoneForm implements OnInit {
     this.service.addLocation(this.zoneId!, { districtId, cityId }).subscribe({
       next: (z) => { this.zone.set(z); this.adding.set(false); this.cityCtl.setValue(''); this.notify.success('Location added.'); },
       error: (e: HttpErrorResponse) => { this.adding.set(false); this.notify.error(e.error?.message ?? 'Could not add the location.'); }
+    });
+  }
+
+  /** Adds every district/city of the picked zone. Manage: one server call (already-covered ones are
+   *  skipped there). Create: merged into the pending list; the server still checks on Create Zone. */
+  protected copyFromZone(): void {
+    const source = this.allZones().find((z) => z.id === this.copyFromCtl.value);
+    if (!source) return;
+    if (this.isCreate()) {
+      const { list, added, skipped } = addCopiedLocations(this.pending(), source.locations);
+      this.pending.set(list);
+      this.copyFromCtl.setValue('');
+      this.notify.success(`${added} location(s) copied from ${source.zoneName}` + (skipped ? `, ${skipped} already in this zone.` : '.'));
+      return;
+    }
+    this.copying.set(true);
+    this.service.copyLocations(this.zoneId!, source.id).subscribe({
+      next: (r) => {
+        this.zone.set(r.zone); this.copying.set(false); this.copyFromCtl.setValue('');
+        if (r.skipped.length) this.notify.success(`${r.added} copied. Skipped ${r.skipped.length}: ${r.skipped.join('; ')}`);
+        else this.notify.success(`${r.added} location(s) copied from ${source.zoneName}.`);
+      },
+      error: (e: HttpErrorResponse) => { this.copying.set(false); this.notify.error(e.error?.message ?? 'Could not copy the locations.'); }
     });
   }
 

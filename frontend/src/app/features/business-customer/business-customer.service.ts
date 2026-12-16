@@ -55,6 +55,11 @@ export class BusinessCustomerService {
   addLocation(zoneId: string, body: LocationRequest) {
     return this.api.post<PricingZone>(`${API.pricingZones}/${zoneId}/locations`, body);
   }
+  /** Copies another zone's districts/cities into {@code zoneId}; ones its customer already covers are skipped. */
+  copyLocations(zoneId: string, sourceZoneId: string) {
+    return this.api.post<{ added: number; skipped: string[]; zone: PricingZone }>(
+      `${API.pricingZones}/${zoneId}/locations/copy`, { sourceZoneId });
+  }
   removeLocation(zoneId: string, locationId: string) {
     return this.api.delete<PricingZone>(`${API.pricingZones}/${zoneId}/locations/${locationId}`);
   }

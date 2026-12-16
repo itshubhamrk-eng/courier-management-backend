@@ -1,5 +1,7 @@
 package com.courier.modules.customerpricing.api;
 
+import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyLocationsRequest;
+import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyLocationsResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.CopyTargetResult;
@@ -9,6 +11,7 @@ import com.courier.modules.customerpricing.api.PricingZoneDtos.LocationResponse;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.UpdateRequest;
 import com.courier.modules.customerpricing.api.PricingZoneDtos.ZoneResponse;
 import com.courier.modules.customerpricing.application.PricingZoneCopyFanOut;
+import com.courier.modules.customerpricing.application.PricingZoneCopyService;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneService.LocationInput;
 import com.courier.modules.customerpricing.application.PricingZoneView;
@@ -45,6 +48,7 @@ public class PricingZoneController {
 
     private final PricingZoneService service;
     private final PricingZoneCopyFanOut copyFanOut;
+    private final PricingZoneCopyService copyService;
     private final com.courier.modules.customerpricing.application.ZoneRateExcelImportService importService;
 
     @GetMapping("/import/template")
@@ -137,6 +141,17 @@ public class PricingZoneController {
     public ApiResponse<ZoneResponse> addLocation(@PathVariable UUID id, @Valid @RequestBody LocationRequest request) {
         return ApiResponse.success(toResponse(
                 service.addLocation(id, new LocationInput(request.districtId(), request.cityId()))), "Location added");
+    }
+
+    @PostMapping("/{id}/locations/copy")
+    @Operation(summary = "Copy another zone's districts/cities into this zone",
+            description = "The source may belong to any customer. Locations this zone's customer already covers "
+                    + "(in this or another of its zones) are skipped and listed in `skipped`.")
+    public ApiResponse<CopyLocationsResponse> copyLocations(@PathVariable UUID id,
+                                                            @Valid @RequestBody CopyLocationsRequest request) {
+        PricingZoneCopyService.LocationCopyResult r = copyService.copyLocations(request.sourceZoneId(), id);
+        String message = r.added() + " location(s) copied" + (r.skipped().isEmpty() ? "" : ", " + r.skipped().size() + " skipped");
+        return ApiResponse.success(new CopyLocationsResponse(r.added(), r.skipped(), toResponse(r.zone())), message);
     }
 
     @DeleteMapping("/{id}/locations/{locationId}")

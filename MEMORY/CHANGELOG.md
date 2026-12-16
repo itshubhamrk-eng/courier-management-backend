@@ -6,6 +6,23 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Pricing Zone: copy cities from another zone
+
+- Zone screen (`pricing-zone-form.ts`, new `zone-copy.util.ts`): under Districts & Cities, a
+  "Copy cities from zone" picker lists every other zone with districts/cities (any customer,
+  "Customer — Zone (count)") and a "Copy cities" button.
+  - Manage (saved zone): `POST /api/v1/pricing-zones/{id}/locations/copy {sourceZoneId}` adds every
+    district/city of the source; ones this customer already covers (this or another of its zones)
+    are skipped and listed in the toast. Each add still goes through the normal add-location rules
+    and audit.
+  - New zone: the source's locations are added to the pending list (duplicates skipped); the server
+    checks again on Create Zone.
+- Server: `PricingZoneCopyService.copyLocations(sourceZoneId, targetZoneId)` → `LocationCopyResult`
+  (added, skipped, zone). Refuses same zone, a catch-all target, or a source with no locations.
+- Tests: 2 new `PricingZoneCopyServiceImplTest` cases, `zone-copy.util.spec.ts` (2), all seen failing
+  first; backend suite green (224 report files, no failures), frontend 79 files, `ng build` OK.
+  Not checked in a browser (no local database).
+
 ## 2026-12-16 — Package label: 8 per A4, bigger logo, no QR / From / id text (frontend only)
 
 - `shipment-label-print.util.ts`: QR code removed; the package-id text under the barcode removed

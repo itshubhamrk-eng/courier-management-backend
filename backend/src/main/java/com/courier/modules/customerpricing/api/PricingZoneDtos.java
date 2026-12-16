@@ -22,6 +22,14 @@ public final class PricingZoneDtos {
     public record LocationRequest(@NotNull UUID districtId, UUID cityId) {
     }
 
+    /** Copy the districts/cities of {@code sourceZoneId} (any customer's zone) into the zone in the path. */
+    public record CopyLocationsRequest(@NotNull UUID sourceZoneId) {
+    }
+
+    /** {@code skipped}: one line per location left out because this customer already covers it. */
+    public record CopyLocationsResponse(int added, List<String> skipped, ZoneResponse zone) {
+    }
+
     public record CreateRequest(
             @NotNull UUID customerId,
             @NotBlank @Size(max = 100) String zoneName,
