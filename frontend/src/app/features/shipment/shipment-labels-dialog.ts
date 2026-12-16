@@ -5,7 +5,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { LabelSize, ShipmentLabelData, printLabels, renderLabelsHtml } from './shipment-label-print.util';
 
 /** Print preview for a shipment's package labels — one label per package, all under the
- *  same AWB. Default is A4 paper, 6 labels per sheet; 4x6in thermal is the alternative.
+ *  same AWB. Default is A4 paper, 8 labels per sheet; 4x6in thermal is the alternative.
  *  Print all together, or reprint a single package. */
 @Component({
   selector: 'app-shipment-labels-dialog',
@@ -17,7 +17,7 @@ import { LabelSize, ShipmentLabelData, printLabels, renderLabelsHtml } from './s
     <mat-dialog-content class="lbl">
       <div class="lbl__single">
         <span class="text-caption">Paper:</span>
-        <app-button [variant]="size() === 'a4' ? 'primary' : 'stroked'" (pressed)="size.set('a4')">A4 — 6 per page</app-button>
+        <app-button [variant]="size() === 'a4' ? 'primary' : 'stroked'" (pressed)="size.set('a4')">A4 — 8 per page</app-button>
         <app-button [variant]="size() === 'thermal' ? 'primary' : 'stroked'" (pressed)="size.set('thermal')">4×6 in thermal</app-button>
         <app-button [variant]="size() === 'mobile' ? 'primary' : 'stroked'" (pressed)="size.set('mobile')">2×3 in mobile</app-button>
       </div>

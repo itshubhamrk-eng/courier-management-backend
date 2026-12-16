@@ -1,4 +1,4 @@
-import { barcodeSvg, qrSvg } from './consignment-print.util';
+import { barcodeSvg } from './consignment-print.util';
 import { printFileTitle, usePrintTitle } from './print-title.util';
 
 /** Everything one package label needs. Built once per shipment; the same data renders
@@ -71,8 +71,7 @@ function label(d: ShipmentLabelData, n: number): string {
       <div class="shp-no">Shipment No. <b>${esc(d.shipmentNumber)}</b></div>
     </div>
     <div class="codes">
-      <div class="bar">${barcodeSvg(pkgId)}<div class="pid">${esc(pkgId)}</div></div>
-      <div class="qr">${qrSvg(pkgId)}</div>
+      <div class="bar">${barcodeSvg(pkgId)}</div>
     </div>
     <div class="dest">
       <div class="dest-main">
@@ -85,9 +84,8 @@ function label(d: ShipmentLabelData, n: number): string {
     <table>
       <tr><td class="k">To</td><td colspan="3"><b>${esc(d.receiverName)}</b> &nbsp; ${esc(d.receiverContact)}</td></tr>
       <tr><td class="k">Address</td><td colspan="3" class="addr">${esc(d.receiverAddress)}</td></tr>
-      <tr><td class="k">From</td><td>${esc(d.senderName)}</td><td class="k">Origin</td><td>${esc(d.bookingBranchLabel)}</td></tr>
-      <tr><td class="k">Date</td><td>${esc(d.bookingDate)}</td><td class="k">Weight</td><td>${esc(weight)} kg</td></tr>
-      <tr><td class="k">Payment</td><td colspan="3"><b>${esc(d.paymentModeLabel)}</b></td></tr>
+      <tr><td class="k">Origin</td><td>${esc(d.bookingBranchLabel)}</td><td class="k">Date</td><td>${esc(d.bookingDate)}</td></tr>
+      <tr><td class="k">Weight</td><td>${esc(weight)} kg</td><td class="k">Payment</td><td><b>${esc(d.paymentModeLabel)}</b></td></tr>
       ${d.routing ? `<tr><td class="k">Route</td><td colspan="3">${esc(d.routing)}</td></tr>` : ''}
     </table>
   </section>`;
@@ -102,7 +100,7 @@ function mobileLabel(d: ShipmentLabelData, n: number): string {
     <div class="m-top"><span class="m-brand">${esc(d.companyName)}</span><span class="m-pkg">${n}/${d.numberOfPackages}</span></div>
     <div class="m-awb">${esc(d.trackingNumber)}</div>
     <div class="m-shp">Shp ${esc(d.shipmentNumber)}</div>
-    <div class="m-bar">${barcodeSvg(pkgId)}<div class="m-pid">${esc(pkgId)}</div></div>
+    <div class="m-bar">${barcodeSvg(pkgId)}</div>
     <div class="m-dest">${esc(d.destinationLabel)} ${d.destinationPincode ? esc(d.destinationPincode) : ''}</div>
     <div class="m-to"><b>${esc(d.receiverName)}</b> ${esc(d.receiverContact)}</div>
     <div class="m-addr">${esc(d.receiverAddress)}</div>
@@ -121,7 +119,6 @@ const MOBILE_CSS = `
   .m-shp{font-size:7.5pt;font-weight:800;text-align:center;line-height:1.1;overflow-wrap:anywhere}
   .m-bar{text-align:center}
   .m-bar svg{width:100%;height:12mm}
-  .m-pid{font-size:6.5pt;font-weight:700;letter-spacing:.5px}
   .m-dest{font-size:10pt;font-weight:900;text-transform:uppercase;line-height:1.1;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:.8mm 0;overflow-wrap:anywhere}
   .m-to{font-size:7.5pt;line-height:1.15}
   .m-addr{font-size:6.5pt;line-height:1.15;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -138,17 +135,15 @@ const LABEL_CSS = `
   .label:last-child{page-break-after:auto;break-after:auto}
   .k{font-size:7pt;font-weight:700;letter-spacing:.5px}
   .row.top{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #000;padding-bottom:1mm}
-  .brand{font-size:12pt;font-weight:800}
-  .brand img{max-height:11mm;max-width:50mm;object-fit:contain}
+  .brand{font-size:14pt;font-weight:800;display:flex;align-items:center;min-width:0}
+  .brand img{display:block;height:16mm;max-width:70mm;width:auto;object-fit:contain}
   .svc{font-size:9pt;font-weight:700;border:1.5px solid #000;padding:0 2mm}
   .awb{border-bottom:2px solid #000;padding-bottom:1mm}
   .awb-no{font-size:22pt;font-weight:900;letter-spacing:1px;line-height:1.1}
   .shp-no{font-size:10pt;line-height:1.2}
   .codes{display:flex;align-items:center;justify-content:space-between;gap:2mm;border-bottom:2px solid #000;padding-bottom:1.5mm}
   .bar{flex:1;text-align:center}
-  .bar svg{width:100%;height:18mm}
-  .pid{font-size:9pt;font-weight:700;letter-spacing:1px}
-  .qr svg{width:24mm;height:24mm}
+  .bar svg{width:100%;height:20mm}
   .dest{display:flex;justify-content:space-between;align-items:stretch;border-bottom:2px solid #000;padding-bottom:1.5mm}
   .dest-main{flex:1;min-width:0}
   .dest-city{font-size:20pt;font-weight:900;line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere}
@@ -161,25 +156,33 @@ const LABEL_CSS = `
   td.addr{font-size:8pt}
 `;
 
-/** `thermal` = one 100x150mm label per page; `a4` = 6 labels (2 x 3) per A4 sheet;
+/** `thermal` = one 100x150mm label per page; `a4` = 8 labels (2 x 4) per A4 sheet;
  *  `mobile` = one compact 2x3in (50.8x76.2mm) label per page, for small phone-connected printers. */
 export type LabelSize = 'a4' | 'thermal' | 'mobile';
 
-/** A4 sheet: 6 mm page margin leaves 198x285mm, i.e. a 2 x 3 grid of 99x95mm cells. Same label
- *  markup as thermal, just scaled down to fit; the dashed border is the cut line. */
+/** A4 sheet: 6 mm page margin leaves 198x285mm, i.e. a 2 x 4 grid of 99x71.25mm cells. Same label
+ *  markup as thermal, scaled down to fit; destination city and pincode share one line here.
+ *  The dashed border is the cut line. */
 const A4_CSS = `
   @page{size:A4 portrait;margin:6mm}
-  .sheet{display:grid;grid-template-columns:99mm 99mm;grid-template-rows:95mm 95mm 95mm;width:198mm;height:285mm;page-break-after:always;break-after:page}
+  .sheet{display:grid;grid-template-columns:99mm 99mm;grid-template-rows:repeat(4,71.25mm);width:198mm;height:285mm;page-break-after:always;break-after:page}
   .sheet:last-child{page-break-after:auto;break-after:auto}
-  .sheet .label{width:99mm;height:95mm;margin:0;border:1.5px dashed #000;padding:1.5mm;gap:1mm;page-break-after:auto;break-after:auto}
-  .label .brand{font-size:10pt}.label .brand img{max-height:8mm}
-  .label .svc{font-size:8pt}
-  .label .awb-no{font-size:16pt}
-  .label .bar svg{height:11mm}.label .pid{font-size:8pt}
-  .label .qr svg{width:17mm;height:17mm}
-  .label .dest-city{font-size:14pt}.label .dest-pin{font-size:14pt}
-  .label .pkg{padding:.5mm 2mm;border-width:2px}.label .pkg-no{font-size:18pt}
-  .label td{font-size:7pt;padding:.4mm 1mm}.label td.k{font-size:6pt;width:11mm}.label td.addr{font-size:6.5pt}
+  .sheet .label{width:99mm;height:71.25mm;margin:0;border:1.5px dashed #000;padding:1.2mm 1.5mm;gap:.6mm;page-break-after:auto;break-after:auto}
+  .label .row.top{padding-bottom:.5mm;border-bottom-width:1.5px}
+  .label .brand{font-size:13pt}.label .brand img{height:14mm;max-width:70mm}
+  .label .svc{font-size:7.5pt}
+  .label .awb{display:flex;align-items:baseline;gap:2mm;flex-wrap:wrap;padding-bottom:.5mm;border-bottom-width:1.5px}
+  .label .awb .k{display:none}
+  .label .awb-no{font-size:14pt}.label .shp-no{font-size:8pt}
+  .label .codes{padding-bottom:.5mm;border-bottom-width:1.5px}
+  .label .bar svg{height:12mm}
+  .label .dest{padding-bottom:.5mm;border-bottom-width:1.5px}
+  .label .dest .k{display:none}
+  .label .dest-main{display:flex;align-items:baseline;gap:2mm;flex-wrap:wrap}
+  .label .dest-city{font-size:13pt}.label .dest-pin{font-size:13pt;letter-spacing:1px}
+  .label .pkg{padding:0 2mm;border-width:2px}.label .pkg .k{font-size:6pt}.label .pkg-no{font-size:14pt}
+  .label td{font-size:7.5pt;padding:.35mm 1mm}.label td.k{font-size:6pt;width:12mm}
+  .label td.addr{font-size:7.2pt;line-height:1.15}
   @media screen{body{background:#e9e9e9;padding:8px}.sheet{background:#fff;margin:0 auto 10px;box-shadow:0 0 4px #888}}
 `;
 
@@ -196,7 +199,7 @@ export function renderLabelsHtml(d: ShipmentLabelData, packages?: number[], auto
   let body = labels.join('');
   if (size === 'a4') {
     body = '';
-    for (let i = 0; i < labels.length; i += 6) body += `<div class="sheet">${labels.slice(i, i + 6).join('')}</div>`;
+    for (let i = 0; i < labels.length; i += 8) body += `<div class="sheet">${labels.slice(i, i + 8).join('')}</div>`;
   }
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.trackingNumber)} labels</title>
 <style>

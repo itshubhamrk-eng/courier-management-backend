@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-16 — Package label: 8 per A4, bigger logo, no QR / From / id text (frontend only)
+
+- `shipment-label-print.util.ts`: QR code removed; the package-id text under the barcode removed
+  (barcode still encodes `<AWB>-NNN`, so scanning is unchanged); "From" (sender) row removed —
+  rows are now To, Address, Origin | Date, Weight | Payment. Logo larger (16mm thermal, 14mm on
+  A4) and kept in proportion.
+- A4: 8 labels per sheet (2 x 4 grid of 99 x 71.25mm), was 6; on A4 the AWB + shipment no. and the
+  destination city + pincode share one line each. Label dialog says "A4 — 8 per page".
+- 2x3in roll label: id text under the barcode removed as well.
+- Checked in a browser with a sample 8-package shipment: 8 labels on one A4 sheet, content ends
+  ~20px above each label's bottom; thermal label fits. Tests: label spec updated (seen failing
+  first), frontend suite 78 files, `ng build` OK.
+
 ## 2026-12-16 — Shipment No. printed on package labels (frontend only)
 
 - `ShipmentLabelData` gained `shipmentNumber` (filled in `shipment-view.ts`). The big label

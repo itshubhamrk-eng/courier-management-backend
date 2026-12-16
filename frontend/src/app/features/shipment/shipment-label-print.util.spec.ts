@@ -9,6 +9,15 @@ const data: ShipmentLabelData = {
 };
 
 describe('shipment labels', () => {
+  it('has no QR code, no From line and no id text under the barcode', () => {
+    for (const size of ['a4', 'thermal', 'mobile'] as const) {
+      const h = renderLabelsHtml(data, undefined, false, size);
+      expect(h).not.toContain('class="qr"');
+      expect(h).not.toContain('>From<');
+      expect(h).not.toContain('class="pid"');
+      expect(h).not.toContain('class="m-pid"');
+    }
+  });
   it('shows the shipment no. on every label size', () => {
     for (const size of ['a4', 'thermal', 'mobile'] as const) {
       expect(renderLabelsHtml(data, undefined, false, size)).toContain('CP-KRD-000020');
@@ -24,13 +33,13 @@ describe('shipment labels', () => {
     expect(count(renderLabelsHtml(data))).toBe(3);
     const one = renderLabelsHtml(data, [2]);
     expect(count(one)).toBe(1);
-    expect(one).toContain('AWB10001-002');
     expect(one).toContain('2/3');
   });
-  it('A4 puts 6 labels on a sheet and starts a new sheet for the 7th', () => {
+  it('A4 puts 8 labels on a sheet and starts a new sheet for the 9th', () => {
     const sheets = (h: string) => (h.match(/<div class="sheet">/g) ?? []).length;
-    expect(sheets(renderLabelsHtml({ ...data, numberOfPackages: 6 }))).toBe(1);
-    expect(sheets(renderLabelsHtml({ ...data, numberOfPackages: 7 }))).toBe(2);
+    expect(sheets(renderLabelsHtml({ ...data, numberOfPackages: 8 }))).toBe(1);
+    expect(sheets(renderLabelsHtml({ ...data, numberOfPackages: 9 }))).toBe(2);
+    expect(renderLabelsHtml(data)).toContain('grid-template-rows:repeat(4,');
     expect(renderLabelsHtml(data)).toContain('size:A4 portrait');
   });
   it('thermal keeps one 100x150mm label per page with no sheets', () => {
