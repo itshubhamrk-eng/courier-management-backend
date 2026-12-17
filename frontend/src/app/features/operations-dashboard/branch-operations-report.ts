@@ -95,7 +95,7 @@ interface LrRow extends LrCard { branch: string; }
               <table class="tbl tbl--lr">
                 <thead>
                   <tr>
-                    <th class="idx">#</th><th>Shipment No.</th><th>AWB</th><th>Booking Date</th>
+                    <th class="idx">#</th><th>Shipment No.</th><th>Booking Date</th>
                     @if (!c.branchId) { <th>Branch</th> }
                     <th>From</th><th>To</th><th>Sender</th><th>Receiver</th><th class="num">Pkgs</th><th>Status</th>
                   </tr>
@@ -105,7 +105,6 @@ interface LrRow extends LrCard { branch: string; }
                     <tr class="row" (click)="open(r.id)">
                       <td class="idx">{{ i + 1 }}</td>
                       <td class="mono">{{ r.shipmentNumber }}</td>
-                      <td class="mono awb">{{ r.trackingNumber }}</td>
                       <td>{{ r.bookingDate }}</td>
                       @if (!c.branchId) { <td>{{ r.branch }}</td> }
                       <td>{{ r.fromCity || '—' }}</td>

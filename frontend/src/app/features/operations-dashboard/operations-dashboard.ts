@@ -74,7 +74,7 @@ import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDet
                 <table class="tbl tbl--lr">
                   <thead>
                     <tr>
-                      <th class="idx">#</th><th>LR No.</th><th>AWB</th><th>Booking Date</th><th>From</th><th>To</th>
+                      <th class="idx">#</th><th>Shipment No.</th><th>Booking Date</th><th>From</th><th>To</th>
                       <th>Sender</th><th>Receiver</th><th class="num">Pkgs</th><th>Status</th><th class="act">Action</th>
                     </tr>
                   </thead>
@@ -83,7 +83,6 @@ import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDet
                       <tr class="row" (click)="open(c.id)">
                         <td class="idx">{{ i + 1 }}</td>
                         <td class="mono">{{ c.shipmentNumber }}</td>
-                        <td class="mono awb">{{ c.trackingNumber }}</td>
                         <td>{{ c.bookingDate }}</td>
                         <td>{{ c.fromCity || '—' }}</td>
                         <td>{{ c.toCity || '—' }}</td>

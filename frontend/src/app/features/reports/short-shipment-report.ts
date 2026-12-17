@@ -63,7 +63,6 @@ import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from '
           <td><span class="mono">{{ r.manifestNumber ?? '—' }}</span></td>
           <td>{{ branchLabel(r.fromBranchId ?? r.bookingBranchId) }}</td>
           <td>{{ branchLabel(r.receivingBranchId) }}</td>
-          <td><span class="mono awb">{{ r.trackingNumber }}</span></td>
           <td><span class="mono">{{ r.shipmentNumber ?? '—' }}</span></td>
           <td class="num">{{ packages(r) }}</td>
           <td><span class="mono">{{ r.ticketNumber ?? '—' }}</span></td>
@@ -116,7 +115,6 @@ export class ShortShipmentReport implements OnInit {
     { key: 'manifestNumber', header: 'Manifest' },
     { key: 'fromBranchId', header: 'From Branch' },
     { key: 'receivingBranchId', header: 'Receiving Branch' },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'packagesScanned', header: 'Packages Scanned', align: 'right' },
     { key: 'ticketNumber', header: 'Ticket' },
@@ -171,10 +169,10 @@ export class ShortShipmentReport implements OnInit {
   }
 
   private download(rows: ShortShipmentRow[]): void {
-    const header = ['receivedShortOn', 'manifest', 'fromBranch', 'receivingBranch', 'awb', 'shipmentNumber',
+    const header = ['receivedShortOn', 'manifest', 'fromBranch', 'receivingBranch', 'shipmentNumber',
       'packagesScanned', 'packagesTotal', 'ticket', 'status', 'receivedAt'];
     const lines = rows.map((r) => [r.reportedAt, r.manifestNumber ?? '', this.branchLabel(r.fromBranchId ?? r.bookingBranchId),
-      this.branchLabel(r.receivingBranchId), r.trackingNumber, r.shipmentNumber ?? '',
+      this.branchLabel(r.receivingBranchId), r.shipmentNumber ?? '',
       r.packagesScanned ?? '', r.packagesTotal ?? '', r.ticketNumber ?? '', shortStatus(r), r.receivedAt ?? '']);
     downloadCsv(`short-shipment-report-${localIsoDate()}.csv`, header, lines, [6, 7]);
     this.notify.info(`Exported ${rows.length} short shipment(s).`);

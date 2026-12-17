@@ -79,6 +79,7 @@ export interface DashboardActivity {
 export interface RecentShipment {
   id: string;
   awb: string;
+  shipmentNumber: string;
   consignee: string;
   destination: string;
   status: string;

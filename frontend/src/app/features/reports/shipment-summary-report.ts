@@ -45,7 +45,7 @@ import { localIsoDate } from '@shared/utils/date.util';
 
       <div class="bar">
         <label class="fld"><span class="fld__l">Search</span>
-          <input class="fld__i" type="search" placeholder="Shipment no or AWB"
+          <input class="fld__i" type="search" placeholder="Shipment no."
                  [value]="searchText()" (keyup.enter)="applyQuick()" (input)="searchText.set($any($event.target).value)" /></label>
         <label class="fld"><span class="fld__l">To City</span>
           <input class="fld__i" type="search" placeholder="Exact city name"

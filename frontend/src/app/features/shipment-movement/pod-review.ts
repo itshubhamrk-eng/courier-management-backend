@@ -49,7 +49,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
             }
           </div>
           <div class="page__actions">
-            <app-search placeholder="Search tracking no. or shipment no…" (changed)="onSearch($event)" />
+            <app-search placeholder="Search shipment no…" (changed)="onSearch($event)" />
             <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
           </div>
         }

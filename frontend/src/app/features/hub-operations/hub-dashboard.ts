@@ -56,10 +56,10 @@ import { ALL_ROWS } from '@core/models/page.model';
           <app-card [title]="'Incoming to your hub (' + incomingTotal() + ')'" subtitle="Dispatched and on the way — receive them at In Scan.">
             @if (!incoming().length) { <p class="empty">Nothing is on its way to this hub.</p> } @else {
               <div class="tbl__wrap"><table class="tbl">
-                <thead><tr><th>AWB</th><th>From</th><th>Route</th><th class="r">Weight</th></tr></thead>
+                <thead><tr><th>Shipment No.</th><th>From</th><th>Route</th><th class="r">Weight</th></tr></thead>
                 <tbody>
                   @for (x of incoming(); track x.id) {
-                    <tr><td class="b">{{ x.trackingNumber }}</td><td>{{ name(x.bookingBranchId) }}</td>
+                    <tr><td class="b">{{ x.shipmentNumber }}</td><td>{{ name(x.bookingBranchId) }}</td>
                       <td>{{ x.fromCity || '—' }} → {{ x.toCity || '—' }}</td><td class="r">{{ x.chargeableWeight }} kg</td></tr>
                   }
                 </tbody></table></div>
@@ -70,10 +70,10 @@ import { ALL_ROWS } from '@core/models/page.model';
           <app-card [title]="'At your hub — awaiting action (' + atHubTotal() + ')'" subtitle="Received and not yet on a Manifest Creation or DRS.">
             @if (!atHub().length) { <p class="empty">No shipment is waiting at this hub.</p> } @else {
               <div class="tbl__wrap"><table class="tbl">
-                <thead><tr><th>AWB</th><th>From</th><th>To</th><th class="r">Weight</th></tr></thead>
+                <thead><tr><th>Shipment No.</th><th>From</th><th>To</th><th class="r">Weight</th></tr></thead>
                 <tbody>
                   @for (x of atHub(); track x.id) {
-                    <tr><td class="b">{{ x.trackingNumber }}</td><td>{{ name(x.bookingBranchId) }}</td>
+                    <tr><td class="b">{{ x.shipmentNumber }}</td><td>{{ name(x.bookingBranchId) }}</td>
                       <td>{{ x.toCity || '—' }}</td><td class="r">{{ x.chargeableWeight }} kg</td></tr>
                   }
                 </tbody></table></div>

@@ -43,10 +43,10 @@ interface PublicTrackResult {
 
       <main class="pub__main app-card">
         <h1 class="text-display">Track Shipment</h1>
-        <p class="pub__intro text-body">Enter your AWB (Tracking No.) or Shipment No. to see its current status.</p>
+        <p class="pub__intro text-body">Enter your Shipment No. to see its current status.</p>
 
         <div class="track__row">
-          <app-input [control]="searchControl" label="AWB / Shipment No." placeholder="AWB… / SHP-…"
+          <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No."
                      (keydown.enter)="track()" />
           <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
         </div>
@@ -59,14 +59,13 @@ interface PublicTrackResult {
           <section class="track__result">
             <div class="track__result-head">
               <div>
-                <p class="text-caption">AWB / Tracking No.</p>
-                <p class="track__number">{{ r.trackingNumber }}</p>
+                <p class="text-caption">Shipment No.</p>
+                <p class="track__number">{{ r.shipmentNumber }}</p>
                 <p class="track__route">{{ r.fromCity || '—' }} → {{ r.toCity || '—' }}</p>
               </div>
               <app-status-badge [value]="r.status" />
             </div>
             <div class="track__grid">
-              <div><p class="text-caption">Shipment No.</p><p>{{ r.shipmentNumber }}</p></div>
               <div><p class="text-caption">From</p><p>{{ r.fromCity || '—' }}</p></div>
               <div><p class="text-caption">To</p><p>{{ r.toCity || '—' }}</p></div>
               <div><p class="text-caption">Booking Date</p><p>{{ r.bookingDate || '—' }}</p></div>

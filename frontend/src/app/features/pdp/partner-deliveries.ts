@@ -52,7 +52,7 @@ const STATUSES: SelectOption[] = [
         <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [startIndex]="page().page * page().size"
                    emptyTitle="No deliveries" emptyHint="Shipments handed to this vendor by Manifest Creation appear here." idKey="id" rowLink (rowClick)="open($event)">
           <ng-template #row let-s>
-            <td><strong>{{ s.shipmentNumber }}</strong><div class="text-caption">{{ s.trackingNumber }}</div></td>
+            <td><strong>{{ s.shipmentNumber }}</strong></td>
             <td>{{ s.toCity || '—' }}</td>
             <td>{{ s.chargeableWeight }} kg</td>
             <td><app-status-badge [value]="s.status" [label]="s.status" />

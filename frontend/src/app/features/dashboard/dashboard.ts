@@ -89,7 +89,7 @@ function dayFromLabel(label: string): string | null {
         </header>
 
         @if (profile() !== 'PLATFORM') {
-          <app-card class="dash__track" title="Track Shipment" subtitle="Enter an AWB (Tracking No.) or Shipment No.">
+          <app-card class="dash__track" title="Track Shipment" subtitle="Enter a Shipment No.">
             <app-track-box [showPrint]="false" />
           </app-card>
         }

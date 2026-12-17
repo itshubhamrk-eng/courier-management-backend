@@ -18,7 +18,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
   imports: [ReactiveFormsModule, UiButton, UiInput],
   template: `
     <div class="row">
-      <app-input [control]="searchControl" label="AWB / Shipment No." placeholder="AWB… / SHP-…" (keydown.enter)="track()" />
+      <app-input [control]="searchControl" label="Shipment No." placeholder="Shipment No." (keydown.enter)="track()" />
       <app-button icon="search" [loading]="searching()" (pressed)="track()">Track</app-button>
       @if (showPrint()) {
         <app-button icon="label" variant="stroked" [loading]="searching()" (pressed)="track('labels')">Print Labels (A4)</app-button>

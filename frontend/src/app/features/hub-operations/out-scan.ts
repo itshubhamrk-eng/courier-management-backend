@@ -69,7 +69,7 @@ import { ALL_ROWS } from '@core/models/page.model';
 
         <app-card title="Scan">
           <div class="row" (keydown.enter)="scanOne()">
-            <app-input [control]="scanControl" label="AWB / Tracking Number" placeholder="Scan or type…" />
+            <app-input [control]="scanControl" label="Shipment No." placeholder="Scan or type…" />
             <app-button icon="qr_code_scanner" [loading]="scanning()" (pressed)="scanOne()">Scan</app-button>
           </div>
         </app-card>

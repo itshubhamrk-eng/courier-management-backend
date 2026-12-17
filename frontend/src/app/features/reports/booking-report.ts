@@ -60,7 +60,7 @@ import { localIsoDate } from '@shared/utils/date.util';
                  emptyTitle="No bookings" emptyHint="Nothing matches this filter yet."
                  (sortChange)="onSort($event)" rowLink (rowClick)="view($event)">
         <ng-template #row let-s>
-          <td><span class="main mono">{{ s.shipmentNumber }}</span><span class="sub mono awb">{{ s.trackingNumber }}</span></td>
+          <td><span class="main mono">{{ s.shipmentNumber }}</span></td>
           <td class="nowrap">{{ s.bookingDate }}</td>
           <td><span class="main strong">{{ s.senderName }}</span><span class="sub">{{ branchLabel(s.bookingBranchId) }}</span></td>
           <td><span class="main strong">{{ s.receiverName }}</span><span class="sub">{{ branchLabel(s.deliveryBranchId) }}</span>
@@ -136,7 +136,7 @@ export class BookingReport implements OnInit {
   protected readonly totalCommission = signal<number | null>(null);
 
   protected readonly columns: TableColumn<Shipment>[] = [
-    { key: 'shipmentNumber', header: 'Shipment / AWB', sortable: true },
+    { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
     { key: 'bookingDate', header: 'Booked', sortable: true },
     { key: 'senderName', header: 'Sender / From' },
     { key: 'receiverName', header: 'Receiver / To' },
@@ -213,12 +213,12 @@ export class BookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'trackingNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
+    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
       'destinationPincode', 'destinationCity', 'destinationDistrict',
       'sender', 'senderContact', 'receiver', 'receiverContact', 'paymentMode', 'quantity', 'chargeableWeight', 'netAmount',
       'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
       'companyCommissionOnBasicFreight', 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.trackingNumber, r.bookingDate,
+    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
       r.deliveryPincode ?? '', r.toCity ?? '', r.toDistrict ?? '',
       r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),

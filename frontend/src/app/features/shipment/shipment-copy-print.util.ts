@@ -63,7 +63,7 @@ function copy(d: ConsignmentPrintData, label: string): string {
     <div class="party">
       <div class="p1"><div class="h">CONSIGNOR</div><div class="b">${esc(d.senderName)}<div class="pd">${esc(d.senderAddress)}${d.senderContact ? `<br>Mob : ${esc(d.senderContact)}` : ''}</div></div></div>
       <div class="p2"><div class="h">CONSIGNEE</div><div class="b">${esc(d.receiverName)}<div class="pd">${esc(d.receiverAddress)}${d.receiverContact ? `<br>Mob : ${esc(d.receiverContact)}` : ''}</div></div></div>
-      <div class="p3"><div class="h">BARCODE</div><div class="bc">${barcodeSvg(d.trackingNumber)}</div><div class="bt">${esc(d.trackingNumber)}</div></div>
+      <div class="p3"><div class="h">BARCODE</div><div class="bc">${barcodeSvg(d.shipmentNumber)}</div><div class="bt">${esc(d.shipmentNumber)}</div></div>
     </div>
     <div class="grid">
       <div class="g-left">
@@ -118,7 +118,7 @@ function copy(d: ConsignmentPrintData, label: string): string {
   </div></div>`;
 }
 
-function renderHtml(list: ConsignmentPrintData[]): string {
+export function renderShipmentCopiesHtml(list: ConsignmentPrintData[]): string {
   const body = list.flatMap((d) => COPIES.map((l) => copy(d, l)));
   // 3 slots per A4 page; the dashed line is each slot's bottom border.
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(printFileTitle(list.map((d) => d.shipmentNumber)))}</title>
@@ -213,6 +213,6 @@ export function printShipmentCopies(list: ConsignmentPrintData[]): void {
   const doc = iframe.contentWindow?.document;
   if (!doc) { cleanup(); return; }
   doc.open();
-  doc.write(renderHtml(list));
+  doc.write(renderShipmentCopiesHtml(list));
   doc.close();
 }

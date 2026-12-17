@@ -8,6 +8,7 @@ import java.util.UUID;
 public record RecentShipmentResponse(
         UUID id,
         String awb,
+        String shipmentNumber,
         String consignee,
         String destination,
         String status,

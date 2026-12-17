@@ -659,6 +659,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .map((Shipment s) -> new RecentShipmentResponse(
                         s.getId(),
                         s.getTrackingNumber(),
+                        s.getShipmentNumber(),
                         s.getReceiverName(),
                         s.getDeliveryPincode(),
                         s.getStatus().name(),

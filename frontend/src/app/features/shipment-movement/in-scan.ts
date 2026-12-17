@@ -82,9 +82,9 @@ import { ALL_ROWS } from '@core/models/page.model';
           </div>
         </app-card>
 
-        <app-card title="Scan packages" subtitle="Package sticker (AWB-001…); a one-package shipment also takes its AWB or shipment no.">
+        <app-card title="Scan packages" subtitle="Scan the barcode on each package label; a one-package shipment also takes its shipment no.">
           <div class="row">
-            <app-input [control]="packageScanControl" label="Package sticker" placeholder="AWB…-001" (keydown.enter)="onPackageScan()" />
+            <app-input [control]="packageScanControl" label="Package sticker" placeholder="Scan label barcode" (keydown.enter)="onPackageScan()" />
             <app-button icon="qr_code_scanner" (pressed)="onPackageScan()">Scan</app-button>
             <span class="text-caption">{{ packageProgress().scanned }} of {{ packageProgress().total }} packages scanned</span>
           </div>
@@ -128,9 +128,9 @@ import { ALL_ROWS } from '@core/models/page.model';
           }
         </app-card>
       } @else {
-        <app-card title="Scan" subtitle="Manifest No., Shipment No., or AWB (Tracking) No.">
+        <app-card title="Scan" subtitle="Manifest No. or Shipment No.">
           <div class="row">
-            <app-input [control]="scanControl" label="Manifest / Shipment / AWB No." placeholder="MFT-… / SHP-… / AWB…" (keydown.enter)="scanOne()" />
+            <app-input [control]="scanControl" label="Manifest / Shipment No." placeholder="MFT-… / SHP-…" (keydown.enter)="scanOne()" />
             <app-button icon="qr_code_scanner" [loading]="scanning()" (pressed)="scanOne()">Scan</app-button>
           </div>
           <div class="row row--sub">
@@ -401,9 +401,13 @@ export class InScan implements OnInit {
       case 'added': this.scannedPackages.set(r.scanned); break;
       case 'duplicate': this.notify.error(`${raw} is already scanned.`); break;
       case 'not-on-manifest': this.notify.error(`${raw} is not on this manifest.`); break;
-      case 'out-of-range': this.notify.error(`${raw}: shipment ${r.trackingNumber} has only ${this.countOfTracking(r.trackingNumber)} package(s).`); break;
+      case 'out-of-range': this.notify.error(`${raw}: shipment ${this.shipmentNoOf(r.trackingNumber)} has only ${this.countOfTracking(r.trackingNumber)} package(s).`); break;
       case 'scan-package-label': this.notify.error(`${raw} has several packages — scan each package sticker.`); break;
     }
+  }
+
+  private shipmentNoOf(trackingNumber?: string): string {
+    return this.receivingManifestShipments().find((x) => x.trackingNumber === trackingNumber)?.shipmentNumber ?? '';
   }
 
   private countOfTracking(trackingNumber?: string): number {

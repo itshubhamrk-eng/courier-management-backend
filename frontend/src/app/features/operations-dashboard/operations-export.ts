@@ -64,7 +64,7 @@ export function operationsWorkbook(summary: OperationsSummary, details: StageDet
   for (const d of details) {
     for (const g of d.groups) {
       for (const l of g.lrs) {
-        shipmentRows.push([shipmentRows.length + 1, d.label, g.branchName, l.shipmentNumber, l.trackingNumber,
+        shipmentRows.push([shipmentRows.length + 1, d.label, g.branchName, l.shipmentNumber,
           l.bookingDate, l.fromCity ?? '', l.toCity ?? '', l.senderName ?? '', l.receiverName ?? '',
           l.numberOfPackages ?? '', l.status.split('_').join(' ')]);
       }
@@ -73,7 +73,7 @@ export function operationsWorkbook(summary: OperationsSummary, details: StageDet
   const shipmentSheet: XlsxSheet = {
     name: 'Shipments',
     title: title('Pending Shipments'),
-    header: ['#', 'Stage', 'Current Branch', 'Shipment No.', 'AWB', 'Booking Date', 'From', 'To',
+    header: ['#', 'Stage', 'Current Branch', 'Shipment No.', 'Booking Date', 'From', 'To',
       'Sender', 'Receiver', 'Pkgs', 'Status'],
     rows: shipmentRows
   };

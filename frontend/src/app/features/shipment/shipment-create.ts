@@ -1964,7 +1964,7 @@ export class ShipmentCreate implements OnInit {
             error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the E-Way Bill document could not be uploaded.`)
           });
         }
-        this.notify.success(`Shipment ${s.shipmentNumber} booked — AWB ${s.trackingNumber}.`);
+        this.notify.success(`Shipment ${s.shipmentNumber} booked.`);
         const crossing = this.isMsrtc ? this.busCrossing() : null;
         if (crossing) {
           this.busDepotService.setShipmentCrossing(s.id, { ...crossing, saveAsRoute: true }).subscribe({

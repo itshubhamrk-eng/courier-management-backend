@@ -242,7 +242,7 @@ function copy(d: ConsignmentPrintData, label: CopyLabel): string {
     ['No Of Parcel / Weight', `${d.numberOfPackages} / ${weight}`],
     ['Booking Date', d.bookingDate],
     ['Delivery Date', d.expectedDeliveryDate ?? '—'],
-    ['Booking LR No', d.trackingNumber],
+    ['Shipment No', d.shipmentNumber],
     ['Goods contain', d.packageTypeLabel]
   ];
   const chargeRows: Array<[string, number]> = [
@@ -304,7 +304,7 @@ function copy(d: ConsignmentPrintData, label: CopyLabel): string {
      <div class="receipt-inner">
 
       <!-- HEADER -->
-      ${renderPrintHeader(d, { label: 'LR No', value: d.trackingNumber, barcodeValue: d.trackingNumber, qrValue: d.shipmentNumber })}
+      ${renderPrintHeader(d, { label: 'Shipment No', value: d.shipmentNumber, barcodeValue: d.shipmentNumber, qrValue: d.shipmentNumber })}
 
       <!-- TITLE STRIP -->
       <div class="title">

@@ -776,7 +776,7 @@ export class QuickBooking implements OnInit {
     this.service.create(body).subscribe({
       next: (s) => {
         this.submitting.set(false);
-        this.notify.success(`Shipment ${s.shipmentNumber} booked — AWB ${s.trackingNumber}.`);
+        this.notify.success(`Shipment ${s.shipmentNumber} booked.`);
         if (print) {
           this.printData.buildMany([s.id]).subscribe({
             next: (list) => printShipmentCopies(list),

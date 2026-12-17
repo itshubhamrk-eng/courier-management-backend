@@ -17,7 +17,7 @@ import { localIsoDate } from '@shared/utils/date.util';
 const MAX_NUMBERS = 200;
 
 /**
- * Bulk Shipment Tracking — paste any mix of tracking (AWB) or shipment numbers,
+ * Bulk Shipment Tracking — paste any mix of tracking or shipment numbers,
  * comma/space/newline separated, and get one table row back per number: matched
  * shipment details, or a plain "Not Found" row. One request (`POST /shipments/track/bulk`)
  * for the whole batch, not one `GET /shipments/track/{n}` per number.
@@ -31,11 +31,11 @@ const MAX_NUMBERS = 200;
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Bulk Shipment Tracking</h1>
-          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} tracking or shipment numbers — copy a column from Excel and paste it, one number per row. No commas needed.</p></div>
+          <p class="text-caption">Paste up to {{ MAX_NUMBERS }} shipment numbers — copy a column from Excel and paste it, one number per row. No commas needed.</p></div>
       </header>
 
       <div class="input-card app-card">
-        <textarea rows="4" aria-label="Tracking or shipment numbers" placeholder="Paste a column from Excel here (one number per line)"
+        <textarea rows="4" aria-label="Shipment numbers" placeholder="Paste a column from Excel here (one number per line)"
                   [(ngModel)]="rawInput" (keydown.control.enter)="track()"></textarea>
         <div class="input-actions">
           <span class="text-caption">{{ parsedCount() }} number(s) entered @if (parsedCount() > MAX_NUMBERS) { <span class="over">— max {{ MAX_NUMBERS }}</span> }</span>
@@ -63,7 +63,6 @@ const MAX_NUMBERS = 200;
             <td><span class="mono">{{ r.number }}</span></td>
             @if (r.found) {
               <td><span class="mono">{{ r.shipment.shipmentNumber }}</span></td>
-              <td><span class="mono awb">{{ r.shipment.trackingNumber }}</span></td>
               <td>{{ r.shipment.bookingDate }}</td>
               <td>{{ branchLabel(r.shipment.bookingBranchId) }}</td>
               <td>{{ branchLabel(r.shipment.deliveryBranchId) }}</td>
@@ -120,7 +119,6 @@ export class BulkTrackingReport implements OnInit {
   protected readonly columns: TableColumn<BulkTrackRow>[] = [
     { key: 'number', header: 'Entered Number' },
     { key: 'shipmentNumber', header: 'Shipment No.' },
-    { key: 'trackingNumber', header: 'AWB' },
     { key: 'bookingDate', header: 'Booking Date' },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'deliveryBranchId', header: 'Delivery Branch' },
@@ -174,12 +172,12 @@ export class BulkTrackingReport implements OnInit {
 
   exportCsv(): void {
     const rows = this.results() ?? [];
-    const header = ['enteredNumber', 'found', 'shipmentNumber', 'trackingNumber', 'bookingDate',
+    const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
       'bookingBranch', 'deliveryBranch', 'currentLocation', 'sender', 'receiver', 'quantity', 'chargeableWeight',
       'netAmount', 'receivedDate', 'deliveryDate', 'status'];
     const lines = rows.map((r) => [
       r.number, r.found ? 'Yes' : 'No',
-      r.shipment?.shipmentNumber ?? '', r.shipment?.trackingNumber ?? '', r.shipment?.bookingDate ?? '',
+      r.shipment?.shipmentNumber ?? '', r.shipment?.bookingDate ?? '',
       r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '',
       r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
       r.shipment && r.shipment.status !== 'DELIVERED' ? 'Stock at ' + this.branchLabel(r.shipment.currentLocationId ?? '') : '',

@@ -54,7 +54,7 @@ const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
       } @else {
         <app-card>
           <div class="filters">
-            <app-input [control]="searchControl" label="Search" placeholder="Shipment No. / AWB" />
+            <app-input [control]="searchControl" label="Search" placeholder="Shipment No." />
             <app-select [control]="statusControl" label="Status" [options]="statusOptions" />
             <app-select [control]="deliveryUserControl" label="Delivery User (for DRS)" [options]="userOptions()" placeholder="Select delivery user" />
           </div>

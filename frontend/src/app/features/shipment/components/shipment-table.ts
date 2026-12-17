@@ -33,12 +33,9 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
           <input type="checkbox" class="sel" [attr.aria-label]="'Select ' + s.shipmentNumber"
                  [checked]="selectedIds().has(s.id)" (change)="toggle(s, $any($event.target).checked)" />
         </td>
-        <!-- Only the shipment no / AWB open the shipment (a real link: Ctrl/Cmd-click opens a new tab);
+        <!-- Only the shipment no opens the shipment (a real link: Ctrl/Cmd-click opens a new tab);
              clicking elsewhere in the row does nothing, so text can be selected and copied. -->
-        <td><a class="main mono link" [routerLink]="['/shipments', s.id]" [attr.title]="'Open ' + s.shipmentNumber">{{ s.shipmentNumber }}</a>
-          @if (s.trackingNumber) {
-            <a class="sub mono awb link" [routerLink]="['/shipments', s.id]" [attr.title]="'Open AWB ' + s.trackingNumber">{{ s.trackingNumber }}</a>
-          }</td>
+        <td><a class="main mono link" [routerLink]="['/shipments', s.id]" [attr.title]="'Open ' + s.shipmentNumber">{{ s.shipmentNumber }}</a></td>
         <td><span class="main nowrap">{{ s.bookingDate }}</span>
           <span class="sub">{{ s.deliveryType === 'DOOR' ? 'Door Delivery' : 'Office Delivery' }}</span></td>
         <td><span class="main strong">{{ s.senderName }}</span><span class="sub mono">{{ s.senderContact }}</span>
@@ -118,7 +115,7 @@ export class ShipmentTable {
 
   readonly columns: TableColumn<Shipment>[] = [
     { key: 'select', header: '', width: '44px' },
-    { key: 'shipmentNumber', header: 'Shipment / AWB', sortable: true },
+    { key: 'shipmentNumber', header: 'Shipment No.', sortable: true },
     { key: 'bookingDate', header: 'Booked', sortable: true },
     { key: 'senderName', header: 'Sender / From' },
     { key: 'receiverName', header: 'Receiver / To' },

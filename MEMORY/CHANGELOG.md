@@ -6,6 +6,28 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-17 — AWB number removed from the whole web UI
+
+- The AWB (tracking number) is no longer shown anywhere in the web app; the shipment number takes
+  its place:
+  - Screens: shipment list (sub-line), shipment page tracking card, public Track page, Track box,
+    dashboard Recent Shipments (backend `RecentShipmentResponse` now also carries
+    `shipmentNumber`), hub dashboard, Shipments at Hub, partner deliveries, operations dashboard
+    and branch operations report, labels dialog title.
+  - Reports: AWB column and CSV field dropped from Booking, Delivery, Cancelled Orders, Shipment
+    Exception, Bulk Tracking, Short Shipment, Commission branch detail; operations Excel export.
+  - Wording: search hints, scan labels (In Scan, Out Scan, Exceptions, POD), booking toasts,
+    settings, tour and AI-assistant hints say Shipment No.
+  - Prints: consignment note header and "Booking LR No" row, Shipment Copy barcode + text, and
+    performa bill now print / encode the shipment number. Scanning those barcodes still works:
+    Track, In Scan and Out Scan already resolve a shipment number.
+- Unchanged on purpose: the package label barcode still encodes `<AWB>-NNN` (bars only, no text),
+  because In Scan and the Ambox app read it; typing an AWB into search still finds the shipment;
+  customer SMS / WhatsApp templates that use `{{trackingNumber}}` are user content.
+- Test: `no-awb-in-prints.spec.ts` (5 cases; the consignment note and performa cases failed on
+  the old code). Frontend 85 files / 530 tests; `ng build` OK; backend suite green. Not checked
+  in a browser (no local database).
+
 ## 2026-12-16 — Quick Booking: sender pincode follows the picked Credit Client
 
 - Picking a Credit Client now always sets the Sender Pincode to that client's pincode (default

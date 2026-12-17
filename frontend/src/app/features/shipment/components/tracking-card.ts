@@ -18,10 +18,6 @@ import { ShipmentStatus } from '@core/models/shipment.model';
           <span class="tc__label">Shipment No.</span>
           <span class="tc__value mono">{{ shipmentNumber() }}</span>
         </div>
-        <div class="tc__id">
-          <span class="tc__label">Tracking No. (AWB)</span>
-          <span class="tc__value mono awb">{{ trackingNumber() }}</span>
-        </div>
         @if (fromCity() || toCity()) {
           <div class="tc__id">
             <span class="tc__label">Route</span>

@@ -48,7 +48,7 @@ const STATUS_OPTIONS: SelectOption[] = [
       </header>
 
       <div class="filters">
-        <app-search placeholder="AWB / tracking number…" (changed)="onSearch($event)" />
+        <app-search placeholder="Shipment no.…" (changed)="onSearch($event)" />
         <app-select [control]="statusControl" label="Status" [options]="statusOptions" placeholder="Any status…" [allowEmpty]="true" emptyLabel="Any status" />
         <label class="dfld">Date <input type="date" [value]="date()" (change)="onDate($event)" /></label>
       </div>
@@ -58,7 +58,7 @@ const STATUS_OPTIONS: SelectOption[] = [
                  [emptyTitle]="myBranchId ? 'Nothing here' : 'No hub selected'"
                  [emptyHint]="myBranchId ? 'No shipment matches these filters.' : acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.'" (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-s>
-          <td><div class="cs">{{ s.trackingNumber }}</div><div class="text-caption">{{ s.shipmentNumber }}</div></td>
+          <td><div class="cs">{{ s.shipmentNumber }}</div></td>
           <td>{{ branchNames().get(s.bookingBranchId) || '—' }}</td>
           <td>{{ s.fromCity || '—' }}</td>
           <td>{{ s.toCity || '—' }}</td>
@@ -111,7 +111,7 @@ export class ShipmentsAtHub implements OnInit {
   private query: PageQuery = { page: 0, size: 20 };
 
   readonly columns: TableColumn<Shipment>[] = [
-    { key: 'trackingNumber', header: 'AWB' },
+    { key: 'shipmentNumber', header: 'Shipment No.' },
     { key: 'bookingBranchId', header: 'Booking Branch' },
     { key: 'fromCity', header: 'Origin' },
     { key: 'toCity', header: 'Destination' },

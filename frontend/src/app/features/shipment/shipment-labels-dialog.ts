@@ -13,7 +13,7 @@ import { LabelSize, ShipmentLabelData, printLabels, renderLabelsHtml } from './s
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatDialogModule, UiButton],
   template: `
-    <h2 mat-dialog-title>Package Labels — {{ data.trackingNumber }} ({{ data.numberOfPackages }})</h2>
+    <h2 mat-dialog-title>Package Labels — {{ data.shipmentNumber }} ({{ data.numberOfPackages }})</h2>
     <mat-dialog-content class="lbl">
       <div class="lbl__single">
         <span class="text-caption">Paper:</span>
