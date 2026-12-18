@@ -48,6 +48,17 @@ public class CompanyBranchDirectory implements BranchDirectoryPort {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isHub(UUID branchId, UUID companyId) {
+        if (branchId == null || companyId == null) {
+            return false;
+        }
+        return branchRepository.findByIdWithinCompany(branchId, companyId)
+                .map(b -> b.getBranchType() == com.courier.modules.company.domain.BranchType.HUB)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<UserRef> findUser(UUID userId, UUID companyId) {
         if (userId == null || companyId == null) {
             return Optional.empty();

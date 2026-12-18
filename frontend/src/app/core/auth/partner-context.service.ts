@@ -16,13 +16,18 @@ export class PartnerContextService {
 
   /** A signal (not a plain field): resolved asynchronously under OnPush. */
   readonly isPartner = signal(false);
+  /** Is the signed-in user staffed at a hub? A hub has no wallet, so wallet menus and pages hide. */
+  readonly isHub = signal(false);
 
   constructor() {
     effect(() => {
       const branchId = this.auth.user()?.branchId;
-      if (!branchId) { this.isPartner.set(false); return; }
-      this.masters.branchDirectory().pipe(catchError(() => of([]))).subscribe((list) =>
-        this.isPartner.set(list.find((b) => b.id === branchId)?.branchType === 'PICKUP_DELIVERY_PARTNER'));
+      if (!branchId) { this.isPartner.set(false); this.isHub.set(false); return; }
+      this.masters.branchDirectory().pipe(catchError(() => of([]))).subscribe((list) => {
+        const type = list.find((b) => b.id === branchId)?.branchType;
+        this.isPartner.set(type === 'PICKUP_DELIVERY_PARTNER');
+        this.isHub.set(type === 'HUB');
+      });
     });
   }
 }

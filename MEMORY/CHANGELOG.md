@@ -471,6 +471,19 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - Spec: `navigation.config.spec.ts` checks the new place and roles.
 - Checked as company admin: Hub Operations lists Dashboard, Consignment Booking, In Scan…, and the page opens. Not checked signed in as a hub manager (no test login). Nothing was booked.
 
+## 2026-12-12 — Wallet not applicable for a hub
+
+- A hub has no wallet. Nothing is debited or credited to a hub, automatically or by hand.
+- **Server (`WalletServiceImpl`):**
+  - Automatic shipment postings for a hub branch are skipped (logged, return `null`), so the shipment step still goes through: booking debit (SBK), TO-PAY receipt debit at in-scan (TPY), COD delivery debit, DRS / ODA / delivery-weight credits, booking commission.
+  - Manual recharge (open / complete), admin credit and admin debit for a hub are refused: "Wallet is not applicable for a hub."
+  - New `BranchDirectoryPort.isHub` (adapter `CompanyBranchDirectory`) and `WalletService.walletNotApplicable`.
+- **Server (`ShipmentServiceImpl`):** booking at a hub skips the wallet balance check; the booking preview shows no wallet balance for a hub; the PAID/TO-PAY switch at a hub never runs short of balance.
+- **Screens:** hub users no longer see Branch Wallet, Wallet Transactions, Top-up Requests or Recharge Report in the menu (`NavigationService`, new `PartnerContextService.isHub`). The Branch Wallet page shows "Wallet is not applicable for a hub." for a hub, and the admin branch picker leaves hubs out.
+- TO-PAY at in-scan is unchanged for vendor, CP and branch destinations: debited from the final delivery branch's wallet.
+- Tests: `WalletServiceImplTest` — TO-PAY and booking debits skipped for a hub.
+
+
 ## 2026-12-12 - Search boxes keep typed text; match words in any order
 
 - **Bug:** in any `app-autocomplete` search box (e.g. the Consignor / TBB customer box on Consignment Booking), when the typed text matched no option, Material closed the suggestion panel. The `(closed)` handler then put back the last chosen label, usually empty, so the typed text vanished mid-typing.

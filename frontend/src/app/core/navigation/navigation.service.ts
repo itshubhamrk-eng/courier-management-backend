@@ -26,6 +26,9 @@ const PARTNER_OPERATIONS = new Set([
  * empty parents, and owns the sidebar's collapse + per-group expand state (both persisted).
  * No component makes a role decision — visibility flows through {@link PermissionService}.
  */
+/** A hub has no wallet: its users do not see the wallet pages. */
+const HUB_HIDDEN = new Set(['branch-wallet', 'wallet-transactions', 'topup-requests', 'wallet-recharge-report']);
+
 @Injectable({ providedIn: 'root' })
 export class NavigationService {
   private readonly perm = inject(PermissionService);
@@ -91,11 +94,13 @@ export class NavigationService {
   // ── filtering ─────────────────────────────────────────────────────────────
   private filter(nodes: NavNode[], parentId?: string): NavNode[] {
     const partner = this.partner.isPartner();
+    const hub = this.partner.isHub();
     const locked = this.menuLocks.locked();
     const denied = this.menuGrants.denied();
     return [...nodes]
       .filter((n) => !locked.has(n.id))
       .filter((n) => !denied.has(n.id))
+      .filter((n) => !hub || !HUB_HIDDEN.has(n.id))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)
         : parentId !== 'operations' || PARTNER_OPERATIONS.has(n.id)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))

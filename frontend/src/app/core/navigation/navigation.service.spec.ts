@@ -56,7 +56,7 @@ function build(s: Setup): NavigationService {
         hasAnyRole: (roles: string[]) => roles.length === 0 || roles.some((r) => (s.roles ?? []).includes(r)),
         hasPermission: (code: string) => (s.permissions ?? []).includes(code)
       } },
-      { provide: PartnerContextService, useValue: { isPartner: () => false } },
+      { provide: PartnerContextService, useValue: { isPartner: () => false, isHub: () => false } },
       { provide: MenuLockService, useValue: { locked: () => new Set<string>() } },
       { provide: TicksService, useValue: {
         isSwitched: (menu: string) => (s.switched ?? []).includes(menu),

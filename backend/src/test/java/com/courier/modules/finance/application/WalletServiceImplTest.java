@@ -1,5 +1,6 @@
 package com.courier.modules.finance.application;
 
+import com.courier.modules.finance.application.command.BookingDebitCommand;
 import com.courier.modules.finance.application.command.CodDeliveryDebitCommand;
 import com.courier.modules.finance.application.command.CreditCommand;
 import com.courier.modules.finance.application.command.DebitCommand;
@@ -393,6 +394,29 @@ class WalletServiceImplTest {
         assertThat(entry.getBalanceAfter()).isEqualByComparingTo("-880.00");
         assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("-880.00");
         verify(auditService).record(eq(AuditAction.WALLET_DEBITED), eq("Wallet"), any(), any());
+    }
+
+    @Test
+    @DisplayName("A hub has no wallet: the TO_PAY receipt debit is skipped, nothing posted")
+    void toPayReceiptSkippedForHub() {
+        when(branchDirectory.isHub(BRANCH, TENANT)).thenReturn(true);
+
+        WalletTransaction entry = service.debitForToPayReceivedAtBranch(
+                new CodDeliveryDebitCommand(BRANCH, new BigDecimal("1880.00"), "C-KOL-000011", "TO_PAY"));
+
+        assertThat(entry).isNull();
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("1000.00");
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("A hub has no wallet: a booking debit is skipped, nothing posted")
+    void bookingDebitSkippedForHub() {
+        when(branchDirectory.isHub(BRANCH, TENANT)).thenReturn(true);
+
+        assertThat(service.debitForBooking(new BookingDebitCommand(BRANCH, new BigDecimal("50.00"),
+                "C-KOL-000012", "Freight"))).isNull();
+        verify(transactionRepository, never()).save(any());
     }
 
     @Test

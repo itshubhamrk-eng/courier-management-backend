@@ -362,6 +362,7 @@ public class WalletServiceImpl implements WalletService {
         UUID companyId = requireCompany();
         PaymentGatewayPort paymentGateway = paymentGatewayResolver.resolve(companyId);
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
+        requireWalletApplicable(branchId, companyId);
         Wallet wallet = getOrCreateForBranch(branchId);
         requireOperational(wallet);
 
@@ -410,6 +411,7 @@ public class WalletServiceImpl implements WalletService {
         UUID companyId = requireCompany();
         PaymentGatewayPort paymentGateway = paymentGatewayResolver.resolve(companyId);
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
+        requireWalletApplicable(branchId, companyId);
 
         String paymentId = required(command.paymentReference(), "paymentReference");
         String orderId = required(command.gatewayOrderId(), "gatewayOrderId");
@@ -627,6 +629,7 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction credit(CreditCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
+        requireWalletApplicable(branchId, companyId);
 
         BigDecimal amount = requirePositiveAmount(command.amount());
         SubTransactionType reason = command.subTransactionType() == null
@@ -670,6 +673,7 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction debit(DebitCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
+        requireWalletApplicable(branchId, companyId);
 
         BigDecimal amount = requirePositiveAmount(command.amount());
         SubTransactionType reason = command.subTransactionType() == null
@@ -704,6 +708,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction debitForCodDelivery(CodDeliveryDebitCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.COD;
@@ -735,6 +742,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction debitForToPayReceivedAtBranch(CodDeliveryDebitCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.TPY;
@@ -766,6 +776,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction creditForDrsCharge(DrsChargeCreditCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.DRS;
@@ -797,6 +810,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction creditForDeliveryWeightCommission(DeliveryWeightCommissionCreditCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.DWC;
@@ -826,6 +842,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction creditForOdaCharge(com.courier.modules.finance.application.command.OdaChargeCreditCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.ODA;
@@ -857,6 +876,9 @@ public class WalletServiceImpl implements WalletService {
     public WalletTransaction debitForBooking(BookingDebitCommand command) {
         UUID companyId = requireCompany();
         UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.SBK;
@@ -891,6 +913,9 @@ public class WalletServiceImpl implements WalletService {
         // usually not the booking branch's own user — the own-branch guard does not apply.
         UUID resolvedBranch = command.branchId();
         requireBranchExists(resolvedBranch, companyId);
+        if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
+            return null;
+        }
 
         BigDecimal validated = requirePositiveAmount(command.amount());
         SubTransactionType reason = SubTransactionType.COM;
@@ -1287,6 +1312,29 @@ public class WalletServiceImpl implements WalletService {
         getOrCreateForBranch(branchId);
         return walletRepository.lockByBranchIdWithinCompany(branchId, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, branchId));
+    }
+
+    /** A hub has no wallet. Automatic shipment postings (booking, TO-PAY, COD, DRS, ODA,
+     *  commissions) for a hub are skipped, not failed, so the shipment step still goes through. */
+    private boolean skipForHub(UUID branchId, UUID companyId, String shipmentNumber) {
+        if (!branchDirectory.isHub(branchId, companyId)) {
+            return false;
+        }
+        log.info("Wallet posting for shipment {} skipped: branch {} is a hub, which has no wallet",
+                shipmentNumber, branchId);
+        return true;
+    }
+
+    /** Manual recharge / credit / debit: refused for a hub, which has no wallet. */
+    private void requireWalletApplicable(UUID branchId, UUID companyId) {
+        if (branchDirectory.isHub(branchId, companyId)) {
+            throw new BusinessRuleException("Wallet is not applicable for a hub.");
+        }
+    }
+
+    @Override
+    public boolean walletNotApplicable(UUID branchId) {
+        return branchId != null && branchDirectory.isHub(branchId, requireCompany());
     }
 
     private void requireBranchExists(UUID branchId, UUID companyId) {

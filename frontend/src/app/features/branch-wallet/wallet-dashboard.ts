@@ -31,6 +31,7 @@ import { downloadReceipt } from './receipt.util';
 import { branchOption } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { ALL_ROWS } from '@core/models/page.model';
+import { PartnerContextService } from '@core/auth/partner-context.service';
 
 const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
@@ -73,6 +74,8 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
         <app-loader [minHeight]="320" caption="Loading wallet…" />
       } @else if (!summary()) {
         <app-card><p class="empty">Wallet not found or outside your scope.</p></app-card>
+      } @else if (partner.isHub() || hubIds().has(summary()!.branchId)) {
+        <app-card><p class="empty">Wallet is not applicable for a hub.</p></app-card>
       } @else {
         <header class="wd__banner app-card">
           <div class="wd__id">
@@ -159,6 +162,7 @@ export class WalletDashboard implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  protected readonly partner = inject(PartnerContextService);
 
   private readonly company = signal<CompanyLetterhead | null>(null);
   readonly loading = signal(true);
@@ -167,6 +171,8 @@ export class WalletDashboard implements OnInit {
   readonly summary = signal<WalletSummary | null>(null);
   readonly recent = signal<WalletTransaction[]>([]);
   readonly branchOptions = signal<SelectOption[]>([]);
+  /** Hubs have no wallet: left out of the picker, and a hub's own page says so. */
+  readonly hubIds = signal<Set<string>>(new Set());
   readonly today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
   readonly isAdmin = computed(() => this.perms.hasAnyRole(ADMINS));
@@ -221,7 +227,10 @@ export class WalletDashboard implements OnInit {
 
   private loadBranches(): void {
     this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
-      next: (p) => this.branchOptions.set(p.content.map((b) => branchOption(b))),
+      next: (p) => {
+        this.hubIds.set(new Set(p.content.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
+        this.branchOptions.set(p.content.filter((b) => b.branchType !== 'HUB').map((b) => branchOption(b)));
+      },
       error: () => this.branchOptions.set([])
     });
   }

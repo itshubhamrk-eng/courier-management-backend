@@ -46,4 +46,10 @@ public interface BranchDirectoryPort {
     /** Every active branch of this company — the Finance Report's company-wide statement
      *  iterates this to build one row per branch. */
     List<BranchRef> listBranches(UUID companyId);
+
+    /** True when this branch is a hub. A hub has no wallet: nothing is debited or credited to
+     *  it. Default false so a test double without branch types keeps every branch a wallet. */
+    default boolean isHub(UUID branchId, UUID companyId) {
+        return false;
+    }
 }

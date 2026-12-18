@@ -339,4 +339,10 @@ public interface WalletService {
      * {@code createdAt}. Empty for a branch with no wallet.
      */
     List<WalletTransaction> transactionsBetween(UUID companyId, UUID branchId, Instant from, Instant to);
+
+    /** True for a hub: a hub has no wallet, so callers skip balance checks and postings.
+     *  (Phrased negatively so a mock that answers false keeps every branch a wallet.) */
+    default boolean walletNotApplicable(java.util.UUID branchId) {
+        return false;
+    }
 }

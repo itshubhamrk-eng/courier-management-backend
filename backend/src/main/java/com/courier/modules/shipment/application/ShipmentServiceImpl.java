@@ -549,7 +549,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                         charge.getFreight());
         Boolean walletSufficient = null;
         BigDecimal walletAvailable = null;
-        if (q.paymentMode().isCollectAtBooking()) {
+        // A hub has no wallet: the preview shows no balance for it.
+        if (q.paymentMode().isCollectAtBooking() && !walletService.walletNotApplicable(command.bookingBranchId())) {
             walletAvailable = walletService.getForBranch(command.bookingBranchId()).getAvailableBalance();
             walletSufficient = walletAvailable.compareTo(q.netAmount()) >= 0;
         }
@@ -1029,7 +1030,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment shipment = loadOrThrow(id, companyId);
         PaymentMode current = paymentModeService.getById(shipment.getPaymentModeId());
         ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(id, companyId).orElse(null);
-        BigDecimal balance = walletService.getForBranch(shipment.getBookingBranchId()).getAvailableBalance();
+        // A hub has no wallet, so a switch never runs short of balance there.
+        boolean hasWallet = !walletService.walletNotApplicable(shipment.getBookingBranchId());
+        BigDecimal balance = hasWallet
+                ? walletService.getForBranch(shipment.getBookingBranchId()).getAvailableBalance() : BigDecimal.ZERO;
 
         List<com.courier.modules.shipment.api.dto.PaymentModeChangeResponse.Target> targets = new ArrayList<>();
         if (shipment.getStatus() != ShipmentStatus.CANCELLED && stored != null && switchKind(current) != null) {
@@ -1058,7 +1062,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                         : current.isCollectAtBooking() ? stored.getNetAmount() : BigDecimal.ZERO;
                 targets.add(new com.courier.modules.shipment.api.dto.PaymentModeChangeResponse.Target(
                         candidate.getId(), candidate.getName(), debit ? "DEBIT" : "CREDIT",
-                        fresh.getNetAmount(), walletAmount, !debit || balance.compareTo(walletAmount) >= 0));
+                        fresh.getNetAmount(), walletAmount, !debit || !hasWallet || balance.compareTo(walletAmount) >= 0));
             }
         }
         String fromName = shipment.getPaymentModeChangedFromId() == null ? null
@@ -3109,6 +3113,10 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     private void requireSufficientBalance(UUID bookingBranchId, BigDecimal required) {
+        // A hub has no wallet: nothing to check.
+        if (walletService.walletNotApplicable(bookingBranchId)) {
+            return;
+        }
         Wallet wallet = walletService.getForBranch(bookingBranchId);
         if (wallet.getAvailableBalance().compareTo(required) < 0) {
             throw new BusinessRuleException(
