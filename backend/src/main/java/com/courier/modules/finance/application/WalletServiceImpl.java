@@ -1079,6 +1079,9 @@ public class WalletServiceImpl implements WalletService {
                         command.shipmentNumber(), line.category(), change.toPlainString());
                 continue;
             }
+            if (skipForHub(branchId, companyId, command.shipmentNumber())) {
+                continue;
+            }
             moves.add(new Move(line.category(), branchId, change));
         }
         moves.sort(java.util.Comparator.comparing(Move::branchId));

@@ -481,7 +481,8 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - **Server (`ShipmentServiceImpl`):** booking at a hub skips the wallet balance check; the booking preview shows no wallet balance for a hub; the PAID/TO-PAY switch at a hub never runs short of balance.
 - **Screens:** hub users no longer see Branch Wallet, Wallet Transactions, Top-up Requests or Recharge Report in the menu (`NavigationService`, new `PartnerContextService.isHub`). The Branch Wallet page shows "Wallet is not applicable for a hub." for a hub, and the admin branch picker leaves hubs out.
 - TO-PAY at in-scan is unchanged for vendor, CP and branch destinations: debited from the final delivery branch's wallet.
-- Tests: `WalletServiceImplTest` — TO-PAY and booking debits skipped for a hub.
+- Shipment edit re-posts (`repostShipment`) for a hub are skipped too.
+- Tests: `WalletServiceImplTest` — TO-PAY, booking debit and edit re-post skipped for a hub.
 
 
 ## 2026-12-12 - Search boxes keep typed text; match words in any order

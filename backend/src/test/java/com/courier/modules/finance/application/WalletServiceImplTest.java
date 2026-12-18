@@ -891,6 +891,16 @@ class WalletServiceImplTest {
     }
 
     @Test
+    @DisplayName("A hub has no wallet: an edit's re-post for a hub is skipped, nothing posted")
+    void repostSkippedForHub() {
+        when(branchDirectory.isHub(BRANCH, TENANT)).thenReturn(true);
+        ledger();
+
+        assertThat(repost(SubTransactionType.SBK, BRANCH, "200")).isEmpty();
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("re-post never refunds more than was actually posted")
     void repostClampsAtWhatWasPosted() {
         ledger();
