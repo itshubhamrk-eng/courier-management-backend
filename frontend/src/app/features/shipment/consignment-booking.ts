@@ -13,6 +13,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCreate } from './shipment-create';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 
 /**
  * Consignment Booking: the company's head-office booking screen (route data `businessBooking`).
@@ -253,8 +255,13 @@ const FOV_LINE = 'FOV';
               @else if (freightCalcError()) { <p class="err">{{ freightCalcError() }}</p> }
             }
             <!-- Credit (TBB) bookings show their charges here, as the old screen did; the
-                 amount goes on the customer's bill, nothing is collected at booking. -->
-            <div>
+                 amount goes on the customer's bill, nothing is collected at booking. A hub
+                 login never sees a credit booking's amount: [hidden], not @if, so the charges
+                 are still worked out and saved with the booking. -->
+            @if (hideCreditAmount()) {
+              <p class="hint">Credit customer (TBB) — amount is billed later, not shown at the hub.</p>
+            }
+            <div [hidden]="hideCreditAmount()">
               @if (usesManualRate()) {
                 <div class="factor">
                   <span class="f__l">Rate / KG<b class="req">*</b>:</span>
@@ -310,9 +317,9 @@ const FOV_LINE = 'FOV';
                   (doorDeliveryChargeChange)="doorDeliveryCharge.set($event)" />
               }
             </div>
-            @if (customerZonePriced()) {
+            @if (customerZonePriced() && !hideCreditAmount()) {
               <p class="hint">Charges from {{ freightCalc()?.customerZoneName }} — this TBB customer's own rate card.</p>
-            } @else {
+            } @else if (!customerZonePriced()) {
             <div class="fov">
               <label class="chk">
                 <input type="checkbox" [formControl]="c('insuranceApplicable')" />
@@ -488,6 +495,14 @@ const FOV_LINE = 'FOV';
   `]
 })
 export class ConsignmentBooking extends ShipmentCreate implements OnInit {
+  private readonly hubPerms = inject(PermissionService);
+
+  /** A hub login (HUB_MANAGER, not also COMPANY_ADMIN) booking on credit sees no amount. */
+  protected hideCreditAmount(): boolean {
+    return this.isTbbMode() && this.hubPerms.hasRole(AppRole.HUB_MANAGER)
+      && !this.hubPerms.hasRole(AppRole.COMPANY_ADMIN);
+  }
+
   private readonly cbRouter = inject(Router);
 
   /** Docket / Mathadi / Packaging (and Fuel) rows, as on the old screen. A TBB customer's zone

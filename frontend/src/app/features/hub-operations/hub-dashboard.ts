@@ -17,6 +17,9 @@ import { HubDashboardStats } from './hub-operations.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 
+const isoDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
  * Hub Dashboard — the nine figures `HubOperationsService.dashboard()` returns, plus the
  * quick actions the spec asks for (In Scan / Sort / Create Manifest Creation / Out Scan /
@@ -42,6 +45,8 @@ import { ALL_ROWS } from '@core/models/page.model';
         <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.' }}</p></app-card>
       } @else {
         <div class="grid">
+          <app-statistic-card label="Today's Bookings" icon="add_box" tone="brand" [value]="todayBookings()" [loading]="bookingsLoading()" />
+          <app-statistic-card label="This Month's Bookings" icon="event_note" tone="info" [value]="monthBookings()" [loading]="bookingsLoading()" />
           <app-statistic-card label="Today's Inbound" icon="call_received" tone="info" [value]="s().todaysInbound" [loading]="loading()" />
           <app-statistic-card label="Pending In Scan" icon="pending_actions" tone="warning" [value]="s().pendingInScan" [loading]="loading()" />
           <app-statistic-card label="Shipments At Hub" icon="inventory_2" tone="brand" [value]="s().shipmentsAtHub" [loading]="loading()" />
@@ -150,6 +155,11 @@ export class HubDashboard implements OnInit {
     readyForDispatch: 0, dispatchedToday: 0, pendingExceptions: 0, todaysLoadSheets: 0
   });
 
+  /** Shipments booked at this hub today and month to date (booking date, the user's local day). */
+  readonly todayBookings = signal(0);
+  readonly monthBookings = signal(0);
+  readonly bookingsLoading = signal(true);
+
   readonly incoming = signal<Shipment[]>([]);
   readonly incomingTotal = signal(0);
   readonly atHub = signal<Shipment[]>([]);
@@ -183,6 +193,18 @@ export class HubDashboard implements OnInit {
       next: (stats) => { this.s.set(stats); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Could not load the hub dashboard.'); }
     }));
+    const now = new Date();
+    const today = isoDate(now);
+    const monthStart = isoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    this.bookingsLoading.set(true);
+    let pending = 2;
+    const countBookings = (from: string, into: typeof this.todayBookings) =>
+      this.shipmentService.list({ page: 0, size: 1, bookingBranchId: hub, bookingDateFrom: from, bookingDateTo: today }).subscribe({
+        next: (p) => { into.set(p.totalElements); if (--pending === 0) this.bookingsLoading.set(false); },
+        error: () => { into.set(0); if (--pending === 0) this.bookingsLoading.set(false); }
+      });
+    this.loads.add(countBookings(today, this.todayBookings));
+    this.loads.add(countBookings(monthStart, this.monthBookings));
     this.loads.add(this.shipmentService.list({ page: 0, size: 8, nextLocationId: hub, status: 'DISPATCHED' }).subscribe({
       next: (p) => { this.incoming.set(p.content); this.incomingTotal.set(p.totalElements); },
       error: () => { this.incoming.set([]); this.incomingTotal.set(0); }
