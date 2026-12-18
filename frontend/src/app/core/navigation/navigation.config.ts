@@ -119,14 +119,8 @@ export const NAVIGATION: NavNode[] = [
     ]
   },
 
-  {
-    id: 'customers', title: 'Customers', icon: 'contacts', route: '/customers', order: 2.5,
-    permission: 'CUSTOMER_READ', roles: COMPANY_ROLES.filter((r) => r !== AppRole.BRANCH_MANAGER)
-    // Every company-side role, SUPER_ADMIN excluded — the backend itself reads with
-    // isAuthenticated() (any signed-in company user), see CustomerService. BRANCH_MANAGER
-    // dropped by direct request: a branch manager's own nav leads to Users (staffing their
-    // branch), not Customers.
-  },
+  // No top-level Customers menu, by request: customers are reached from TBB Customer →
+  // Customer only. The /customers page and its route stay, so links to it keep working.
 
   // Vendor Management: partners who only collect (pickup) and deliver, each paid
   // from its own pickup / delivery rate cards. COMPANY_ADMIN-only back-office setup, a separate

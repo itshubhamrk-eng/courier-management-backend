@@ -17,6 +17,12 @@ const TREE: NavNode[] = [
       { id: 'tickets', title: 'Tickets', icon: 't', route: '/support/tickets', roles: ['COMPANY_ADMIN'] },
       { id: 'logs', title: 'Logs', icon: 'l', route: '/communication/logs', roles: ['COMPANY_ADMIN'] }
     ]
+  },
+  {
+    id: 'platform', title: 'Platform', icon: 'p', order: 3,
+    children: [
+      { id: 'companies', title: 'Companies', icon: 'c', route: '/companies', permission: 'COMPANY_READ', roles: ['SUPER_ADMIN'] }
+    ]
   }
 ];
 
@@ -27,7 +33,8 @@ interface Setup {
   fallback?: string[];
   allowed?: string[];
   denied?: string[];
-  canAccess?: (id: string) => boolean;
+  /** The signed-in user's roles, for the built-in rules. */
+  roles?: string[];
   permissions?: string[];
   /** Menus decided by permission ticks, and what the user may do on each. */
   switched?: string[];
@@ -46,7 +53,7 @@ function build(s: Setup): NavigationService {
     providers: [
       provideRouter([]),
       { provide: PermissionService, useValue: {
-        canAccess: (req: { roles?: string[] }) => (s.canAccess ? s.canAccess(String(req.roles)) : true),
+        hasAnyRole: (roles: string[]) => roles.length === 0 || roles.some((r) => (s.roles ?? []).includes(r)),
         hasPermission: (code: string) => (s.permissions ?? []).includes(code)
       } },
       { provide: PartnerContextService, useValue: { isPartner: () => false } },
@@ -83,13 +90,13 @@ function flat(tree: NavNode[]): NavNode[] {
 
 describe('NavigationService permission ticks', () => {
   it('hides a switched leaf without the Read tick, whatever the role rule says', () => {
-    const nav = build({ drives: false, canAccess: () => true, switched: ['tickets'], ticks: {} });
+    const nav = build({ drives: false, roles: ['COMPANY_ADMIN'], switched: ['tickets'], ticks: {} });
 
     expect(leaves(nav)).toEqual(['dashboard', 'logs']);
   });
 
   it('shows a switched leaf with the Read tick, whatever the role rule says', () => {
-    const nav = build({ drives: false, canAccess: () => false, switched: ['tickets'], ticks: { tickets: ['READ'] } });
+    const nav = build({ drives: false, roles: [], switched: ['tickets'], ticks: { tickets: ['READ'] } });
 
     expect(leaves(nav)).toEqual(['dashboard', 'tickets']);
   });
@@ -111,11 +118,11 @@ describe('NavigationService role-menu visibility', () => {
   });
 
   it('uses the built-in rules when no role has menus assigned or the fetch failed', () => {
-    expect(leaves(build({ drives: false, allowed: [], canAccess: () => true }))).toEqual(['dashboard', 'tickets', 'logs']);
+    expect(leaves(build({ drives: false, allowed: [], roles: ['COMPANY_ADMIN'] }))).toEqual(['dashboard', 'tickets', 'logs']);
   });
 
   it('adds a menu ticked for that one user on top of the built-in rules', () => {
-    expect(leaves(build({ drives: false, allowed: ['logs'], canAccess: () => false }))).toEqual(['dashboard', 'logs']);
+    expect(leaves(build({ drives: false, allowed: ['logs'], roles: [] }))).toEqual(['dashboard', 'logs']);
   });
 
   it('shows a built-in role with menus assigned exactly those menus, whatever its built-in rule says', () => {
@@ -130,5 +137,26 @@ describe('NavigationService role-menu visibility', () => {
 
   it('hides a menu denied for this user even when their role allows it', () => {
     expect(leaves(build({ drives: true, allowed: ['tickets', 'logs'], denied: ['logs'] }))).toEqual(['dashboard', 'tickets']);
+  });
+});
+
+describe('NavigationService built-in rules', () => {
+  it('hides a SUPER_ADMIN-only menu from a COMPANY_ADMIN who holds its permission', () => {
+    const nav = build({ drives: false, roles: ['COMPANY_ADMIN'], permissions: ['COMPANY_READ'] });
+
+    expect(leaves(nav)).toEqual(['dashboard', 'tickets', 'logs']);
+    expect(nav.menu().map((n) => n.id)).not.toContain('platform');
+  });
+
+  it('shows that menu to a SUPER_ADMIN who holds its permission', () => {
+    const nav = build({ drives: false, roles: ['SUPER_ADMIN'], permissions: ['COMPANY_READ'] });
+
+    expect(leaves(nav)).toEqual(['dashboard', 'companies']);
+  });
+
+  it('hides it from a SUPER_ADMIN without its permission', () => {
+    const nav = build({ drives: false, roles: ['SUPER_ADMIN'], permissions: [] });
+
+    expect(leaves(nav)).toEqual(['dashboard']);
   });
 });

@@ -76,10 +76,9 @@ describe('NAVIGATION — branch staff visibility', () => {
     }
   });
 
-  it('customers is every company role, SUPER_ADMIN excluded', () => {
-    expect(leaf('customers').roles).not.toContain(AppRole.SUPER_ADMIN);
-    expect(leaf('customers').roles).toContain(AppRole.BOOKING_OPERATOR);
-    expect(leaf('customers').roles).toContain(AppRole.DELIVERY_OPERATOR);
+  it('has one customer menu: TBB Customer → Customer, no top-level Customers', () => {
+    expect(() => leaf('customers')).toThrow();
+    expect(leaf('business-customer').children?.map((c) => c.id)).toContain('business-customers');
   });
 });
 

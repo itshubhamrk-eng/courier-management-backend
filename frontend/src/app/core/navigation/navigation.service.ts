@@ -126,10 +126,14 @@ export class NavigationService {
       return roleOk && permOk;
     }
     // Built-in rules decide, plus any menu ticked for this one user on User Permissions.
-    return this.menuGrants.allowed().has(node.id) || this.perm.canAccess({
-      permissions: node.permission ? [node.permission] : [],
-      roles: node.roles ?? []
-    });
+    // Both halves of the authored rule must hold: `roles` narrows to who could ever see the
+    // menu, `permission` is this user's grant. PermissionService.canAccess checks only the
+    // permission when one is set, which let a COMPANY_ADMIN holding DASHBOARD_READ /
+    // COMPANY_READ see the SUPER_ADMIN-only Platform menus.
+    if (this.menuGrants.allowed().has(node.id)) return true;
+    const roleOk = !node.roles?.length || this.perm.hasAnyRole(node.roles);
+    const permOk = !node.permission || this.perm.hasPermission(node.permission);
+    return roleOk && permOk;
   }
 }
 
