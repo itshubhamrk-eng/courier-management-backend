@@ -160,3 +160,21 @@ describe('NavigationService built-in rules', () => {
     expect(leaves(nav)).toEqual(['dashboard']);
   });
 });
+
+describe('NavigationService borrowed tick', () => {
+  const bulk: NavNode = {
+    id: 'bulk-booking', title: 'Bulk Booking', icon: 'b', route: '/shipments/bulk', roles: ['COMPANY_ADMIN'],
+    tick: { menu: 'quick-booking', action: 'CREATE' }
+  };
+
+  it('shows a node borrowing another menu\'s tick exactly when that tick is held', () => {
+    const allowed = build({ drives: false, roles: [], switched: ['quick-booking'], ticks: { 'quick-booking': ['CREATE'] } });
+    allowed.setMenuFromApi(flat([bulk]));
+    expect(leaves(allowed)).toEqual(['bulk-booking']);
+
+    TestBed.resetTestingModule();
+    const denied = build({ drives: false, roles: ['COMPANY_ADMIN'], switched: ['quick-booking'], ticks: { 'quick-booking': ['READ'] } });
+    denied.setMenuFromApi(flat([bulk]));
+    expect(leaves(denied)).toEqual([]);
+  });
+});

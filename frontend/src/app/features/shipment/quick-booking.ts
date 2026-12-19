@@ -1,7 +1,7 @@
 import { cleanMobile } from '@shared/utils/mobile.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PermissionService } from '@core/auth/permission.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -50,9 +50,9 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
   selector: 'app-quick-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, DecimalPipe, NgTemplateOutlet, ActAsBranch],
+  imports: [MatIconModule, DecimalPipe, NgTemplateOutlet, ActAsBranch, RouterLink],
   template: `
-    <div class="qb-top"><app-act-as-branch label="Book as branch / hub" /></div>
+    <div class="qb-top"><app-act-as-branch label="Book as branch / hub" /><a routerLink="/shipments/bulk" class="qb-bulk">Bulk upload</a></div>
     <div class="qb" (keydown)="onKey($event)">
       <!-- ───────── Batch ───────── -->
       <section class="card card--batch">
@@ -296,7 +296,8 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
   `,
   styles: [`
     :host { display:block; }
-    .qb-top { margin-bottom:16px; }
+    .qb-top { margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .qb-bulk { font-weight:600; }
     .qb { --rose:#c8304b; --rose-d:#a3223a; --ink:#1d1b3a; --sub:#55527a; --line:#e3e1ec;
           display:grid; grid-template-columns:minmax(300px,360px) 1fr; gap:24px; align-items:start;
           font-family:'Outfit','Inter',sans-serif; color:var(--ink); }

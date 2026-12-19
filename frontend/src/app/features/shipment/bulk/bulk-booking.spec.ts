@@ -1,0 +1,113 @@
+import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Subject, of } from 'rxjs';
+import { vi } from 'vitest';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { NotificationService } from '@core/services/notification.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
+import { CustomerService } from '@features/customer/customer.service';
+import { ShipmentPrintDataService } from '../shipment-print-data.service';
+import { BulkBooking } from './bulk-booking';
+import { BulkBookingService } from './bulk-booking.service';
+import { BulkRowResult } from './bulk-booking.model';
+
+describe('BulkBooking page', () => {
+  let service: {
+    template: ReturnType<typeof vi.fn>; parse: ReturnType<typeof vi.fn>;
+    validate: ReturnType<typeof vi.fn>; book: ReturnType<typeof vi.fn>;
+  };
+
+  function create() {
+    TestBed.configureTestingModule({
+      imports: [BulkBooking],
+      providers: [
+        provideRouter([]),
+        { provide: BulkBookingService, useValue: service },
+        { provide: CustomerService, useValue: { businessCustomers: () => of([]) } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+        { provide: ShipmentPrintDataService, useValue: { buildMany: () => of([]) } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
+        { provide: DialogService, useValue: { confirm: () => of(true) } },
+      ],
+    }).overrideComponent(BulkBooking, { remove: { imports: [ActAsBranch] }, add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+    const fixture = TestBed.createComponent(BulkBooking);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  beforeEach(() => {
+    service = {
+      template: vi.fn(),
+      parse: vi.fn(() => of({
+        rows: [
+          { rowNo: 2, cells: { receiverName: 'Asha' } },
+          { rowNo: 3, cells: { receiverName: 'Ravi' } },
+        ],
+        fileErrors: [],
+      })),
+      validate: vi.fn(() => of([
+        { rowNo: 2, errors: [], freight: 120, netAmount: 141.6, ewayBillRequired: false },
+        { rowNo: 3, errors: [{ column: 'pieces', message: 'Pieces is required.' }], freight: null, netAmount: null, ewayBillRequired: false },
+      ])),
+      book: vi.fn(),
+    };
+  });
+
+  it('in TBB mode the upload is disabled until a customer is picked', () => {
+    const fixture = create();
+    fixture.componentInstance.setMode('TBB');
+    fixture.detectChanges();
+    const input = fixture.nativeElement.querySelector('input[type=file]') as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+
+    fixture.componentInstance.customerCtrl.setValue('c1');
+    fixture.detectChanges();
+    expect(input.disabled).toBe(false);
+  });
+
+  it('shows checked rows: ready count on the Book button and the bad cell marked', () => {
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+
+    const book = fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement;
+    expect(book.textContent?.trim()).toBe('Book 1 ready row');
+    expect(book.disabled).toBe(false);
+    const bad = fixture.nativeElement.querySelector('tr[data-row="3"] input[data-key="pieces"]') as HTMLInputElement;
+    expect(bad.classList).toContain('bad');
+    expect(bad.title).toBe('Pieces is required.');
+  });
+
+  it('books once even when Book is clicked twice', () => {
+    const pending = new Subject<BulkRowResult[]>();
+    service.book.mockReturnValue(pending);
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+
+    const book = fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement;
+    book.click();
+    fixture.detectChanges();
+    book.click();
+
+    expect(service.book).toHaveBeenCalledTimes(1);
+    expect(service.book.mock.calls[0][0].rows.map((r: { rowNo: number }) => r.rowNo)).toEqual([2]);
+  });
+
+  it('a booked row shows its number and can no longer be edited', () => {
+    service.book.mockReturnValue(of([{ rowNo: 2, shipmentId: 's2', shipmentNumber: 'SHP0002', error: null }]));
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const row = fixture.nativeElement.querySelector('tr[data-row="2"]') as HTMLElement;
+    expect(row.textContent).toContain('SHP0002');
+    const inputs = Array.from(row.querySelectorAll('input')) as HTMLInputElement[];
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(inputs.every((i) => i.readOnly)).toBe(true);
+  });
+});

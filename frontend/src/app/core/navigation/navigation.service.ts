@@ -117,6 +117,7 @@ export class NavigationService {
   /** Public/structural nodes are always visible; the rest go through the permission service. */
   private canSee(node: NavNode): boolean {
     // A menu decided by permission ticks shows exactly when its Read box is ticked.
+    if (node.tick) return this.ticks.can(node.tick.menu, node.tick.action);
     if (this.ticks.isSwitched(node.id)) return this.ticks.can(node.id, 'READ');
     if (!node.permission && !node.roles?.length) return true;
     // A role with menus assigned (every custom role, and a built-in role once an admin assigns

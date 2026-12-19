@@ -1,3 +1,6 @@
+import type { TickAction } from '../auth/ticks.service';
+
+
 /**
  * A single navigation node. The tree may be authored nested (via `children`) or arrive flat
  * from an API and be assembled with `parentId` + `order` — {@link NavigationService} supports
@@ -28,6 +31,12 @@ export interface NavNode {
    * in a component. Drop it once permission codes ship.
    */
   roles?: string[];
+
+  /**
+   * Shown exactly when the user holds this tick on another menu, e.g. Bulk Booking follows
+   * Quick Booking's Create box instead of having a box of its own.
+   */
+  tick?: { menu: string; action: TickAction };
 
   children?: NavNode[];
   badge?: string;

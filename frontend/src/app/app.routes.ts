@@ -565,6 +565,12 @@ export const routes: Routes = [
         path: 'shipments/quick', title: 'Quick Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
       },
+      // Bulk Booking: an Excel file of shipments, fixed in a table, then booked row by row.
+      // Uses Quick Booking's Create tick — no box of its own.
+      {
+        path: 'shipments/bulk', title: 'Bulk Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'CREATE' } },
+        loadComponent: () => import('@features/shipment/bulk/bulk-booking').then((m) => m.BulkBooking)
+      },
       // TBB Customer Booking: the same booking screen, but the customer is chosen first
       // (route data businessBooking) and fills the consignor + payment mode.
       {
