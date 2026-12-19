@@ -15,6 +15,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { ConsigneeFill, consigneeFromCustomer, consignorFromCustomer, senderPincodeOnClientPick } from './consignee-from-customer.util';
 import { INVOICE_TEXT_MAX, InvoiceLine, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
+import { ewayBillRequired, QuickEwayBill, quickEwayBillBlock, quickGstBlock, quickGstReason } from './quick-booking-gst.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { SettingsService } from '@features/settings/settings.service';
@@ -220,6 +221,29 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
               </div>
             }
           </div>
+          @if (ewayRequired()) {
+            <div class="fld inv">
+              <label class="fld__l">E-Way Bill <span class="muted">(needed above ₹{{ ewayThreshold() }}; leave the number blank to have it made after booking)</span></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="E-Way Bill No" placeholder="E-Way Bill No (if the consignor made it)" inputmode="numeric" maxlength="12"
+                       [value]="eway().ewayBillNumber" (input)="setEway('ewayBillNumber', val($event))" />
+                <input class="in grow" data-qb aria-label="Invoice Date" type="date" [value]="eway().invoiceDate" (input)="setEway('invoiceDate', val($event))" />
+              </div>
+              @if (!eway().ewayBillNumber.trim()) {
+                <div class="row">
+                  <input class="in grow" data-qb aria-label="HSN Code" placeholder="HSN Code *" inputmode="numeric" maxlength="8"
+                         [value]="eway().hsnCode" (input)="setEway('hsnCode', val($event))" />
+                </div>
+              }
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Consignor GSTIN" placeholder="Consignor GSTIN (blank or URP)" maxlength="15"
+                       [value]="eway().consignorGstin" (input)="setEway('consignorGstin', val($event))" />
+                <input class="in grow" data-qb aria-label="Consignee GSTIN" placeholder="Consignee GSTIN (blank or URP)" maxlength="15"
+                       [value]="eway().consigneeGstin" (input)="setEway('consigneeGstin', val($event))" />
+              </div>
+            </div>
+          }
+          @if (gstReason(); as r) { <p class="err">{{ r }}</p> }
         </div>
 
         <div class="fld">
@@ -393,6 +417,12 @@ export class QuickBooking implements OnInit {
   protected readonly address = signal('');
   protected readonly phone = signal('');
   protected readonly declared = signal('');
+  /** Company Settings → E-Way Bill threshold; null until loaded (then nothing is enforced here). */
+  protected readonly ewayThreshold = signal<number | null>(null);
+  protected readonly eway = signal<QuickEwayBill>(emptyEway());
+  protected readonly ewayRequired = computed(() => ewayBillRequired(Number(this.declared()) || null, this.ewayThreshold()));
+  protected readonly gstReason = computed(() =>
+    quickGstReason(this.ewayRequired(), this.invoices(), Number(this.declared()) || null, this.eway()));
   protected readonly serviceId = signal<string | null>(null);
 
   // ---- derived / remote ----
@@ -453,6 +483,8 @@ export class QuickBooking implements OnInit {
       if (s.shipment?.defaultChargeableWeightKg != null) this.minWeightKg = Number(s.shipment.defaultChargeableWeightKg);
       if (s.shipment?.toPayCharge != null) this.toPayCharge = Number(s.shipment.toPayCharge);
       if (s.finance?.roundOffRule) this.roundOffRule = s.finance.roundOffRule;
+      const eway = (d as { ewayBill?: { ewayBillMandatoryValue?: number } }).ewayBill;
+      if (eway?.ewayBillMandatoryValue != null) this.ewayThreshold.set(Number(eway.ewayBillMandatoryValue));
     });
 
     // Receiver pincode → its areas (primary one is used for freight, as the full screen does).
@@ -559,6 +591,8 @@ export class QuickBooking implements OnInit {
       next: (c: CustomerResponse) => {
         if (!this.isLocked('consignor') || !this.consignor()) this.consignor.set(c.displayName);
         this.consignorMobile = c.mobile;
+        // The credit client is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
+        if (c.gstNumber && !this.eway().consignorGstin.trim()) this.setEway('consignorGstin', c.gstNumber);
         const from = consignorFromCustomer(c);
         if (!this.isLocked('consignor') || !this.consignorAddress()) this.consignorAddress.set(from.address);
         this.pincodeOf(from).subscribe((code) => {
@@ -573,6 +607,11 @@ export class QuickBooking implements OnInit {
       },
       error: () => this.notify.error('Could not load that client.')
     });
+  }
+
+  // ---- E-Way Bill --------------------------------------------------------------
+  protected setEway(key: keyof QuickEwayBill, v: string): void {
+    this.eway.update((e) => ({ ...e, [key]: v }));
   }
 
   // ---- invoices --------------------------------------------------------------
@@ -749,6 +788,8 @@ export class QuickBooking implements OnInit {
     if (!(Number(this.declared()) > 0)) missing.push('Declared Value');
     if (!this.serviceId()) missing.push('Service');
     if (missing.length) { this.notify.error(`Required: ${missing.join(', ')}.`); return; }
+    const gstReason = this.gstReason();
+    if (gstReason) { this.notify.error(gstReason); return; }
     const invoiceText = invoiceNumberText(this.invoices());
     if (invoiceText && invoiceText.length > INVOICE_TEXT_MAX) { this.notify.error('Too many invoices for one shipment — shorten the invoice numbers.'); return; }
     if (!this.myBranchId || !this.paymentModeId) { this.notify.error(this.myBranchId ? 'Payment mode is missing.' : 'Pick a branch to book for.'); return; }
@@ -766,7 +807,10 @@ export class QuickBooking implements OnInit {
       serviceTypeId: this.serviceId() as string, paymentModeId: this.paymentModeId,
       shipmentType: isDoc ? 'DOCUMENT' : 'NON_DOCUMENT',
       declaredValue: declared, invoiceValue: declared, numberOfPackages: pieces,
-      items: [{ itemName: isDoc ? 'Document' : 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared }],
+      items: [{ itemName: isDoc ? 'Document' : 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared,
+        hsnCode: this.eway().hsnCode.trim() || null, quantityUnit: this.eway().hsnCode.trim() ? 'NOS' : null }],
+      gst: quickGstBlock(this.invoices(), this.eway()),
+      ewayBill: quickEwayBillBlock(this.ewayRequired(), this.invoices(), this.eway()),
       destinationAreaId: this.areaId, businessCustomerId: this.clientId(),
       invoiceNumber: invoiceText,
       deliveryType: 'DOOR'
@@ -815,8 +859,21 @@ export class QuickBooking implements OnInit {
     if (!keep('declared')) this.declared.set('');
     if (!keep('invoice')) this.invoices.set([{ no: '', value: '' }]);
     if (!keep('service')) this.serviceId.set(null);
+    // An E-Way Bill number and HSN belong to one parcel; GSTINs follow their party's lock.
+    const prev = this.eway();
+    const fresh = emptyEway();
+    this.eway.set({ ...fresh,
+      invoiceDate: keep('invoice') ? prev.invoiceDate : fresh.invoiceDate,
+      consignorGstin: keep('client') ? prev.consignorGstin : '',
+      consigneeGstin: keep('consignee') ? prev.consigneeGstin : '' });
     this.rates.set([]);
     this.scheduleRates();
     this.focusFirstOpen();
   }
+}
+
+function emptyEway(): QuickEwayBill {
+  const d = new Date();
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { ewayBillNumber: '', invoiceDate: iso, consignorGstin: '', consigneeGstin: '', hsnCode: '' };
 }

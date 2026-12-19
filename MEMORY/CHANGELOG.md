@@ -6,6 +6,70 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-19 — E-Way Bill Phase 1: GST data foundation (branch `feat/eway-bill-phase1`)
+
+First phase of the Ambox GST E-Way Bill integration (audit:
+https://claude.ai/artifact/Ly76siL5KbrtsmxeyArZBZ). Data and screens only; no live GSP calls.
+
+- Migrations V183–V188:
+  - V183 `shipment_invoices` (one row per consignor invoice; backfilled from plain single
+    `shipments.invoice_number` values).
+  - V184 `shipment_items`: `invoice_id`, `hsn_code`, `quantity_unit`, `taxable_value`, CGST /
+    SGST / IGST / cess rates.
+  - V185 `shipments`: sender/receiver GSTIN, trade name, place, GST state code.
+  - V186 `eway_bill`: supply / sub-supply / transaction type, party trade name / place / state
+    code, value break-up, transport document fields, `invoice_id`.
+  - V187 `eway_bill_items` (line snapshot taken at Part-A).
+  - V188 `company_ewaybill_config` (per-GSTIN GSP account; password and client secret
+    AES-GCM encrypted).
+- `com.courier.shared.gst`: `Gstin` (shape + mod-36 check character; `URP` = unregistered),
+  `@ValidGstin`, `HsnCode`, `QuantityUnit` (GST UQC), `SupplyType`, `SubSupplyType`,
+  `TransactionType`. Branch, BillingFirm and both customer Excel imports now share the one
+  GSTIN shape check.
+- Booking (`ShipmentServiceImpl` create / update):
+  - Optional `gst` block: invoices, consignor / consignee GSTIN, trade name, place.
+  - GSTINs must pass the check character.
+  - State code comes from the GSTIN, else from the pincode's state master
+    (`MasterGstStateDirectory`).
+  - Duplicate invoice numbers are refused. Two or more valued invoices must add up to the
+    invoice value.
+  - Items link to an invoice by number, or to the only invoice.
+  - An edit matches stored invoices by number. Sending no invoices keeps the stored ones.
+  - An edited line sent with no GST data keeps the stored line's GST data (same position, same
+    name).
+  - **New rule:** when an E-Way Bill is required and no E-Way Bill number is typed, every item
+    needs an HSN code.
+- `GET /api/v1/shipments/{id}/invoices`. Item responses carry the GST fields and `invoiceId`.
+  Shipment responses carry the party GST fields.
+- Part-A (`EwayBillServiceImpl`):
+  - Snapshots goods lines into `eway_bill_items`.
+  - Fills supply / sub-supply / transaction type (default OUTWARD / SUPPLY / REGULAR), party
+    state codes and taxable / tax totals.
+  - Passes all of it on `PartARequest` (`EwayBillGspProvider` unchanged).
+  - Still one E-Way Bill per shipment; it is tied to the first invoice.
+- `/api/v1/company-ewaybill-config` (COMPANY_ADMIN): list / add / update per GSTIN.
+  - Secrets are write-only (a blank value keeps the stored one).
+  - Enabling needs a username and password.
+  - Audited as `COMPANY_EWAYBILL_CONFIG_UPDATED`.
+- Frontend:
+  - Item grid has an optional GST line: HSN, unit, taxable value, rates, and the invoice when
+    there are several. It shows on Shipment Booking and Consignment Booking when the E-Way Bill
+    block is open, and on Edit when the shipment needs one.
+  - The E-Way Bill block adds supply / sub-supply / transaction type and checks GSTINs. The
+    consignor GSTIN is prefilled from the TBB customer.
+  - Quick Booking gets an E-Way Bill block above the threshold: E-Way Bill number, or invoice
+    date + HSN; GSTINs. It sends `gst` and `ewayBill` (it used to be refused above the
+    threshold).
+  - Edit round-trips item GST data and invoice links.
+  - Settings → Shipment has an "E-Way Bill GSP accounts" panel.
+- Tests:
+  - Backend 1971 green, with new `GstinTest`, 6 booking GST cases and 2 Part-A snapshot cases.
+    E-Way Bill fixtures now use checksum-valid GSTINs.
+  - Frontend 87 files / 544 green, with `gst.util.spec`, `quick-booking-gst.util.spec` and grid
+    GST cases. `ng build` OK.
+- **Not verified:** migrations V183–V188 have not been run against MySQL (no local credentials
+  or Testcontainers here). Screens have not been checked in a browser.
+
 ## 2026-12-17 — AWB number removed from the whole web UI
 
 - The AWB (tracking number) is no longer shown anywhere in the web app; the shipment number takes

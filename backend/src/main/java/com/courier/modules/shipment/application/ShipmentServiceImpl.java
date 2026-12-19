@@ -32,6 +32,8 @@ import com.courier.modules.pricing.domain.WeightCalculator;
 import com.courier.modules.rate.application.RateService;
 import com.courier.modules.rate.domain.Rate;
 import com.courier.modules.shipment.application.command.CreateShipmentCommand;
+import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
+import com.courier.modules.shipment.application.command.ShipmentGstCommand;
 import com.courier.modules.shipment.application.command.ShipmentItemCommand;
 import com.courier.modules.shipment.application.command.UpdateShipmentCommand;
 import com.courier.modules.shipment.application.event.ShipmentEvent;
@@ -59,6 +61,7 @@ import com.courier.modules.shipment.domain.ShipmentDocument;
 import com.courier.modules.shipment.domain.ShipmentDocumentRepository;
 import com.courier.modules.shipment.domain.ShipmentDocumentType;
 import com.courier.modules.shipment.domain.ShipmentItem;
+import com.courier.modules.shipment.domain.ShipmentInvoice;
 import com.courier.modules.shipment.domain.ShipmentItemRepository;
 import com.courier.modules.shipment.domain.ShipmentAsset;
 import com.courier.modules.shipment.domain.ShipmentAssetRepository;
@@ -284,6 +287,8 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final CommunicationSettingService communicationSettingService;
     private final SmsProvider smsProvider;
     private final ObjectMapper objectMapper;
+    private final com.courier.modules.shipment.domain.ShipmentInvoiceRepository invoiceRepository;
+    private final com.courier.modules.shipment.domain.GstStateLookupPort gstStateLookup;
 
     // ------------------------------------------------------------------- create
 
@@ -371,13 +376,23 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .insuranceApplicable(insuranceApplicable)
                 .deliveryType(deliveryType)
                 .build();
+        boolean gstRelevant = ewayBillRequired || command.gst() != null || command.ewayBill() != null;
+        if (gstRelevant) {
+            applyPartyGst(shipment, command.gst(), command.ewayBill(), false);
+        }
+        List<ShipmentInvoice> invoices = desiredInvoices(command.gst(), command.ewayBill(), command.invoiceValue(),
+                shipment.getInvoiceNumber());
+        if (shipment.getInvoiceNumber() == null && !invoices.isEmpty()) {
+            shipment.setInvoiceNumber(invoiceDisplayText(invoices));
+        }
         shipment.applyInvariants();
         Shipment saved = shipmentRepository.save(shipment);
+        saveNewInvoices(saved, companyId, invoices);
+        linkItemsToInvoices(items, command.items(), invoices);
 
         if (ewayBillRequired) {
             ewayBillService.generatePartAForShipment(saved.getId(), command.ewayBill(),
-                    ewayBillContext(command.senderName(), command.senderAddress(), command.pickupPincode(),
-                            command.receiverName(), command.receiverAddress(), command.deliveryPincode(), items));
+                    ewayBillContext(saved, items, invoices, command.ewayBill()));
         } else if (command.ewayBill() != null) {
             ewayBillService.upsertForShipment(saved.getId(), command.ewayBill());
         }
@@ -483,6 +498,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         boolean ewayBillRequired = ewayBillService.isRequired(command.invoiceValue());
         if (!preview) {
             ewayBillService.requireBookingData(command.invoiceValue(), command.ewayBill());
+            requireHsnForEwayBill(ewayBillRequired, command.ewayBill(), items);
         }
 
         // Freight is District Level Freight's own job now, not the Pricing Engine's —
@@ -624,11 +640,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         // ewayBillRequired frozen as booked — the Edit Shipment page has no E-Way Bill
         // fields, so re-running the gate would refuse every edit of a high-value shipment.
         boolean ewayBillRequired;
+        boolean ewayBillGateRan = false;
         if (invoiceValueUnchanged && command.ewayBill() == null) {
             ewayBillRequired = shipment.isEwayBillRequired();
         } else {
             ewayBillRequired = ewayBillService.isRequired(invoiceValue);
             ewayBillService.requireBookingData(invoiceValue, command.ewayBill());
+            ewayBillGateRan = true;
+        }
+        // Lines an edit sends without any GST data keep what they were booked with.
+        carryOverItemGst(itemRepository.findAllByShipmentIdWithinCompany(id, companyId), items);
+        if (ewayBillGateRan) {
+            requireHsnForEwayBill(ewayBillRequired, command.ewayBill(), items);
         }
 
         // A booking made at a typed Rate/KG (no TBB customer, lane without a freight row) keeps
@@ -685,13 +708,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setInsuranceApplicable(insuranceApplicable);
         DeliveryType deliveryType = command.deliveryType() == null ? DeliveryType.DOOR : command.deliveryType();
         shipment.setDeliveryType(deliveryType);
+        if (ewayBillRequired || command.gst() != null || command.ewayBill() != null) {
+            applyPartyGst(shipment, command.gst(), command.ewayBill(), true);
+        }
         shipment.applyInvariants();
         Shipment saved = shipmentRepository.save(shipment);
+        List<ShipmentInvoice> invoices = reconcileInvoices(saved, companyId, command.gst(), command.ewayBill(),
+                invoiceValue);
+        linkItemsToInvoices(items, command.items(), invoices);
 
         if (ewayBillRequired) {
             ewayBillService.generatePartAForShipment(saved.getId(), command.ewayBill(),
-                    ewayBillContext(command.senderName(), command.senderAddress(), command.pickupPincode(),
-                            command.receiverName(), command.receiverAddress(), command.deliveryPincode(), items));
+                    ewayBillContext(saved, items, invoices, command.ewayBill()));
         } else if (command.ewayBill() != null) {
             ewayBillService.upsertForShipment(saved.getId(), command.ewayBill());
         }
@@ -746,7 +774,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 c.actualWeight(), c.length(), c.width(), c.height(), c.invoiceValue(), c.ewayBill(),
                 c.destinationAreaId(), stored.getRatePerKgOverride(), c.appointmentDelivery(),
                 c.appointmentDate(), c.appointmentTimeSlot(), stored.getAppointmentDeliveryCharge(),
-                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge());
+                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge(), c.gst());
     }
 
     @Override
@@ -1562,6 +1590,15 @@ public class ShipmentServiceImpl implements ShipmentService {
     public List<Shipment> findByManifestIds(Collection<UUID> manifestIds) {
         if (manifestIds.isEmpty()) return List.of();
         return shipmentRepository.findAllByCompanyIdAndManifestIdIn(requireCompany(), manifestIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public List<ShipmentInvoice> getInvoices(UUID shipmentId) {
+        UUID companyId = requireCompany();
+        Shipment shipment = loadOrThrow(shipmentId, companyId);
+        return invoiceRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
     }
 
     @Override
@@ -3162,18 +3199,284 @@ public class ShipmentServiceImpl implements ShipmentService {
      *  Product description is a short join of item names since {@code ShipmentItem} has
      *  no free-text description field of its own; "General cargo" when every item is
      *  unnamed, since Part-A needs some non-blank description. */
-    private EwayBillService.ShipmentEwayBillContext ewayBillContext(String senderName, String senderAddress,
-            String pickupPincode, String receiverName, String receiverAddress, String deliveryPincode,
-            List<ShipmentItem> items) {
-        String productDescription = items.stream()
+    private EwayBillService.ShipmentEwayBillContext ewayBillContext(Shipment shipment, List<ShipmentItem> items,
+            List<ShipmentInvoice> invoices, EwayBillDataCommand ewayBill) {
+        UUID invoiceId = invoiceFor(invoices, ewayBill == null ? null : ewayBill.invoiceNumber());
+        List<ShipmentItem> billItems = invoiceId == null ? items : items.stream()
+                .filter(i -> i.getInvoiceId() == null || invoiceId.equals(i.getInvoiceId()))
+                .toList();
+        String productDescription = billItems.stream()
                 .map(ShipmentItem::getItemName)
                 .filter(name -> name != null && !name.isBlank())
                 .distinct()
                 .limit(3)
                 .collect(Collectors.joining(", "));
-        return new EwayBillService.ShipmentEwayBillContext(senderName, senderAddress, pickupPincode,
-                receiverName, receiverAddress, deliveryPincode,
-                productDescription.isBlank() ? "General cargo" : productDescription);
+        List<EwayBillService.GoodsLine> lines = billItems.stream()
+                .map(i -> new EwayBillService.GoodsLine(i.getItemName(), i.getHsnCode(),
+                        BigDecimal.valueOf(i.getQuantity() == null ? 1 : i.getQuantity()),
+                        i.getQuantityUnit() == null ? null : i.getQuantityUnit().name(),
+                        i.getTaxableValue(), i.getCgstRate(), i.getSgstRate(), i.getIgstRate(), i.getCessRate()))
+                .toList();
+        return new EwayBillService.ShipmentEwayBillContext(shipment.getSenderName(), shipment.getSenderAddress(),
+                shipment.getPickupPincode(), shipment.getReceiverName(), shipment.getReceiverAddress(),
+                shipment.getDeliveryPincode(),
+                productDescription.isBlank() ? "General cargo" : productDescription,
+                new EwayBillService.PartyGst(shipment.getSenderGstin(), shipment.getSenderTradeName(),
+                        shipment.getSenderPlace(), shipment.getSenderStateCode()),
+                new EwayBillService.PartyGst(shipment.getReceiverGstin(), shipment.getReceiverTradeName(),
+                        shipment.getReceiverPlace(), shipment.getReceiverStateCode()),
+                invoiceId, lines);
+    }
+
+    // -------------------------------------------------------------- GST data (E-Way Bill Phase 1)
+
+    private static final Set<String> INVOICE_DOCUMENT_TYPES = Set.of(
+            "INVOICE", "BILL_OF_SUPPLY", "DELIVERY_CHALLAN", "BILL_OF_ENTRY", "CREDIT_NOTE", "OTHERS");
+
+    private static com.courier.shared.gst.QuantityUnit parseQuantityUnit(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return com.courier.shared.gst.QuantityUnit.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("No such quantity unit: " + raw
+                    + ". Use a GST unit code such as NOS, KGS or BOX.");
+        }
+    }
+
+    /** An E-Way Bill this system will make needs an HSN code on every goods line. Not when the
+     *  desk typed an E-Way Bill number the consignor already made: the lines are on that bill. */
+    private static void requireHsnForEwayBill(boolean ewayBillRequired, EwayBillDataCommand ewayBill,
+                                              List<ShipmentItem> items) {
+        if (!ewayBillRequired || (ewayBill != null && ewayBill.ewayBillNumber() != null
+                && !ewayBill.ewayBillNumber().isBlank())) {
+            return;
+        }
+        List<String> missing = items.stream().filter(i -> i.getHsnCode() == null)
+                .map(ShipmentItem::getItemName).toList();
+        if (!missing.isEmpty()) {
+            throw new BusinessRuleException("An E-Way Bill is required, so every item needs an HSN code. Missing on: "
+                    + String.join(", ", missing)
+                    + ". Or enter the E-Way Bill number if the consignor already made it.");
+        }
+    }
+
+    /** Party GSTIN, trade name, place and GST state code onto the shipment. A GSTIN typed in the
+     *  E-Way Bill block counts when the GST block gives none. URP and blank both mean unregistered
+     *  (stored as null). The state code is the GSTIN's own, else the pincode's. On an edit that
+     *  sends no GST block, stored names and GSTINs stay; only the state code follows the pincode. */
+    private void applyPartyGst(Shipment shipment, ShipmentGstCommand gst, EwayBillDataCommand ewayBill,
+                               boolean update) {
+        ShipmentGstCommand.Party consignor = gst == null ? null : gst.consignor();
+        ShipmentGstCommand.Party consignee = gst == null ? null : gst.consignee();
+        String ewbConsignor = ewayBill == null ? null : ewayBill.consignorGstin();
+        String ewbConsignee = ewayBill == null ? null : ewayBill.consigneeGstin();
+        if (!update || consignor != null || ewbConsignor != null) {
+            shipment.setSenderGstin(registeredGstin(
+                    firstNonBlank(consignor == null ? null : consignor.gstin(), ewbConsignor)));
+        }
+        if (!update || consignee != null || ewbConsignee != null) {
+            shipment.setReceiverGstin(registeredGstin(
+                    firstNonBlank(consignee == null ? null : consignee.gstin(), ewbConsignee)));
+        }
+        if (consignor != null) {
+            shipment.setSenderTradeName(consignor.tradeName());
+            shipment.setSenderPlace(consignor.place());
+        }
+        if (consignee != null) {
+            shipment.setReceiverTradeName(consignee.tradeName());
+            shipment.setReceiverPlace(consignee.place());
+        }
+        shipment.setSenderStateCode(stateCode(shipment.getSenderGstin(), shipment.getPickupPincode()));
+        shipment.setReceiverStateCode(stateCode(shipment.getReceiverGstin(), shipment.getDeliveryPincode()));
+    }
+
+    private static String registeredGstin(String raw) {
+        String gstin = com.courier.shared.gst.Gstin.normalize(raw);
+        return gstin == null || com.courier.shared.gst.Gstin.isUnregistered(gstin) ? null : gstin;
+    }
+
+    private String stateCode(String gstin, String pincode) {
+        return com.courier.shared.gst.Gstin.stateCode(gstin)
+                .or(() -> gstStateLookup.gstStateCodeForPincode(pincode))
+                .orElse(null);
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        return a != null && !a.isBlank() ? a : (b != null && !b.isBlank() ? b : null);
+    }
+
+    /** The invoices a booking states: the GST block's list; else the E-Way Bill block's one invoice;
+     *  else the shipment's own invoice number when it is a single plain number. Not yet saved. */
+    private static List<ShipmentInvoice> desiredInvoices(ShipmentGstCommand gst, EwayBillDataCommand ewayBill,
+                                                         BigDecimal invoiceValue, String shipmentInvoiceNumber) {
+        List<ShipmentInvoice> out = new ArrayList<>();
+        if (gst != null && gst.invoices() != null && !gst.invoices().isEmpty()) {
+            int order = 0;
+            for (ShipmentGstCommand.Invoice i : gst.invoices()) {
+                out.add(newInvoice(i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType(), order++));
+            }
+        } else if (ewayBill != null && ewayBill.invoiceNumber() != null && !ewayBill.invoiceNumber().isBlank()) {
+            out.add(newInvoice(ewayBill.invoiceNumber(), ewayBill.invoiceDate(), invoiceValue,
+                    ewayBill.documentType(), 0));
+        } else if (shipmentInvoiceNumber != null && !shipmentInvoiceNumber.isBlank()
+                && shipmentInvoiceNumber.trim().length() <= 50 && !shipmentInvoiceNumber.contains("(")) {
+            out.add(newInvoice(shipmentInvoiceNumber, null, invoiceValue, null, 0));
+        }
+        requireDistinctNumbers(out);
+        requireInvoiceTotal(out, invoiceValue);
+        return out;
+    }
+
+    private static ShipmentInvoice newInvoice(String number, java.time.LocalDate date, BigDecimal value,
+                                              String documentType, int order) {
+        String type = documentType == null || documentType.isBlank() ? "INVOICE"
+                : documentType.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!INVOICE_DOCUMENT_TYPES.contains(type)) {
+            throw new BusinessRuleException("No such invoice document type: " + documentType);
+        }
+        ShipmentInvoice invoice = ShipmentInvoice.builder().invoiceNumber(number).invoiceDate(date)
+                .invoiceValue(value).documentType(type).sortOrder(order).build();
+        invoice.applyInvariants();
+        return invoice;
+    }
+
+    private static void requireDistinctNumbers(List<ShipmentInvoice> invoices) {
+        Set<String> seen = new java.util.HashSet<>();
+        for (ShipmentInvoice i : invoices) {
+            if (!seen.add(i.getInvoiceNumber().toUpperCase(java.util.Locale.ROOT))) {
+                throw new BusinessRuleException("Invoice " + i.getInvoiceNumber() + " is listed twice.");
+            }
+        }
+    }
+
+    /** With several invoices that all carry a value, they must add up to the shipment's
+     *  invoice value (when given). */
+    private static void requireInvoiceTotal(List<ShipmentInvoice> invoices, BigDecimal invoiceValue) {
+        if (invoices.size() < 2 || invoiceValue == null
+                || invoices.stream().anyMatch(i -> i.getInvoiceValue() == null)) {
+            return;
+        }
+        BigDecimal sum = invoices.stream().map(ShipmentInvoice::getInvoiceValue)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (sum.compareTo(invoiceValue) != 0) {
+            throw new BusinessRuleException("The invoices add up to " + sum.stripTrailingZeros().toPlainString()
+                    + " but the invoice value is " + invoiceValue.stripTrailingZeros().toPlainString() + ".");
+        }
+    }
+
+    /** "INV-1" for one invoice; "INV-1 (₹5,000), INV-2 (₹3,000)" for several, as Quick Booking writes it. */
+    private static String invoiceDisplayText(List<ShipmentInvoice> invoices) {
+        if (invoices.size() == 1) {
+            return invoices.get(0).getInvoiceNumber();
+        }
+        java.text.NumberFormat inr = java.text.NumberFormat.getIntegerInstance(
+                java.util.Locale.forLanguageTag("en-IN"));
+        String text = invoices.stream()
+                .map(i -> i.getInvoiceValue() == null ? i.getInvoiceNumber()
+                        : i.getInvoiceNumber() + " (₹" + inr.format(i.getInvoiceValue()) + ")")
+                .collect(Collectors.joining(", "));
+        return text.length() <= 500 ? text : text.substring(0, 500);
+    }
+
+    private void saveNewInvoices(Shipment shipment, UUID companyId, List<ShipmentInvoice> invoices) {
+        for (ShipmentInvoice invoice : invoices) {
+            invoice.setCompanyId(companyId);
+            invoice.setShipmentId(shipment.getId());
+            invoiceRepository.save(invoice);
+        }
+    }
+
+    /** An edit's invoices. No GST invoices and no E-Way Bill invoice sent: the stored ones stay.
+     *  Otherwise stored rows are matched by number (kept, so their ids and links survive),
+     *  updated, added or removed to match. */
+    private List<ShipmentInvoice> reconcileInvoices(Shipment shipment, UUID companyId, ShipmentGstCommand gst,
+                                                    EwayBillDataCommand ewayBill, BigDecimal invoiceValue) {
+        List<ShipmentInvoice> stored = invoiceRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
+        boolean sentInvoices = gst != null && gst.invoices() != null && !gst.invoices().isEmpty();
+        boolean sentEwayInvoice = ewayBill != null && ewayBill.invoiceNumber() != null
+                && !ewayBill.invoiceNumber().isBlank();
+        if (!sentInvoices && !sentEwayInvoice) {
+            return stored;
+        }
+        List<ShipmentInvoice> desired = desiredInvoices(gst, ewayBill, invoiceValue, null);
+        Map<String, ShipmentInvoice> byNumber = new java.util.HashMap<>();
+        stored.forEach(i -> byNumber.put(i.getInvoiceNumber().toUpperCase(java.util.Locale.ROOT), i));
+        List<ShipmentInvoice> result = new ArrayList<>();
+        for (ShipmentInvoice want : desired) {
+            ShipmentInvoice row = byNumber.remove(want.getInvoiceNumber().toUpperCase(java.util.Locale.ROOT));
+            if (row == null) {
+                row = want;
+                row.setCompanyId(companyId);
+                row.setShipmentId(shipment.getId());
+            } else {
+                row.setInvoiceNumber(want.getInvoiceNumber());
+                row.setInvoiceDate(want.getInvoiceDate());
+                row.setInvoiceValue(want.getInvoiceValue());
+                row.setDocumentType(want.getDocumentType());
+                row.setSortOrder(want.getSortOrder());
+            }
+            result.add(invoiceRepository.save(row));
+        }
+        invoiceRepository.deleteAll(byNumber.values());
+        return result;
+    }
+
+    /** Ties each item to the invoice its command names; with exactly one invoice, an item that
+     *  names none is on it. */
+    private static void linkItemsToInvoices(List<ShipmentItem> items, List<ShipmentItemCommand> commands,
+                                            List<ShipmentInvoice> invoices) {
+        if (invoices.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < items.size(); i++) {
+            String named = commands != null && i < commands.size() ? commands.get(i).invoiceNumber() : null;
+            if (named == null || named.isBlank()) {
+                if (invoices.size() == 1) {
+                    items.get(i).setInvoiceId(invoices.get(0).getId());
+                }
+                continue;
+            }
+            UUID id = invoiceFor(invoices, named);
+            if (id == null) {
+                throw new BusinessRuleException("Item '" + items.get(i).getItemName() + "' names invoice " + named
+                        + ", which is not one of this shipment's invoices.");
+            }
+            items.get(i).setInvoiceId(id);
+        }
+    }
+
+    /** The invoice with this number; with no number given, the only invoice if there is exactly one. */
+    private static UUID invoiceFor(List<ShipmentInvoice> invoices, String number) {
+        if (number == null || number.isBlank()) {
+            return invoices.size() == 1 ? invoices.get(0).getId() : null;
+        }
+        return invoices.stream().filter(i -> i.getInvoiceNumber().equalsIgnoreCase(number.trim()))
+                .map(ShipmentInvoice::getId).findFirst().orElse(null);
+    }
+
+    /** An edit whose item line carries no GST data at all keeps the GST data of the stored line
+     *  at the same position, when that line has the same name: edit screens that do not show
+     *  HSN / tax must not wipe it. */
+    private static void carryOverItemGst(List<ShipmentItem> stored, List<ShipmentItem> incoming) {
+        for (int i = 0; i < incoming.size() && i < stored.size(); i++) {
+            ShipmentItem in = incoming.get(i);
+            ShipmentItem old = stored.get(i);
+            boolean bare = in.getHsnCode() == null && in.getQuantityUnit() == null && in.getTaxableValue() == null
+                    && in.getCgstRate() == null && in.getSgstRate() == null && in.getIgstRate() == null
+                    && in.getCessRate() == null;
+            if (bare && Objects.equals(in.getItemName(), old.getItemName())) {
+                in.setHsnCode(old.getHsnCode());
+                in.setQuantityUnit(old.getQuantityUnit());
+                in.setTaxableValue(old.getTaxableValue());
+                in.setCgstRate(old.getCgstRate());
+                in.setSgstRate(old.getSgstRate());
+                in.setIgstRate(old.getIgstRate());
+                in.setCessRate(old.getCessRate());
+                in.setInvoiceId(old.getInvoiceId());
+            }
+        }
     }
 
     private List<ShipmentItem> buildItems(List<ShipmentItemCommand> commands,
@@ -3196,6 +3499,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                     .declaredValue(c.declaredValue())
                     .fragile(Boolean.TRUE.equals(c.fragile()))
                     .dangerousGoods(Boolean.TRUE.equals(c.dangerousGoods()))
+                    .hsnCode(c.hsnCode())
+                    .quantityUnit(parseQuantityUnit(c.quantityUnit()))
+                    .taxableValue(c.taxableValue())
+                    .cgstRate(c.cgstRate())
+                    .sgstRate(c.sgstRate())
+                    .igstRate(c.igstRate())
+                    .cessRate(c.cessRate())
                     .build();
             item.applyInvariants();
             items.add(item);

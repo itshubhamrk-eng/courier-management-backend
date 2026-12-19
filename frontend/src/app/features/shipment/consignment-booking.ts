@@ -214,7 +214,7 @@ const FOV_LINE = 'FOV';
                 <input class="f__i" type="number" min="0" step="0.01" [formControl]="c('declaredValue')" /></label>
             </div>
             <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
-            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
+            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
             <div class="row row--3 gap-top">
               <div class="f">
                 <span class="f__l">Delivery Type:</span>
@@ -355,12 +355,15 @@ const FOV_LINE = 'FOV';
                 <label class="f"><span class="f__l">Invoice Date:</span>
                   <input class="f__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
                 <div class="f f--btn"><app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button></div>
-                <label class="f"><span class="f__l">Consignor GSTIN (optional):</span>
-                  <input class="f__i" [formControl]="c('ewayBillConsignorGstin')" placeholder="e.g. 27AAAAA0000A1Z5" maxlength="15" /></label>
-                <label class="f"><span class="f__l">Consignee GSTIN (optional):</span>
-                  <input class="f__i" [formControl]="c('ewayBillConsigneeGstin')" placeholder="e.g. 27BBBBB0000B1Z5" maxlength="15" /></label>
+                <label class="f"><span class="f__l">Consignor GSTIN (blank or URP if unregistered):</span>
+                  <input class="f__i" [formControl]="c('ewayBillConsignorGstin')" placeholder="e.g. 27AAPFU0939F1ZV" maxlength="15" /></label>
+                <label class="f"><span class="f__l">Consignee GSTIN (blank or URP if unregistered):</span>
+                  <input class="f__i" [formControl]="c('ewayBillConsigneeGstin')" placeholder="e.g. 29AAGCB7383J1Z4" maxlength="15" /></label>
+                <app-select [control]="c('ewayBillSupplyType')" label="Supply Type:" [options]="supplyTypes" />
+                <app-select [control]="c('ewayBillSubSupplyType')" label="Sub Supply Type:" [options]="subSupplyTypes" />
+                <app-select [control]="c('ewayBillTransactionType')" label="Transaction Type:" [options]="transactionTypes" />
               </div>
-              <p class="hint gap-top">The E-Way Bill number is issued automatically after booking.</p>
+              <p class="hint gap-top">The E-Way Bill number is issued automatically after booking. Fill HSN, unit and tax rates on each item above.</p>
             }
             @if (ewayBillReason(); as reason) { <p class="err gap-top">{{ reason }}</p> }
             <div class="row row--3 gap-top">

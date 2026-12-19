@@ -95,6 +95,8 @@ export const API = {
    *  any authenticated company user reads, unlike `/companies/**` (SUPER_ADMIN only). */
   companyProfile: '/company-profile',
   companyRazorpayConfig: '/company-razorpay-config',
+  /** Per-GSTIN E-Way Bill GSP accounts, COMPANY_ADMIN only. Secrets are write-only. */
+  companyEwayBillConfig: '/company-ewaybill-config',
   subscriptionPlans: '/subscription-plans',
   /** The platform console: platform dashboard and platform-operator accounts. */
   superAdmin: '/super-admin',

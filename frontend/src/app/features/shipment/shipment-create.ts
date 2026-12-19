@@ -29,7 +29,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { Customer, CustomerAddress } from '@core/models/customer.model';
 import {
-  ShipmentItemRequest, CreateShipmentRequest, PricingResponse, DeliveryType, DELIVERY_TYPES
+  ShipmentItemRequest, CreateShipmentRequest, PricingResponse, DeliveryType, DELIVERY_TYPES,
+  SubSupplyType, SupplyType, TransactionType,
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { ItemEntryGrid } from './components/item-entry-grid';
@@ -43,6 +44,7 @@ import { FreightCalculationService } from './freight-calculation.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { parseVoiceBooking } from './voice-booking.util';
+import { gstinError, missingHsnReason, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
@@ -172,7 +174,7 @@ type FreightOutcome =
           </app-card>
 
           <app-card title="Items" subtitle="Add every package on this shipment; weight and dimensions drive the chargeable weight.">
-            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
+            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
@@ -360,11 +362,17 @@ type FreightOutcome =
                   <input class="fld__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
                 <label class="fld"><span class="fld__l">Invoice Date</span>
                   <input class="fld__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
-                <label class="fld"><span class="fld__l">Sender GSTIN <span class="hint">(optional)</span></span>
-                  <input class="fld__i" [formControl]="c('ewayBillConsignorGstin')" placeholder="e.g. 27AAAAA0000A1Z5" maxlength="15" /></label>
-                <label class="fld"><span class="fld__l">Receiver GSTIN <span class="hint">(optional)</span></span>
-                  <input class="fld__i" [formControl]="c('ewayBillConsigneeGstin')" placeholder="e.g. 27BBBBB0000B1Z5" maxlength="15" /></label>
+                <label class="fld"><span class="fld__l">Sender GSTIN <span class="hint">(blank or URP if unregistered)</span></span>
+                  <input class="fld__i" [formControl]="c('ewayBillConsignorGstin')" placeholder="e.g. 27AAPFU0939F1ZV" maxlength="15" />
+                  @if (gstinError(c('ewayBillConsignorGstin').value); as e) { <span class="fld__err">{{ e }}</span> }</label>
+                <label class="fld"><span class="fld__l">Receiver GSTIN <span class="hint">(blank or URP if unregistered)</span></span>
+                  <input class="fld__i" [formControl]="c('ewayBillConsigneeGstin')" placeholder="e.g. 29AAGCB7383J1Z4" maxlength="15" />
+                  @if (gstinError(c('ewayBillConsigneeGstin').value); as e) { <span class="fld__err">{{ e }}</span> }</label>
+                <app-select [control]="c('ewayBillSupplyType')" label="Supply Type" [options]="supplyTypes" />
+                <app-select [control]="c('ewayBillSubSupplyType')" label="Sub Supply Type" [options]="subSupplyTypes" />
+                <app-select [control]="c('ewayBillTransactionType')" label="Transaction Type" [options]="transactionTypes" />
               </div>
+              <p class="hint">Fill HSN, unit and tax rates on each item above; they go on the E-Way Bill.</p>
               <div class="spacer"></div>
               <label class="fld"><span class="fld__l">Remarks</span>
                 <input class="fld__i" [formControl]="c('ewayBillRemarks')" placeholder="Optional" maxlength="500" /></label>
@@ -592,6 +600,7 @@ type FreightOutcome =
     .lookup__mobile { font:400 13.5px/1.3 var(--font-sans); color:var(--content-muted); }
     .fld--sm { width:160px; }
     .fld__l { font:500 16px var(--font-sans); color:var(--content-fg); }
+    .fld__err { color:var(--danger); font:500 13px var(--font-sans); }
     .fld__i { height:38px; padding:0 12px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 17px var(--font-sans); color:var(--content-fg); }
     .ta { width:100%; padding:8px 12px; background:var(--surface); border:1px solid var(--surface-border);
@@ -953,8 +962,16 @@ export class ShipmentCreate implements OnInit {
     ewayBillInvoiceDate: [today()],
     ewayBillConsignorGstin: ['', Validators.maxLength(15)],
     ewayBillConsigneeGstin: ['', Validators.maxLength(15)],
+    ewayBillSupplyType: ['OUTWARD'],
+    ewayBillSubSupplyType: ['SUPPLY'],
+    ewayBillTransactionType: ['REGULAR'],
     ewayBillRemarks: ['', Validators.maxLength(500)]
   });
+
+  protected readonly supplyTypes = [...SUPPLY_TYPES];
+  protected readonly subSupplyTypes = [...SUB_SUPPLY_TYPES];
+  protected readonly transactionTypes = [...TRANSACTION_TYPES];
+  protected gstinError(v: unknown): string | null { return gstinError(typeof v === 'string' ? v : null); }
 
   protected get crossingBranchArray(): FormArray<FormControl<string | null>> {
     return this.form.get('crossingBranchIds') as FormArray<FormControl<string | null>>;
@@ -1302,6 +1319,10 @@ export class ShipmentCreate implements OnInit {
         next: (cust) => {
           this.businessCustomerCft.set(cust.cft ?? null);
           this.c('senderName').setValue(cust.displayName);
+          // The TBB customer is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
+          if (cust.gstNumber && !(this.c('ewayBillConsignorGstin').value ?? '').trim()) {
+            this.c('ewayBillConsignorGstin').setValue(cust.gstNumber);
+          }
           this.c('senderContact').setValue(cust.mobile);
           // The payment-mode master has no CREDIT row: a credit customer is "To Be Billed" (TBB).
           const codes = this.customerModeCodes(cust.defaultPaymentMode ?? null);
@@ -1673,7 +1694,9 @@ export class ShipmentCreate implements OnInit {
     const invoiceNumber = (this.c('ewayBillInvoiceNumber').value ?? '').trim();
     if (!invoiceNumber) return 'An E-Way Bill invoice number is required.';
     if (!this.c('ewayBillInvoiceDate').value) return 'An E-Way Bill invoice date is required.';
-    return null;
+    const gstin = gstinError(this.c('ewayBillConsignorGstin').value) ?? gstinError(this.c('ewayBillConsigneeGstin').value);
+    if (gstin) return gstin;
+    return missingHsnReason(this.items());
   }
 
   /** Null once nothing blocks booking; otherwise the reason shown next to the Book button —
@@ -1695,6 +1718,9 @@ export class ShipmentCreate implements OnInit {
     this.c('ewayBillInvoiceDate').setValue(today());
     this.c('ewayBillConsignorGstin').setValue('');
     this.c('ewayBillConsigneeGstin').setValue('');
+    this.c('ewayBillSupplyType').setValue('OUTWARD');
+    this.c('ewayBillSubSupplyType').setValue('SUPPLY');
+    this.c('ewayBillTransactionType').setValue('REGULAR');
     this.c('ewayBillRemarks').setValue('');
     this.selectedEwayBillFile.set(null);
   }
@@ -1950,6 +1976,9 @@ export class ShipmentCreate implements OnInit {
         documentType: 'INVOICE',
         consignorGstin: v.ewayBillConsignorGstin?.trim() || null,
         consigneeGstin: v.ewayBillConsigneeGstin?.trim() || null,
+        supplyType: (v.ewayBillSupplyType || null) as SupplyType | null,
+        subSupplyType: (v.ewayBillSubSupplyType || null) as SubSupplyType | null,
+        transactionType: (v.ewayBillTransactionType || null) as TransactionType | null,
         remarks: v.ewayBillRemarks?.trim() || null
       } : null
     };

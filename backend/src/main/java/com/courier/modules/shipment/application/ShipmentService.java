@@ -242,6 +242,9 @@ public interface ShipmentService {
      */
     Shipment cancel(UUID id, String remarks);
 
+    /** The shipment's consignor invoices (V183), in their stated order. */
+    List<com.courier.modules.shipment.domain.ShipmentInvoice> getInvoices(UUID shipmentId);
+
     List<ShipmentItem> getItems(UUID shipmentId);
 
     ShipmentCharges getCharges(UUID shipmentId);

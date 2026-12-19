@@ -52,6 +52,7 @@ class EwayBillServiceImplTest {
     private static final UUID SHIPMENT = UUID.randomUUID();
 
     @Mock private EwayBillRepository repository;
+    @Mock private com.courier.modules.ewaybill.domain.EwayBillItemRepository itemRepository;
     @Mock private EwayBillProvider provider;
     @Mock private CompanySettingsService companySettingsService;
     @Mock private FileStoragePort fileStoragePort;
@@ -61,7 +62,7 @@ class EwayBillServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new EwayBillServiceImpl(repository, provider, companySettingsService, fileStoragePort, auditService);
+        service = new EwayBillServiceImpl(repository, itemRepository, provider, companySettingsService, fileStoragePort, auditService);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -146,6 +147,68 @@ class EwayBillServiceImplTest {
         assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
         assertThat(saved.getEwayBillNumber()).isEqualTo("123456789012");
         assertThat(saved.getShipmentId()).isEqualTo(SHIPMENT);
+    }
+
+    @Test
+    @DisplayName("Part-A snapshots goods lines, value break-up, supply defaults and party state codes")
+    void partASnapshotsGstData() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(repository.save(any(EwayBill.class))).thenAnswer(i -> i.getArgument(0));
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.failure("GSP", "not live"));
+        java.util.UUID invoiceId = java.util.UUID.randomUUID();
+        ShipmentEwayBillContext ctx = new ShipmentEwayBillContext("Sender Co", "123 Sender St", "411001",
+                "Receiver Co", "456 Receiver St", "560001", "Laptop",
+                new EwayBillService.PartyGst("27AAPFU0939F1ZV", "Sender Traders", "Pune", "99"),
+                new EwayBillService.PartyGst(null, null, "Bengaluru", "29"),
+                invoiceId,
+                List.of(new EwayBillService.GoodsLine("Laptop", "8471", new BigDecimal("2"), "NOS",
+                                new BigDecimal("50000"), null, null, new BigDecimal("18"), null),
+                        new EwayBillService.GoodsLine("Bag", "4202", new BigDecimal("1"), "PCS",
+                                new BigDecimal("1000.50"), new BigDecimal("6"), new BigDecimal("6"), null, null)));
+        EwayBillDataCommand data = new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
+                "INVOICE", null, null, null, null, null, null, null, null, null, null, null);
+
+        EwayBill saved = service.generatePartAForShipment(SHIPMENT, data, ctx);
+
+        assertThat(saved.getInvoiceId()).isEqualTo(invoiceId);
+        assertThat(saved.getConsignorGstin()).isEqualTo("27AAPFU0939F1ZV");
+        assertThat(saved.getConsignorStateCode()).as("a registered party's state is its GSTIN's").isEqualTo("27");
+        assertThat(saved.getConsigneeStateCode()).isEqualTo("29");
+        assertThat(saved.getConsignorTradeName()).isEqualTo("Sender Traders");
+        assertThat(saved.getSupplyType()).isEqualTo(com.courier.shared.gst.SupplyType.OUTWARD);
+        assertThat(saved.getSubSupplyType()).isEqualTo(com.courier.shared.gst.SubSupplyType.SUPPLY);
+        assertThat(saved.getTransactionType()).isEqualTo(com.courier.shared.gst.TransactionType.REGULAR);
+        assertThat(saved.getTaxableValue()).isEqualByComparingTo("51000.50");
+        assertThat(saved.getIgstAmount()).isEqualByComparingTo("9000.00");
+        assertThat(saved.getCgstAmount()).isEqualByComparingTo("60.03");
+        assertThat(saved.getSgstAmount()).isEqualByComparingTo("60.03");
+
+        org.mockito.ArgumentCaptor<com.courier.modules.ewaybill.domain.EwayBillItem> lines =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.ewaybill.domain.EwayBillItem.class);
+        verify(itemRepository, org.mockito.Mockito.times(2)).save(lines.capture());
+        assertThat(lines.getAllValues()).extracting(com.courier.modules.ewaybill.domain.EwayBillItem::getLineNumber)
+                .containsExactly(1, 2);
+        assertThat(lines.getAllValues().get(0).getHsnCode()).isEqualTo("8471");
+        assertThat(lines.getAllValues().get(0).getEwayBillId()).isEqualTo(saved.getId());
+        assertThat(lines.getAllValues().get(1).getQuantityUnit()).isEqualTo(com.courier.shared.gst.QuantityUnit.PCS);
+
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> request =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
+        verify(provider).generatePartA(request.capture());
+        assertThat(request.getValue().consignorStateCode()).isEqualTo("27");
+        assertThat(request.getValue().supplyType()).isEqualTo("OUTWARD");
+    }
+
+    @Test
+    @DisplayName("an unknown supply type is refused")
+    void unknownSupplyTypeRefused() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        EwayBillDataCommand data = new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
+                "INVOICE", null, null, null, null, null, null, null, null, null, null, null, "SIDEWAYS", null, null);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.generatePartAForShipment(SHIPMENT, data, sampleContext()))
+                .hasMessageContaining("supply type");
     }
 
     @Test
@@ -344,7 +407,7 @@ class EwayBillServiceImplTest {
 
     private EwayBillDataCommand sampleData() {
         return new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
-                "INVOICE", null, null, null, null, null, null, null, null, null, "27AAAAA0000A1Z5", "27BBBBB0000B1Z5");
+                "INVOICE", null, null, null, null, null, null, null, null, null, "27AAPFU0939F1ZV", "29AAGCB7383J1Z4");
     }
 
     private ShipmentEwayBillContext sampleContext() {

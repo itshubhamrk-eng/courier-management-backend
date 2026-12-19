@@ -1,5 +1,11 @@
 package com.courier.modules.shipment.application;
 
+import org.mockito.ArgumentCaptor;
+import java.util.Map;
+import com.courier.modules.shipment.domain.ShipmentItem;
+import com.courier.modules.shipment.domain.ShipmentInvoice;
+import com.courier.modules.shipment.application.command.ShipmentGstCommand;
+import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
 import com.courier.modules.districtfreight.application.FreightCalculationResult;
 import com.courier.modules.districtfreight.application.FreightCalculationService;
 import com.courier.modules.finance.application.WalletService;
@@ -130,6 +136,8 @@ class ShipmentServiceImplTest {
     @Mock private com.courier.modules.communication.application.CommunicationSettingService communicationSettingService;
     @Mock private com.courier.modules.communication.application.provider.SmsProvider smsProvider;
     @Mock private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    @Mock private com.courier.modules.shipment.domain.ShipmentInvoiceRepository invoiceRepository;
+    @Mock private com.courier.modules.shipment.domain.GstStateLookupPort gstStateLookup;
 
     private ShipmentServiceImpl service;
 
@@ -144,7 +152,8 @@ class ShipmentServiceImplTest {
                 ewayBillService, freightCalculationService,
                 applicableChargesCalculator, auditService, eventPublisher, fileStoragePort, shipmentAssetRepository,
                 deliveryDispatchOtpRepository, passwordEncoder, companySettingsService, communicationSettingService,
-                smsProvider, objectMapper);
+                smsProvider, objectMapper,
+                invoiceRepository, gstStateLookup);
 
         CompanyContext.setCompanyId(COMPANY);
         signedIn(Roles.COMPANY_ADMIN);
@@ -223,6 +232,144 @@ class ShipmentServiceImplTest {
         verify(customerService).findOrCreateForBooking("Asha Shah", "9876543210");
         verify(customerService).findOrCreateForBooking("Rahul Verma", "9876500000");
         verify(crossingService, never()).createLegs(any(), any(), any());
+    }
+
+    // ------------------------------------------------------------------- GST data (E-Way Bill Phase 1)
+
+    /** A copy of a command record with some components replaced, by component name. */
+    @SuppressWarnings("unchecked")
+    private static <R extends Record> R with(R record, Map<String, Object> changes) {
+        try {
+            var components = record.getClass().getRecordComponents();
+            Object[] args = new Object[components.length];
+            Class<?>[] types = new Class<?>[components.length];
+            for (int i = 0; i < components.length; i++) {
+                types[i] = components[i].getType();
+                args[i] = changes.containsKey(components[i].getName())
+                        ? changes.get(components[i].getName())
+                        : components[i].getAccessor().invoke(record);
+            }
+            return (R) record.getClass().getDeclaredConstructor(types).newInstance(args);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static EwayBillDataCommand ewayBlock(String ewayBillNumber) {
+        return new EwayBillDataCommand(ewayBillNumber, "INV-1", LocalDate.of(2026, 7, 30), null, null, null, null,
+                null, null, null, null, null, null, null, null, null);
+    }
+
+    private static ShipmentItemCommand gstItem(String name, String hsn, String invoiceNumber) {
+        return new ShipmentItemCommand(name, 2, new BigDecimal("2.500"), null, null, null, null, false, false,
+                hsn, "NOS", new BigDecimal("500"), null, null, new BigDecimal("18"), null, invoiceNumber);
+    }
+
+    @Test
+    @DisplayName("E-Way Bill required and none typed: an item with no HSN code refuses the booking")
+    void ewayBillRequiredNeedsHsn() {
+        when(ewayBillService.isRequired(any())).thenReturn(true);
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("60000"),
+                "declaredValue", new BigDecimal("60000"), "ewayBill", ewayBlock(null)));
+
+        assertThatThrownBy(() -> service.create(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("HSN code")
+                .hasMessageContaining("Box");
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("E-Way Bill required but the consignor's number is typed: no HSN code needed")
+    void typedEwayBillNumberNeedsNoHsn() {
+        when(ewayBillService.isRequired(any())).thenReturn(true);
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("60000"),
+                "declaredValue", new BigDecimal("60000"), "ewayBill", ewayBlock("331000123456")));
+
+        service.create(c);
+
+        ArgumentCaptor<ShipmentInvoice> invoice = ArgumentCaptor.forClass(ShipmentInvoice.class);
+        verify(invoiceRepository).save(invoice.capture());
+        assertThat(invoice.getValue().getInvoiceNumber()).isEqualTo("INV-1");
+        assertThat(invoice.getValue().getInvoiceValue()).isEqualByComparingTo("60000");
+        verify(ewayBillService).generatePartAForShipment(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("GST block: invoices saved in order, items linked, GSTIN normalised, state codes resolved")
+    void gstBlockIsStored() {
+        when(gstStateLookup.gstStateCodeForPincode(DELIVERY_PINCODE)).thenReturn(java.util.Optional.of("29"));
+        ShipmentGstCommand gst = new ShipmentGstCommand(
+                List.of(new ShipmentGstCommand.Invoice("INV-1", LocalDate.of(2026, 7, 29), new BigDecimal("600"), null),
+                        new ShipmentGstCommand.Invoice("INV-2", LocalDate.of(2026, 7, 29), new BigDecimal("400"), null)),
+                new ShipmentGstCommand.Party(" 27aapfu0939f1zv ", "Asha Traders", "Pune"),
+                new ShipmentGstCommand.Party("URP", null, "Bengaluru"));
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("1000"), "gst", gst,
+                "items", List.of(gstItem("Box", "8471", "INV-1"), gstItem("Bag", "4202", "inv-2"))));
+
+        Shipment created = service.create(c);
+
+        assertThat(created.getSenderGstin()).isEqualTo("27AAPFU0939F1ZV");
+        assertThat(created.getSenderTradeName()).isEqualTo("Asha Traders");
+        assertThat(created.getSenderStateCode()).isEqualTo("27");
+        assertThat(created.getReceiverGstin()).isNull();
+        assertThat(created.getReceiverPlace()).isEqualTo("Bengaluru");
+        assertThat(created.getReceiverStateCode()).isEqualTo("29");
+        assertThat(created.getInvoiceNumber()).isEqualTo("INV-1 (₹600), INV-2 (₹400)");
+
+        ArgumentCaptor<ShipmentInvoice> invoices = ArgumentCaptor.forClass(ShipmentInvoice.class);
+        verify(invoiceRepository, org.mockito.Mockito.times(2)).save(invoices.capture());
+        assertThat(invoices.getAllValues()).extracting(ShipmentInvoice::getInvoiceNumber).containsExactly("INV-1", "INV-2");
+        assertThat(invoices.getAllValues()).extracting(ShipmentInvoice::getSortOrder).containsExactly(0, 1);
+
+        ArgumentCaptor<ShipmentItem> items = ArgumentCaptor.forClass(ShipmentItem.class);
+        verify(itemRepository, org.mockito.Mockito.times(2)).save(items.capture());
+        assertThat(items.getAllValues().get(0).getInvoiceId()).isEqualTo(invoices.getAllValues().get(0).getId());
+        assertThat(items.getAllValues().get(1).getInvoiceId()).isEqualTo(invoices.getAllValues().get(1).getId());
+        assertThat(items.getAllValues().get(0).getHsnCode()).isEqualTo("8471");
+        assertThat(items.getAllValues().get(0).getQuantityUnit()).isEqualTo(com.courier.shared.gst.QuantityUnit.NOS);
+        assertThat(items.getAllValues().get(0).getIgstRate()).isEqualByComparingTo("18");
+    }
+
+    @Test
+    @DisplayName("GST block: invoice values that do not add up to the invoice value refuse the booking")
+    void invoiceTotalMustMatch() {
+        ShipmentGstCommand gst = new ShipmentGstCommand(
+                List.of(new ShipmentGstCommand.Invoice("INV-1", null, new BigDecimal("600"), null),
+                        new ShipmentGstCommand.Invoice("INV-2", null, new BigDecimal("300"), null)),
+                null, null);
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("1000"), "gst", gst));
+
+        assertThatThrownBy(() -> service.create(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("add up to 900");
+    }
+
+    @Test
+    @DisplayName("GST block: an item naming an invoice the shipment does not carry is refused")
+    void itemInvoiceMustExist() {
+        ShipmentGstCommand gst = new ShipmentGstCommand(
+                List.of(new ShipmentGstCommand.Invoice("INV-1", null, null, null),
+                        new ShipmentGstCommand.Invoice("INV-2", null, null, null)),
+                null, null);
+        CreateShipmentCommand c = with(command(), Map.of("gst", gst,
+                "items", List.of(gstItem("Box", "8471", "INV-9"))));
+
+        assertThatThrownBy(() -> service.create(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("INV-9");
+    }
+
+    @Test
+    @DisplayName("a consignor GSTIN with a wrong check character is refused")
+    void badGstinRefused() {
+        ShipmentGstCommand gst = new ShipmentGstCommand(List.of(),
+                new ShipmentGstCommand.Party("27AAPFU0939F1ZA", null, null), null);
+        CreateShipmentCommand c = with(command(), Map.of("gst", gst));
+
+        assertThatThrownBy(() -> service.create(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("27AAPFU0939F1ZA");
     }
 
     @Test

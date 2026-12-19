@@ -163,7 +163,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           </app-card>
 
           <app-card title="Items">
-            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="defaultChargeableWeightKg()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
+            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [gst]="showGst()" [invoiceNumbers]="invoiceNumbers()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
           </app-card>
 
           <app-card title="Remarks">
@@ -247,6 +247,10 @@ export class ShipmentEdit implements OnInit {
   /** Hydrates ItemEntryGrid exactly once when the shipment loads — a separate signal from
    *  `items` (which the grid writes back into) so the two-way flow can't loop. */
   readonly hydrateItems = signal<ShipmentItemRequest[] | null>(null);
+  /** Show the item grid's GST line: the shipment needs an E-Way Bill, or a line already has GST data. */
+  protected readonly showGst = signal(false);
+  /** The shipment's invoice numbers, so a line on a multi-invoice shipment keeps its invoice. */
+  protected readonly invoiceNumbers = signal<string[]>([]);
   readonly items = signal<ShipmentItemRequest[]>([]);
   readonly weight = signal({ actual: 0, volumetric: 0, chargeable: 0 });
   /** Company Settings → Shipment → default chargeable weight, for any new row added
@@ -379,11 +383,27 @@ export class ShipmentEdit implements OnInit {
           appointmentTimeSlot: s.appointmentTimeSlot ?? '', insuranceApplicable: s.insuranceApplicable,
           deliveryType: s.deliveryType
         });
-        this.hydrateItems.set(s.items.map((i) => ({
+        const toRequest = (i: (typeof s.items)[number], invoiceNumber: string | null) => ({
           itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm,
           widthCm: i.widthCm, heightCm: i.heightCm, declaredValue: i.declaredValue,
-          fragile: i.fragile, dangerousGoods: i.dangerousGoods
-        })));
+          fragile: i.fragile, dangerousGoods: i.dangerousGoods,
+          // GST data round-trips, so saving an edit never wipes what the E-Way Bill needs.
+          hsnCode: i.hsnCode ?? null, quantityUnit: i.quantityUnit ?? null, taxableValue: i.taxableValue ?? null,
+          cgstRate: i.cgstRate ?? null, sgstRate: i.sgstRate ?? null, igstRate: i.igstRate ?? null,
+          cessRate: i.cessRate ?? null, invoiceNumber
+        });
+        this.showGst.set(!!s.ewayBillRequired || s.items.some((i) => !!i.hsnCode));
+        this.hydrateItems.set(s.items.map((i) => toRequest(i, null)));
+        if (s.items.some((i) => i.invoiceId)) {
+          this.service.invoices(this.id).subscribe({
+            next: (invoices) => {
+              const byId = new Map(invoices.map((inv) => [inv.id, inv.invoiceNumber]));
+              this.invoiceNumbers.set(invoices.map((inv) => inv.invoiceNumber));
+              this.hydrateItems.set(s.items.map((i) => toRequest(i, i.invoiceId ? byId.get(i.invoiceId) ?? null : null)));
+            },
+            error: () => {}
+          });
+        }
         // Other Charges lives on the persisted charge row, not ShipmentResponse itself —
         // fetched separately so an edit doesn't silently reset it to zero on save.
         this.service.charges(this.id).subscribe({

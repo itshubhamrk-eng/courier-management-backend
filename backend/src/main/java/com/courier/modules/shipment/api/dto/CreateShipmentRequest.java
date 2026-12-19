@@ -153,6 +153,10 @@ public record CreateShipmentRequest(
         @DecimalMin(value = "0") BigDecimal dodCodCharge,
         @Schema(description = "FOV typed at booking, replacing the calculated one. Optional; ignored for a "
                 + "TBB customer priced by its own zone (its FOV rides in Other Charges).")
-        @DecimalMin(value = "0") BigDecimal insuranceChargeOverride
+        @DecimalMin(value = "0") BigDecimal insuranceChargeOverride,
+        @Valid
+        @Schema(description = "GST data for E-Way Bills: invoices and both parties' GSTIN / trade name / place. "
+                + "Optional; on an edit, omit to keep what is stored.")
+        ShipmentGstRequest gst
 ) {
 }

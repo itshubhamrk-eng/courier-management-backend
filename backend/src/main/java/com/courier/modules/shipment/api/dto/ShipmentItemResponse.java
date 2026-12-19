@@ -9,6 +9,8 @@ import java.util.UUID;
 public record ShipmentItemResponse(
         UUID id, String itemName, Integer quantity, BigDecimal weight,
         BigDecimal lengthCm, BigDecimal widthCm, BigDecimal heightCm,
-        BigDecimal declaredValue, boolean fragile, boolean dangerousGoods
+        BigDecimal declaredValue, boolean fragile, boolean dangerousGoods,
+        UUID invoiceId, String hsnCode, String quantityUnit, BigDecimal taxableValue,
+        BigDecimal cgstRate, BigDecimal sgstRate, BigDecimal igstRate, BigDecimal cessRate
 ) {
 }

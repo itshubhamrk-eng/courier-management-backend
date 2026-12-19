@@ -20,6 +20,18 @@ public record ShipmentItemRequest(
         @DecimalMin(value = "0.01") BigDecimal heightCm,
         @DecimalMin(value = "0") BigDecimal declaredValue,
         Boolean fragile,
-        Boolean dangerousGoods
+        Boolean dangerousGoods,
+        @Schema(description = "HSN / SAC code, 4, 6 or 8 digits. Required on every item when an E-Way Bill is "
+                + "required and no E-Way Bill number is typed.")
+        @jakarta.validation.constraints.Pattern(regexp = "^$|^([0-9]{4}|[0-9]{6}|[0-9]{8})$",
+                message = "must be 4, 6 or 8 digits") String hsnCode,
+        @Schema(description = "GST UQC, e.g. NOS, KGS, BOX") @Size(max = 3) String quantityUnit,
+        @DecimalMin(value = "0") BigDecimal taxableValue,
+        @DecimalMin(value = "0") @jakarta.validation.constraints.DecimalMax("100") BigDecimal cgstRate,
+        @DecimalMin(value = "0") @jakarta.validation.constraints.DecimalMax("100") BigDecimal sgstRate,
+        @DecimalMin(value = "0") @jakarta.validation.constraints.DecimalMax("100") BigDecimal igstRate,
+        @DecimalMin(value = "0") @jakarta.validation.constraints.DecimalMax("1000") BigDecimal cessRate,
+        @Schema(description = "Which of gst.invoices this item is on. May be omitted when there is one invoice.")
+        @Size(max = 50) String invoiceNumber
 ) {
 }

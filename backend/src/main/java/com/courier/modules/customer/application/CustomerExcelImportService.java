@@ -67,7 +67,6 @@ import java.util.regex.Pattern;
 public class CustomerExcelImportService {
 
     private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
-    private static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
     private static final Pattern MOBILE = Pattern.compile("^[+]?[0-9 \\-]{7,20}$");
     private static final Pattern PINCODE = Pattern.compile("^[0-9]{6}$");
     private static final Pattern PIN_IN_TEXT = Pattern.compile("(?<![0-9])[1-9][0-9]{2} ?[0-9]{3}(?![0-9])");
@@ -143,7 +142,7 @@ public class CustomerExcelImportService {
         if (loc.address.length() > 255) return "Address is longer than 255 characters";
         if (!PINCODE.matcher(loc.pincode).matches()) return "Pin code '" + loc.rawPincode + "' is not 6 digits";
         if (loc.gstin.isEmpty()) return "GSTIN is blank — a TBB customer needs one";
-        if (!GSTIN.matcher(loc.gstin).matches()) return "GSTIN '" + loc.gstin + "' is not a valid 15-character GSTIN";
+        if (!com.courier.shared.gst.Gstin.isWellFormed(loc.gstin)) return "GSTIN '" + loc.gstin + "' is not a valid 15-character GSTIN";
         if (mobile.isEmpty()) return "No mobile: give one for all locations, or a Mobile column";
         if (!MOBILE.matcher(mobile).matches()) return "Mobile '" + mobile + "' is not a valid phone number";
         if (!loc.email.isEmpty() && !loc.email.contains("@")) return "Email '" + loc.email + "' is not valid";

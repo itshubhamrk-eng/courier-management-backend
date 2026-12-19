@@ -65,7 +65,7 @@ public class ShipmentMapper {
                 r.deliveryType(), r.doorDeliveryCharge(), r.flowType(), r.deliveryBranchId(),
                 r.businessCustomerId(), r.manualRatePerKg(),
                 r.invoiceNumber(), r.dodText(), r.codText(), r.dodCodCharge(),
-                r.insuranceChargeOverride());
+                r.insuranceChargeOverride(), toGst(r.gst()));
     }
 
     public UpdateShipmentCommand toCommand(UpdateShipmentRequest r) {
@@ -82,7 +82,7 @@ public class ShipmentMapper {
                 r.destinationAreaId(), r.ratePerKgOverride(),
                 r.appointmentDelivery(), r.appointmentDate(), r.appointmentTimeSlot(),
                 r.appointmentDeliveryCharge(), r.insuranceApplicable(),
-                r.deliveryType(), r.doorDeliveryCharge());
+                r.deliveryType(), r.doorDeliveryCharge(), toGst(r.gst()));
     }
 
     /** The shipment's own invoiceValue rides along as the E-Way Bill's invoiceValue too —
@@ -94,7 +94,8 @@ public class ShipmentMapper {
         return new EwayBillDataCommand(r.ewayBillNumber(), r.invoiceNumber(), r.invoiceDate(),
                 invoiceValue, r.documentType(), r.documentNumber(), r.documentDate(),
                 r.transporterId(), r.vehicleNumber(), r.distance(), r.validFrom(), r.validUntil(),
-                r.documentUrl(), r.remarks(), r.consignorGstin(), r.consigneeGstin());
+                r.documentUrl(), r.remarks(), r.consignorGstin(), r.consigneeGstin(),
+                r.supplyType(), r.subSupplyType(), r.transactionType());
     }
 
     private List<ShipmentItemCommand> toItemCommands(List<ShipmentItemRequest> items) {
@@ -103,7 +104,30 @@ public class ShipmentMapper {
         }
         return items.stream().map(i -> new ShipmentItemCommand(
                 i.itemName(), i.quantity(), i.weight(), i.lengthCm(), i.widthCm(), i.heightCm(),
-                i.declaredValue(), i.fragile(), i.dangerousGoods())).toList();
+                i.declaredValue(), i.fragile(), i.dangerousGoods(),
+                i.hsnCode(), i.quantityUnit(), i.taxableValue(), i.cgstRate(), i.sgstRate(),
+                i.igstRate(), i.cessRate(), i.invoiceNumber())).toList();
+    }
+
+    private com.courier.modules.shipment.application.command.ShipmentGstCommand toGst(
+            com.courier.modules.shipment.api.dto.ShipmentGstRequest r) {
+        if (r == null) {
+            return null;
+        }
+        List<com.courier.modules.shipment.application.command.ShipmentGstCommand.Invoice> invoices =
+                r.invoices() == null ? List.of() : r.invoices().stream()
+                        .map(i -> new com.courier.modules.shipment.application.command.ShipmentGstCommand.Invoice(
+                                i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType()))
+                        .toList();
+        return new com.courier.modules.shipment.application.command.ShipmentGstCommand(
+                invoices, toParty(r.consignor()), toParty(r.consignee()));
+    }
+
+    private com.courier.modules.shipment.application.command.ShipmentGstCommand.Party toParty(
+            com.courier.modules.shipment.api.dto.ShipmentGstRequest.Party p) {
+        return p == null ? null
+                : new com.courier.modules.shipment.application.command.ShipmentGstCommand.Party(
+                        p.gstin(), p.tradeName(), p.place());
     }
 
     public ShipmentCriteria toCriteria(ShipmentSearchRequest r) {
@@ -149,7 +173,9 @@ public class ShipmentMapper {
                 s.getCreatedBy(), createdByName(s), s.getCreatedAt(), s.getUpdatedBy(), s.getUpdatedAt(), s.getVersion(),
                 s.getFlowType() == null ? null : s.getFlowType().name(),
                 items.stream().map(this::toResponse).toList(),
-                s.getInvoiceNumber(), s.getDodText(), s.getCodText());
+                s.getInvoiceNumber(), s.getDodText(), s.getCodText(),
+                s.getSenderGstin(), s.getSenderTradeName(), s.getSenderPlace(), s.getSenderStateCode(),
+                s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode());
     }
 
     private String createdByName(Shipment s) {
@@ -233,7 +259,9 @@ public class ShipmentMapper {
         return new ShipmentItemResponse(
                 i.getId(), i.getItemName(), i.getQuantity(), i.getWeight(),
                 i.getLengthCm(), i.getWidthCm(), i.getHeightCm(),
-                i.getDeclaredValue(), i.isFragile(), i.isDangerousGoods());
+                i.getDeclaredValue(), i.isFragile(), i.isDangerousGoods(),
+                i.getInvoiceId(), i.getHsnCode(), i.getQuantityUnit() == null ? null : i.getQuantityUnit().name(),
+                i.getTaxableValue(), i.getCgstRate(), i.getSgstRate(), i.getIgstRate(), i.getCessRate());
     }
 
     public ShipmentChargeResponse toResponse(ShipmentService.ShipmentCharges c) {

@@ -7,6 +7,8 @@ import com.courier.modules.ewaybill.application.command.UpdateEwayBillCommand;
 import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.domain.EwayBill;
 import com.courier.modules.ewaybill.domain.EwayBillDocumentType;
+import com.courier.modules.ewaybill.domain.EwayBillItem;
+import com.courier.modules.ewaybill.domain.EwayBillItemRepository;
 import com.courier.modules.ewaybill.domain.EwayBillRepository;
 import com.courier.modules.ewaybill.domain.EwayBillStatus;
 import com.courier.modules.shipment.application.storage.FileStoragePort;
@@ -62,6 +64,7 @@ public class EwayBillServiceImpl implements EwayBillService {
             EwayBillStatus.PART_A_GENERATED, EwayBillStatus.PART_B_PENDING, EwayBillStatus.GENERATED);
 
     private final EwayBillRepository repository;
+    private final EwayBillItemRepository itemRepository;
     private final EwayBillProvider provider;
     private final CompanySettingsService companySettingsService;
     private final FileStoragePort fileStoragePort;
@@ -135,6 +138,11 @@ public class EwayBillServiceImpl implements EwayBillService {
         applyContext(bill, ctx);
         bill.applyInvariants();
         applyStatus(bill, EwayBillStatus.PART_A_PENDING);
+        if (ctx != null && !ctx.lines().isEmpty()) {
+            // The bill row must exist before its lines (fk_eway_bill_items_bill).
+            bill = repository.save(bill);
+            replaceLines(bill, companyId, ctx);
+        }
 
         EwayBill toSave = bill;
         try {
@@ -529,6 +537,12 @@ public class EwayBillServiceImpl implements EwayBillService {
         bill.setValidUntil(data.validUntil());
         bill.setConsignorGstin(data.consignorGstin());
         bill.setConsigneeGstin(data.consigneeGstin());
+        bill.setSupplyType(parseEnum(com.courier.shared.gst.SupplyType.class, data.supplyType(), "supply type",
+                com.courier.shared.gst.SupplyType.OUTWARD));
+        bill.setSubSupplyType(parseEnum(com.courier.shared.gst.SubSupplyType.class, data.subSupplyType(),
+                "sub-supply type", com.courier.shared.gst.SubSupplyType.SUPPLY));
+        bill.setTransactionType(parseEnum(com.courier.shared.gst.TransactionType.class, data.transactionType(),
+                "transaction type", com.courier.shared.gst.TransactionType.REGULAR));
         if (data.documentUrl() != null && !data.documentUrl().isBlank()) {
             bill.setDocumentUrl(data.documentUrl().trim());
         }
@@ -548,6 +562,105 @@ public class EwayBillServiceImpl implements EwayBillService {
         bill.setConsigneeAddress(ctx.consigneeAddress());
         bill.setConsigneePincode(ctx.consigneePincode());
         bill.setProductDescription(ctx.productDescription());
+        if (ctx.invoiceId() != null) {
+            bill.setInvoiceId(ctx.invoiceId());
+        }
+        applyParty(ctx.consignorGst(), true, bill);
+        applyParty(ctx.consigneeGst(), false, bill);
+        applyTotals(bill, ctx.lines());
+    }
+
+    /** The shipment's party GST data fills the bill; a GSTIN typed into the booking's own
+     *  E-Way Bill block (already on the row from {@link #applyData}) wins over it. */
+    private static void applyParty(EwayBillService.PartyGst party, boolean consignor, EwayBill bill) {
+        if (party == null) {
+            return;
+        }
+        if (consignor) {
+            if (isBlank(bill.getConsignorGstin())) bill.setConsignorGstin(party.gstin());
+            bill.setConsignorTradeName(party.tradeName());
+            bill.setConsignorPlace(party.place());
+            bill.setConsignorStateCode(stateCodeFor(bill.getConsignorGstin(), party.stateCode()));
+        } else {
+            if (isBlank(bill.getConsigneeGstin())) bill.setConsigneeGstin(party.gstin());
+            bill.setConsigneeTradeName(party.tradeName());
+            bill.setConsigneePlace(party.place());
+            bill.setConsigneeStateCode(stateCodeFor(bill.getConsigneeGstin(), party.stateCode()));
+        }
+    }
+
+    /** A registered party's state is the one its GSTIN names; otherwise the shipment's own. */
+    private static String stateCodeFor(String gstin, String fallback) {
+        return com.courier.shared.gst.Gstin.stateCode(com.courier.shared.gst.Gstin.normalize(gstin))
+                .orElse(fallback);
+    }
+
+    /** Taxable value and each tax amount, summed over the goods lines (rate x taxable value / 100,
+     *  rounded to paise). Left null when no line carries a taxable value. */
+    private static void applyTotals(EwayBill bill, List<EwayBillService.GoodsLine> lines) {
+        if (lines == null || lines.stream().noneMatch(l -> l.taxableValue() != null)) {
+            return;
+        }
+        BigDecimal taxable = BigDecimal.ZERO, cgst = BigDecimal.ZERO, sgst = BigDecimal.ZERO,
+                igst = BigDecimal.ZERO, cess = BigDecimal.ZERO;
+        for (EwayBillService.GoodsLine l : lines) {
+            BigDecimal value = l.taxableValue() == null ? BigDecimal.ZERO : l.taxableValue();
+            taxable = taxable.add(value);
+            cgst = cgst.add(tax(value, l.cgstRate()));
+            sgst = sgst.add(tax(value, l.sgstRate()));
+            igst = igst.add(tax(value, l.igstRate()));
+            cess = cess.add(tax(value, l.cessRate()));
+        }
+        bill.setTaxableValue(taxable);
+        bill.setCgstAmount(cgst);
+        bill.setSgstAmount(sgst);
+        bill.setIgstAmount(igst);
+        bill.setCessAmount(cess);
+    }
+
+    private static BigDecimal tax(BigDecimal value, BigDecimal ratePercent) {
+        if (ratePercent == null || ratePercent.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return value.multiply(ratePercent).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** Snapshots the goods lines onto the bill, replacing any earlier snapshot. Only called
+     *  while the bill is still being prepared (Part-A not yet issued), so an issued bill's
+     *  lines are never rewritten. */
+    private void replaceLines(EwayBill bill, UUID companyId, ShipmentEwayBillContext ctx) {
+        if (ctx == null || ctx.lines().isEmpty()) {
+            return;
+        }
+        itemRepository.deleteAllByEwayBillIdAndCompanyId(bill.getId(), companyId);
+        int lineNumber = 1;
+        for (EwayBillService.GoodsLine l : ctx.lines()) {
+            itemRepository.save(EwayBillItem.builder()
+                    .ewayBillId(bill.getId())
+                    .lineNumber(lineNumber++)
+                    .productName(l.productName())
+                    .hsnCode(l.hsnCode())
+                    .quantity(l.quantity())
+                    .quantityUnit(l.quantityUnit() == null ? null
+                            : com.courier.shared.gst.QuantityUnit.valueOf(l.quantityUnit()))
+                    .taxableValue(l.taxableValue())
+                    .cgstRate(l.cgstRate())
+                    .sgstRate(l.sgstRate())
+                    .igstRate(l.igstRate())
+                    .cessRate(l.cessRate())
+                    .build());
+        }
+    }
+
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, String label, E fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("No such E-Way Bill " + label + ": " + raw);
+        }
     }
 
     private EwayBillDocumentType parseDocumentType(String raw) {
@@ -565,12 +678,29 @@ public class EwayBillServiceImpl implements EwayBillService {
      *  {@link #retry} can rebuild the exact same request without any fresh input —
      *  everything Part-A needs is already snapshotted on the entity. */
     private EwayBillProvider.PartARequest toPartARequest(EwayBill bill) {
+        List<EwayBillProvider.Line> lines = itemRepository
+                .findAllByEwayBillIdWithinCompany(bill.getId(), bill.getCompanyId() == null ? requireCompany() : bill.getCompanyId())
+                .stream()
+                .map(i -> new EwayBillProvider.Line(i.getProductName(), i.getHsnCode(), i.getQuantity(),
+                        i.getQuantityUnit() == null ? null : i.getQuantityUnit().name(), i.getTaxableValue(),
+                        i.getCgstRate(), i.getSgstRate(), i.getIgstRate(), i.getCessRate()))
+                .toList();
         return new EwayBillProvider.PartARequest(bill.getInvoiceNumber(), bill.getInvoiceDate(),
                 bill.getInvoiceValue(), bill.getDocumentType() == null ? null : bill.getDocumentType().name(),
                 bill.getDocumentNumber(), bill.getDocumentDate(),
                 bill.getConsignorGstin(), bill.getConsignorName(), bill.getConsignorAddress(), bill.getConsignorPincode(),
                 bill.getConsigneeGstin(), bill.getConsigneeName(), bill.getConsigneeAddress(), bill.getConsigneePincode(),
-                bill.getProductDescription());
+                bill.getProductDescription(),
+                nameOf(bill.getSupplyType()), nameOf(bill.getSubSupplyType()), nameOf(bill.getTransactionType()),
+                bill.getConsignorTradeName(), bill.getConsignorPlace(), bill.getConsignorStateCode(),
+                bill.getConsigneeTradeName(), bill.getConsigneePlace(), bill.getConsigneeStateCode(),
+                bill.getTaxableValue(), bill.getCgstAmount(), bill.getSgstAmount(),
+                bill.getIgstAmount(), bill.getCessAmount(),
+                bill.getDistance(), lines);
+    }
+
+    private static String nameOf(Enum<?> value) {
+        return value == null ? null : value.name();
     }
 
     /** Only calls {@link EwayBill#transitionTo} when the status is actually changing —

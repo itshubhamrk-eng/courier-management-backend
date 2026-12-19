@@ -40,9 +40,15 @@ public record EwayBillBookingRequest(
         Instant validUntil,
         @Size(max = 1000) String documentUrl,
         @Size(max = 500) String remarks,
-        @Schema(description = "Sender's GSTIN, optional — Shipment itself carries no GST fields.")
-        @Size(max = 15) String consignorGstin,
-        @Schema(description = "Receiver's GSTIN, optional.")
-        @Size(max = 15) String consigneeGstin
+        @Schema(description = "Sender's GSTIN, optional; overrides gst.consignor.gstin for this bill. URP = unregistered.")
+        @com.courier.shared.gst.ValidGstin(allowUnregistered = true) @Size(max = 15) String consignorGstin,
+        @Schema(description = "Receiver's GSTIN, optional; overrides gst.consignee.gstin for this bill. URP = unregistered.")
+        @com.courier.shared.gst.ValidGstin(allowUnregistered = true) @Size(max = 15) String consigneeGstin,
+        @Schema(description = "OUTWARD (default) | INWARD") String supplyType,
+        @Schema(description = "SUPPLY (default) | IMPORT | EXPORT | JOB_WORK | FOR_OWN_USE | JOB_WORK_RETURNS | "
+                + "SALES_RETURN | OTHERS | SKD_CKD_LOTS | LINE_SALES | RECIPIENT_NOT_KNOWN | EXHIBITION_OR_FAIRS")
+        String subSupplyType,
+        @Schema(description = "REGULAR (default) | BILL_TO_SHIP_TO | BILL_FROM_DISPATCH_FROM | COMBINATION")
+        String transactionType
 ) {
 }

@@ -93,6 +93,26 @@ booking — amending vehicle/validity, re-validating, attaching the document, ca
 re-issuing. `EwayBillController`'s own class doc is explicit that the booking-time gate is
 enforced in `ShipmentController`, not here.
 
+## GST data (Phase 1, 2026-12-19)
+
+- Invoices live in `shipment_invoices` (V183). Items carry HSN, UQC unit, taxable value and
+  rates (V184), and may point at one invoice. The shipment carries party GSTIN, trade name,
+  place and state code (V185).
+- Part-A copies the lines into `eway_bill_items` (V187) and the totals onto `eway_bill` (V186),
+  so a later edit of the shipment does not change a bill already made.
+- GSTIN rule (`com.courier.shared.gst.Gstin`): shape plus mod-36 check character. `URP` or blank
+  means unregistered and is stored as null. The placeholder `27AAAAA0000A1Z5` fails the check.
+- HSN is needed on every item only when an E-Way Bill is required and no E-Way Bill number was
+  typed.
+- Per-GSTIN GSP accounts: `company_ewaybill_config` (V188), `/api/v1/company-ewaybill-config`.
+  Nothing reads them yet.
+- Open for Phase 2+:
+  - a per-tenant provider using that config, and real GSP field mapping (GSTN API docs not yet
+    obtained; every field name stays to be verified);
+  - one E-Way Bill per invoice;
+  - decimal quantity;
+  - dispatch-from / ship-to addresses.
+
 ## EwayBillProvider — the "future ready" seam
 
 `EwayBillProvider.validate(ValidationRequest) -> ValidationOutcome` is the seam between

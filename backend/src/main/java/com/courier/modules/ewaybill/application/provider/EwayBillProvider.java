@@ -43,12 +43,33 @@ public interface EwayBillProvider {
 
     // ------------------------------------------------------------------------ Part-A
 
+    /**
+     * Everything Part-A states, from the bill's own snapshot. The enum-valued fields carry
+     * this system's names ({@code OUTWARD}, {@code SUPPLY}, {@code NOS}, ...); a real
+     * adapter maps them to whatever codes its API documents.
+     */
     record PartARequest(
             String invoiceNumber, LocalDate invoiceDate, BigDecimal invoiceValue,
             String documentType, String documentNumber, LocalDate documentDate,
             String consignorGstin, String consignorName, String consignorAddress, String consignorPincode,
             String consigneeGstin, String consigneeName, String consigneeAddress, String consigneePincode,
-            String productDescription) {
+            String productDescription,
+            String supplyType, String subSupplyType, String transactionType,
+            String consignorTradeName, String consignorPlace, String consignorStateCode,
+            String consigneeTradeName, String consigneePlace, String consigneeStateCode,
+            BigDecimal taxableValue, BigDecimal cgstAmount, BigDecimal sgstAmount,
+            BigDecimal igstAmount, BigDecimal cessAmount,
+            Integer distanceKm,
+            java.util.List<Line> lines) {
+
+        public PartARequest {
+            lines = lines == null ? java.util.List.of() : java.util.List.copyOf(lines);
+        }
+    }
+
+    record Line(String productName, String hsnCode, BigDecimal quantity, String quantityUnit,
+                BigDecimal taxableValue, BigDecimal cgstRate, BigDecimal sgstRate,
+                BigDecimal igstRate, BigDecimal cessRate) {
     }
 
     record PartAResult(boolean success, String ewayBillNumber, Instant validFrom, Instant validUntil,
