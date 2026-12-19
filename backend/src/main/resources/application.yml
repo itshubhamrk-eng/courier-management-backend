@@ -230,6 +230,13 @@ app:
       gstin: ${EWAYBILL_GSP_GSTIN:}
       connect-timeout: 5s
       read-timeout: 15s
+      # Hosts for companies' own GSP accounts (Settings -> E-Way Bill GSP accounts), by the
+      # account's GSP. Credentials come from the account, never from here. No host is set by
+      # default; an account whose GSP has no host here fails with a message saying so.
+      endpoints:
+        GENERIC:
+          sandbox-base-url: ${EWAYBILL_GSP_GENERIC_SANDBOX_URL:}
+          production-base-url: ${EWAYBILL_GSP_GENERIC_PRODUCTION_URL:}
 
   communication:
     # Each channel defaults to log-only (LogOnlyWhatsAppProvider/LogOnlySmsProvider/

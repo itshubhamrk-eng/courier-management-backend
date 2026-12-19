@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
-import { EwayBill, CreateEwayBillRequest, UpdateEwayBillRequest } from '@core/models/shipment.model';
+import { EwayBill, CreateEwayBillRequest, UpdateEwayBillRequest, EwayBillCancelReason, EwayBillEvent } from '@core/models/shipment.model';
 
 /**
  * E-Way Bill Management — talks to /api/v1/eway-bills, mirroring `EwayBillController`
@@ -33,8 +33,15 @@ export class EwayBillService {
     return this.api.post<{ url: string }>(`${API.ewayBills}/${id}/upload`, body);
   }
 
-  cancel(id: string, remarks?: string) {
-    const query = remarks ? `?remarks=${encodeURIComponent(remarks)}` : '';
+  /** A bill with an E-Way Bill number needs `reasonCode`; OTHERS also needs remarks. */
+  cancel(id: string, remarks?: string, reasonCode?: EwayBillCancelReason | null) {
+    const params = new URLSearchParams();
+    if (reasonCode) params.set('reasonCode', reasonCode);
+    if (remarks) params.set('remarks', remarks);
+    const query = params.toString() ? `?${params.toString()}` : '';
     return this.api.post<EwayBill>(`${API.ewayBills}/${id}/cancel${query}`, {});
   }
+
+  /** Provider calls made for this bill, newest first. */
+  events(id: string) { return this.api.get<EwayBillEvent[]>(`${API.ewayBills}/${id}/events`); }
 }

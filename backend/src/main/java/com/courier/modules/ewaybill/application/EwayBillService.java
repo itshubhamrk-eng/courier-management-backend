@@ -145,7 +145,15 @@ public interface EwayBillService {
      * @throws com.courier.shared.exception.BusinessRuleException already cancelled, or
      *         the provider refuses/cannot be reached for the remote cancellation
      */
-    EwayBill cancel(UUID id, String remarks);
+    EwayBill cancel(UUID id, String reasonCode, String remarks);
+
+    /** Without a reason: only for a bill that has no E-Way Bill number yet. */
+    default EwayBill cancel(UUID id, String remarks) {
+        return cancel(id, null, remarks);
+    }
+
+    /** The calls made to the provider for this bill, newest first. */
+    List<com.courier.modules.ewaybill.domain.EwayBillEvent> events(UUID id);
 
     record UploadCommand(byte[] content, String filename, String contentType) {
     }

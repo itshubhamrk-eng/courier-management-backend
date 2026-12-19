@@ -4,7 +4,6 @@ import com.courier.modules.company.application.CompanySettingsService;
 import com.courier.modules.ewaybill.application.command.CreateEwayBillCommand;
 import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
 import com.courier.modules.ewaybill.application.command.UpdateEwayBillCommand;
-import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.domain.EwayBill;
 import com.courier.modules.ewaybill.domain.EwayBillDocumentType;
 import com.courier.modules.ewaybill.domain.EwayBillItem;
@@ -60,12 +59,16 @@ public class EwayBillServiceImpl implements EwayBillService {
 
     private static final Set<String> DOCUMENT_EXTENSIONS = Set.of("pdf", "jpg", "jpeg", "png");
     private static final String DEFAULT_TRANSPORT_MODE = "ROAD";
+    /** A pending call older than this with no live attempt can be retried by hand. */
+    private static final java.time.Duration STUCK_AFTER = java.time.Duration.ofMinutes(5);
     private static final Set<EwayBillStatus> PART_A_DONE = Set.of(
             EwayBillStatus.PART_A_GENERATED, EwayBillStatus.PART_B_PENDING, EwayBillStatus.GENERATED);
 
     private final EwayBillRepository repository;
     private final EwayBillItemRepository itemRepository;
-    private final EwayBillProvider provider;
+    private final com.courier.modules.ewaybill.domain.EwayBillEventRepository eventRepository;
+    private final com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler callScheduler;
+    private final com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
     private final CompanySettingsService companySettingsService;
     private final FileStoragePort fileStoragePort;
     private final AuditService auditService;
@@ -138,52 +141,18 @@ public class EwayBillServiceImpl implements EwayBillService {
         applyContext(bill, ctx);
         bill.applyInvariants();
         applyStatus(bill, EwayBillStatus.PART_A_PENDING);
-        if (ctx != null && !ctx.lines().isEmpty()) {
-            // The bill row must exist before its lines (fk_eway_bill_items_bill).
-            bill = repository.save(bill);
-            replaceLines(bill, companyId, ctx);
-        }
-
-        EwayBill toSave = bill;
-        try {
-            EwayBillProvider.PartAResult result = provider.generatePartA(toPartARequest(toSave));
-            if (result != null && result.success()) {
-                toSave.setEwayBillNumber(result.ewayBillNumber());
-                toSave.setValidFrom(result.validFrom());
-                toSave.setValidUntil(result.validUntil());
-                toSave.setProviderName(result.providerName());
-                toSave.setProviderReference(result.providerReference());
-                toSave.setPartAGeneratedAt(Instant.now());
-                toSave.setLastError(null);
-                applyStatus(toSave, EwayBillStatus.PART_A_GENERATED);
-                log.info("E-Way Bill {} Part-A generated for shipment {} in company {}",
-                        toSave.getEwayBillNumber(), shipmentId, companyId);
-                EwayBill saved = repository.save(toSave);
-                auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, saved.getId(),
-                        Map.of("shipmentId", shipmentId.toString(), "ewayBillNumber",
-                                nullToEmpty(saved.getEwayBillNumber())));
-                return saved;
-            }
-            return failPartA(toSave, shipmentId, companyId,
-                    result == null ? "No response from the E-Way Bill provider." : result.failureReason());
-        } catch (Exception e) {
-            log.error("E-Way Bill Part-A generation threw for shipment {} in company {}: {}",
-                    shipmentId, companyId, e.getMessage());
-            return failPartA(toSave, shipmentId, companyId, "E-Way Bill provider error: " + safeMessage(e));
-        }
-    }
-
-    /** Never rethrown by any caller — a booking transaction must commit regardless of
-     *  provider outcome; only missing input data ({@link #requireBookingData}) may
-     *  legitimately block a booking. */
-    private EwayBill failPartA(EwayBill bill, UUID shipmentId, UUID companyId, String reason) {
-        bill.setLastError(reason);
-        bill.setRetryCount(bill.getRetryCount() + 1);
-        applyStatus(bill, EwayBillStatus.FAILED);
+        // A fresh preparation is a fresh start: an earlier timed-out attempt was for other data.
+        bill.setLastAttemptOutcome(null);
+        // The bill row must exist before its lines (fk_eway_bill_items_bill).
         EwayBill saved = repository.save(bill);
-        log.warn("E-Way Bill Part-A failed for shipment {} in company {}: {}", shipmentId, companyId, reason);
-        auditService.record(AuditAction.EWAY_BILL_GENERATION_FAILED, ENTITY, saved.getId(),
-                Map.of("shipmentId", shipmentId.toString(), "stage", "PART_A", "reason", nullToEmpty(reason)));
+        if (ctx != null && !ctx.lines().isEmpty()) {
+            replaceLines(saved, companyId, ctx);
+        }
+        // The provider is called once this booking commits, off the request thread
+        // (EwayBillCallScheduler): a GSP outage or a slow answer never touches the booking.
+        callScheduler.partA(companyId, saved.getId());
+        log.info("E-Way Bill {} Part-A prepared for shipment {} in company {}; call scheduled after commit",
+                saved.getId(), shipmentId, companyId);
         return saved;
     }
 
@@ -207,56 +176,24 @@ public class EwayBillServiceImpl implements EwayBillService {
                                 Collectors.maxBy(Comparator.comparing(EwayBill::getCreatedAt)),
                                 Optional::orElseThrow)))
                 .values().stream()
-                .filter(b -> b.getStatus() == EwayBillStatus.PART_A_GENERATED)
+                // The first leg (PART_A_GENERATED) and every later leg (GENERATED, new vehicle).
+                .filter(b -> b.getStatus() == EwayBillStatus.PART_A_GENERATED
+                        || (b.getStatus() == EwayBillStatus.GENERATED && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
+                .filter(b -> b.getValidUntil() == null || b.getValidUntil().isAfter(Instant.now()))
                 .toList();
 
+        List<UUID> scheduled = new java.util.ArrayList<>();
         for (EwayBill bill : current) {
-            try {
-                bill.setVehicleNumber(vehicleNumber);
-                if (!isBlank(transporterId)) {
-                    bill.setTransporterId(transporterId);
-                }
-                bill.setTransportMode(mode);
-                applyStatus(bill, EwayBillStatus.PART_B_PENDING);
-
-                EwayBillProvider.PartBResult result = provider.updatePartB(new EwayBillProvider.PartBRequest(
-                        bill.getEwayBillNumber(), vehicleNumber, bill.getTransporterId(), mode));
-
-                if (result != null && result.success()) {
-                    if (result.providerReference() != null) {
-                        bill.setProviderReference(result.providerReference());
-                    }
-                    bill.setPartBGeneratedAt(Instant.now());
-                    bill.setLastError(null);
-                    applyStatus(bill, EwayBillStatus.GENERATED);
-                    repository.save(bill);
-                    auditService.record(AuditAction.EWAY_BILL_PART_B_GENERATED, ENTITY, bill.getId(),
-                            Map.of("shipmentId", bill.getShipmentId().toString(), "vehicleNumber", vehicleNumber));
-                } else {
-                    failPartB(bill, result == null ? "No response from the E-Way Bill provider." : result.failureReason());
-                }
-            } catch (Exception e) {
-                log.error("E-Way Bill Part-B update threw for shipment {} in company {}: {}",
-                        bill.getShipmentId(), companyId, e.getMessage());
-                try {
-                    failPartB(bill, "E-Way Bill provider error: " + safeMessage(e));
-                } catch (Exception persistFailure) {
-                    log.error("Could not even persist the E-Way Bill Part-B failure for shipment {}: {}",
-                            bill.getShipmentId(), persistFailure.getMessage());
-                }
+            bill.setVehicleNumber(vehicleNumber);
+            if (!isBlank(transporterId)) {
+                bill.setTransporterId(transporterId);
             }
+            bill.setTransportMode(mode);
+            bill.setLastAttemptOutcome(null);
+            applyStatus(bill, EwayBillStatus.PART_B_PENDING);
+            scheduled.add(repository.save(bill).getId());
         }
-    }
-
-    private void failPartB(EwayBill bill, String reason) {
-        bill.setLastError(reason);
-        bill.setRetryCount(bill.getRetryCount() + 1);
-        applyStatus(bill, EwayBillStatus.FAILED);
-        repository.save(bill);
-        log.warn("E-Way Bill Part-B failed for shipment {} in company {}: {}",
-                bill.getShipmentId(), bill.getCompanyId(), reason);
-        auditService.record(AuditAction.EWAY_BILL_GENERATION_FAILED, ENTITY, bill.getId(),
-                Map.of("shipmentId", bill.getShipmentId().toString(), "stage", "PART_B", "reason", nullToEmpty(reason)));
+        callScheduler.partB(companyId, scheduled);
     }
 
     // ------------------------------------------------------------- manual attach
@@ -382,77 +319,43 @@ public class EwayBillServiceImpl implements EwayBillService {
     }
 
     @Override
-    @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
     public EwayBill retry(UUID id) {
         UUID companyId = requireCompany();
         EwayBill bill = loadOrThrow(id, companyId);
-        if (bill.getStatus() != EwayBillStatus.FAILED && bill.getStatus() != EwayBillStatus.EXPIRED) {
+        if (bill.getStatus() != EwayBillStatus.FAILED && bill.getStatus() != EwayBillStatus.EXPIRED
+                && !stuckPending(bill)) {
             throw new BusinessRuleException(
-                    "E-Way Bill %s is not FAILED/EXPIRED, so there is nothing to retry.".formatted(id));
+                    "E-Way Bill %s is not FAILED/EXPIRED or stuck pending, so there is nothing to retry.".formatted(id));
         }
 
-        boolean retryPartB = bill.getStatus() == EwayBillStatus.FAILED && bill.partAGenerated();
-        EwayBill saved = retryPartB ? retryPartB(bill) : retryPartA(bill);
+        boolean retryPartB = bill.partAGenerated() && bill.getStatus() != EwayBillStatus.EXPIRED;
+        if (bill.getStatus() == EwayBillStatus.FAILED || bill.getStatus() == EwayBillStatus.EXPIRED) {
+            applyStatus(bill, retryPartB ? EwayBillStatus.PART_B_PENDING : EwayBillStatus.PART_A_PENDING);
+            repository.saveAndFlush(bill);
+        }
+        // Retry is a person waiting for the answer, so the call runs now (in its own
+        // transactions, see EwayBillGspWorker), not after commit.
+        EwayBill saved = retryPartB ? worker.partB(companyId, id) : worker.partA(companyId, id);
 
         log.info("E-Way Bill {} ({}) retried -> {} in company {} by {}", saved.getEwayBillNumber(),
                 saved.getId(), saved.getStatus(), companyId, currentActor());
         auditService.record(AuditAction.EWAY_BILL_RETRIED, ENTITY, saved.getId(),
                 Map.of("status", saved.getStatus().name()));
+        if (saved.getStatus() == EwayBillStatus.FAILED) {
+            throw new BusinessRuleException("E-Way Bill " + (retryPartB ? "Part-B" : "Part-A") + " retry failed: "
+                    + (saved.getLastError() == null ? "no response from the provider" : saved.getLastError()));
+        }
         return saved;
     }
 
-    private EwayBill retryPartA(EwayBill bill) {
-        applyStatus(bill, EwayBillStatus.PART_A_PENDING);
-        try {
-            EwayBillProvider.PartAResult result = provider.generatePartA(toPartARequest(bill));
-            if (result == null || !result.success()) {
-                throw new BusinessRuleException("E-Way Bill Part-A retry failed: "
-                        + (result == null ? "no response from the provider" : result.failureReason()));
-            }
-            bill.setEwayBillNumber(result.ewayBillNumber());
-            bill.setValidFrom(result.validFrom());
-            bill.setValidUntil(result.validUntil());
-            bill.setProviderName(result.providerName());
-            bill.setProviderReference(result.providerReference());
-            bill.setPartAGeneratedAt(Instant.now());
-            bill.setLastError(null);
-            applyStatus(bill, EwayBillStatus.PART_A_GENERATED);
-            return repository.save(bill);
-        } catch (Exception e) {
-            bill.setLastError(e instanceof BusinessRuleException ? e.getMessage() : safeMessage(e));
-            bill.setRetryCount(bill.getRetryCount() + 1);
-            applyStatus(bill, EwayBillStatus.FAILED);
-            repository.save(bill);
-            throw e instanceof BusinessRuleException bre ? bre
-                    : new BusinessRuleException("E-Way Bill Part-A retry failed: " + safeMessage(e));
+    /** A pending call that never ran (the server stopped first) or whose claim went stale. */
+    private static boolean stuckPending(EwayBill bill) {
+        if (bill.getStatus() != EwayBillStatus.PART_A_PENDING && bill.getStatus() != EwayBillStatus.PART_B_PENDING) {
+            return false;
         }
-    }
-
-    private EwayBill retryPartB(EwayBill bill) {
-        applyStatus(bill, EwayBillStatus.PART_B_PENDING);
-        try {
-            EwayBillProvider.PartBResult result = provider.updatePartB(new EwayBillProvider.PartBRequest(
-                    bill.getEwayBillNumber(), bill.getVehicleNumber(), bill.getTransporterId(), bill.getTransportMode()));
-            if (result == null || !result.success()) {
-                throw new BusinessRuleException("E-Way Bill Part-B retry failed: "
-                        + (result == null ? "no response from the provider" : result.failureReason()));
-            }
-            if (result.providerReference() != null) {
-                bill.setProviderReference(result.providerReference());
-            }
-            bill.setPartBGeneratedAt(Instant.now());
-            bill.setLastError(null);
-            applyStatus(bill, EwayBillStatus.GENERATED);
-            return repository.save(bill);
-        } catch (Exception e) {
-            bill.setLastError(e instanceof BusinessRuleException ? e.getMessage() : safeMessage(e));
-            bill.setRetryCount(bill.getRetryCount() + 1);
-            applyStatus(bill, EwayBillStatus.FAILED);
-            repository.save(bill);
-            throw e instanceof BusinessRuleException bre ? bre
-                    : new BusinessRuleException("E-Way Bill Part-B retry failed: " + safeMessage(e));
-        }
+        Instant since = bill.getLastAttemptAt() != null ? bill.getLastAttemptAt() : bill.getUpdatedAt();
+        return since == null || since.isBefore(Instant.now().minus(STUCK_AFTER));
     }
 
     @Override
@@ -484,36 +387,36 @@ public class EwayBillServiceImpl implements EwayBillService {
     }
 
     @Override
-    @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
-    public EwayBill cancel(UUID id, String remarks) {
+    public EwayBill cancel(UUID id, String reasonCode, String remarks) {
         UUID companyId = requireCompany();
         EwayBill bill = loadOrThrow(id, companyId);
         if (bill.getStatus() == EwayBillStatus.CANCELLED) {
             throw new BusinessRuleException("E-Way Bill %s is already cancelled.".formatted(id));
         }
-        if (bill.partAGenerated()) {
-            EwayBillProvider.CancelResult result;
-            try {
-                result = provider.cancel(bill.getEwayBillNumber(), remarks);
-            } catch (Exception e) {
-                throw new BusinessRuleException("Could not cancel the E-Way Bill with the provider: "
-                        + safeMessage(e));
-            }
-            if (result == null || !result.success()) {
-                throw new BusinessRuleException("E-Way Bill cancellation was refused: "
-                        + (result == null ? "no response from the provider" : result.failureReason()));
-            }
+        com.courier.modules.ewaybill.domain.EwayBillCancelReason reason = isBlank(reasonCode) ? null
+                : parseEnum(com.courier.modules.ewaybill.domain.EwayBillCancelReason.class, reasonCode,
+                "cancel reason", null);
+        if (bill.partAGenerated() && reason == null) {
+            throw new BusinessRuleException("Pick why this E-Way Bill is cancelled: DUPLICATE, ORDER_CANCELLED, "
+                    + "DATA_ENTRY_MISTAKE or OTHERS.");
         }
-        bill.transitionTo(EwayBillStatus.CANCELLED);
-        if (remarks != null && !remarks.isBlank()) {
-            bill.setRemarks(remarks.trim());
+        if (reason == com.courier.modules.ewaybill.domain.EwayBillCancelReason.OTHERS && isBlank(remarks)) {
+            throw new BusinessRuleException("Say why in the remarks when the cancel reason is OTHERS.");
         }
-        EwayBill saved = repository.save(bill);
-        log.info("E-Way Bill {} ({}) cancelled in company {} by {}", saved.getEwayBillNumber(),
-                saved.getId(), companyId, currentActor());
-        auditService.record(AuditAction.EWAY_BILL_CANCELLED, ENTITY, saved.getId(), Map.of());
+        EwayBill saved = worker.cancel(companyId, id, reason, remarks);
+        log.info("E-Way Bill {} ({}) cancelled ({}) in company {} by {}", saved.getEwayBillNumber(),
+                saved.getId(), reason, companyId, currentActor());
         return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
+    public List<com.courier.modules.ewaybill.domain.EwayBillEvent> events(UUID id) {
+        UUID companyId = requireCompany();
+        loadOrThrow(id, companyId);
+        return eventRepository.findAllByEwayBillIdWithinCompany(id, companyId);
     }
 
     // ------------------------------------------------------------------------ helpers
@@ -672,35 +575,6 @@ public class EwayBillServiceImpl implements EwayBillService {
         } catch (IllegalArgumentException e) {
             throw new BusinessRuleException("No such E-Way Bill document type: " + raw);
         }
-    }
-
-    /** Builds the provider request from the row itself (not the incoming command) so
-     *  {@link #retry} can rebuild the exact same request without any fresh input —
-     *  everything Part-A needs is already snapshotted on the entity. */
-    private EwayBillProvider.PartARequest toPartARequest(EwayBill bill) {
-        List<EwayBillProvider.Line> lines = itemRepository
-                .findAllByEwayBillIdWithinCompany(bill.getId(), bill.getCompanyId() == null ? requireCompany() : bill.getCompanyId())
-                .stream()
-                .map(i -> new EwayBillProvider.Line(i.getProductName(), i.getHsnCode(), i.getQuantity(),
-                        i.getQuantityUnit() == null ? null : i.getQuantityUnit().name(), i.getTaxableValue(),
-                        i.getCgstRate(), i.getSgstRate(), i.getIgstRate(), i.getCessRate()))
-                .toList();
-        return new EwayBillProvider.PartARequest(bill.getInvoiceNumber(), bill.getInvoiceDate(),
-                bill.getInvoiceValue(), bill.getDocumentType() == null ? null : bill.getDocumentType().name(),
-                bill.getDocumentNumber(), bill.getDocumentDate(),
-                bill.getConsignorGstin(), bill.getConsignorName(), bill.getConsignorAddress(), bill.getConsignorPincode(),
-                bill.getConsigneeGstin(), bill.getConsigneeName(), bill.getConsigneeAddress(), bill.getConsigneePincode(),
-                bill.getProductDescription(),
-                nameOf(bill.getSupplyType()), nameOf(bill.getSubSupplyType()), nameOf(bill.getTransactionType()),
-                bill.getConsignorTradeName(), bill.getConsignorPlace(), bill.getConsignorStateCode(),
-                bill.getConsigneeTradeName(), bill.getConsigneePlace(), bill.getConsigneeStateCode(),
-                bill.getTaxableValue(), bill.getCgstAmount(), bill.getSgstAmount(),
-                bill.getIgstAmount(), bill.getCessAmount(),
-                bill.getDistance(), lines);
-    }
-
-    private static String nameOf(Enum<?> value) {
-        return value == null ? null : value.name();
     }
 
     /** Only calls {@link EwayBill#transitionTo} when the status is actually changing —

@@ -113,6 +113,27 @@ enforced in `ShipmentController`, not here.
   - decimal quantity;
   - dispatch-from / ship-to addresses.
 
+## GSP calls (Phase 2, 2026-12-19)
+
+- **Who calls.** Booking and dispatch never call the provider. They prepare the bill, and
+  `EwayBillCallScheduler` hands the call to `EwayBillGspWorker` after commit, on the
+  `ewayBillExecutor`. Retry and cancel are a person waiting for the answer, so they call the
+  worker directly.
+- **Which provider.** `EwayBillProviderResolver`: account by consignor GSTIN, then consignee
+  GSTIN, then the only enabled account, else the deployment's provider. A new GSP is a new
+  `EwayBillProviderFactory` bean.
+- **Worker steps.** Claim (own transaction: request id, `IN_FLIGHT`), call (no transaction),
+  `eway_bill_events` row (own transaction), outcome onto the bill. `UNKNOWN` = timed out after
+  sending; the next Part-A looks the document up first (`EwayBillProvider.findByDocument`; the
+  default "unsupported" means raise it again).
+- **Part-B per leg.** `part_b_count` counts the legs sent. A new vehicle on a GENERATED bill
+  sends Part-B again.
+- **Still open:**
+  - The real GSP adapter and its field and code mapping, including the cancel reason codes
+    and the Part-B "from place / state / reason" fields, which are not sent yet.
+  - A sweeper job for bills left pending (Phase 3; manual retry covers it now).
+  - Expiry and status sync jobs.
+
 ## EwayBillProvider — the "future ready" seam
 
 `EwayBillProvider.validate(ValidationRequest) -> ValidationOutcome` is the seam between

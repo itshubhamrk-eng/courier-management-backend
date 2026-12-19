@@ -56,6 +56,22 @@ public class AsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
+    /** E-Way Bill GSP calls, after the booking / dispatch commits. A full queue runs the call on the
+     *  committing thread rather than dropping it: a dropped call would leave the bill pending. */
+    @Bean(name = "ewayBillExecutor")
+    public Executor ewayBillExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(500);
+        executor.setThreadNamePrefix("ewaybill-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
+
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
         // Without this, an exception in a void @Async method vanishes entirely.

@@ -57,12 +57,35 @@ class EwayBillServiceImplTest {
     @Mock private CompanySettingsService companySettingsService;
     @Mock private FileStoragePort fileStoragePort;
     @Mock private AuditService auditService;
+    @Mock private com.courier.modules.ewaybill.domain.EwayBillEventRepository eventRepository;
+    @Mock private com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver resolver;
+    @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private EwayBillServiceImpl service;
+    private com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
+    /** What the repository mock holds: save stores, findByIdWithinCompany reads. */
+    private final java.util.Map<UUID, EwayBill> stored = new java.util.HashMap<>();
+    private final List<com.courier.modules.ewaybill.domain.EwayBillEvent> events = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        service = new EwayBillServiceImpl(repository, itemRepository, provider, companySettingsService, fileStoragePort, auditService);
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+                .findAndRegisterModules();
+        var recorder = new com.courier.modules.ewaybill.application.gsp.EwayBillEventRecorder(eventRepository,
+                new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
+        worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
+                resolver, recorder, auditService, transactionManager);
+        // Runs a scheduled call at once (no transaction is open in these tests).
+        var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker, Runnable::run);
+        service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
+                companySettingsService, fileStoragePort, auditService);
+        when(resolver.resolve(any(), any(), any()))
+                .thenReturn(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
+                        provider, null));
+        when(eventRepository.save(any())).thenAnswer(inv -> {
+            events.add(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -73,13 +96,18 @@ class EwayBillServiceImplTest {
         settings.setCompanyId(COMPANY);
         when(companySettingsService.get()).thenReturn(settings); // default threshold 49000.0000
 
-        when(repository.save(any(EwayBill.class))).thenAnswer(inv -> {
+        org.mockito.stubbing.Answer<EwayBill> store = inv -> {
             EwayBill b = inv.getArgument(0);
             if (b.getId() == null) {
                 b.setId(UUID.randomUUID());
             }
+            stored.put(b.getId(), b);
             return b;
-        });
+        };
+        when(repository.save(any(EwayBill.class))).thenAnswer(store);
+        when(repository.saveAndFlush(any(EwayBill.class))).thenAnswer(store);
+        when(repository.findByIdWithinCompany(any(), any()))
+                .thenAnswer(inv -> java.util.Optional.ofNullable(stored.get((UUID) inv.getArgument(0))));
     }
 
     @AfterEach
@@ -153,7 +181,6 @@ class EwayBillServiceImplTest {
     @DisplayName("Part-A snapshots goods lines, value break-up, supply defaults and party state codes")
     void partASnapshotsGstData() {
         when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
-        when(repository.save(any(EwayBill.class))).thenAnswer(i -> i.getArgument(0));
         when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.failure("GSP", "not live"));
         java.util.UUID invoiceId = java.util.UUID.randomUUID();
         ShipmentEwayBillContext ctx = new ShipmentEwayBillContext("Sender Co", "123 Sender St", "411001",
@@ -310,7 +337,7 @@ class EwayBillServiceImplTest {
                 .ewayBillNumber("123456789012").build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
+        stored.put(id, bill);
 
         assertThatThrownBy(() -> service.retry(id)).isInstanceOf(BusinessRuleException.class);
     }
@@ -322,7 +349,7 @@ class EwayBillServiceImplTest {
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000")).build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
+        stored.put(id, bill);
         when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
                 "123456789012", Instant.now(), Instant.now().plusSeconds(86400), "GSP", "ref-1"));
 
@@ -341,7 +368,7 @@ class EwayBillServiceImplTest {
                 .ewayBillNumber("123456789012").vehicleNumber("MH12AB1234").build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
+        stored.put(id, bill);
         when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-2"));
 
         EwayBill saved = service.retry(id);
@@ -357,7 +384,7 @@ class EwayBillServiceImplTest {
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000")).build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
+        stored.put(id, bill);
         when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.failure("GSP", "still invalid"));
 
         assertThatThrownBy(() -> service.retry(id)).isInstanceOf(BusinessRuleException.class)
@@ -383,7 +410,7 @@ class EwayBillServiceImplTest {
                 .invoiceNumber("INV").invoiceDate(LocalDate.now()).invoiceValue(BigDecimal.TEN).build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
+        stored.put(id, bill);
 
         assertThatThrownBy(() -> service.cancel(id, "oops"))
                 .isInstanceOf(BusinessRuleException.class);
@@ -397,12 +424,251 @@ class EwayBillServiceImplTest {
                 .ewayBillNumber("123456789012").build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
-        when(repository.findByIdWithinCompany(id, COMPANY)).thenReturn(java.util.Optional.of(bill));
-        when(provider.cancel("123456789012", "done")).thenReturn(EwayBillProvider.CancelResult.ok());
+        stored.put(id, bill);
+        when(provider.cancel(any())).thenReturn(EwayBillProvider.CancelResult.ok());
 
-        EwayBill saved = service.cancel(id, "done");
+        EwayBill saved = service.cancel(id, "DUPLICATE", "done");
 
         assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        assertThat(saved.getCancelReasonCode()).isEqualTo(com.courier.modules.ewaybill.domain.EwayBillCancelReason.DUPLICATE);
+        org.mockito.ArgumentCaptor<EwayBillProvider.CancelRequest> request =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.CancelRequest.class);
+        verify(provider).cancel(request.capture());
+        assertThat(request.getValue().reasonCode()).isEqualTo("DUPLICATE");
+        assertThat(request.getValue().requestId()).isNotBlank();
+        assertThat(events).singleElement().satisfies(e -> {
+            assertThat(e.getOperation()).isEqualTo(com.courier.modules.ewaybill.domain.EwayBillOperation.CANCEL);
+            assertThat(e.getOutcome()).isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.SUCCESS);
+            assertThat(e.getRequestId().toString()).isEqualTo(request.getValue().requestId());
+        });
+    }
+
+
+    // ------------------------------------------------------------- Phase 2: calls after commit, legs, lookups
+
+    private static com.courier.modules.ewaybill.application.provider.GspAccount account(String transporterId) {
+        return new com.courier.modules.ewaybill.application.provider.GspAccount(UUID.randomUUID(), 0L, COMPANY,
+                "27AAPFU0939F1ZV", false, "GENERIC", transporterId, "user", "pw", "cid", "secret");
+    }
+
+    private EwayBill issued(String vehicle, int legs) {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.GENERATED)
+                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
+                .ewayBillNumber("123456789012").vehicleNumber(vehicle).partBCount(legs)
+                .validUntil(Instant.now().plusSeconds(86400)).build();
+        bill.setId(UUID.randomUUID());
+        bill.setCreatedAt(Instant.now());
+        stored.put(bill.getId(), bill);
+        return bill;
+    }
+
+    @Test
+    @DisplayName("Part-A is only called once the booking commits; a rolled-back booking never calls it")
+    void partAWaitsForCommit() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
+                "123456789012", Instant.now(), Instant.now().plusSeconds(86400), "GSP", "ref-1"));
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            EwayBill saved = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+
+            assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+            verify(provider, never()).generatePartA(any());
+
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(provider).generatePartA(any());
+            assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("Part-A sends the account's transporter id and a request id, and is on the call log")
+    void partACarriesTransporterAndRequestId() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(resolver.resolve(any(), any(), any())).thenReturn(
+                new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
+                        provider, account("29AAGCB7383J1Z4")));
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
+                "123456789012", Instant.now(), Instant.now().plusSeconds(86400), "GSP", "ref-1"));
+
+        EwayBill saved = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> request =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
+        verify(provider).generatePartA(request.capture());
+        assertThat(request.getValue().transporterId()).isEqualTo("29AAGCB7383J1Z4");
+        assertThat(request.getValue().requestId()).isEqualTo(saved.getLastRequestId().toString());
+        assertThat(saved.getTransporterId()).isEqualTo("29AAGCB7383J1Z4");
+        assertThat(saved.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.SUCCESS);
+        assertThat(events).singleElement().satisfies(e -> {
+            assertThat(e.getOperation()).isEqualTo(com.courier.modules.ewaybill.domain.EwayBillOperation.PART_A);
+            assertThat(e.getGstin()).isEqualTo("27AAPFU0939F1ZV");
+            assertThat(e.getRequestPayload()).contains("INV-001");
+        });
+    }
+
+    @Test
+    @DisplayName("a later dispatch leg with a new vehicle sends Part-B again, as leg 2")
+    void secondLegSendsPartBAgain() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-3"));
+
+        service.triggerPartBForShipments(List.of(SHIPMENT), "KA01CD5678", null, "ROAD");
+
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartBRequest> request =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartBRequest.class);
+        verify(provider).updatePartB(request.capture());
+        assertThat(request.getValue().vehicleNumber()).isEqualTo("KA01CD5678");
+        assertThat(request.getValue().leg()).isEqualTo(2);
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getPartBCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a dispatch with the same vehicle, or of an expired bill, sends nothing")
+    void sameVehicleOrExpiredSkipped() {
+        EwayBill same = issued("MH12AB1234", 1);
+        EwayBill expired = issued("MH12AB1234", 1);
+        expired.setShipmentId(UUID.randomUUID());
+        expired.setValidUntil(Instant.now().minusSeconds(60));
+        when(repository.findAllByShipmentIdInWithinCompany(any(), any()))
+                .thenReturn(List.of(same, expired)).thenReturn(List.of(expired));
+
+        service.triggerPartBForShipments(List.of(SHIPMENT, expired.getShipmentId()), "MH12AB1234", null, "ROAD");
+        service.triggerPartBForShipments(List.of(expired.getShipmentId()), "KA01CD5678", null, "ROAD");
+
+        verify(provider, never()).updatePartB(any());
+    }
+
+    @Test
+    @DisplayName("an unanswered Part-A is looked up before retrying, and the bill found is adopted, not raised twice")
+    void unknownPartALookedUpBeforeRetry() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.unknown("GSP", "read timed out"));
+        EwayBill bill = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN);
+
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.found(
+                "331000123456", Instant.now(), Instant.now().plusSeconds(86400)));
+        EwayBill retried = service.retry(bill.getId());
+
+        assertThat(retried.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        assertThat(retried.getEwayBillNumber()).isEqualTo("331000123456");
+        verify(provider, times(1)).generatePartA(any());
+        assertThat(events).extracting(com.courier.modules.ewaybill.domain.EwayBillEvent::getOperation)
+                .containsExactly(com.courier.modules.ewaybill.domain.EwayBillOperation.PART_A,
+                        com.courier.modules.ewaybill.domain.EwayBillOperation.LOOKUP);
+    }
+
+    @Test
+    @DisplayName("an unanswered Part-A whose lookup finds nothing is raised again")
+    void unknownPartANotFoundIsRaised() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(provider.generatePartA(any()))
+                .thenReturn(EwayBillProvider.PartAResult.unknown("GSP", "read timed out"))
+                .thenReturn(EwayBillProvider.PartAResult.success("123456789012", Instant.now(),
+                        Instant.now().plusSeconds(86400), "GSP", "ref"));
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.notFound());
+        EwayBill bill = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+
+        EwayBill retried = service.retry(bill.getId());
+
+        assertThat(retried.getEwayBillNumber()).isEqualTo("123456789012");
+        verify(provider, times(2)).generatePartA(any());
+    }
+
+    @Test
+    @DisplayName("a lookup that cannot answer stops the retry rather than risk a second bill")
+    void unanswerableLookupStopsRetry() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.unknown("GSP", "read timed out"));
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.failure("portal down"));
+        EwayBill bill = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+
+        assertThatThrownBy(() -> service.retry(bill.getId()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Check the E-Way Bill portal");
+        verify(provider, times(1)).generatePartA(any());
+    }
+
+    @Test
+    @DisplayName("a bill another worker is calling right now is left alone")
+    void liveClaimIsSkipped() {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.PART_A_PENDING)
+                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
+                .lastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT)
+                .lastAttemptAt(Instant.now()).build();
+        bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
+
+        worker.partA(COMPANY, bill.getId());
+
+        verify(provider, never()).generatePartA(any());
+        assertThatThrownBy(() -> service.retry(bill.getId())).isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    @DisplayName("a pending bill whose call died with the server can be retried, looking it up first")
+    void stuckPendingCanBeRetried() {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.PART_A_PENDING)
+                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
+                .lastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT)
+                .lastAttemptAt(Instant.now().minusSeconds(600)).build();
+        bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.notFound());
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
+                "123456789012", Instant.now(), Instant.now().plusSeconds(86400), "GSP", "ref"));
+
+        EwayBill retried = service.retry(bill.getId());
+
+        assertThat(retried.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        verify(provider).findByDocument(any());
+    }
+
+    @Test
+    @DisplayName("cancelling an issued bill needs a reason; OTHERS needs remarks")
+    void cancelNeedsReason() {
+        EwayBill bill = issued("MH12AB1234", 1);
+
+        assertThatThrownBy(() -> service.cancel(bill.getId(), null, "x"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("Pick why");
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "OTHERS", " "))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("remarks");
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "BORED", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("cancel reason");
+        verify(provider, never()).cancel(any());
+    }
+
+    @Test
+    @DisplayName("a refused cancel leaves the bill as it was and says why")
+    void refusedCancelKeepsBill() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        when(provider.cancel(any())).thenReturn(EwayBillProvider.CancelResult.failure("past 24 hours"));
+
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "ORDER_CANCELLED", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("past 24 hours");
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
+    }
+
+    @Test
+    @DisplayName("a bill with no number yet is cancelled here only, without a reason")
+    void unissuedCancelIsLocal() {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.FAILED)
+                .invoiceNumber("INV").invoiceDate(LocalDate.now()).invoiceValue(BigDecimal.TEN).build();
+        bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
+
+        assertThat(service.cancel(bill.getId(), "booked twice").getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        verify(provider, never()).cancel(any());
     }
 
     private EwayBillDataCommand sampleData() {

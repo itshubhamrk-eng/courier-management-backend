@@ -247,6 +247,27 @@ public class EwayBill extends CompanyOwnedEntity {
     @Builder.Default
     private int retryCount = 0;
 
+    /** Request id of the latest provider call (V190). */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "last_request_id", columnDefinition = "BINARY(16)")
+    private UUID lastRequestId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "last_attempt_outcome", length = 12)
+    private EwayBillAttemptOutcome lastAttemptOutcome;
+
+    @Column(name = "last_attempt_at")
+    private Instant lastAttemptAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancel_reason_code", length = 20)
+    private EwayBillCancelReason cancelReasonCode;
+
+    /** Vehicle details sent so far, one per dispatch leg. */
+    @Column(name = "part_b_count", nullable = false)
+    @Builder.Default
+    private int partBCount = 0;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default

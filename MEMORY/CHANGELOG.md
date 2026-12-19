@@ -6,6 +6,56 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-19 — E-Way Bill Phase 2: GSP call plumbing (branch `feat/eway-bill-phase2`, on Phase 1)
+
+The GSP is not chosen yet, so this is everything that does not depend on one. The generic
+adapter's field names are still not any GSP's contract.
+
+- Provider per company and GSTIN (`EwayBillProviderResolver`):
+  - A company's enabled `company_ewaybill_config` account is matched by the consignor's GSTIN,
+    then the consignee's, then used if it is the only one enabled.
+  - With no enabled account, the deployment's own provider is used, as before.
+  - With several enabled accounts and no match, the call is refused with a message.
+  - One `EwayBillProviderFactory` per GSP. `GENERIC` ships, with hosts from
+    `app.ewaybill.gsp.endpoints.<GSP>.sandbox-base-url` / `production-base-url`.
+- Calls after commit (`EwayBillCallScheduler`, `ewayBillExecutor`). Booking and manifest
+  dispatch now only prepare the bill (PART_A_PENDING / PART_B_PENDING). The provider is called
+  on a background thread once that transaction commits, so no HTTP call runs inside a booking
+  transaction any more.
+- `EwayBillGspWorker` handles every call in three steps:
+  1. Claim (own transaction): a fresh request id, `IN_FLIGHT`, and a version check against a
+     double claim.
+  2. Call, with no transaction open.
+  3. Record the call log, then the outcome.
+  - A claim older than 2 minutes counts as dead.
+- An unanswered call (read timeout) is `UNKNOWN`. Before Part-A is retried, the provider is
+  asked whether that document already has a bill: one found is adopted, none found means
+  raise it again. If the provider can't answer, the retry stops and says to check the portal.
+- Manual retry also works for a bill left pending for more than 5 minutes, e.g. after a
+  restart.
+- V189 `eway_bill_events`: one row per Part-A, Part-B, cancel or lookup call, with outcome,
+  request id, account GSTIN, duration and masked JSON payloads (credential-like keys read
+  `***`). Read it at `GET /api/v1/eway-bills/{id}/events`.
+- V190 `eway_bill`: `last_request_id`, `last_attempt_outcome`, `last_attempt_at`,
+  `cancel_reason_code`, `part_b_count`.
+- Part-B on every dispatch leg: GENERATED -> PART_B_PENDING is now allowed.
+  - A later dispatch with a different vehicle sends Part-B again, with its leg number.
+  - The same vehicle, or an expired bill, sends nothing.
+  - The transporter ID comes from the bill, else from the account.
+- Cancel with a reason code: `POST /eway-bills/{id}/cancel?reasonCode=` takes DUPLICATE,
+  ORDER_CANCELLED, DATA_ENTRY_MISTAKE or OTHERS. It is required when the bill has a number;
+  OTHERS also needs remarks. The shipment page shows a reason picker.
+- The generic adapter now applies its connect and read timeouts (they were ignored before)
+  and sends `X-Request-Id`. A read timeout is reported as "outcome unknown"; a failed connect
+  is a plain failure. Logs carry the exception class, never its message.
+- Tests:
+  - Backend 1995 green: 12 new service cases, resolver (6), masker (3), adapter and factory (3).
+  - Frontend 87 files / 544 green; `ng build` OK.
+- **Not verified:**
+  - V189–V190 (and V183–V188) have not been run against MySQL.
+  - The Spring context has not been booted here (no database).
+  - Nothing has been tried against a real GSP.
+
 ## 2026-12-19 — E-Way Bill Phase 1: GST data foundation (branch `feat/eway-bill-phase1`)
 
 First phase of the Ambox GST E-Way Bill integration (audit:

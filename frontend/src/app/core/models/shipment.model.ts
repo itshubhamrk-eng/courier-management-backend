@@ -278,6 +278,29 @@ export interface ShipmentEwayBillInfo {
   lastError?: string | null;
 }
 
+/** Why an issued E-Way Bill is cancelled — mirrors backend `EwayBillCancelReason`. */
+export type EwayBillCancelReason = 'DUPLICATE' | 'ORDER_CANCELLED' | 'DATA_ENTRY_MISTAKE' | 'OTHERS';
+
+export const EWAY_BILL_CANCEL_REASONS: ReadonlyArray<{ value: EwayBillCancelReason; label: string }> = [
+  { value: 'DUPLICATE', label: 'Duplicate' }, { value: 'ORDER_CANCELLED', label: 'Order cancelled' },
+  { value: 'DATA_ENTRY_MISTAKE', label: 'Data entry mistake' }, { value: 'OTHERS', label: 'Others (say why)' },
+];
+
+/** One provider call — mirrors backend `EwayBillEventResponse`. Payloads are masked JSON. */
+export interface EwayBillEvent {
+  id: string;
+  operation: 'PART_A' | 'PART_B' | 'CANCEL' | 'LOOKUP';
+  requestId: string;
+  providerName?: string | null;
+  gstin?: string | null;
+  outcome: 'SUCCESS' | 'REJECTED' | 'UNKNOWN' | 'ERROR';
+  message?: string | null;
+  requestPayload?: string | null;
+  responsePayload?: string | null;
+  durationMs?: number | null;
+  attemptedAt: string;
+}
+
 /** Full standalone E-Way Bill record — mirrors backend `EwayBillResponse`, the
  *  `/eway-bills` CRUD/lifecycle endpoints used from Shipment Details post-booking. */
 export interface EwayBill {
