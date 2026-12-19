@@ -38,10 +38,11 @@ public class ShipmentShortageReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) UUID parentCustomerId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 5000),
                 Sort.by(Sort.Direction.DESC, "reportedAt"));
-        return ApiResponse.success(PageResponse.from(service.search(from, to, status, branchId, pageable)));
+        return ApiResponse.success(PageResponse.from(service.search(from, to, status, branchId, parentCustomerId, pageable)));
     }
 }

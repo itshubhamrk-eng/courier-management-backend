@@ -41,10 +41,13 @@ public record ShipmentSearchRequest(
                 + "with no delivery branch resolved yet")
         Boolean unassignedDeliveryBranch,
         @Schema(description = "Only shipments of this flow (STANDARD or MSRTC); omit for both")
-        FlowType flowType
+        FlowType flowType,
+        @Schema(description = "Only shipments booked for this parent business customer or one of its "
+                + "child customers")
+        UUID parentCustomerId
 ) {
     public static ShipmentSearchRequest empty() {
         return new ShipmentSearchRequest(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
     }
 }

@@ -36,6 +36,18 @@ public class ShipmentShortageReportService {
 
     private final ShipmentShortageRepository repository;
     private final UserService userService;
+    private final com.courier.modules.customer.application.CustomerService customerService;
+
+    /** Which business customers' shortages count: every one, or the listed group. The list is
+     *  never empty so the query's {@code in} always binds. */
+    record CustomerScope(boolean all, java.util.List<UUID> ids) {
+    }
+
+    static CustomerScope customerScope(java.util.List<UUID> group) {
+        return group == null
+                ? new CustomerScope(true, java.util.List.of(new UUID(0, 0)))
+                : new CustomerScope(false, group.isEmpty() ? java.util.List.of(new UUID(0, 0)) : group);
+    }
 
     record Range(Instant from, Instant to) {
     }
@@ -43,6 +55,15 @@ public class ShipmentShortageReportService {
     @Transactional(readOnly = true)
     @PreAuthorize("isAuthenticated()")
     public Page<ShortageReportRow> search(LocalDate from, LocalDate to, String status, UUID branchId, Pageable pageable) {
+        return search(from, to, status, branchId, null, pageable);
+    }
+
+    /** As above, limited to one parent business customer and its child customers when
+     *  {@code parentCustomerId} is set. */
+    @Transactional(readOnly = true)
+    @PreAuthorize("isAuthenticated()")
+    public Page<ShortageReportRow> search(LocalDate from, LocalDate to, String status, UUID branchId,
+                                          UUID parentCustomerId, Pageable pageable) {
         UUID companyId = CompanyContext.getCompanyId().orElseThrow(() -> new BusinessRuleException(
                 "No company is bound to this request."));
         String s = status == null ? "ALL" : status.trim().toUpperCase(Locale.ROOT);
@@ -53,8 +74,10 @@ public class ShipmentShortageReportService {
         boolean unrestricted = caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN);
         UUID ownBranch = unrestricted ? null : userService.getCurrent().getBranchId();
         Range range = range(from, to);
+        CustomerScope customers = customerScope(
+                parentCustomerId == null ? null : customerService.groupIds(parentCustomerId));
         return repository.report(companyId, range.from(), range.to(), s,
-                effectiveBranch(unrestricted, ownBranch, branchId), pageable);
+                effectiveBranch(unrestricted, ownBranch, branchId), customers.all(), customers.ids(), pageable);
     }
 
     /** Own branch for a branch-bound user; otherwise the requested branch (null = all). */

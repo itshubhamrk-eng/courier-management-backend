@@ -115,6 +115,10 @@ public interface ShipmentService {
      *  caller is responsible for reconciling which of its input numbers came back. */
     List<Shipment> bulkTrack(Collection<String> numbers);
 
+    /** {@link #bulkTrack(Collection)} limited to one parent business customer's group (the parent and
+     *  its children); null means every customer. */
+    List<Shipment> bulkTrack(Collection<String> numbers, UUID parentCustomerId);
+
     /** POD/delivery data for a shipment — null once it's never been assigned for delivery,
      *  and unset (delivered fields null) until {@link #deliver} closes it out. */
     DeliveryAssignment getDeliveryAssignment(UUID shipmentId);

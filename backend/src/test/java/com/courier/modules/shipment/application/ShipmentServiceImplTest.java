@@ -34,6 +34,7 @@ import com.courier.modules.shipment.domain.ShipmentAssetRepository;
 import com.courier.modules.shipment.domain.ShipmentDocumentRepository;
 import com.courier.modules.shipment.domain.ShipmentItemRepository;
 import com.courier.modules.shipment.domain.ShipmentRepository;
+import com.courier.modules.shipment.domain.ShipmentCriteria;
 import com.courier.modules.shipment.domain.ShipmentStatus;
 import com.courier.modules.shipment.domain.ShipmentStatusHistoryRepository;
 import com.courier.shared.audit.application.AuditService;
@@ -1434,6 +1435,44 @@ class ShipmentServiceImplTest {
         assertThat(rows.get(0).totalBookedOrderCount()).isEqualTo(1L);
         assertThat(rows.get(0).paidOrderCount()).isZero();
         assertThat(rows.get(0).topayOrderCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("a parent-customer filter searches the parent's whole group and keeps a branch user's scope")
+    void searchByParentCustomerKeepsBranchScope() {
+        signedIn(Roles.BRANCH_MANAGER);
+        UUID parent = UUID.randomUUID();
+        when(customerService.groupIds(parent)).thenReturn(List.of(parent, UUID.randomUUID()));
+        com.courier.modules.company.domain.User me = org.mockito.Mockito.mock(com.courier.modules.company.domain.User.class);
+        when(me.getBranchId()).thenReturn(UUID.randomUUID());
+        when(userService.getCurrent()).thenReturn(me);
+        when(shipmentRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        ShipmentCriteria criteria = ShipmentCriteria.none().withParentCustomer(parent);
+
+        service.search(criteria, org.springframework.data.domain.PageRequest.of(0, 20));
+
+        verify(customerService).groupIds(parent);
+        verify(userService).getCurrent();
+    }
+
+    @Test
+    @DisplayName("bulk tracking with a parent customer leaves out shipments of other customers")
+    void bulkTrackWithinParentGroup() {
+        UUID parent = UUID.randomUUID();
+        UUID child = UUID.randomUUID();
+        Shipment ours = existingShipment(ShipmentStatus.BOOKED);
+        ours.setBusinessCustomerId(child);
+        Shipment theirs = existingShipment(ShipmentStatus.BOOKED);
+        theirs.setBusinessCustomerId(UUID.randomUUID());
+        Shipment walkIn = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findAllByCompanyIdAndTrackingNumberInOrShipmentNumberIn(any(), any()))
+                .thenReturn(List.of(ours, theirs, walkIn));
+        when(customerService.groupIds(parent)).thenReturn(List.of(parent, child));
+
+        assertThat(service.bulkTrack(List.of("A", "B", "C"), parent)).containsExactly(ours);
+        assertThat(service.bulkTrack(List.of("A", "B", "C"), null)).hasSize(3);
     }
 
     private static Shipment existingShipment(ShipmentStatus status) {

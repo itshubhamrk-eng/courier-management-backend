@@ -13,6 +13,12 @@ import java.util.List;
  */
 @Schema(name = "BulkTrackRequest", description = "Tracking or shipment numbers to look up together")
 public record BulkTrackRequest(
-        @NotEmpty @Size(max = 200) List<@NotEmpty @Size(max = 50) String> numbers
+        @NotEmpty @Size(max = 200) List<@NotEmpty @Size(max = 50) String> numbers,
+        @io.swagger.v3.oas.annotations.media.Schema(description = "Only shipments of this parent business "
+                + "customer or its child customers; others come back as not found")
+        java.util.UUID parentCustomerId
 ) {
+    public BulkTrackRequest(List<String> numbers) {
+        this(numbers, null);
+    }
 }

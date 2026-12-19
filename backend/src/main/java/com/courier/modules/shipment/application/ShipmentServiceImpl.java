@@ -1162,6 +1162,18 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public List<Shipment> bulkTrack(Collection<String> numbers, UUID parentCustomerId) {
+        List<Shipment> matches = bulkTrack(numbers);
+        if (parentCustomerId == null) {
+            return matches;
+        }
+        java.util.Set<UUID> group = new java.util.HashSet<>(customerService.groupIds(parentCustomerId));
+        return matches.stream().filter(s -> group.contains(s.getBusinessCustomerId())).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public DeliveryAssignment getDeliveryAssignment(UUID shipmentId) {
         return deliveryAssignmentRepository
                 .findByShipmentIdWithinCompany(shipmentId, requireCompany())
@@ -1446,6 +1458,10 @@ public class ShipmentServiceImpl implements ShipmentService {
     private Specification<Shipment> buildSpecification(ShipmentCriteria criteria, boolean callerScoped) {
         ShipmentCriteria safe = criteria == null ? ShipmentCriteria.none() : criteria;
         var spec = ShipmentSpecifications.matching(safe);
+        if (safe.parentCustomerId() != null) {
+            spec = spec.and(ShipmentSpecifications.forBusinessCustomers(
+                    customerService.groupIds(safe.parentCustomerId())));
+        }
         if (safe.deliveredDateFrom() != null || safe.deliveredDateTo() != null) {
             Instant from = safe.deliveredDateFrom() != null
                     ? safe.deliveredDateFrom().atStartOfDay(ZoneOffset.UTC).toInstant() : Instant.EPOCH;

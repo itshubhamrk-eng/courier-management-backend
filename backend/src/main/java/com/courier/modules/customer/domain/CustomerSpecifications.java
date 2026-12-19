@@ -38,6 +38,10 @@ public final class CustomerSpecifications {
             if (safe.billingFrequencies() != null && !safe.billingFrequencies().isEmpty()) {
                 predicates.add(root.get("billingFrequency").in(safe.billingFrequencies()));
             }
+            if (safe.parentCustomerId() != null) {
+                predicates.add(cb.or(cb.equal(root.get("id"), safe.parentCustomerId()),
+                        cb.equal(root.get("parentCustomerId"), safe.parentCustomerId())));
+            }
             if (hasText(safe.search())) {
                 String pattern = "%" + escapeLike(safe.search().trim().toLowerCase()) + "%";
                 predicates.add(cb.or(

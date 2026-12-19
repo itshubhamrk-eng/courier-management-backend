@@ -219,7 +219,7 @@ public class ShipmentController {
     public ApiResponse<BulkTrackResponse> bulkTrack(@Valid @RequestBody BulkTrackRequest request) {
         List<String> numbers = new LinkedHashSet<>(request.numbers().stream().map(String::trim).toList())
                 .stream().toList();
-        List<Shipment> matches = shipmentService.bulkTrack(numbers);
+        List<Shipment> matches = shipmentService.bulkTrack(numbers, request.parentCustomerId());
         matches.forEach(m -> trackedBy(m, "SHIPMENT_TRACKED", "bulk tracking of " + numbers.size() + " number(s)"));
         List<UUID> ids = matches.stream().map(Shipment::getId).toList();
         Map<UUID, BigDecimal> netAmounts = shipmentService.netAmountsFor(ids);

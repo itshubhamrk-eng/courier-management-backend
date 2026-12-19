@@ -112,7 +112,7 @@ public class ShipmentMapper {
                 safe.currentLocationId(), safe.nextLocationId(),
                 safe.manifestId(), safe.bookingDateFrom(), safe.bookingDateTo(),
                 safe.deliveredDateFrom(), safe.deliveredDateTo(), safe.paymentModeId(), safe.search(),
-                safe.toCity(), safe.unassignedDeliveryBranch(), safe.flowType());
+                safe.toCity(), safe.unassignedDeliveryBranch(), safe.flowType(), null, safe.parentCustomerId());
     }
 
     public ShipmentService.AddDocumentCommand toCommand(AddShipmentDocumentRequest r) {

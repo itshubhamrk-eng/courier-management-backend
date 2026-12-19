@@ -21,7 +21,8 @@ public interface ShipmentShortageRepository extends JpaRepository<ShipmentShorta
             + " and (:status = 'ALL' or (:status = 'OPEN' and x.receivedAt is null)"
             + "      or (:status = 'RECEIVED' and x.receivedAt is not null))"
             + " and (:branchId is null or x.receivingBranchId = :branchId or m.bookingBranchId = :branchId"
-            + "      or s.bookingBranchId = :branchId)";
+            + "      or s.bookingBranchId = :branchId)"
+            + " and (:allCustomers = true or s.businessCustomerId in :customerIds)";
 
     /** Short Shipment Report rows; {@code status} is ALL, OPEN or RECEIVED; {@code branchId} matches the
      *  receiving branch, the manifest's sending branch or the shipment's booking branch. */
@@ -34,5 +35,7 @@ public interface ShipmentShortageRepository extends JpaRepository<ShipmentShorta
             countQuery = "select count(x) from ShipmentShortage x join Shipment s on s.id = x.shipmentId"
             + " left join Manifest m on m.id = x.manifestId" + REPORT_WHERE)
     Page<ShortageReportRow> report(@Param("companyId") UUID companyId, @Param("from") Instant from, @Param("to") Instant to,
-                                   @Param("status") String status, @Param("branchId") UUID branchId, Pageable pageable);
+                                   @Param("status") String status, @Param("branchId") UUID branchId,
+                                   @Param("allCustomers") boolean allCustomers,
+                                   @Param("customerIds") java.util.Collection<UUID> customerIds, Pageable pageable);
 }

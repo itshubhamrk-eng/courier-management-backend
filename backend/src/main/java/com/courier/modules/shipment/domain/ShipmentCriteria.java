@@ -39,6 +39,8 @@ import java.util.UUID;
  *                         resolved yet — Manifest Creation's own eligibility filter, paired with
  *                         {@code toCity}
  * @param flowType         only shipments of this flow; null means both
+ * @param parentCustomerId only shipments booked for this parent business customer or one of its
+ *                         child customers (resolved by the service through the customer link)
  * @param excludeLegacy    when true, shipments imported from the old software
  *                         ({@code Shipment.legacyImport}) are left out — the POD Review views use
  *                         this so history-only rows never show up as "pending POD upload"
@@ -59,8 +61,20 @@ public record ShipmentCriteria(
         String toCity,
         Boolean unassignedDeliveryBranch,
         FlowType flowType,
-        Boolean excludeLegacy
+        Boolean excludeLegacy,
+        UUID parentCustomerId
 ) {
+    /** Before the parent-customer filter: every customer. */
+    public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
+                            UUID currentLocationId, UUID nextLocationId, UUID manifestId,
+                            LocalDate bookingDateFrom, LocalDate bookingDateTo, LocalDate deliveredDateFrom,
+                            LocalDate deliveredDateTo, UUID paymentModeId, String search, String toCity,
+                            Boolean unassignedDeliveryBranch, FlowType flowType, Boolean excludeLegacy) {
+        this(statuses, bookingBranchId, deliveryBranchId, currentLocationId, nextLocationId, manifestId,
+                bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo, paymentModeId, search,
+                toCity, unassignedDeliveryBranch, flowType, excludeLegacy, null);
+    }
+
     /** Before the legacy import: no legacy filter. */
     public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
                             UUID currentLocationId, UUID nextLocationId, UUID manifestId,
@@ -76,7 +90,14 @@ public record ShipmentCriteria(
     public ShipmentCriteria withoutLegacy() {
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
-                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE);
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE, parentCustomerId);
+    }
+
+    /** The same criteria limited to one parent business customer and its child customers. */
+    public ShipmentCriteria withParentCustomer(UUID parentId) {
+        return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
+                nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentId);
     }
 
     /** The original shape, before MSRTC: no flow filter. */
@@ -93,6 +114,6 @@ public record ShipmentCriteria(
 
     public static ShipmentCriteria none() {
         return new ShipmentCriteria(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

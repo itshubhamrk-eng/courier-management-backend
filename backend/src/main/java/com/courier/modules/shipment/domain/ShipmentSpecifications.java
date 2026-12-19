@@ -80,6 +80,13 @@ public final class ShipmentSpecifications {
         };
     }
 
+    /** Shipments booked for any of these business customers; an empty list matches nothing. */
+    public static Specification<Shipment> forBusinessCustomers(java.util.List<java.util.UUID> customerIds) {
+        return (root, query, cb) -> customerIds == null || customerIds.isEmpty()
+                ? cb.disjunction()
+                : root.get("businessCustomerId").in(customerIds);
+    }
+
     private static String escapeLike(String raw) {
         return raw.replace(String.valueOf(LIKE_ESCAPE), LIKE_ESCAPE + "\\")
                 .replace("%", LIKE_ESCAPE + "%")

@@ -39,4 +39,17 @@ class ShipmentShortageReportServiceTest {
         assertThat(open.from()).isEqualTo(Instant.EPOCH);
         assertThat(open.to()).isAfter(Instant.parse("2100-01-01T00:00:00Z"));
     }
+
+    @Test
+    @DisplayName("a parent-customer filter limits rows to that group; without one every customer counts")
+    void customerScopeFromGroup() {
+        UUID parent = UUID.randomUUID();
+        var group = ShipmentShortageReportService.customerScope(java.util.List.of(parent, OTHER));
+        assertThat(group.all()).isFalse();
+        assertThat(group.ids()).containsExactly(parent, OTHER);
+
+        var everyone = ShipmentShortageReportService.customerScope(null);
+        assertThat(everyone.all()).isTrue();
+        assertThat(everyone.ids()).isNotEmpty();
+    }
 }
