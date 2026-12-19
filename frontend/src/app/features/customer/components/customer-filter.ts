@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, output } from '@angular/cor
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import {
   BILLING_FREQUENCIES, BILLING_FREQUENCY_LABELS, BillingFrequency, CUSTOMER_PAYMENT_MODES, CUSTOMER_TYPES,
   CustomerPaymentMode, CustomerSearchRequest, CustomerStatus, CustomerType, PAYMENT_MODE_LABELS
@@ -19,13 +20,14 @@ const STATUSES: SelectOption[] = [{ value: 'ACTIVE', label: 'Active' }, { value:
   selector: 'app-customer-filter',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiSelect, UiButton],
+  imports: [ReactiveFormsModule, UiSelect, UiButton, ParentCustomerPicker],
   template: `
     <form [formGroup]="form" (ngSubmit)="apply()" class="cf">
       <app-select [control]="c('customerType')" label="Type" [options]="types" [multiple]="true" placeholder="Any type" />
       <app-select [control]="c('status')" label="Status" [options]="statuses" [multiple]="true" placeholder="Any status" />
       <app-select [control]="c('paymentMode')" label="Payment Mode" [options]="paymentModes" [multiple]="true" placeholder="Any mode" />
       <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" [multiple]="true" placeholder="Any frequency" />
+      <app-parent-customer-picker [control]="c('parentCustomerId')" />
 
       <div class="cf__bar">
         <app-button variant="text" (pressed)="clear()">Clear all</app-button>
@@ -45,7 +47,8 @@ export class CustomerFilter {
   protected readonly frequencies = FREQUENCIES;
 
   protected readonly form: FormGroup = this.fb.group({
-    customerType: [[] as string[]], status: [[] as string[]], paymentMode: [[] as string[]], billingFrequency: [[] as string[]]
+    customerType: [[] as string[]], status: [[] as string[]], paymentMode: [[] as string[]], billingFrequency: [[] as string[]],
+    parentCustomerId: [null as string | null]
   });
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
@@ -56,12 +59,13 @@ export class CustomerFilter {
       customerType: v.customerType?.length ? (v.customerType as CustomerType[]) : undefined,
       status: v.status?.length ? (v.status as CustomerStatus[]) : undefined,
       paymentMode: v.paymentMode?.length ? (v.paymentMode as CustomerPaymentMode[]) : undefined,
-      billingFrequency: v.billingFrequency?.length ? (v.billingFrequency as BillingFrequency[]) : undefined
+      billingFrequency: v.billingFrequency?.length ? (v.billingFrequency as BillingFrequency[]) : undefined,
+      parentCustomerId: ParentCustomerPicker.filterValue(v.parentCustomerId)
     });
   }
 
   protected clear(): void {
-    this.form.reset({ customerType: [], status: [], paymentMode: [], billingFrequency: [] });
+    this.form.reset({ customerType: [], status: [], paymentMode: [], billingFrequency: [], parentCustomerId: null });
     this.changed.emit({});
   }
 }

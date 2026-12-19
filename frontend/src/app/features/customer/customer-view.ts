@@ -9,7 +9,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import {
-  BILLING_FREQUENCY_LABELS, BillingFrequency, CustomerAddress, CustomerPaymentMode, CustomerResponse, PAYMENT_MODE_LABELS
+  BILLING_FREQUENCY_LABELS, BillingFrequency, Customer, CustomerAddress, CustomerPaymentMode, CustomerResponse, PAYMENT_MODE_LABELS
 } from '@core/models/customer.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -19,6 +19,7 @@ import { CustomerSummaryCard } from './components/customer-summary-card';
 import { AddressList, AddressAction } from './components/address-list';
 import { AddressFormDialog } from './components/address-form-dialog';
 import { CustomerService } from './customer.service';
+import { AddChildCustomersDialog } from './components/add-child-customers-dialog';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -71,6 +72,10 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
 
           <app-card title="Business Details">
             <dl class="kv">
+              @if (customer()!.parentCustomerId) {
+                <dt>Parent Customer</dt>
+                <dd><a class="link" (click)="open(customer()!.parentCustomerId!)">{{ customer()!.parentCustomerName }}</a></dd>
+              }
               <dt>Contact Person</dt><dd>{{ customer()!.contactPerson || '—' }}</dd>
               <dt>Payment Mode</dt><dd>{{ paymentLabel(customer()!.defaultPaymentMode) }}</dd>
               <dt>Billing Frequency</dt><dd>{{ frequencyLabel(customer()!.billingFrequency) }}</dd>
@@ -94,6 +99,34 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
               <dt>Version</dt><dd>{{ customer()!.version }}</dd>
             </dl>
           </app-card>
+
+          @if (canHaveChildren()) {
+            <app-card title="Child Customers" subtitle="Depots under this customer. Reports filtered by this customer include theirs.">
+              @if (can().update) {
+                <div class="cv__addr-bar">
+                  <app-button variant="stroked" icon="account_tree" (pressed)="addChildren()">Add child customers</app-button>
+                </div>
+              }
+              @if (children().length) {
+                <table class="kids">
+                  <thead><tr><th>Code</th><th>Name</th><th>Mobile</th><th>Status</th><th></th></tr></thead>
+                  <tbody>
+                    @for (k of children(); track k.id) {
+                      <tr>
+                        <td class="mono">{{ k.customerCode }}</td>
+                        <td><a class="link" (click)="open(k.id)">{{ k.displayName }}</a></td>
+                        <td>{{ k.mobile }}</td>
+                        <td>{{ k.status === 'ACTIVE' ? 'Active' : 'Inactive' }}</td>
+                        <td>@if (can().update) { <app-button variant="text" icon="link_off" (pressed)="removeChild(k)">Remove</app-button> }</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              } @else {
+                <p class="empty">No child customers yet.</p>
+              }
+            </app-card>
+          }
 
           <app-card title="Addresses" subtitle="Pickup and delivery locations on file for this customer.">
             @if (canAddAddress()) {
@@ -120,6 +153,10 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
     .kv { display:grid; grid-template-columns:160px 1fr; gap:10px 16px; margin:0; }
     .kv dt { font:500 16px var(--font-sans); color:var(--content-muted); }
     .kv dd { font:600 17px var(--font-sans); color:var(--content-fg); margin:0; }
+    .kids { width:100%; border-collapse:collapse; }
+    .kids th, .kids td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--surface-border); font:400 16px var(--font-sans); }
+    .kids th { color:var(--content-muted); font-weight:500; }
+    .link { color:var(--brand-600, #2563eb); cursor:pointer; text-decoration:underline; }
     .mono { font-family:var(--font-mono, ui-monospace); }
     .empty { font:400 17px var(--font-sans); color:var(--content-muted); text-align:center; padding:24px; }
     @media (max-width:860px){ .cv__grid { grid-template-columns:minmax(0,1fr); } }
@@ -144,6 +181,12 @@ export class CustomerView implements OnInit {
 
   readonly loading = signal(true);
   readonly customer = signal<CustomerResponse | null>(null);
+  readonly children = signal<Customer[]>([]);
+  /** Only a business customer that is not itself a child can have children (one level). */
+  readonly canHaveChildren = computed(() => {
+    const c = this.customer();
+    return !!c && c.customerType === 'BUSINESS' && !c.parentCustomerId;
+  });
   private id = '';
 
   readonly can = computed(() => ({
@@ -163,6 +206,7 @@ export class CustomerView implements OnInit {
     this.service.get(this.id).subscribe({
       next: (c) => {
         this.customer.set(c);
+        this.loadChildren();
         this.breadcrumb.set([{ label: 'Customers', route: '/customers' }, { label: c.displayName }]);
         this.loading.set(false);
       },
@@ -170,7 +214,38 @@ export class CustomerView implements OnInit {
     });
   }
 
-  private reload(): void { this.service.get(this.id).subscribe((c) => this.customer.set(c)); }
+  private reload(): void { this.service.get(this.id).subscribe((c) => { this.customer.set(c); this.loadChildren(); }); }
+
+  private loadChildren(): void {
+    if (!this.canHaveChildren()) { this.children.set([]); return; }
+    this.service.children(this.id).subscribe((rows) => this.children.set(rows));
+  }
+
+  open(id: string): void {
+    this.router.navigate(['/customers', id]).then(() => { this.id = id; this.load(); });
+  }
+
+  addChildren(): void {
+    const c = this.customer()!;
+    this.dialog.open(AddChildCustomersDialog, {
+      autoFocus: false, panelClass: 'app-dialog',
+      data: { parentId: this.id, parentName: c.displayName, currentChildIds: this.children().map((k) => k.id) }
+    }).afterClosed().subscribe((added) => { if (added) this.reload(); });
+  }
+
+  removeChild(child: Customer): void {
+    this.confirm.confirm({
+      title: 'Remove child customer',
+      message: `"${child.displayName}" will no longer be under ${this.customer()!.displayName}. The customer itself stays.`,
+      confirmLabel: 'Remove'
+    }).subscribe((ok) => {
+      if (!ok) return;
+      this.service.removeChild(this.id, child.id).subscribe({
+        next: () => { this.notify.success('Child customer removed.'); this.reload(); },
+        error: (e) => this.notify.error(e?.error?.message ?? 'Could not remove the child customer.')
+      });
+    });
+  }
 
   edit(): void { this.router.navigate(['/customers', this.id, 'edit']); }
 

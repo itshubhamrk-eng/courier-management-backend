@@ -67,4 +67,11 @@ describe('CustomerForm — GST is mandatory only for a TBB customer', () => {
 
     expect(emitted()!.customerCode).toBeNull();
   });
+  it('sends the picked parent for a TBB customer and none for an individual', () => {
+    group().patchValue({ customerType: 'BUSINESS', gstNumber: '27AAPFU0939F1ZV', parentCustomerId: 'p-1' });
+    expect(emitted()?.parentCustomerId).toBe('p-1');
+
+    group().patchValue({ customerType: 'INDIVIDUAL' });
+    expect(emitted()?.parentCustomerId).toBeNull();
+  });
 });

@@ -84,6 +84,9 @@ export interface Customer {
   status: CustomerStatus;
   createdDate?: string | null;
   version: number;
+  /** Parent business customer (a head office over this depot); null for none. */
+  parentCustomerId?: string | null;
+  parentCustomerName?: string | null;
 }
 
 /** One address on a customer — mirrors backend `CustomerAddressResponse`. */
@@ -142,6 +145,10 @@ export interface CustomerResponse extends CustomerBusinessFields {
   updatedDate?: string | null;
   version: number;
   addresses: CustomerAddress[];
+  parentCustomerId?: string | null;
+  parentCustomerName?: string | null;
+  /** How many child customers this customer has. */
+  childCount?: number;
 }
 
 /**
@@ -162,6 +169,8 @@ export interface CreateCustomerRequest extends CustomerBusinessFields {
   email?: string | null;
   gstNumber?: string | null;
   panNumber?: string | null;
+  /** Parent business customer; null for none. */
+  parentCustomerId?: string | null;
   /** Defaults to true server-side when omitted. */
   whatsappEnabled?: boolean;
   smsEnabled?: boolean;
@@ -190,6 +199,8 @@ export interface UpdateCustomerRequest extends CustomerBusinessFields {
   version: number;
   /** New code; null/blank keeps the current one. */
   customerCode?: string | null;
+  /** Parent business customer; null removes the link. Always send it: omitted also unlinks. */
+  parentCustomerId?: string | null;
 }
 
 /** Advanced-filter criteria for GET /customers. All optional; merged into the page query. */
@@ -198,6 +209,8 @@ export interface CustomerSearchRequest {
   status?: CustomerStatus[];
   paymentMode?: CustomerPaymentMode[];
   billingFrequency?: BillingFrequency[];
+  /** Only this parent business customer and its child customers. */
+  parentCustomerId?: string;
   search?: string;
 }
 

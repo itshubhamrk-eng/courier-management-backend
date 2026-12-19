@@ -1,3 +1,5 @@
+import { toSignal } from '@angular/core/rxjs-interop';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ChangeDetectionStrategy, Component, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -21,12 +23,14 @@ import { CustomerService } from './customer.service';
       <header class="page__head">
         <div><h1 class="text-h1">New Customer</h1><p class="text-caption">Register reusable customer master data for your company.</p></div>
       </header>
-      <app-customer-form #form mode="create" [initialType]="initialType" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
+      <app-customer-form #form mode="create" [initialType]="initialType" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
     </div>
   `
 })
 export class CustomerCreate {
   private readonly service = inject(CustomerService);
+  /** Business customers offered as this customer's parent. */
+  protected readonly parentOptions = toSignal(this.service.parentCandidates(), { initialValue: [] as SelectOption[] });
   private readonly zones = inject(BusinessCustomerService);
   private readonly form = viewChild(CustomerForm);
   private readonly breadcrumb = inject(BreadcrumbService);

@@ -97,4 +97,28 @@ describe('CustomerService', () => {
       data: { content: [{ id: 's-1', code: 'MH', name: 'Maharashtra' }], page: 0, size: 200, totalElements: 1, totalPages: 1, first: true, last: true, hasNext: false }
     });
   });
+  it('lists, adds and removes child customers of a parent', () => {
+    service.children('p-1').subscribe();
+    const list = http.expectOne(`${base}/customers/p-1/children`);
+    expect(list.request.method).toBe('GET');
+    list.flush({ success: true, data: [] });
+
+    service.addChildren('p-1', ['c-1', 'c-2']).subscribe();
+    const add = http.expectOne(`${base}/customers/p-1/children`);
+    expect(add.request.method).toBe('POST');
+    expect(add.request.body).toEqual({ childIds: ['c-1', 'c-2'] });
+    add.flush({ success: true, data: [] });
+
+    service.removeChild('p-1', 'c-1').subscribe();
+    const remove = http.expectOne(`${base}/customers/p-1/children/c-1`);
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush({ success: true, data: null });
+  });
+
+  it('lists parent customers for the pickers', () => {
+    service.parents().subscribe();
+    const request = http.expectOne(`${base}/customers/parents`);
+    expect(request.request.method).toBe('GET');
+    request.flush({ success: true, data: [] });
+  });
 });

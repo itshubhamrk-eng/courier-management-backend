@@ -8,6 +8,7 @@ import {
   CreateCustomerAddressRequest, UpdateCustomerAddressRequest, CustomerImportOptions, CustomerImportSummary
 } from '@core/models/customer.model';
 import { ALL_ROWS, PageQuery } from '@core/models/page.model';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
 
 /** A geography row, reduced to what a cascading address picker needs. */
 export interface GeographyOption { id: string; label: string; }
@@ -74,6 +75,32 @@ export class CustomerService {
   }
   update(id: string, body: UpdateCustomerRequest) {
     return this.api.put<CustomerResponse>(`${API.customers}/${id}`, body);
+  }
+
+  // ---- parent / child customers ----------------------------------------------------
+  /** Every active business customer, for the parent and child pickers. */
+  businessCustomers(): Observable<Customer[]> {
+    return this.api.page<Customer>(API.customers, {
+      page: 0, size: ALL_ROWS, sort: 'customerCode,asc',
+      customerType: ['BUSINESS'] as unknown as string, status: ['ACTIVE'] as unknown as string
+    }).pipe(map((p) => p.content));
+  }
+  /** Business customers that can be a parent: those that are not themselves a child. */
+  parentCandidates(): Observable<SelectOption[]> {
+    return this.businessCustomers().pipe(map((rows) => rows
+      .filter((c) => !c.parentCustomerId)
+      .map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
+  }
+
+  /** Customers that have at least one child, for the parent-customer pickers. */
+  parents() { return this.api.get<Customer[]>(`${API.customers}/parents`); }
+  children(parentId: string) { return this.api.get<Customer[]>(`${API.customers}/${parentId}/children`); }
+  /** All or none: one refused customer adds nobody. Moves any that had another parent. */
+  addChildren(parentId: string, childIds: string[]) {
+    return this.api.post<Customer[]>(`${API.customers}/${parentId}/children`, { childIds });
+  }
+  removeChild(parentId: string, childId: string) {
+    return this.api.delete<void>(`${API.customers}/${parentId}/children/${childId}`);
   }
 
   // ---- lifecycle (idempotent) -------------------------------------------------

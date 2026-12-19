@@ -7,6 +7,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { CatchAllRateCards } from '@features/business-customer/catch-all-rate-cards';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
@@ -53,7 +54,7 @@ function upperPattern(pattern: RegExp) {
   selector: 'app-customer-form',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiButton, MatCheckboxModule, CatchAllRateCards],
+  imports: [ReactiveFormsModule, UiCard, UiInput, UiSelect, UiButton, UiAutocomplete, MatCheckboxModule, CatchAllRateCards],
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" class="cform">
       <app-card title="Basic Information" subtitle="Identity and classification.">
@@ -63,6 +64,11 @@ function upperPattern(pattern: RegExp) {
           <app-select [control]="c('customerType')" label="Customer Type" [options]="types" placeholder="Select a type" />
           @if (isBusiness()) {
             <app-input [control]="c('companyName')" label="Company Name" placeholder="Acme Traders" [maxLength]="150" />
+            @if (!hasChildren()) {
+              <!-- A head office over this depot: reports can then show the whole group. Clear to unlink. -->
+              <app-autocomplete [control]="c('parentCustomerId')" label="Parent Customer" [options]="parentChoices()"
+                placeholder="None — type to search" [wrap]="true" />
+            }
           }
         </div>
       </app-card>
@@ -163,6 +169,8 @@ export class CustomerForm {
   readonly saving = input(false);
   /** Pre-selected type when creating (the TBB Customer menu starts at BUSINESS). */
   readonly initialType = input<CustomerType>('INDIVIDUAL');
+  /** Business customers that may be picked as this one's parent (the page loads them). */
+  readonly parentOptions = input<SelectOption[]>([]);
 
   readonly saved = output<CreateCustomerRequest | UpdateCustomerRequest>();
   readonly cancelled = output<void>();
@@ -181,6 +189,11 @@ export class CustomerForm {
   protected readonly form: FormGroup = this.build();
   private readonly typeValue = signal<CustomerType>('INDIVIDUAL');
   protected readonly isBusiness = computed(() => this.typeValue() === 'BUSINESS');
+  /** A customer with children cannot itself have a parent (one level only). */
+  protected readonly hasChildren = computed(() => (this.customer()?.childCount ?? 0) > 0);
+  /** Every business customer except this one and customers that are themselves children. */
+  protected readonly parentChoices = computed(() =>
+    this.parentOptions().filter((o) => o.value !== this.customer()?.id));
 
   constructor() {
     effect(() => { const c = this.customer(); if (c && this.mode() === 'edit') this.hydrate(c); });
@@ -206,7 +219,7 @@ export class CustomerForm {
       whatsappEnabled: cust.whatsappEnabled, smsEnabled: cust.smsEnabled, emailEnabled: cust.emailEnabled,
       contactPerson: cust.contactPerson ?? '',
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
-      cft: cust.cft ?? null,
+      cft: cust.cft ?? null, parentCustomerId: cust.parentCustomerId ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
     }, { emitEvent: true });
@@ -235,6 +248,7 @@ export class CustomerForm {
       defaultPaymentMode: ['PAID' as CustomerPaymentMode, Validators.required],
       billingFrequency: ['MONTHLY' as BillingFrequency, Validators.required],
       cft: [null as number | null, [Validators.min(0.01), Validators.max(100)]],
+      parentCustomerId: [null as string | null],
       billingAddressLine1: ['', Validators.maxLength(255)],
       billingAddressLine2: ['', Validators.maxLength(255)],
       billingCity: ['', Validators.maxLength(100)],
@@ -264,6 +278,7 @@ export class CustomerForm {
       defaultPaymentMode: v.defaultPaymentMode as CustomerPaymentMode,
       billingFrequency: v.billingFrequency as BillingFrequency,
       cft: v.cft === null || v.cft === '' || Number.isNaN(Number(v.cft)) ? null : Number(v.cft),
+      parentCustomerId: v.customerType === 'BUSINESS' && v.parentCustomerId ? (v.parentCustomerId as string) : null,
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
       billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode)
     };

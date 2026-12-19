@@ -1,3 +1,5 @@
+import { toSignal } from '@angular/core/rxjs-interop';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -25,7 +27,7 @@ import { CustomerService } from './customer.service';
       } @else if (!customer()) {
         <app-card><p class="empty">Customer not found or outside your scope.</p></app-card>
       } @else {
-        <app-customer-form mode="edit" [customer]="customer()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
+        <app-customer-form mode="edit" [customer]="customer()" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
       }
     </div>
   `,
@@ -33,6 +35,8 @@ import { CustomerService } from './customer.service';
 })
 export class CustomerEdit implements OnInit {
   private readonly service = inject(CustomerService);
+  /** Business customers offered as this customer's parent. */
+  protected readonly parentOptions = toSignal(this.service.parentCandidates(), { initialValue: [] as SelectOption[] });
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
