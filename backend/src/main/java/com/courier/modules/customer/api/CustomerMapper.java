@@ -32,7 +32,7 @@ public class CustomerMapper {
                 r.whatsappEnabled(), r.smsEnabled(), r.emailEnabled(),
                 r.contactPerson(), r.defaultPaymentMode(), r.billingFrequency(),
                 r.billingAddressLine1(), r.billingAddressLine2(), r.billingCity(),
-                r.billingState(), r.billingPincode(), r.cft());
+                r.billingState(), r.billingPincode(), r.cft(), r.parentCustomerId());
     }
 
     public UpdateCustomerCommand toCommand(UpdateCustomerRequest r) {
@@ -44,13 +44,14 @@ public class CustomerMapper {
                 r.whatsappEnabled(), r.smsEnabled(), r.emailEnabled(),
                 r.contactPerson(), r.defaultPaymentMode(), r.billingFrequency(),
                 r.billingAddressLine1(), r.billingAddressLine2(), r.billingCity(),
-                r.billingState(), r.billingPincode(), r.version(), r.customerCode(), r.cft());
+                r.billingState(), r.billingPincode(), r.version(), r.customerCode(), r.cft(),
+                r.parentCustomerId());
     }
 
     public CustomerCriteria toCriteria(CustomerSearchRequest r) {
         CustomerSearchRequest safe = r == null ? CustomerSearchRequest.empty() : r;
         return new CustomerCriteria(safe.customerType(), safe.status(), safe.search(),
-                safe.paymentMode(), safe.billingFrequency());
+                safe.paymentMode(), safe.billingFrequency(), safe.parentCustomerId());
     }
 
     public CreateCustomerAddressCommand toCommand(CreateCustomerAddressRequest r) {
@@ -68,6 +69,12 @@ public class CustomerMapper {
     }
 
     public CustomerResponse toResponse(Customer c, List<CustomerAddress> addresses) {
+        return toResponse(c, addresses, null, 0);
+    }
+
+    /** With the parent's name (null when there is none) and the number of children. */
+    public CustomerResponse toResponse(Customer c, List<CustomerAddress> addresses,
+                                       String parentCustomerName, long childCount) {
         return new CustomerResponse(
                 c.getId(), c.getCompanyId(), c.getCustomerCode(), c.getCustomerType(),
                 c.getCompanyName(), c.getFirstName(), c.getMiddleName(), c.getLastName(),
@@ -79,15 +86,23 @@ public class CustomerMapper {
                 c.getBillingAddressLine1(), c.getBillingAddressLine2(), c.getBillingCity(),
                 c.getBillingState(), c.getBillingPincode(), c.getStatus(),
                 c.getCreatedBy(), c.getCreatedAt(), c.getUpdatedBy(), c.getUpdatedAt(), c.getVersion(),
-                addresses.stream().map(this::toResponse).toList(), c.getCft());
+                addresses.stream().map(this::toResponse).toList(), c.getCft(),
+                c.getParentCustomerId(), parentCustomerName, childCount);
     }
 
     public CustomerSummaryResponse toSummary(Customer c) {
+        return toSummary(c, java.util.Map.of());
+    }
+
+    /** {@code parentNames}: parent id to display name, for the parents on this page. */
+    public CustomerSummaryResponse toSummary(Customer c, java.util.Map<java.util.UUID, String> parentNames) {
         return new CustomerSummaryResponse(
                 c.getId(), c.getCustomerCode(), c.getCustomerType(), c.displayName(),
                 c.getMobile(), c.getEmail(),
                 c.getContactPerson(), c.getDefaultPaymentMode(), c.getBillingFrequency(),
-                c.getStatus(), c.getCreatedAt(), c.getVersion());
+                c.getStatus(), c.getCreatedAt(), c.getVersion(),
+                c.getParentCustomerId(),
+                c.getParentCustomerId() == null ? null : parentNames.get(c.getParentCustomerId()));
     }
 
     public CustomerAddressResponse toResponse(CustomerAddress a) {

@@ -15,6 +15,7 @@ public record CustomerSummaryResponse(
         UUID id, String customerCode, CustomerType customerType,
         String displayName, String mobile, String email,
         String contactPerson, CustomerPaymentMode defaultPaymentMode, BillingFrequency billingFrequency,
-        CustomerStatus status, Instant createdDate, Long version
+        CustomerStatus status, Instant createdDate, Long version,
+        UUID parentCustomerId, String parentCustomerName
 ) {
 }

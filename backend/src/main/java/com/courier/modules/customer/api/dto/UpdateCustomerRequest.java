@@ -65,6 +65,9 @@ public record UpdateCustomerRequest(
         @Schema(description = "CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = "
                 + "cubic feet x CFT. Omit to use the standard volumetric divisor.")
         @jakarta.validation.constraints.DecimalMin(value = "0", inclusive = false) @jakarta.validation.constraints.DecimalMax("100")
-        BigDecimal cft
+        BigDecimal cft,
+        @Schema(description = "Parent business customer (a head office over this depot); null for none, "
+                + "and on update null removes the link")
+        java.util.UUID parentCustomerId
 ) {
 }

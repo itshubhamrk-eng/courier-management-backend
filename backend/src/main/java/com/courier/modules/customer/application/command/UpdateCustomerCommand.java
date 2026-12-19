@@ -1,6 +1,7 @@
 package com.courier.modules.customer.application.command;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
 import com.courier.modules.customer.domain.CustomerType;
@@ -31,7 +32,9 @@ public record UpdateCustomerCommand(
         Long expectedVersion,
         String customerCode,
         /** CFT (kg per cubic foot); null keeps the standard volumetric divisor. */
-        BigDecimal cft
+        BigDecimal cft,
+        /** Parent business customer; null clears the link. */
+        UUID parentCustomerId
 ) {
     /** The shape before CFT: clears the customer CFT. */
     public UpdateCustomerCommand(CustomerType customerType, String companyName, String firstName,
@@ -45,6 +48,21 @@ public record UpdateCustomerCommand(
         this(customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile, email,
                 gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson, defaultPaymentMode,
                 billingFrequency, billingAddressLine1, billingAddressLine2, billingCity, billingState,
-                billingPincode, expectedVersion, customerCode, null);
+                billingPincode, expectedVersion, customerCode, null, null);
+    }
+
+    /** The shape before the parent link: clears the parent. */
+    public UpdateCustomerCommand(CustomerType customerType, String companyName, String firstName,
+                                 String middleName, String lastName, String mobile, String alternateMobile,
+                                 String email, String gstNumber, String panNumber, boolean whatsappEnabled,
+                                 boolean smsEnabled, boolean emailEnabled, String contactPerson,
+                                 CustomerPaymentMode defaultPaymentMode, BillingFrequency billingFrequency,
+                                 String billingAddressLine1, String billingAddressLine2, String billingCity,
+                                 String billingState, String billingPincode, Long expectedVersion,
+                                 String customerCode, BigDecimal cft) {
+        this(customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile, email,
+                gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson, defaultPaymentMode,
+                billingFrequency, billingAddressLine1, billingAddressLine2, billingCity, billingState,
+                billingPincode, expectedVersion, customerCode, cft, null);
     }
 }

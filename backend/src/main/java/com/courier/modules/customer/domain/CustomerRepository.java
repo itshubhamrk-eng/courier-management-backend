@@ -91,4 +91,18 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID>,
                                  @Param("mobile") String mobile,
                                  @Param("pan") String pan,
                                  @Param("excludeId") byte[] excludeId);
+
+    /** A parent's child customers. */
+    java.util.List<Customer> findAllByParentCustomerId(UUID parentCustomerId);
+
+    boolean existsByParentCustomerId(UUID parentCustomerId);
+
+    long countByParentCustomerId(UUID parentCustomerId);
+
+    /** Every customer that has at least one child, by name. */
+    @Query("""
+            select p from Customer p where exists (select 1 from Customer c where c.parentCustomerId = p.id)
+            order by p.companyName, p.firstName
+            """)
+    java.util.List<Customer> findAllParents();
 }

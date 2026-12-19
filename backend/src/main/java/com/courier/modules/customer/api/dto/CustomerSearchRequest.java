@@ -18,9 +18,11 @@ public record CustomerSearchRequest(
         Set<BillingFrequency> billingFrequency,
         @Size(max = 100)
         @Schema(description = "Free text over code, name, company name, mobile and email")
-        String search
+        String search,
+        @Schema(description = "Only this parent business customer and its child customers")
+        java.util.UUID parentCustomerId
 ) {
     public static CustomerSearchRequest empty() {
-        return new CustomerSearchRequest(null, null, null, null, null);
+        return new CustomerSearchRequest(null, null, null, null, null, null);
     }
 }

@@ -164,7 +164,7 @@ public class CustomerController {
         return ResponseEntity
                 .created(UriComponentsBuilder.fromPath("/api/v1/customers/{id}")
                         .buildAndExpand(created.getId()).toUri())
-                .body(ApiResponse.success(mapper.toResponse(created, List.of()), "Customer created"));
+                .body(ApiResponse.success(full(created, List.of()), "Customer created"));
     }
 
     @PutMapping("/{id}")
@@ -176,15 +176,62 @@ public class CustomerController {
                                                 @Valid @RequestBody UpdateCustomerRequest request) {
         Customer updated = customerService.update(id, mapper.toCommand(request));
         return ApiResponse.success(
-                mapper.toResponse(updated, addressService.listByCustomer(id)), "Customer updated");
+                full(updated, addressService.listByCustomer(id)), "Customer updated");
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Fetch a customer", description = "Includes every address on file for it.")
     public ApiResponse<CustomerResponse> get(@PathVariable UUID id) {
         Customer customer = customerService.getById(id);
-        return ApiResponse.success(
-                mapper.toResponse(customer, addressService.listByCustomer(id)));
+        return ApiResponse.success(full(customer, addressService.listByCustomer(id)));
+    }
+
+    @GetMapping("/parents")
+    @Operation(summary = "List parent customers",
+            description = "Every business customer that has at least one child customer, for the "
+                    + "parent-customer pickers on the reports.")
+    public ApiResponse<List<CustomerSummaryResponse>> parents() {
+        return ApiResponse.success(customerService.parents().stream().map(mapper::toSummary).toList());
+    }
+
+    @GetMapping("/{id}/children")
+    @Operation(summary = "List a parent's child customers")
+    public ApiResponse<List<CustomerSummaryResponse>> children(@PathVariable UUID id) {
+        Map<UUID, String> parentName = Map.of(id, customerService.getById(id).displayName());
+        return ApiResponse.success(customerService.children(id).stream()
+                .map(c -> mapper.toSummary(c, parentName)).toList());
+    }
+
+    /** Body of {@code POST /customers/{id}/children}. */
+    public record AddChildCustomersRequest(
+            @jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 500)
+            List<UUID> childIds) {
+    }
+
+    @PostMapping("/{id}/children")
+    @Operation(summary = "Add child customers",
+            description = "Makes every listed business customer a child of this one, moving any that "
+                    + "had another parent. All or none: one refused customer adds nobody.")
+    public ApiResponse<List<CustomerSummaryResponse>> addChildren(
+            @PathVariable UUID id, @Valid @RequestBody AddChildCustomersRequest request) {
+        Map<UUID, String> parentName = Map.of(id, customerService.getById(id).displayName());
+        List<Customer> added = customerService.addChildren(id, request.childIds());
+        return ApiResponse.success(added.stream().map(c -> mapper.toSummary(c, parentName)).toList(),
+                added.size() + " child customer(s) added");
+    }
+
+    @DeleteMapping("/{id}/children/{childId}")
+    @Operation(summary = "Remove a child customer", description = "Unlinks it; the customer itself stays.")
+    public ApiResponse<Void> removeChild(@PathVariable UUID id, @PathVariable UUID childId) {
+        customerService.removeChild(id, childId);
+        return ApiResponse.success(null, "Child customer removed");
+    }
+
+    /** The full response, with the parent's name and the child count. */
+    private CustomerResponse full(Customer c, List<com.courier.modules.customer.domain.CustomerAddress> addresses) {
+        String parentName = c.getParentCustomerId() == null ? null
+                : customerService.getById(c.getParentCustomerId()).displayName();
+        return mapper.toResponse(c, addresses, parentName, customerService.children(c.getId()).size());
     }
 
     @GetMapping
@@ -198,7 +245,11 @@ public class CustomerController {
             @Valid @ParameterObject CustomerSearchRequest search,
             @ParameterObject @PageableDefault(size = 20, sort = "customerCode") Pageable pageable) {
         Page<Customer> page = customerService.search(mapper.toCriteria(search), sanitise(pageable));
-        return ApiResponse.success(PageResponse.from(page, mapper::toSummary));
+        Map<UUID, String> parentNames = new java.util.HashMap<>();
+        if (page.stream().anyMatch(c -> c.getParentCustomerId() != null)) {
+            customerService.parents().forEach(p -> parentNames.put(p.getId(), p.displayName()));
+        }
+        return ApiResponse.success(PageResponse.from(page, c -> mapper.toSummary(c, parentNames)));
     }
 
     @PatchMapping("/{id}/activate")

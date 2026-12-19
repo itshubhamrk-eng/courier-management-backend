@@ -26,7 +26,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -101,6 +104,7 @@ public class CustomerServiceImpl implements CustomerService {
                 .build();
 
         customer.applyInvariants();
+        linkToParent(customer, command.parentCustomerId(), companyId);
         Customer saved = repository.save(customer);
 
         log.info("Customer {} ({}) created in company {} by {}",
@@ -206,6 +210,12 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setCft(command.cft());
 
         customer.applyInvariants();
+        if (customer.getCustomerType() != CustomerType.BUSINESS
+                && (customer.getParentCustomerId() != null || repository.existsByParentCustomerId(id))) {
+            throw new BusinessRuleException(
+                    "Remove this customer's parent or child links before making it an individual.");
+        }
+        linkToParent(customer, command.parentCustomerId(), companyId);
         Customer saved = repository.save(customer);
 
         Map<String, Object> changes = changeDetails(before, snapshot(saved));
@@ -231,6 +241,101 @@ public class CustomerServiceImpl implements CustomerService {
     public Page<Customer> search(CustomerCriteria criteria, Pageable pageable) {
         CustomerCriteria safe = criteria == null ? CustomerCriteria.none() : criteria;
         return repository.findAll(CustomerSpecifications.matching(safe), pageable);
+    }
+
+    // ------------------------------------------------------------ parent links
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public List<Customer> children(UUID parentId) {
+        loadOrThrow(parentId, requireCompany());
+        return repository.findAllByParentCustomerId(parentId);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('CUSTOMER_UPDATE')")
+    public List<Customer> addChildren(UUID parentId, List<UUID> childIds) {
+        UUID companyId = requireCompany();
+        Customer parent = loadOrThrow(parentId, companyId);
+        List<Customer> children = new ArrayList<>();
+        for (UUID childId : new LinkedHashSet<>(childIds == null ? List.<UUID>of() : childIds)) {
+            Customer child = loadOrThrow(childId, companyId);
+            validateLink(child, parent);
+            children.add(child);
+        }
+        children.forEach(c -> c.setParentCustomerId(parentId));
+        List<Customer> saved = repository.saveAll(children);
+        auditService.record(AuditAction.CUSTOMER_UPDATED, ENTITY, parentId,
+                Map.of("childrenAdded", saved.stream().map(Customer::getCustomerCode).toList()));
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('CUSTOMER_UPDATE')")
+    public void removeChild(UUID parentId, UUID childId) {
+        UUID companyId = requireCompany();
+        loadOrThrow(parentId, companyId);
+        Customer child = loadOrThrow(childId, companyId);
+        if (!parentId.equals(child.getParentCustomerId())) {
+            throw new ResourceNotFoundException("Child customer", childId);
+        }
+        child.setParentCustomerId(null);
+        repository.save(child);
+        auditService.record(AuditAction.CUSTOMER_UPDATED, ENTITY, parentId,
+                Map.of("childRemoved", child.getCustomerCode()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public List<UUID> groupIds(UUID parentId) {
+        List<UUID> ids = new ArrayList<>();
+        ids.add(parentId);
+        repository.findAllByParentCustomerId(parentId).forEach(c -> ids.add(c.getId()));
+        return ids;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public List<Customer> parents() {
+        return repository.findAllParents();
+    }
+
+    /** Sets (or, for null, clears) a customer's parent after checking every link rule. */
+    private void linkToParent(Customer child, UUID parentId, UUID companyId) {
+        if (parentId == null) {
+            child.setParentCustomerId(null);
+            return;
+        }
+        if (parentId.equals(child.getId())) {
+            throw new BusinessRuleException("A customer cannot be its own parent.");
+        }
+        validateLink(child, loadOrThrow(parentId, companyId));
+        child.setParentCustomerId(parentId);
+    }
+
+    private void validateLink(Customer child, Customer parent) {
+        if (child.getId() != null && child.getId().equals(parent.getId())) {
+            throw new BusinessRuleException("A customer cannot be its own parent.");
+        }
+        if (child.getCustomerType() != CustomerType.BUSINESS) {
+            throw new BusinessRuleException("Only a business customer can have a parent.");
+        }
+        if (parent.getCustomerType() != CustomerType.BUSINESS) {
+            throw new BusinessRuleException("Only a business customer can be a parent.");
+        }
+        if (parent.getParentCustomerId() != null) {
+            throw new BusinessRuleException(parent.displayName()
+                    + " already has a parent, so it cannot have child customers.");
+        }
+        if (child.getId() != null && repository.existsByParentCustomerId(child.getId())) {
+            throw new BusinessRuleException(child.displayName()
+                    + " already has child customers, so it cannot be given a parent.");
+        }
     }
 
     // ---------------------------------------------------------------- lifecycle

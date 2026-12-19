@@ -44,4 +44,21 @@ public interface CustomerService {
     Customer activate(UUID id);
 
     Customer deactivate(UUID id);
+
+    /** A parent business customer's child customers. */
+    java.util.List<Customer> children(UUID parentId);
+
+    /** Makes every listed customer a child of {@code parentId}, moving any that had another
+     *  parent; all or none. */
+    java.util.List<Customer> addChildren(UUID parentId, java.util.List<UUID> childIds);
+
+    /** Unlinks one child from its parent. */
+    void removeChild(UUID parentId, UUID childId);
+
+    /** The parent itself plus its children: what a "parent customer" report filter matches.
+     *  Never empty; an unknown id gives just that id, which matches nothing. */
+    java.util.List<UUID> groupIds(UUID parentId);
+
+    /** Every customer that has at least one child. */
+    java.util.List<Customer> parents();
 }

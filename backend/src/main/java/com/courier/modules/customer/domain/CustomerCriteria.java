@@ -15,14 +15,21 @@ public record CustomerCriteria(
         Set<CustomerStatus> statuses,
         String search,
         Set<CustomerPaymentMode> paymentModes,
-        Set<BillingFrequency> billingFrequencies
+        Set<BillingFrequency> billingFrequencies,
+        /** Only this customer and the customers whose parent it is. */
+        java.util.UUID parentCustomerId
 ) {
 
     public CustomerCriteria(Set<CustomerType> customerTypes, Set<CustomerStatus> statuses, String search) {
-        this(customerTypes, statuses, search, null, null);
+        this(customerTypes, statuses, search, null, null, null);
+    }
+
+    public CustomerCriteria(Set<CustomerType> customerTypes, Set<CustomerStatus> statuses, String search,
+                            Set<CustomerPaymentMode> paymentModes, Set<BillingFrequency> billingFrequencies) {
+        this(customerTypes, statuses, search, paymentModes, billingFrequencies, null);
     }
 
     public static CustomerCriteria none() {
-        return new CustomerCriteria(null, null, null, null, null);
+        return new CustomerCriteria(null, null, null, null, null, null);
     }
 }

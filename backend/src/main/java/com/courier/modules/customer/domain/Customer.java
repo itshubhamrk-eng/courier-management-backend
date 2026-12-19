@@ -10,6 +10,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -59,6 +62,12 @@ public class Customer extends CompanyOwnedEntity {
     @Column(name = "customer_type", nullable = false, length = 20)
     @Builder.Default
     private CustomerType customerType = CustomerType.INDIVIDUAL;
+
+    /** The parent business customer (a head office over its depots); null for none. One level
+     *  only, and only between business customers: see {@code CustomerServiceImpl}. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "parent_customer_id", columnDefinition = "BINARY(16)")
+    private UUID parentCustomerId;
 
     @Column(name = "company_name", length = 150)
     private String companyName;
