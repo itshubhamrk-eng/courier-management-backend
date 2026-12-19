@@ -1,5 +1,5 @@
 -- =============================================================================
--- V183 — Shipment invoices (GST E-Way Bill Phase 1)
+-- V184 — Shipment invoices (GST E-Way Bill Phase 1)
 --
 -- One row per consignor invoice a shipment carries. Until now a shipment held its
 -- invoice(s) only as display text in shipments.invoice_number (Quick Booking joins several

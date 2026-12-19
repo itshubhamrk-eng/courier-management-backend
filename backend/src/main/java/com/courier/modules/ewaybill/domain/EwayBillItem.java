@@ -23,7 +23,7 @@ import java.util.UUID;
 
 /**
  * One goods line of an {@link EwayBill}, snapshotted from the shipment's items when the
- * bill's Part-A data is set (V187). Never re-read from {@code shipment_items}: a later
+ * bill's Part-A data is set (V188). Never re-read from {@code shipment_items}: a later
  * shipment edit must not rewrite what an issued E-Way Bill declared.
  */
 @Entity

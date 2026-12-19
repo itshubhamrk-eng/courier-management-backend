@@ -6,6 +6,29 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-19 — Parent customer for business customers
+
+- V183 `customers.parent_customer_id`: a business customer can belong to one parent business
+  customer (a head office over its depots).
+  - One level only, business customers only.
+  - Set from the child's form, or from the parent's page ("Add child customers",
+    multi-select; moving a customer from another parent asks first).
+- API:
+  - `GET/POST /customers/{id}/children`, `DELETE /customers/{id}/children/{childId}`
+  - `GET /customers/parents`
+  - `parentCustomerId` on create and update; on update, null unlinks.
+- `parentCustomerId` filter (the parent plus its children, resolved from the link when the
+  report runs) on:
+  - `GET /shipments` and its summary and aggregates
+  - `/reports/short-shipments`
+  - bulk track
+  - `GET /customers`
+- UI: a "Parent Customer" picker on Booking, Delivery, Shipment Summary, Cancelled Orders,
+  Shipment Exception, Short Shipment, Bulk Tracking, Customer Report and the shipment list.
+- No rate changes.
+- E-Way Bill migrations were renumbered V184–V191 when both were merged.
+- Not run against MySQL yet.
+
 ## 2026-12-19 — E-Way Bill Phase 2: GSP call plumbing (branch `feat/eway-bill-phase2`, on Phase 1)
 
 The GSP is not chosen yet, so this is everything that does not depend on one. The generic
@@ -33,10 +56,10 @@ adapter's field names are still not any GSP's contract.
   raise it again. If the provider can't answer, the retry stops and says to check the portal.
 - Manual retry also works for a bill left pending for more than 5 minutes, e.g. after a
   restart.
-- V189 `eway_bill_events`: one row per Part-A, Part-B, cancel or lookup call, with outcome,
+- V190 `eway_bill_events`: one row per Part-A, Part-B, cancel or lookup call, with outcome,
   request id, account GSTIN, duration and masked JSON payloads (credential-like keys read
   `***`). Read it at `GET /api/v1/eway-bills/{id}/events`.
-- V190 `eway_bill`: `last_request_id`, `last_attempt_outcome`, `last_attempt_at`,
+- V191 `eway_bill`: `last_request_id`, `last_attempt_outcome`, `last_attempt_at`,
   `cancel_reason_code`, `part_b_count`.
 - Part-B on every dispatch leg: GENERATED -> PART_B_PENDING is now allowed.
   - A later dispatch with a different vehicle sends Part-B again, with its leg number.
@@ -52,7 +75,7 @@ adapter's field names are still not any GSP's contract.
   - Backend 1995 green: 12 new service cases, resolver (6), masker (3), adapter and factory (3).
   - Frontend 87 files / 544 green; `ng build` OK.
 - **Not verified:**
-  - V189–V190 (and V183–V188) have not been run against MySQL.
+  - V190–V191 (and V184–V189) have not been run against MySQL.
   - The Spring context has not been booted here (no database).
   - Nothing has been tried against a real GSP.
 
@@ -61,16 +84,16 @@ adapter's field names are still not any GSP's contract.
 First phase of the Ambox GST E-Way Bill integration (audit:
 https://claude.ai/artifact/Ly76siL5KbrtsmxeyArZBZ). Data and screens only; no live GSP calls.
 
-- Migrations V183–V188:
-  - V183 `shipment_invoices` (one row per consignor invoice; backfilled from plain single
+- Migrations V184–V189:
+  - V184 `shipment_invoices` (one row per consignor invoice; backfilled from plain single
     `shipments.invoice_number` values).
-  - V184 `shipment_items`: `invoice_id`, `hsn_code`, `quantity_unit`, `taxable_value`, CGST /
+  - V185 `shipment_items`: `invoice_id`, `hsn_code`, `quantity_unit`, `taxable_value`, CGST /
     SGST / IGST / cess rates.
-  - V185 `shipments`: sender/receiver GSTIN, trade name, place, GST state code.
-  - V186 `eway_bill`: supply / sub-supply / transaction type, party trade name / place / state
+  - V186 `shipments`: sender/receiver GSTIN, trade name, place, GST state code.
+  - V187 `eway_bill`: supply / sub-supply / transaction type, party trade name / place / state
     code, value break-up, transport document fields, `invoice_id`.
-  - V187 `eway_bill_items` (line snapshot taken at Part-A).
-  - V188 `company_ewaybill_config` (per-GSTIN GSP account; password and client secret
+  - V188 `eway_bill_items` (line snapshot taken at Part-A).
+  - V189 `company_ewaybill_config` (per-GSTIN GSP account; password and client secret
     AES-GCM encrypted).
 - `com.courier.shared.gst`: `Gstin` (shape + mod-36 check character; `URP` = unregistered),
   `@ValidGstin`, `HsnCode`, `QuantityUnit` (GST UQC), `SupplyType`, `SubSupplyType`,
@@ -117,7 +140,7 @@ https://claude.ai/artifact/Ly76siL5KbrtsmxeyArZBZ). Data and screens only; no li
     E-Way Bill fixtures now use checksum-valid GSTINs.
   - Frontend 87 files / 544 green, with `gst.util.spec`, `quick-booking-gst.util.spec` and grid
     GST cases. `ng build` OK.
-- **Not verified:** migrations V183–V188 have not been run against MySQL (no local credentials
+- **Not verified:** migrations V184–V189 have not been run against MySQL (no local credentials
   or Testcontainers here). Screens have not been checked in a browser.
 
 ## 2026-12-17 — AWB number removed from the whole web UI

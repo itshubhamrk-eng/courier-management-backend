@@ -1,5 +1,5 @@
 -- =============================================================================
--- V188 — Per-company E-Way Bill GSP configuration (Phase 1)
+-- V189 — Per-company E-Way Bill GSP configuration (Phase 1)
 --
 -- One row per company per GSTIN it generates E-Way Bills under (a company with branches in
 -- several states holds several GSTINs). Replaces, in Phase 2, the single deployment-wide

@@ -1,5 +1,5 @@
 -- =============================================================================
--- V186 — Fuller Part-A snapshot on eway_bill (Phase 1)
+-- V187 — Fuller Part-A snapshot on eway_bill (Phase 1)
 --
 -- Adds what Form GST EWB-01 Part-A states and V68's snapshot did not carry: supply /
 -- sub-supply / transaction type, both parties' trade name, place and state code (and the

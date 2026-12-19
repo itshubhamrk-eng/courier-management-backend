@@ -18,7 +18,7 @@ import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.SQLRestriction;
 
 /**
- * A company's E-Way Bill GSP account for one of its GSTINs (V188). Secrets are encrypted at
+ * A company's E-Way Bill GSP account for one of its GSTINs (V189). Secrets are encrypted at
  * rest exactly as {@code CompanyRazorpayConfig} encrypts its key secrets, and never leave the
  * server. Phase 1 only stores this; the per-tenant provider that uses it comes in Phase 2.
  */

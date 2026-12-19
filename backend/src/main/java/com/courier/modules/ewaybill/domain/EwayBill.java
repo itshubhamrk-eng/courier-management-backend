@@ -71,7 +71,7 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "shipment_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID shipmentId;
 
-    /** The shipment invoice ({@code shipment_invoices}, V183) this bill is for, when known. */
+    /** The shipment invoice ({@code shipment_invoices}, V184) this bill is for, when known. */
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "invoice_id", columnDefinition = "BINARY(16)")
     private UUID invoiceId;
@@ -247,7 +247,7 @@ public class EwayBill extends CompanyOwnedEntity {
     @Builder.Default
     private int retryCount = 0;
 
-    /** Request id of the latest provider call (V190). */
+    /** Request id of the latest provider call (V191). */
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "last_request_id", columnDefinition = "BINARY(16)")
     private UUID lastRequestId;

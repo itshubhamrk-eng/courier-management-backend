@@ -1,5 +1,5 @@
 -- =============================================================================
--- V187 — Goods lines on an E-Way Bill, as issued (Phase 1)
+-- V188 — Goods lines on an E-Way Bill, as issued (Phase 1)
 --
 -- A snapshot, not a join back to shipment_items: an E-Way Bill is a legal document as
 -- issued, and a later shipment edit must not rewrite what was declared (same reasoning V68

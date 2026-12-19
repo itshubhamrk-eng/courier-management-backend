@@ -21,7 +21,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One call made to an E-Way Bill provider (V189). Payloads are masked JSON of this
+ * One call made to an E-Way Bill provider (V190). Payloads are masked JSON of this
  * system's own request / result records, never raw HTTP and never a credential.
  */
 @Entity

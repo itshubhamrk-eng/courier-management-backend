@@ -1,5 +1,5 @@
 -- =============================================================================
--- V185 — Consignor / consignee GST identity on the shipment (Phase 1)
+-- V186 — Consignor / consignee GST identity on the shipment (Phase 1)
 --
 -- Until now a party's GSTIN was typed only into the booking's E-Way Bill block and lived
 -- only on eway_bill. The shipment now keeps both parties' GSTIN (or NULL = unregistered),

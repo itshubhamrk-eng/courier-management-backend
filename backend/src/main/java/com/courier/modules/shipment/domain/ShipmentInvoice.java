@@ -21,7 +21,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * One consignor invoice a shipment carries (V183). Queried by {@code shipmentId}, like
+ * One consignor invoice a shipment carries (V184). Queried by {@code shipmentId}, like
  * {@link ShipmentItem}. {@code Shipment.invoiceNumber} stays the display text built from
  * these rows; this is the structured source an E-Way Bill is raised against, one bill per
  * invoice.
