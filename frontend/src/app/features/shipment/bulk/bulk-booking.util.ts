@@ -1,5 +1,18 @@
 import { BulkGridRow, BulkRowCheck, BulkRowDto, BulkRowResult } from './bulk-booking.model';
 
+/** Booked, or perhaps booked: such a row never changes and is never sent again. */
+export function final(row: BulkGridRow): boolean {
+  return row.status === 'BOOKED' || row.status === 'UNKNOWN';
+}
+
+/** Rows whose book call got no answer: perhaps booked, so locked with this message. */
+export function markUnknown(grid: BulkGridRow[], rowNos: number[], message: string): BulkGridRow[] {
+  const wanted = new Set(rowNos);
+  return grid.map((row) => wanted.has(row.rowNo) && row.status !== 'BOOKED'
+    ? { ...row, status: 'UNKNOWN', failure: message, errors: [] }
+    : row);
+}
+
 /** Uploaded rows, waiting for their first check. */
 export function toGridRows(rows: BulkRowDto[]): BulkGridRow[] {
   return rows.map((r) => ({
@@ -13,7 +26,7 @@ export function applyChecks(grid: BulkGridRow[], checks: BulkRowCheck[]): BulkGr
   const byRow = new Map(checks.map((c) => [c.rowNo, c]));
   return grid.map((row) => {
     const check = byRow.get(row.rowNo);
-    if (!check || row.status === 'BOOKED') return row;
+    if (!check || final(row)) return row;
     return {
       ...row, errors: check.errors, freight: check.errors.length ? null : check.freight,
       status: check.errors.length ? 'ERROR' : 'READY', failure: null,
@@ -37,7 +50,7 @@ export function applyResults(grid: BulkGridRow[], results: BulkRowResult[]): Bul
   const byRow = new Map(results.map((r) => [r.rowNo, r]));
   return grid.map((row) => {
     const result = byRow.get(row.rowNo);
-    if (!result || row.status === 'BOOKED') return row;
+    if (!result || final(row)) return row;
     return result.shipmentNumber
       ? { ...row, status: 'BOOKED', shipmentId: result.shipmentId, shipmentNumber: result.shipmentNumber, failure: null, errors: [] }
       : { ...row, status: 'FAILED', failure: result.error ?? 'Booking failed.' };
@@ -47,7 +60,7 @@ export function applyResults(grid: BulkGridRow[], results: BulkRowResult[]): Bul
 /** One cell typed by the operator; the row must be checked again. Booked rows cannot change. */
 export function editCell(grid: BulkGridRow[], rowNo: number, key: string, value: string): BulkGridRow[] {
   const target = grid.find((r) => r.rowNo === rowNo);
-  if (!target || target.status === 'BOOKED') return grid;
+  if (!target || final(target)) return grid;
   return grid.map((row) => {
     if (row.rowNo !== rowNo) return row;
     const cells = { ...row.cells };
@@ -62,6 +75,7 @@ export interface BulkSummary {
   errors: number;
   booked: number;
   failed: number;
+  unknown: number;
   readyFreight: number;
 }
 
@@ -73,6 +87,7 @@ export function summary(grid: BulkGridRow[]): BulkSummary {
     errors: grid.filter((r) => r.status === 'ERROR').length,
     booked: grid.filter((r) => r.status === 'BOOKED').length,
     failed: grid.filter((r) => r.status === 'FAILED').length,
+    unknown: grid.filter((r) => r.status === 'UNKNOWN').length,
     readyFreight: Math.round(ready.reduce((s, r) => s + (r.freight ?? 0), 0) * 100) / 100,
   };
 }

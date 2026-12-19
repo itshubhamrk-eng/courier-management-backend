@@ -1,4 +1,4 @@
-import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, summary, toGridRows } from './bulk-booking.util';
+import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, markUnknown, summary, toGridRows } from './bulk-booking.util';
 import { BulkGridRow } from './bulk-booking.model';
 
 function grid(): BulkGridRow[] {
@@ -71,6 +71,16 @@ describe('bulk booking rows', () => {
       { rowNo: 4, errors: [{ column: null, message: 'x' }], freight: null, netAmount: null, ewayBillRequired: false },
     ]);
     g = applyResults(g, [{ rowNo: 3, shipmentId: 's', shipmentNumber: 'N', error: null }]);
-    expect(summary(g)).toEqual({ total: 3, ready: 1, errors: 1, booked: 1, failed: 0, readyFreight: 100 });
+    expect(summary(g)).toEqual({ total: 3, ready: 1, errors: 1, booked: 1, failed: 0, unknown: 0, readyFreight: 100 });
+  });
+
+  it('markUnknown locks rows whose booking got no answer: not bookable, not editable', () => {
+    let g = applyChecks(grid(), [{ rowNo: 2, errors: [], freight: 1, netAmount: 1, ewayBillRequired: false }]);
+    g = markUnknown(g, [2], 'No answer');
+    expect(g[0]).toMatchObject({ status: 'UNKNOWN', failure: 'No answer' });
+    expect(bookableRows(g)).toEqual([]);
+    expect(editCell(g, 2, 'pieces', '3')).toBe(g);
+    expect(applyChecks(g, [{ rowNo: 2, errors: [], freight: 1, netAmount: 1, ewayBillRequired: false }])[0].status).toBe('UNKNOWN');
+    expect(summary(g).unknown).toBe(1);
   });
 });

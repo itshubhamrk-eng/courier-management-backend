@@ -1,6 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { throwError } from 'rxjs';
 import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { ActingBranchService } from '@core/services/acting-branch.service';
@@ -14,6 +15,7 @@ import { BulkBookingService } from './bulk-booking.service';
 import { BulkRowResult } from './bulk-booking.model';
 
 describe('BulkBooking page', () => {
+  let branch = 'b1';
   let service: {
     template: ReturnType<typeof vi.fn>; parse: ReturnType<typeof vi.fn>;
     validate: ReturnType<typeof vi.fn>; book: ReturnType<typeof vi.fn>;
@@ -26,7 +28,7 @@ describe('BulkBooking page', () => {
         provideRouter([]),
         { provide: BulkBookingService, useValue: service },
         { provide: CustomerService, useValue: { businessCustomers: () => of([]) } },
-        { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => branch, canAct: () => true } },
         { provide: ShipmentPrintDataService, useValue: { buildMany: () => of([]) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
         { provide: DialogService, useValue: { confirm: () => of(true) } },
@@ -38,6 +40,7 @@ describe('BulkBooking page', () => {
   }
 
   beforeEach(() => {
+    branch = 'b1';
     service = {
       template: vi.fn(),
       parse: vi.fn(() => of({
@@ -109,5 +112,42 @@ describe('BulkBooking page', () => {
     const inputs = Array.from(row.querySelectorAll('input')) as HTMLInputElement[];
     expect(inputs.length).toBeGreaterThan(0);
     expect(inputs.every((i) => i.readOnly)).toBe(true);
+  });
+
+  it('a book call with no answer locks its rows instead of letting them be booked again', () => {
+    service.book.mockReturnValue(throwError(() => ({ status: 504 })));
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const row = fixture.componentInstance.rows().find((r) => r.rowNo === 2)!;
+    expect(row.status).toBe('UNKNOWN');
+    const el = fixture.nativeElement.querySelector('tr[data-row="2"]') as HTMLElement;
+    expect(el.textContent).toContain('Shipment Search');
+    expect((Array.from(el.querySelectorAll('input')) as HTMLInputElement[]).every((i) => i.readOnly)).toBe(true);
+    fixture.componentInstance.recheckFailed();
+    expect(fixture.componentInstance.rows().find((r) => r.rowNo === 2)!.status).toBe('UNKNOWN');
+    expect((fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('customer and branch are fixed at upload: picker disabled, later branch change ignored', () => {
+    service.book.mockReturnValue(of([]));
+    const fixture = create();
+    fixture.componentInstance.setMode('TBB');
+    fixture.componentInstance.customerCtrl.setValue('c1');
+    fixture.detectChanges();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.customerCtrl.disabled).toBe(true);
+    branch = 'b2';
+    (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+    expect(service.book.mock.calls[0][0]).toMatchObject({ mode: 'TBB', branchId: 'b1', customerId: 'c1' });
+
+    fixture.componentInstance.clear();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.customerCtrl.disabled).toBe(false);
   });
 });

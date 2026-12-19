@@ -79,7 +79,11 @@ export interface BulkRowResult {
   error: string | null;
 }
 
-export type BulkStatus = 'CHECKING' | 'READY' | 'ERROR' | 'BOOKING' | 'BOOKED' | 'FAILED';
+/**
+ * UNKNOWN: the book call got no answer (network drop, timeout, server error), so the row
+ * may or may not be booked. It is locked: booking it again could book it twice.
+ */
+export type BulkStatus = 'CHECKING' | 'READY' | 'ERROR' | 'BOOKING' | 'BOOKED' | 'FAILED' | 'UNKNOWN';
 
 /** A row of the on-screen table. */
 export interface BulkGridRow {

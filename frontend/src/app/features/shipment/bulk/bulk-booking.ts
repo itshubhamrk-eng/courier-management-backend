@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -16,9 +16,14 @@ import { ShipmentPrintDataService } from '../shipment-print-data.service';
 import { printShipmentCopies } from '../shipment-copy-print.util';
 import { BulkBookingService } from './bulk-booking.service';
 import { BULK_COLUMNS, BulkGridRow, BulkMode, BulkRowCheck, BulkRowResult } from './bulk-booking.model';
-import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, summary, toGridRows } from './bulk-booking.util';
+import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, markUnknown, summary, toGridRows } from './bulk-booking.util';
 
 type Filter = 'ALL' | 'ERROR' | 'READY' | 'BOOKED';
+type Batch = { branchId: string; customerId: string | null };
+/** A book call either answered with per-row results, or got no answer for these rows. */
+type BookOutcome = { results?: BulkRowResult[]; unknown?: number[] };
+
+const NO_ANSWER = 'No answer from the server: this row may already be booked. Check Shipment Search before booking it again.';
 
 /** Rows per server call — the server books at most 50 at a time. */
 const CHUNK = 50;
@@ -75,7 +80,7 @@ const RECHECK_MS = 400;
         <div class="bb-bar">
           <div class="bb-filters">
             <button type="button" class="chip" [class.on]="filter() === 'ALL'" (click)="filter.set('ALL')">All {{ stats().total }}</button>
-            <button type="button" class="chip" [class.on]="filter() === 'ERROR'" (click)="filter.set('ERROR')">Errors {{ stats().errors + stats().failed }}</button>
+            <button type="button" class="chip" [class.on]="filter() === 'ERROR'" (click)="filter.set('ERROR')">Errors {{ stats().errors + stats().failed + stats().unknown }}</button>
             <button type="button" class="chip" [class.on]="filter() === 'READY'" (click)="filter.set('READY')">Ready {{ stats().ready }}</button>
             <button type="button" class="chip" [class.on]="filter() === 'BOOKED'" (click)="filter.set('BOOKED')">Booked {{ stats().booked }}</button>
           </div>
@@ -116,6 +121,7 @@ const RECHECK_MS = 400;
                     @switch (r.status) {
                       @case ('BOOKED') { <span class="ok">{{ r.shipmentNumber }}</span> }
                       @case ('FAILED') { <span class="bad-text">Failed: {{ r.failure }}</span> }
+                      @case ('UNKNOWN') { <span class="bad-text">{{ r.failure }}</span> }
                       @case ('CHECKING') { <span class="muted">Checking…</span> }
                       @case ('BOOKING') { <span class="muted">Booking…</span> }
                       @case ('READY') { <span class="ok">Ready</span> }
@@ -187,6 +193,8 @@ export class BulkBooking {
   readonly fileErrors = signal<string[]>([]);
   readonly filter = signal<Filter>('ALL');
   readonly booking = signal(false);
+  /** Branch and customer the rows were checked for, fixed at upload: every check and booking uses these. */
+  private readonly batch = signal<Batch | null>(null);
 
   readonly columns = computed(() => BULK_COLUMNS[this.mode()]);
   readonly stats = computed(() => summary(this.rows()));
@@ -202,7 +210,7 @@ export class BulkBooking {
   readonly visibleRows = computed(() => {
     const f = this.filter();
     return this.rows().filter((r) => f === 'ALL'
-      || (f === 'ERROR' && (r.status === 'ERROR' || r.status === 'FAILED'))
+      || (f === 'ERROR' && (r.status === 'ERROR' || r.status === 'FAILED' || r.status === 'UNKNOWN'))
       || (f === 'READY' && r.status === 'READY')
       || (f === 'BOOKED' && r.status === 'BOOKED'));
   });
@@ -212,6 +220,10 @@ export class BulkBooking {
       next: (list) => this.customerOptions.set(list.map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))),
     });
     this.destroyRef.onDestroy(() => this.timers.forEach((t) => clearTimeout(t)));
+    effect(() => {
+      if (this.locked()) this.customerCtrl.disable({ emitEvent: false });
+      else this.customerCtrl.enable({ emitEvent: false });
+    });
   }
 
   setMode(mode: BulkMode): void {
@@ -229,7 +241,7 @@ export class BulkBooking {
   }
 
   isLocked(row: BulkGridRow): boolean {
-    return row.status === 'BOOKED' || row.status === 'BOOKING';
+    return row.status === 'BOOKED' || row.status === 'BOOKING' || row.status === 'UNKNOWN';
   }
 
   downloadTemplate(): void {
@@ -256,7 +268,9 @@ export class BulkBooking {
 
   upload(file: File): void {
     if (!this.canUpload()) return;
-    if (!this.branchId()) return;
+    const branchId = this.branchId();
+    if (!branchId) return;
+    const customerId = this.mode() === 'TBB' ? this.customerId() : null;
     this.fileErrors.set([]);
     this.service.parse(file, this.mode()).subscribe({
       next: (res) => {
@@ -264,6 +278,7 @@ export class BulkBooking {
         if (res.fileErrors.length) return;
         if (!res.rows.length) { this.fileErrors.set(['The file has no rows to book.']); return; }
         this.filter.set('ALL');
+        this.batch.set({ branchId, customerId });
         this.rows.set(toGridRows(res.rows));
         this.check(res.rows.map((r) => r.rowNo));
       },
@@ -293,7 +308,7 @@ export class BulkBooking {
 
   clear(): void {
     const unbooked = this.rows().some((r) => r.status !== 'BOOKED');
-    const done = () => { this.rows.set([]); this.fileErrors.set([]); this.filter.set('ALL'); };
+    const done = () => { this.rows.set([]); this.batch.set(null); this.fileErrors.set([]); this.filter.set('ALL'); };
     if (!unbooked) { done(); return; }
     this.dialog.confirm({
       title: 'Clear the table',
@@ -304,22 +319,26 @@ export class BulkBooking {
 
   book(): void {
     if (!this.canBook()) return;
-    const branchId = this.branchId();
-    if (!branchId) return;
+    const batch = this.batch();
+    if (!batch) return;
     const ready = bookableRows(this.rows());
     const readyNos = new Set(ready.map((r) => r.rowNo));
     this.booking.set(true);
     this.rows.update((rows) => rows.map((r) => readyNos.has(r.rowNo) ? { ...r, status: 'BOOKING' } : r));
     let booked = 0;
     from(chunk(ready, CHUNK)).pipe(
-      concatMap((part) => this.service.book(this.request(branchId, part)).pipe(
-        catchError((e) => of(part.map((r): BulkRowResult => ({
-          rowNo: r.rowNo, shipmentId: null, shipmentNumber: null,
-          error: e?.error?.message ?? 'Booking failed.',
-        })))))),
+      concatMap((part) => this.service.book(this.request(batch, part)).pipe(
+        map((results): BookOutcome => ({ results })),
+        // No answer: the server may have booked some of these rows. They stay locked.
+        catchError(() => of<BookOutcome>({ unknown: part.map((r) => r.rowNo) })))),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: (results) => {
+      next: (outcome) => {
+        if (outcome.unknown) {
+          this.rows.update((rows) => markUnknown(rows, outcome.unknown!, NO_ANSWER));
+          return;
+        }
+        const results: BulkRowResult[] = outcome.results ?? [];
         booked += results.filter((r) => r.shipmentNumber).length;
         this.rows.update((rows) => applyResults(rows, results));
       },
@@ -350,18 +369,18 @@ export class BulkBooking {
 
   /** Checks these rows, 50 per call, and puts the results on the table. */
   private check(rowNos: number[]): void {
-    const branchId = this.branchId();
-    if (!branchId || !rowNos.length) return;
+    const batch = this.batch();
+    if (!batch || !rowNos.length) return;
     const wanted = new Set(rowNos);
     const rows = this.rows().filter((r) => wanted.has(r.rowNo));
     from(chunk(rows, CHUNK)).pipe(
-      concatMap((part) => this.validate(branchId, part)),
+      concatMap((part) => this.validate(batch, part)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((checks) => this.rows.update((grid) => this.applyIfUnchanged(grid, checks, rows)));
   }
 
-  private validate(branchId: string, part: BulkGridRow[]): Observable<BulkRowCheck[]> {
-    return this.service.validate(this.request(branchId, part)).pipe(
+  private validate(batch: Batch, part: BulkGridRow[]): Observable<BulkRowCheck[]> {
+    return this.service.validate(this.request(batch, part)).pipe(
       catchError((e) => of(part.map((r): BulkRowCheck => ({
         rowNo: r.rowNo, freight: null, netAmount: null, ewayBillRequired: false,
         errors: [{ column: null, message: e?.error?.message ?? 'This row could not be checked.' }],
@@ -379,11 +398,11 @@ export class BulkBooking {
     }));
   }
 
-  private request(branchId: string, part: BulkGridRow[]) {
+  private request(batch: Batch, part: BulkGridRow[]) {
     return {
       mode: this.mode(),
-      branchId,
-      customerId: this.mode() === 'TBB' ? this.customerId() : null,
+      branchId: batch.branchId,
+      customerId: batch.customerId,
       rows: part.map((r) => ({ rowNo: r.rowNo, cells: r.cells })),
     };
   }
