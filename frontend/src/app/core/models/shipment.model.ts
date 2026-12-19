@@ -545,6 +545,8 @@ export interface ShipmentSearchRequest {
   /** Manifest Creation's own eligibility filter — true for only shipments with no delivery
    *  branch resolved yet. */
   unassignedDeliveryBranch?: boolean;
+  /** Only shipments booked for this parent business customer or one of its child customers. */
+  parentCustomerId?: string;
 }
 
 /** Unpaged aggregates for GET /shipments/summary — the Booking/Delivery Report summary row.

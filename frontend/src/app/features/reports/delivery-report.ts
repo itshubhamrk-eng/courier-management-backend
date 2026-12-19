@@ -162,7 +162,8 @@ export class DeliveryReport implements OnInit {
     return {
       status: excludingCancelled(f.status),
       bookingBranchId: f.bookingBranchId, deliveryBranchId: this.myBranchId ?? f.deliveryBranchId,
-      deliveredDateFrom: f.deliveredDateFrom, deliveredDateTo: f.deliveredDateTo
+      deliveredDateFrom: f.deliveredDateFrom, deliveredDateTo: f.deliveredDateTo,
+      parentCustomerId: f.parentCustomerId
     };
   }
 

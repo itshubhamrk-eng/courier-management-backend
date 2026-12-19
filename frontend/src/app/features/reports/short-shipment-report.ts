@@ -1,3 +1,5 @@
+import { FormControl } from '@angular/forms';
+import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -26,7 +28,7 @@ import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from '
   selector: 'app-short-shipment-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, UiTable, UiPagination, UiButton],
+  imports: [DatePipe, UiTable, UiPagination, UiButton, ParentCustomerPicker],
   template: `
     <div class="page">
       <header class="page__head">
@@ -43,6 +45,7 @@ import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from '
               </select>
             </label>
           }
+          <app-parent-customer-picker class="pcp" [control]="parentCtl" />
           <label class="dfld">Status
             <select (change)="onStatus($event)">
               <option value="ALL">All</option>
@@ -79,6 +82,7 @@ import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from '
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .pcp { min-width:240px; }
     .dfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); }
     .dfld input, .dfld select { height:38px; padding:0 10px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
@@ -122,10 +126,13 @@ export class ShortShipmentReport implements OnInit {
   ];
 
   private query: PageQuery = { page: 0, size: 20 };
+  /** Parent customer filter: that customer and its child customers. */
+  protected readonly parentCtl = new FormControl<string | null>(null);
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Short Shipment Report' }]);
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
+    this.parentCtl.valueChanges.subscribe(() => this.refilter());
     this.load();
   }
 
@@ -133,7 +140,8 @@ export class ShortShipmentReport implements OnInit {
     return {
       ...this.query, ...(size ? { size, page: 0 } : {}),
       from: this.from() || undefined, to: this.to() || undefined,
-      status: this.status(), branchId: this.branchId() || undefined
+      status: this.status(), branchId: this.branchId() || undefined,
+      parentCustomerId: ParentCustomerPicker.filterValue(this.parentCtl.value)
     };
   }
 

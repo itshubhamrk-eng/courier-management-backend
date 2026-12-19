@@ -142,7 +142,7 @@ export class ShipmentSummaryReport implements OnInit {
       status: f.status as unknown as string | undefined,
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
       bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo,
-      paymentModeId: f.paymentModeId, ...this.quick
+      paymentModeId: f.paymentModeId, parentCustomerId: f.parentCustomerId, ...this.quick
     };
   }
 

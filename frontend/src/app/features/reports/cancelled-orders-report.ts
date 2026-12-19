@@ -1,3 +1,5 @@
+import { FormControl } from '@angular/forms';
+import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -27,7 +29,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
   selector: 'app-cancelled-orders-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, UiTable, UiPagination, UiButton, ShipmentStatusBadge],
+  imports: [DecimalPipe, UiTable, UiPagination, UiButton, ShipmentStatusBadge, ParentCustomerPicker],
   template: `
     <div class="page">
       <header class="page__head">
@@ -36,6 +38,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
         <div class="page__actions">
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
+          <app-parent-customer-picker class="pcp" [control]="parentCtl" />
           <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
         </div>
       </header>
@@ -72,6 +75,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
     .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .pcp { min-width:240px; }
     .dfld { display:flex; align-items:center; gap:6px; font:500 16px var(--font-sans); color:var(--content-fg); }
     .dfld input { height:38px; padding:0 10px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 16px var(--font-sans); color:var(--content-fg); }
@@ -119,7 +123,11 @@ export class CancelledOrdersReport implements OnInit {
 
   private query: PageQuery = { page: 0, size: 20, sort: 'bookingDate,desc' };
 
+  /** Parent customer filter: that customer and its child customers. */
+  protected readonly parentCtl = new FormControl<string | null>(null);
+
   ngOnInit(): void {
+    this.parentCtl.valueChanges.subscribe(() => { this.query = { ...this.query, page: 0 }; this.load(); this.loadSummary(); });
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Cancelled Orders Report' }]);
     this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     this.load();
@@ -130,7 +138,8 @@ export class CancelledOrdersReport implements OnInit {
     return {
       status: [...CANCELLED_STATUSES],
       bookingBranchId: this.myBranchId ?? undefined,
-      bookingDateFrom: this.from() || undefined, bookingDateTo: this.to() || undefined
+      bookingDateFrom: this.from() || undefined, bookingDateTo: this.to() || undefined,
+      parentCustomerId: ParentCustomerPicker.filterValue(this.parentCtl.value)
     };
   }
 
@@ -139,7 +148,7 @@ export class CancelledOrdersReport implements OnInit {
     return {
       ...this.query, ...(size ? { size, page: 0 } : {}),
       status: f.status as unknown as string, bookingBranchId: f.bookingBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo, parentCustomerId: f.parentCustomerId
     };
   }
 

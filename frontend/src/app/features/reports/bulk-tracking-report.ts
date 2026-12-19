@@ -1,3 +1,5 @@
+import { FormControl } from '@angular/forms';
+import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -26,7 +28,7 @@ const MAX_NUMBERS = 200;
   selector: 'app-bulk-tracking-report',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, FormsModule, UiTable, UiButton, ShipmentStatusBadge],
+  imports: [DecimalPipe, DatePipe, FormsModule, UiTable, UiButton, ShipmentStatusBadge, ParentCustomerPicker],
   template: `
     <div class="page">
       <header class="page__head">
@@ -40,6 +42,7 @@ const MAX_NUMBERS = 200;
         <div class="input-actions">
           <span class="text-caption">{{ parsedCount() }} number(s) entered @if (parsedCount() > MAX_NUMBERS) { <span class="over">— max {{ MAX_NUMBERS }}</span> }</span>
           <div class="input-actions__buttons">
+            <app-parent-customer-picker class="pcp" [control]="parentCtl" />
             <app-button variant="stroked" (pressed)="clear()">Clear</app-button>
             <app-button [loading]="loading()" [disabled]="!parsedCount() || parsedCount() > MAX_NUMBERS" (pressed)="track()">Track</app-button>
           </div>
@@ -86,10 +89,11 @@ const MAX_NUMBERS = 200;
   styles: [`
     .page__head { margin-bottom:12px; }
     .input-card { padding:14px 16px; display:flex; flex-direction:column; gap:10px; margin-bottom:16px; }
+    .pcp { min-width:240px; }
     .input-card textarea { width:100%; resize:vertical; padding:10px 12px; border:1px solid var(--surface-border);
       border-radius:var(--r-field); font:400 17px var(--font-sans); color:var(--content-fg); background:var(--surface); }
     .input-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-    .input-actions__buttons { display:flex; gap:8px; }
+    .input-actions__buttons { display:flex; gap:8px; align-items:flex-end; }
     .over { color:var(--danger-600, #d33); font-weight:600; }
     .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
     .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:120px;
@@ -154,11 +158,14 @@ export class BulkTrackingReport implements OnInit {
 
   clear(): void { this.rawInput = ''; this.results.set(null); }
 
+  /** Parent customer filter: numbers of other customers' shipments come back as not found. */
+  protected readonly parentCtl = new FormControl<string | null>(null);
+
   track(): void {
     const numbers = this.parsedNumbers();
     if (!numbers.length || numbers.length > MAX_NUMBERS) return;
     this.loading.set(true);
-    this.service.bulkTrack(numbers).subscribe({
+    this.service.bulkTrack(numbers, ParentCustomerPicker.filterValue(this.parentCtl.value)).subscribe({
       next: (res) => { this.results.set(res.results); this.loading.set(false); },
       error: () => { this.loading.set(false); this.notify.error('Bulk tracking failed.'); }
     });

@@ -166,7 +166,8 @@ export class BookingReport implements OnInit {
     return {
       status: excludingCancelled(f.status),
       bookingBranchId: this.myBranchId ?? f.bookingBranchId, deliveryBranchId: f.deliveryBranchId,
-      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo
+      bookingDateFrom: f.bookingDateFrom, bookingDateTo: f.bookingDateTo,
+      parentCustomerId: f.parentCustomerId
     };
   }
 

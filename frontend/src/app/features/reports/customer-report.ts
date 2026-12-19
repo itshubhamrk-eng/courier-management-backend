@@ -125,7 +125,8 @@ export class CustomerReport implements OnInit {
     return {
       ...this.query, ...(size ? { size, page: 0 } : {}),
       customerType: f.customerType as unknown as string | undefined,
-      status: f.status as unknown as string | undefined
+      status: f.status as unknown as string | undefined,
+      parentCustomerId: f.parentCustomerId
     };
   }
 
@@ -139,7 +140,7 @@ export class CustomerReport implements OnInit {
 
   private loadStats(): void {
     this.statsLoading.set(true);
-    const one = { page: 0, size: 1 };
+    const one = { page: 0, size: 1, parentCustomerId: this.filters().parentCustomerId };
     forkJoin({
       total: this.service.list({ ...one }),
       active: this.service.list({ ...one, status: 'ACTIVE' }),

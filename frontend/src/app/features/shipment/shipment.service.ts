@@ -76,8 +76,8 @@ export class ShipmentService {
     return this.api.get<ShipmentResponse>(`${API.shipments}/track/${trackingNumber}`);
   }
   /** Bulk Shipment Tracking report — one row per number pasted in, matched or not. */
-  bulkTrack(numbers: string[]) {
-    return this.api.post<BulkTrackResponse>(`${API.shipments}/track/bulk`, { numbers });
+  bulkTrack(numbers: string[], parentCustomerId?: string) {
+    return this.api.post<BulkTrackResponse>(`${API.shipments}/track/bulk`, { numbers, parentCustomerId });
   }
   items(id: string) { return this.api.get<ShipmentItem[]>(`${API.shipments}/${id}/items`); }
   charges(id: string) { return this.api.get<ShipmentCharge>(`${API.shipments}/${id}/charges`); }

@@ -3,6 +3,7 @@ import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angul
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentSearchRequest, ShipmentStatus } from '@core/models/shipment.model';
 
@@ -20,7 +21,7 @@ const STATUSES: SelectOption[] = ([
   selector: 'app-shipment-filter',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, UiSelect, UiAutocomplete, UiButton],
+  imports: [ReactiveFormsModule, UiSelect, UiAutocomplete, UiButton, ParentCustomerPicker],
   template: `
     <form [formGroup]="form" (ngSubmit)="apply()" class="cf">
       <app-select [control]="c('status')" label="Status" [options]="statusOptions()" [multiple]="true" placeholder="Any status" />
@@ -31,6 +32,7 @@ const STATUSES: SelectOption[] = ([
         <app-autocomplete [control]="c('deliveryBranchId')" label="Delivery Branch" [options]="branchOptions()" placeholder="Any branch" />
       }
       <app-select [control]="c('paymentModeId')" label="Payment Mode" [options]="paymentModeOptions()" placeholder="Any payment mode" />
+      <app-parent-customer-picker [control]="c('parentCustomerId')" />
 
       <label class="fld"><span class="fld__l">{{ mode() === 'delivery' ? 'Delivered From' : 'Booked From' }}</span>
         <input class="fld__i" type="date" [formControl]="c('dateFrom')" /></label>
@@ -76,6 +78,7 @@ export class ShipmentFilter {
     bookingBranchId: [null as string | null],
     deliveryBranchId: [null as string | null],
     paymentModeId: [null as string | null],
+    parentCustomerId: [null as string | null],
     dateFrom: [''],
     dateTo: ['']
   });
@@ -97,12 +100,13 @@ export class ShipmentFilter {
       bookingBranchId: v.bookingBranchId || undefined,
       deliveryBranchId: v.deliveryBranchId || undefined,
       paymentModeId: v.paymentModeId || undefined,
+      parentCustomerId: ParentCustomerPicker.filterValue(v.parentCustomerId),
       ...dateKeys
     });
   }
 
   protected clear(): void {
-    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, dateFrom: '', dateTo: '' });
+    this.form.reset({ status: [], bookingBranchId: null, deliveryBranchId: null, paymentModeId: null, parentCustomerId: null, dateFrom: '', dateTo: '' });
     this.changed.emit({});
   }
 }
