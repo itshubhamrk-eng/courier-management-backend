@@ -121,4 +121,15 @@ describe('CustomerService', () => {
     expect(request.request.method).toBe('GET');
     request.flush({ success: true, data: [] });
   });
+  it('offers inactive business customers as parents too, so an existing link still shows', () => {
+    let labels: string[] = [];
+    service.parentCandidates().subscribe((o) => (labels = o.map((x) => x.label)));
+    const request = http.expectOne((r) => r.url === `${base}/customers`);
+    expect(request.request.params.getAll('status')).toBeNull();
+    request.flush({ success: true, data: { content: [
+      { id: 'p-1', displayName: 'Head', customerCode: 'H', status: 'INACTIVE' },
+      { id: 'k-1', displayName: 'Depot', customerCode: 'D', status: 'ACTIVE', parentCustomerId: 'p-1' }
+    ], page: 0, size: 100, totalElements: 2, totalPages: 1 } });
+    expect(labels).toEqual(['Head (H)']);
+  });
 });

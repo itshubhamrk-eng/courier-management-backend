@@ -78,16 +78,18 @@ export class CustomerService {
   }
 
   // ---- parent / child customers ----------------------------------------------------
-  /** Every active business customer, for the parent and child pickers. */
-  businessCustomers(): Observable<Customer[]> {
+  /** Every business customer (active only unless `includeInactive`), for the parent and child pickers. */
+  businessCustomers(includeInactive = false): Observable<Customer[]> {
     return this.api.page<Customer>(API.customers, {
       page: 0, size: ALL_ROWS, sort: 'customerCode,asc',
-      customerType: ['BUSINESS'] as unknown as string, status: ['ACTIVE'] as unknown as string
+      customerType: ['BUSINESS'] as unknown as string,
+      ...(includeInactive ? {} : { status: ['ACTIVE'] as unknown as string })
     }).pipe(map((p) => p.content));
   }
-  /** Business customers that can be a parent: those that are not themselves a child. */
+  /** Business customers that can be a parent: those that are not themselves a child. Inactive ones
+   *  are included, since deactivating a parent keeps its links and the edit form must still show it. */
   parentCandidates(): Observable<SelectOption[]> {
-    return this.businessCustomers().pipe(map((rows) => rows
+    return this.businessCustomers(true).pipe(map((rows) => rows
       .filter((c) => !c.parentCustomerId)
       .map((c) => ({ value: c.id, label: `${c.displayName} (${c.customerCode})` }))));
   }
