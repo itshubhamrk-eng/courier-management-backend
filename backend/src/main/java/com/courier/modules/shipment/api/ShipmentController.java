@@ -197,6 +197,17 @@ public class ShipmentController {
                 shipmentService.getEwayBill(id).orElse(null)));
     }
 
+    @GetMapping("/{id}/invoices")
+    @Operation(summary = "List a shipment's consignor invoices",
+            description = "One row per invoice, in the order booked. Items link to these by `invoiceId`.")
+    public ApiResponse<java.util.List<com.courier.modules.shipment.api.dto.ShipmentInvoiceResponse>> invoices(
+            @PathVariable UUID id) {
+        return ApiResponse.success(shipmentService.getInvoices(id).stream()
+                .map(i -> new com.courier.modules.shipment.api.dto.ShipmentInvoiceResponse(i.getId(),
+                        i.getInvoiceNumber(), i.getInvoiceDate(), i.getInvoiceValue(), i.getDocumentType()))
+                .toList());
+    }
+
     @GetMapping("/track/{trackingNumber}")
     @Operation(summary = "Fetch a shipment by AWB, label package id or shipment number",
             description = "See the class-level note on why this is not a second "

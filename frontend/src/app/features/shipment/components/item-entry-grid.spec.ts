@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ItemEntryGrid, ItemRow } from './item-entry-grid';
+import { hsnLooksValid, ItemEntryGrid, ItemRow } from './item-entry-grid';
 
 interface Internals {
   patch(index: number, changes: Partial<ItemRow>): void;
@@ -117,5 +117,36 @@ describe('ItemEntryGrid — weight preview', () => {
       lengthCm: null, widthCm: null, heightCm: null,
       declaredValue: null, fragile: false, dangerousGoods: false
     }]);
+  });
+
+  it('emits HSN, unit and tax rates once typed, and only those', () => {
+    internals.patch(0, { hsnCode: ' 8471 ', quantityUnit: 'NOS', igstRate: 18 });
+    fixture.detectChanges();
+    expect(items).toEqual([{
+      itemName: 'Package', quantity: 1, weight: 15,
+      lengthCm: null, widthCm: null, heightCm: null,
+      declaredValue: null, fragile: false, dangerousGoods: false,
+      hsnCode: '8471', quantityUnit: 'NOS', igstRate: 18
+    }]);
+  });
+
+  it('keeps GST data from the initial (edit) items', () => {
+    fixture.componentRef.setInput('initial', [{ itemName: 'Laptop', quantity: 2, weight: 4, hsnCode: '847130',
+      quantityUnit: 'NOS', taxableValue: 50000, cgstRate: 9, sgstRate: 9, invoiceNumber: 'INV-2' }]);
+    fixture.detectChanges();
+    expect(items).toEqual([expect.objectContaining({ hsnCode: '847130', taxableValue: 50000, cgstRate: 9,
+      sgstRate: 9, quantityUnit: 'NOS', invoiceNumber: 'INV-2' })]);
+  });
+});
+
+describe('hsnLooksValid', () => {
+  it('takes blank or 4, 6 or 8 digits', () => {
+    expect(hsnLooksValid('')).toBe(true);
+    expect(hsnLooksValid(null)).toBe(true);
+    expect(hsnLooksValid('8471')).toBe(true);
+    expect(hsnLooksValid('847130')).toBe(true);
+    expect(hsnLooksValid('84713010')).toBe(true);
+    expect(hsnLooksValid('84713')).toBe(false);
+    expect(hsnLooksValid('84a1')).toBe(false);
   });
 });

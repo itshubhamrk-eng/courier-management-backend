@@ -8,7 +8,7 @@ import {
   ShipmentItem, CreateShipmentRequest, UpdateShipmentRequest, AddShipmentDocumentRequest,
   PricingRequest, PricingResponse, TimelineStep, ShipmentDrs, ShipmentSearchRequest, ShipmentSummaryStats,
   BranchCommissionSummary, CommissionLedgerRow, BranchPerformanceSummary, VendorAuditRow, BulkTrackResponse, PaymentModeChange,
-  SendOutcome, BranchSendStatus, ShipmentActivityEntry } from '@core/models/shipment.model';
+  SendOutcome, BranchSendStatus, ShipmentActivityEntry, ShipmentInvoice } from '@core/models/shipment.model';
 
 /**
  * Shipment Booking — talks to /api/v1/shipments via ApiService, mirroring
@@ -80,6 +80,7 @@ export class ShipmentService {
     return this.api.post<BulkTrackResponse>(`${API.shipments}/track/bulk`, { numbers, parentCustomerId });
   }
   items(id: string) { return this.api.get<ShipmentItem[]>(`${API.shipments}/${id}/items`); }
+  invoices(id: string) { return this.api.get<ShipmentInvoice[]>(`${API.shipments}/${id}/invoices`); }
   charges(id: string) { return this.api.get<ShipmentCharge>(`${API.shipments}/${id}/charges`); }
   /** The DRS row for this shipment — null until it is Out For Delivery. */
   deliveryRun(id: string) { return this.api.get<ShipmentDrs | null>(`${API.shipments}/${id}/delivery-run`); }

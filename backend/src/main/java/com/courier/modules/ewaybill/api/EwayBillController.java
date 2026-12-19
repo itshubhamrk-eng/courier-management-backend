@@ -117,10 +117,26 @@ public class EwayBillController {
 
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Cancel an E-Way Bill", description = "Terminal — a cancelled row "
-            + "may not be edited, validated or documented again.")
+            + "may not be edited, validated or documented again. A bill that has an E-Way Bill number is "
+            + "cancelled with the provider first and needs `reasonCode` (DUPLICATE, ORDER_CANCELLED, "
+            + "DATA_ENTRY_MISTAKE, OTHERS; OTHERS needs remarks).")
     public ApiResponse<EwayBillResponse> cancel(@PathVariable UUID id,
+                                                @RequestParam(required = false) String reasonCode,
                                                 @RequestParam(required = false) String remarks) {
-        return ApiResponse.success(mapper.toResponse(service.cancel(id, remarks)), "E-Way Bill cancelled");
+        return ApiResponse.success(mapper.toResponse(service.cancel(id, reasonCode, remarks)), "E-Way Bill cancelled");
+    }
+
+    @GetMapping("/{id}/events")
+    @Operation(summary = "List the provider calls made for an E-Way Bill",
+            description = "Newest first. Payloads are masked: credential-like values read ***.")
+    public ApiResponse<java.util.List<com.courier.modules.ewaybill.api.dto.EwayBillEventResponse>> events(
+            @PathVariable UUID id) {
+        return ApiResponse.success(service.events(id).stream()
+                .map(e -> new com.courier.modules.ewaybill.api.dto.EwayBillEventResponse(e.getId(),
+                        e.getOperation().name(), e.getRequestId(), e.getProviderName(), e.getGstin(),
+                        e.getOutcome().name(), e.getMessage(), e.getRequestPayload(), e.getResponsePayload(),
+                        e.getDurationMs(), e.getAttemptedAt()))
+                .toList());
     }
 
     private EwayBillStatus parseStatus(String raw) {

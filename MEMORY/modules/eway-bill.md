@@ -93,6 +93,47 @@ booking — amending vehicle/validity, re-validating, attaching the document, ca
 re-issuing. `EwayBillController`'s own class doc is explicit that the booking-time gate is
 enforced in `ShipmentController`, not here.
 
+## GST data (Phase 1, 2026-12-19)
+
+- Invoices live in `shipment_invoices` (V183). Items carry HSN, UQC unit, taxable value and
+  rates (V184), and may point at one invoice. The shipment carries party GSTIN, trade name,
+  place and state code (V185).
+- Part-A copies the lines into `eway_bill_items` (V187) and the totals onto `eway_bill` (V186),
+  so a later edit of the shipment does not change a bill already made.
+- GSTIN rule (`com.courier.shared.gst.Gstin`): shape plus mod-36 check character. `URP` or blank
+  means unregistered and is stored as null. The placeholder `27AAAAA0000A1Z5` fails the check.
+- HSN is needed on every item only when an E-Way Bill is required and no E-Way Bill number was
+  typed.
+- Per-GSTIN GSP accounts: `company_ewaybill_config` (V188), `/api/v1/company-ewaybill-config`.
+  Nothing reads them yet.
+- Open for Phase 2+:
+  - a per-tenant provider using that config, and real GSP field mapping (GSTN API docs not yet
+    obtained; every field name stays to be verified);
+  - one E-Way Bill per invoice;
+  - decimal quantity;
+  - dispatch-from / ship-to addresses.
+
+## GSP calls (Phase 2, 2026-12-19)
+
+- **Who calls.** Booking and dispatch never call the provider. They prepare the bill, and
+  `EwayBillCallScheduler` hands the call to `EwayBillGspWorker` after commit, on the
+  `ewayBillExecutor`. Retry and cancel are a person waiting for the answer, so they call the
+  worker directly.
+- **Which provider.** `EwayBillProviderResolver`: account by consignor GSTIN, then consignee
+  GSTIN, then the only enabled account, else the deployment's provider. A new GSP is a new
+  `EwayBillProviderFactory` bean.
+- **Worker steps.** Claim (own transaction: request id, `IN_FLIGHT`), call (no transaction),
+  `eway_bill_events` row (own transaction), outcome onto the bill. `UNKNOWN` = timed out after
+  sending; the next Part-A looks the document up first (`EwayBillProvider.findByDocument`; the
+  default "unsupported" means raise it again).
+- **Part-B per leg.** `part_b_count` counts the legs sent. A new vehicle on a GENERATED bill
+  sends Part-B again.
+- **Still open:**
+  - The real GSP adapter and its field and code mapping, including the cancel reason codes
+    and the Part-B "from place / state / reason" fields, which are not sent yet.
+  - A sweeper job for bills left pending (Phase 3; manual retry covers it now).
+  - Expiry and status sync jobs.
+
 ## EwayBillProvider — the "future ready" seam
 
 `EwayBillProvider.validate(ValidationRequest) -> ValidationOutcome` is the seam between

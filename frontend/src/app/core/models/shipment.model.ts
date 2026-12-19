@@ -46,6 +46,17 @@ export interface ShipmentItem {
   declaredValue?: number | null;
   fragile: boolean;
   dangerousGoods: boolean;
+  /** The consignor invoice this line belongs to — see `GET /shipments/{id}/invoices`. */
+  invoiceId?: string | null;
+  /** GST data for the E-Way Bill (V184). HSN is 4, 6 or 8 digits. */
+  hsnCode?: string | null;
+  /** GST unit quantity code, e.g. NOS, KGS, BOX — see `QUANTITY_UNITS`. */
+  quantityUnit?: string | null;
+  taxableValue?: number | null;
+  cgstRate?: number | null;
+  sgstRate?: number | null;
+  igstRate?: number | null;
+  cessRate?: number | null;
 }
 
 /** List-row projection — mirrors backend `ShipmentSummaryResponse` (GET /shipments). */
@@ -181,6 +192,16 @@ export interface ShipmentResponse {
   /** Frozen at booking time from `invoiceValue` vs. the threshold in effect then — never
    *  recomputed against a later threshold change. */
   ewayBillRequired: boolean;
+  /** Party GST identity (V185). GSTIN null = unregistered or not given; state code is the
+   *  2-digit GST code, from the GSTIN or the pincode's state. */
+  senderGstin?: string | null;
+  senderTradeName?: string | null;
+  senderPlace?: string | null;
+  senderStateCode?: string | null;
+  receiverGstin?: string | null;
+  receiverTradeName?: string | null;
+  receiverPlace?: string | null;
+  receiverStateCode?: string | null;
   /** The shipment's current E-Way Bill, if it has ever had one. */
   ewayBill?: ShipmentEwayBillInfo | null;
   createdBy?: string | null;
@@ -231,10 +252,16 @@ export interface EwayBillBookingRequest {
   validUntil?: string | null;
   documentUrl?: string | null;
   remarks?: string | null;
-  /** Sender's GSTIN, optional — Shipment itself carries no GST fields. */
+  /** Sender's GSTIN, optional ("URP" = unregistered). Also stored on the shipment. */
   consignorGstin?: string | null;
-  /** Receiver's GSTIN, optional. */
+  /** Receiver's GSTIN, optional ("URP" = unregistered). */
   consigneeGstin?: string | null;
+  /** Default OUTWARD. */
+  supplyType?: SupplyType | null;
+  /** Default SUPPLY. */
+  subSupplyType?: SubSupplyType | null;
+  /** Default REGULAR. */
+  transactionType?: TransactionType | null;
 }
 
 /** The shipment's current E-Way Bill, read-only — mirrors backend
@@ -249,6 +276,29 @@ export interface ShipmentEwayBillInfo {
   documentUrl?: string | null;
   /** The provider's own sanitized failure reason — set only when `status` is `FAILED`. */
   lastError?: string | null;
+}
+
+/** Why an issued E-Way Bill is cancelled — mirrors backend `EwayBillCancelReason`. */
+export type EwayBillCancelReason = 'DUPLICATE' | 'ORDER_CANCELLED' | 'DATA_ENTRY_MISTAKE' | 'OTHERS';
+
+export const EWAY_BILL_CANCEL_REASONS: ReadonlyArray<{ value: EwayBillCancelReason; label: string }> = [
+  { value: 'DUPLICATE', label: 'Duplicate' }, { value: 'ORDER_CANCELLED', label: 'Order cancelled' },
+  { value: 'DATA_ENTRY_MISTAKE', label: 'Data entry mistake' }, { value: 'OTHERS', label: 'Others (say why)' },
+];
+
+/** One provider call — mirrors backend `EwayBillEventResponse`. Payloads are masked JSON. */
+export interface EwayBillEvent {
+  id: string;
+  operation: 'PART_A' | 'PART_B' | 'CANCEL' | 'LOOKUP';
+  requestId: string;
+  providerName?: string | null;
+  gstin?: string | null;
+  outcome: 'SUCCESS' | 'REJECTED' | 'UNKNOWN' | 'ERROR';
+  message?: string | null;
+  requestPayload?: string | null;
+  responsePayload?: string | null;
+  durationMs?: number | null;
+  attemptedAt: string;
 }
 
 /** Full standalone E-Way Bill record — mirrors backend `EwayBillResponse`, the
@@ -405,6 +455,65 @@ export interface ShipmentItemRequest {
   declaredValue?: number | null;
   fragile?: boolean;
   dangerousGoods?: boolean;
+  /** GST data for the E-Way Bill (V184). HSN is 4, 6 or 8 digits. */
+  hsnCode?: string | null;
+  /** GST unit quantity code, e.g. NOS, KGS, BOX — see `QUANTITY_UNITS`. */
+  quantityUnit?: string | null;
+  taxableValue?: number | null;
+  cgstRate?: number | null;
+  sgstRate?: number | null;
+  igstRate?: number | null;
+  cessRate?: number | null;
+  /** Ties this line to one of `ShipmentGstRequest.invoices` by number. Blank with one invoice: that one. */
+  invoiceNumber?: string | null;
+}
+
+/** GST unit quantity codes the backend accepts (`com.courier.shared.gst.QuantityUnit`), most used first. */
+export const QUANTITY_UNITS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'NOS', label: 'Numbers' }, { code: 'PCS', label: 'Pieces' }, { code: 'BOX', label: 'Box' },
+  { code: 'KGS', label: 'Kilograms' }, { code: 'BAG', label: 'Bags' }, { code: 'CTN', label: 'Cartons' },
+  { code: 'PAC', label: 'Packs' }, { code: 'SET', label: 'Sets' }, { code: 'PRS', label: 'Pairs' },
+  { code: 'LTR', label: 'Litres' }, { code: 'MTR', label: 'Metres' }, { code: 'TON', label: 'Tonnes' },
+  { code: 'ROL', label: 'Rolls' }, { code: 'BDL', label: 'Bundles' }, { code: 'DOZ', label: 'Dozens' },
+  { code: 'UNT', label: 'Units' }, { code: 'OTH', label: 'Others' },
+];
+
+export type SupplyType = 'OUTWARD' | 'INWARD';
+export type SubSupplyType = 'SUPPLY' | 'IMPORT' | 'EXPORT' | 'JOB_WORK' | 'FOR_OWN_USE' | 'JOB_WORK_RETURNS'
+  | 'SALES_RETURN' | 'OTHERS' | 'SKD_CKD_LOTS' | 'LINE_SALES' | 'RECIPIENT_NOT_KNOWN' | 'EXHIBITION_OR_FAIRS';
+export type TransactionType = 'REGULAR' | 'BILL_TO_SHIP_TO' | 'BILL_FROM_DISPATCH_FROM' | 'COMBINATION';
+
+/** One consignor invoice on a booking — mirrors backend `ShipmentGstRequest.Invoice`. */
+export interface ShipmentGstInvoice {
+  invoiceNumber: string;
+  invoiceDate?: string | null;
+  invoiceValue?: number | null;
+  /** INVOICE (default), BILL_OF_SUPPLY, DELIVERY_CHALLAN, BILL_OF_ENTRY, CREDIT_NOTE or OTHERS. */
+  documentType?: string | null;
+}
+
+/** A party's GST identity — mirrors backend `ShipmentGstRequest.Party`. Blank or "URP" GSTIN = unregistered. */
+export interface ShipmentGstParty {
+  gstin?: string | null;
+  tradeName?: string | null;
+  place?: string | null;
+}
+
+/** Optional GST block on create/update — mirrors backend `ShipmentGstRequest`. On an edit,
+ *  sending no invoices keeps the stored ones. */
+export interface ShipmentGstRequest {
+  invoices?: ShipmentGstInvoice[];
+  consignor?: ShipmentGstParty | null;
+  consignee?: ShipmentGstParty | null;
+}
+
+/** Mirrors backend `ShipmentInvoiceResponse` (GET /shipments/{id}/invoices). */
+export interface ShipmentInvoice {
+  id: string;
+  invoiceNumber: string;
+  invoiceDate?: string | null;
+  invoiceValue?: number | null;
+  documentType: string;
 }
 
 /** Fields shared by create and update — mirrors the overlap of Create/UpdateShipmentRequest. */
@@ -450,6 +559,8 @@ export interface ShipmentFields {
    *  is refused with a 422 otherwise (backend-enforced; the frontend's own checks in
    *  shipment-create.ts are UX only). Optional and simply attached when supplied below it. */
   ewayBill?: EwayBillBookingRequest | null;
+  /** Invoices and party GSTINs for the E-Way Bill. Optional. */
+  gst?: ShipmentGstRequest | null;
   /** The specific Area of `deliveryPincode` picked from its Area dropdown, if any —
    *  resolves District Level Freight's District/ODA off that exact pincode-area link. */
   destinationAreaId?: string | null;

@@ -20,7 +20,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
-import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget } from '@core/models/shipment.model';
+import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget, EwayBillCancelReason, EWAY_BILL_CANCEL_REASONS } from '@core/models/shipment.model';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
@@ -408,7 +408,14 @@ const TIMELINE_ICONS: Record<string, string> = {
                   @if (eb.status !== 'CANCELLED') {
                     <app-button variant="stroked" (pressed)="ewayBillFile.click()">Upload Document</app-button>
                     <input #ewayBillFile type="file" accept=".pdf,.jpg,.jpeg,.png" hidden (change)="onEwayBillFile($event, eb.id)" />
-                    <app-button variant="danger" [loading]="ewayBillBusy()" (pressed)="cancelEwayBill(eb.id)">Cancel</app-button>
+                    @if (eb.ewayBillNumber) {
+                      <select class="eway-reason" aria-label="Cancel reason" (change)="ewayCancelReason.set($any($event.target).value || null)">
+                        <option value="">Cancel reason…</option>
+                        @for (r of ewayCancelReasons; track r.value) { <option [value]="r.value" [selected]="ewayCancelReason() === r.value">{{ r.label }}</option> }
+                      </select>
+                    }
+                    <app-button variant="danger" [loading]="ewayBillBusy()" [disabled]="!!eb.ewayBillNumber && !ewayCancelReason()"
+                                (pressed)="cancelEwayBill(eb.id, !!eb.ewayBillNumber)">Cancel</app-button>
                   }
                 </div>
               }
@@ -494,6 +501,7 @@ const TIMELINE_ICONS: Record<string, string> = {
     .commission__row--total strong { color:var(--brand-600); }
     .eway-missing { color:var(--danger); }
     .eway-actions { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+    .eway-reason { height:38px; padding:0 10px; border:1px solid var(--surface-border); border-radius:8px; background:var(--surface); color:var(--content-fg); }
     .eway-status { font:600 15px var(--font-sans); letter-spacing:.02em; }
     .eway-status--done { color:var(--brand-600); }
     .eway-status--failed { color:var(--danger); }
@@ -534,6 +542,9 @@ export class ShipmentView implements OnInit {
   private readonly historyCard = viewChild(ShipmentHistoryCard);
   readonly charge = signal<ShipmentCharge | null>(null);
   readonly ewayBillBusy = signal(false);
+  /** Picked before cancelling a bill that has an E-Way Bill number. */
+  protected readonly ewayCancelReason = signal<EwayBillCancelReason | null>(null);
+  protected readonly ewayCancelReasons = EWAY_BILL_CANCEL_REASONS;
 
   readonly loadingRelated = signal(true);
   readonly tickets = signal<Ticket[]>([]);
@@ -894,16 +905,21 @@ export class ShipmentView implements OnInit {
     });
   }
 
-  cancelEwayBill(id: string): void {
+  cancelEwayBill(id: string, issued = false): void {
+    const reasonCode = issued ? this.ewayCancelReason() : null;
+    const needsRemarks = reasonCode === 'OTHERS';
     this.confirmDialog.prompt({
       title: 'Cancel E-Way Bill',
-      message: 'This E-Way Bill will be cancelled and cannot be edited, validated or documented again.',
-      label: 'Reason (optional)', placeholder: 'Amended, reissued…',
+      message: issued
+        ? 'This E-Way Bill will be cancelled on the E-Way Bill system too, and cannot be edited, validated or documented again.'
+        : 'This E-Way Bill will be cancelled and cannot be edited, validated or documented again.',
+      label: needsRemarks ? 'Why (required for Others)' : 'Remarks (optional)', placeholder: 'Amended, reissued…',
       confirmLabel: 'Cancel E-Way Bill', danger: true
     }).subscribe((reason) => {
       if (reason === undefined) return;
+      if (needsRemarks && !reason) { this.notify.error('Say why when the cancel reason is Others.'); return; }
       this.ewayBillBusy.set(true);
-      this.ewayBillService.cancel(id, reason).subscribe({
+      this.ewayBillService.cancel(id, reason, reasonCode).subscribe({
         next: () => { this.ewayBillBusy.set(false); this.notify.success('E-Way Bill cancelled.'); this.load(); },
         error: (e) => { this.ewayBillBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not cancel the E-Way Bill.'); }
       });

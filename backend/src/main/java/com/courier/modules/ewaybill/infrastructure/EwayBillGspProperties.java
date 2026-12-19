@@ -56,4 +56,19 @@ public class EwayBillGspProperties {
     private Duration connectTimeout = Duration.ofSeconds(5);
 
     private Duration readTimeout = Duration.ofSeconds(15);
+
+    /**
+     * Per-GSP hosts for company accounts ({@code company_ewaybill_config}), keyed by the
+     * account's {@code gsp_provider} (e.g. {@code app.ewaybill.gsp.endpoints.GENERIC.sandbox-base-url}).
+     * Paths and timeouts above apply to them too. Configuration, not code: no GSP host is
+     * baked in anywhere.
+     */
+    private java.util.Map<String, Endpoint> endpoints = new java.util.HashMap<>();
+
+    @Getter
+    @Setter
+    public static class Endpoint {
+        private String sandboxBaseUrl;
+        private String productionBaseUrl;
+    }
 }

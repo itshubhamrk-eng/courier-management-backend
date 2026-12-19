@@ -5,5 +5,7 @@ public enum EwayBillDocumentType {
     INVOICE,
     BILL_OF_SUPPLY,
     DELIVERY_CHALLAN,
+    BILL_OF_ENTRY,
+    CREDIT_NOTE,
     OTHERS
 }

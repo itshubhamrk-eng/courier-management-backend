@@ -1,0 +1,415 @@
+package com.courier.modules.ewaybill.application.gsp;
+
+import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
+import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
+import com.courier.modules.ewaybill.domain.EwayBill;
+import com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome;
+import com.courier.modules.ewaybill.domain.EwayBillCancelReason;
+import com.courier.modules.ewaybill.domain.EwayBillItemRepository;
+import com.courier.modules.ewaybill.domain.EwayBillOperation;
+import com.courier.modules.ewaybill.domain.EwayBillRepository;
+import com.courier.modules.ewaybill.domain.EwayBillStatus;
+import com.courier.shared.audit.application.AuditService;
+import com.courier.shared.audit.domain.AuditAction;
+import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.exception.ResourceNotFoundException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Makes the provider calls for one E-Way Bill, in three steps so no database transaction
+ * is held open across an HTTP call:
+ *
+ * <ol>
+ *   <li><b>Claim</b> (own transaction): the bill must be waiting for this call and not
+ *       already claimed by a live attempt. It gets a fresh request id and
+ *       {@code IN_FLIGHT}; the version check stops two workers claiming it at once.</li>
+ *   <li><b>Call</b> (no transaction): pick the provider for this company and GSTIN, and
+ *       call it. A Part-A whose previous attempt ended {@code UNKNOWN} (timed out, may have
+ *       gone through) is looked up by its document first, so it is not raised twice.</li>
+ *   <li><b>Record</b>: the call goes to {@code eway_bill_events} (own transaction), then
+ *       the outcome onto the bill (own transaction).</li>
+ * </ol>
+ *
+ * The caller binds the company ({@code CompanyContext}). Never throws for a provider
+ * outcome, except {@link #cancel}, whose caller is a person waiting for the answer.
+ */
+@Slf4j
+@Component
+public class EwayBillGspWorker {
+
+    /** An {@code IN_FLIGHT} claim older than this is taken to be dead (the server stopped mid-call). */
+    static final Duration STALE_CLAIM = Duration.ofMinutes(2);
+    private static final String ENTITY = "EwayBill";
+
+    private final EwayBillRepository repository;
+    private final EwayBillItemRepository itemRepository;
+    private final EwayBillProviderResolver resolver;
+    private final EwayBillEventRecorder recorder;
+    private final AuditService auditService;
+    private final TransactionTemplate tx;
+    private final Clock clock;
+
+    public EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
+                             EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
+                             AuditService auditService, PlatformTransactionManager transactionManager) {
+        this(repository, itemRepository, resolver, recorder, auditService, transactionManager, Clock.systemUTC());
+    }
+
+    EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
+                      EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
+                      AuditService auditService, PlatformTransactionManager transactionManager, Clock clock) {
+        this.repository = repository;
+        this.itemRepository = itemRepository;
+        this.resolver = resolver;
+        this.recorder = recorder;
+        this.auditService = auditService;
+        this.tx = new TransactionTemplate(transactionManager);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------------ Part-A
+
+    /** Raises Part-A for a bill in {@code PART_A_PENDING}. Anything else is left alone. */
+    public EwayBill partA(UUID companyId, UUID billId) {
+        Claim claim = claim(companyId, billId, EwayBillStatus.PART_A_PENDING);
+        if (claim == null) {
+            return load(companyId, billId);
+        }
+        EwayBill bill = claim.bill();
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
+        EwayBillProvider provider = resolved.provider();
+        String transporterId = firstNonBlank(bill.getTransporterId(), resolved.transporterId());
+        EwayBillProvider.PartARequest request = toPartARequest(bill, companyId)
+                .withCall(transporterId, claim.requestId().toString());
+
+        Outcome outcome = null;
+        if (claim.previousUnknown()) {
+            outcome = lookUp(companyId, bill, claim.requestId(), resolved);
+        }
+        if (outcome == null) {
+            outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_A, claim.requestId(), resolved, request,
+                    () -> {
+                        EwayBillProvider.PartAResult r = provider.generatePartA(request);
+                        if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
+                        if (r.success()) {
+                            return Outcome.success(r, r.providerName(), r.ewayBillNumber(), r.validFrom(),
+                                    r.validUntil(), r.providerReference());
+                        }
+                        return r.outcomeUnknown() ? Outcome.unknown(r, r.providerName(), r.failureReason())
+                                : Outcome.rejected(r, r.providerName(), r.failureReason());
+                    });
+        }
+        Outcome finalOutcome = outcome;
+        return finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_A_PENDING, b -> {
+            if (finalOutcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
+                b.setEwayBillNumber(finalOutcome.ewayBillNumber());
+                b.setValidFrom(finalOutcome.validFrom());
+                b.setValidUntil(finalOutcome.validUntil());
+                b.setProviderName(finalOutcome.providerName());
+                b.setProviderReference(finalOutcome.providerReference());
+                if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
+                b.setPartAGeneratedAt(Instant.now(clock));
+                b.setLastError(null);
+                b.transitionTo(EwayBillStatus.PART_A_GENERATED);
+                auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, b.getId(),
+                        Map.of("shipmentId", String.valueOf(b.getShipmentId()),
+                                "ewayBillNumber", nullToEmpty(b.getEwayBillNumber())));
+            } else {
+                fail(b, "PART_A", finalOutcome.message());
+            }
+            b.setLastAttemptOutcome(finalOutcome.kind());
+        });
+    }
+
+    /** Asks the provider whether this document already has a bill. Null: go ahead with Part-A. */
+    private Outcome lookUp(UUID companyId, EwayBill bill, UUID requestId, EwayBillProviderResolver.Resolved resolved) {
+        EwayBillProvider.LookupRequest request = new EwayBillProvider.LookupRequest(
+                bill.getDocumentType() == null ? null : bill.getDocumentType().name(),
+                firstNonBlank(bill.getDocumentNumber(), bill.getInvoiceNumber()),
+                bill.getDocumentDate() != null ? bill.getDocumentDate() : bill.getInvoiceDate(),
+                firstNonBlank(resolved.gstin(), bill.getConsignorGstin()), requestId.toString());
+        Outcome looked = timed(companyId, bill.getId(), EwayBillOperation.LOOKUP, requestId, resolved, request, () -> {
+            EwayBillProvider.LookupResult r = resolved.provider().findByDocument(request);
+            if (r == null || !r.supported()) return Outcome.error(r, "The provider cannot look bills up.");
+            if (r.found()) {
+                return Outcome.success(r, null, r.ewayBillNumber(), r.validFrom(), r.validUntil(), null);
+            }
+            return r.failureReason() == null ? Outcome.rejected(r, null, "No bill for this document yet.")
+                    : Outcome.unknown(r, null, r.failureReason());
+        });
+        if (looked.kind() == EwayBillAttemptOutcome.SUCCESS) {
+            log.info("E-Way Bill {} found by lookup for bill {} after an unanswered Part-A", looked.ewayBillNumber(),
+                    bill.getId());
+            return looked;
+        }
+        if (looked.kind() == EwayBillAttemptOutcome.UNKNOWN) {
+            // Could not tell: raising another might duplicate it. Leave it for a person to check.
+            return Outcome.unknown(null, null, "An earlier attempt got no answer and the provider could not be "
+                    + "asked whether that bill exists (" + looked.message() + "). Check the E-Way Bill portal "
+                    + "before retrying.");
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ Part-B
+
+    /** Sends the vehicle for a bill in {@code PART_B_PENDING}. Anything else is left alone. */
+    public EwayBill partB(UUID companyId, UUID billId) {
+        Claim claim = claim(companyId, billId, EwayBillStatus.PART_B_PENDING);
+        if (claim == null) {
+            return load(companyId, billId);
+        }
+        EwayBill bill = claim.bill();
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
+        String transporterId = firstNonBlank(bill.getTransporterId(), resolved.transporterId());
+        EwayBillProvider.PartBRequest request = new EwayBillProvider.PartBRequest(bill.getEwayBillNumber(),
+                bill.getVehicleNumber(), transporterId, bill.getTransportMode(), bill.getPartBCount() + 1,
+                claim.requestId().toString());
+        Outcome outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
+                () -> {
+                    EwayBillProvider.PartBResult r = resolved.provider().updatePartB(request);
+                    if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
+                    if (r.success()) return Outcome.success(r, null, null, null, null, r.providerReference());
+                    return r.outcomeUnknown() ? Outcome.unknown(r, null, r.failureReason())
+                            : Outcome.rejected(r, null, r.failureReason());
+                });
+        return finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_B_PENDING, b -> {
+            if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
+                if (outcome.providerReference() != null) b.setProviderReference(outcome.providerReference());
+                if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
+                b.setPartBGeneratedAt(Instant.now(clock));
+                b.setPartBCount(b.getPartBCount() + 1);
+                b.setLastError(null);
+                b.transitionTo(EwayBillStatus.GENERATED);
+                auditService.record(AuditAction.EWAY_BILL_PART_B_GENERATED, ENTITY, b.getId(),
+                        Map.of("shipmentId", String.valueOf(b.getShipmentId()),
+                                "vehicleNumber", nullToEmpty(b.getVehicleNumber()),
+                                "leg", String.valueOf(b.getPartBCount())));
+            } else {
+                fail(b, "PART_B", outcome.message());
+            }
+            b.setLastAttemptOutcome(outcome.kind());
+        });
+    }
+
+    // ------------------------------------------------------------------ cancel
+
+    /**
+     * Cancels an issued bill with the provider, then marks it {@code CANCELLED}. A bill with
+     * no number yet is only marked.
+     *
+     * @throws BusinessRuleException the provider refused or could not be reached; the bill
+     *         stays as it was and the attempt is on the call log
+     */
+    public EwayBill cancel(UUID companyId, UUID billId, EwayBillCancelReason reason, String remarks) {
+        EwayBill current = load(companyId, billId);
+        if (current.getStatus() == EwayBillStatus.CANCELLED) {
+            throw new BusinessRuleException("E-Way Bill %s is already cancelled.".formatted(billId));
+        }
+        if (!current.partAGenerated()) {
+            return finishCancel(companyId, billId, null, reason, remarks);
+        }
+        Claim claim = claim(companyId, billId, current.getStatus());
+        if (claim == null) {
+            throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a minute.");
+        }
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, claim.bill());
+        EwayBillProvider.CancelRequest request = new EwayBillProvider.CancelRequest(claim.bill().getEwayBillNumber(),
+                reason == null ? null : reason.name(), remarks, claim.requestId().toString());
+        Outcome outcome = timed(companyId, billId, EwayBillOperation.CANCEL, claim.requestId(), resolved, request, () -> {
+            EwayBillProvider.CancelResult r = resolved.provider().cancel(request);
+            if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
+            return r.success() ? Outcome.success(r, null, null, null, null, null)
+                    : Outcome.rejected(r, null, r.failureReason());
+        });
+        if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
+            return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
+        }
+        finish(companyId, billId, claim.requestId(), null, b -> b.setLastAttemptOutcome(outcome.kind()));
+        throw new BusinessRuleException("E-Way Bill cancellation was refused: " + outcome.message());
+    }
+
+    private EwayBill finishCancel(UUID companyId, UUID billId, UUID requestId, EwayBillCancelReason reason,
+                                  String remarks) {
+        return finish(companyId, billId, requestId, null, b -> {
+            b.transitionTo(EwayBillStatus.CANCELLED);
+            b.setCancelReasonCode(reason);
+            if (remarks != null && !remarks.isBlank()) b.setRemarks(remarks.trim());
+            if (requestId != null) b.setLastAttemptOutcome(EwayBillAttemptOutcome.SUCCESS);
+            auditService.record(AuditAction.EWAY_BILL_CANCELLED, ENTITY, b.getId(),
+                    Map.of("reason", reason == null ? "" : reason.name()));
+        });
+    }
+
+    // ------------------------------------------------------------------ steps
+
+    private record Claim(EwayBill bill, UUID requestId, boolean previousUnknown) {
+    }
+
+    /** Step 1. Null when the bill is not waiting for this call or a live attempt holds it. */
+    private Claim claim(UUID companyId, UUID billId, EwayBillStatus expected) {
+        try {
+            return tx.execute(status -> {
+                EwayBill bill = load(companyId, billId);
+                if (bill.getStatus() != expected) {
+                    return null;
+                }
+                boolean inFlight = bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT;
+                boolean stale = inFlight && (bill.getLastAttemptAt() == null
+                        || bill.getLastAttemptAt().isBefore(Instant.now(clock).minus(STALE_CLAIM)));
+                if (inFlight && !stale) {
+                    log.info("E-Way Bill {} is already being called (request {}); skipping", billId,
+                            bill.getLastRequestId());
+                    return null;
+                }
+                boolean previousUnknown = stale || bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.UNKNOWN;
+                UUID requestId = UUID.randomUUID();
+                bill.setLastRequestId(requestId);
+                bill.setLastAttemptOutcome(EwayBillAttemptOutcome.IN_FLIGHT);
+                bill.setLastAttemptAt(Instant.now(clock));
+                EwayBill saved = repository.saveAndFlush(bill);
+                return new Claim(saved, requestId, previousUnknown);
+            });
+        } catch (OptimisticLockingFailureException e) {
+            log.info("E-Way Bill {} was claimed by another worker; skipping", billId);
+            return null;
+        }
+    }
+
+    /** Step 3b. Applies the outcome if the bill is still where the claim left it. */
+    private EwayBill finish(UUID companyId, UUID billId, UUID requestId, EwayBillStatus expected,
+                            java.util.function.Consumer<EwayBill> change) {
+        return tx.execute(status -> {
+            EwayBill bill = load(companyId, billId);
+            if (requestId != null && !requestId.equals(bill.getLastRequestId())) {
+                log.warn("E-Way Bill {} was reclaimed (request {} replaced by {}); this outcome is only on the "
+                        + "call log", billId, requestId, bill.getLastRequestId());
+                return bill;
+            }
+            if (expected != null && bill.getStatus() != expected) {
+                return bill;
+            }
+            change.accept(bill);
+            bill.setLastAttemptAt(Instant.now(clock));
+            return repository.save(bill);
+        });
+    }
+
+    private void fail(EwayBill bill, String stage, String reason) {
+        bill.setLastError(reason);
+        bill.setRetryCount(bill.getRetryCount() + 1);
+        bill.transitionTo(EwayBillStatus.FAILED);
+        log.warn("E-Way Bill {} {} failed for shipment {} in company {}: {}", bill.getId(), stage,
+                bill.getShipmentId(), bill.getCompanyId(), reason);
+        auditService.record(AuditAction.EWAY_BILL_GENERATION_FAILED, ENTITY, bill.getId(),
+                Map.of("shipmentId", String.valueOf(bill.getShipmentId()), "stage", stage,
+                        "reason", nullToEmpty(reason)));
+    }
+
+    private EwayBillProviderResolver.Resolved resolve(UUID companyId, EwayBill bill) {
+        return resolver.resolve(companyId, bill.getConsignorGstin(), bill.getConsigneeGstin());
+    }
+
+    /** Step 2 + 3a: makes the call, catches anything, writes the call log. */
+    private Outcome timed(UUID companyId, UUID billId, EwayBillOperation operation, UUID requestId,
+                          EwayBillProviderResolver.Resolved resolved, Object request,
+                          java.util.function.Supplier<Outcome> call) {
+        Instant started = Instant.now(clock);
+        long t0 = System.nanoTime();
+        Outcome outcome;
+        try {
+            outcome = call.get();
+        } catch (Exception e) {
+            log.error("E-Way Bill {} {} threw: {}", billId, operation, e.getClass().getSimpleName());
+            outcome = Outcome.error(null, "E-Way Bill provider error: " + e.getClass().getSimpleName());
+        }
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        try {
+            recorder.record(new EwayBillEventRecorder.Call(companyId, billId, operation, requestId,
+                    firstNonBlank(outcome.providerName(), resolved.provider().getClass().getSimpleName()),
+                    resolved.gstin(), outcome.kind(), outcome.message(), request, outcome.response(), ms, started));
+        } catch (Exception e) {
+            log.error("Could not write the E-Way Bill call log for bill {}: {}", billId, e.getClass().getSimpleName());
+        }
+        return outcome;
+    }
+
+    private record Outcome(EwayBillAttemptOutcome kind, Object response, String providerName, String message,
+                           String ewayBillNumber, Instant validFrom, Instant validUntil, String providerReference) {
+        static Outcome success(Object response, String providerName, String number, Instant from, Instant until,
+                               String reference) {
+            return new Outcome(EwayBillAttemptOutcome.SUCCESS, response, providerName, null, number, from, until,
+                    reference);
+        }
+
+        static Outcome rejected(Object response, String providerName, String message) {
+            return new Outcome(EwayBillAttemptOutcome.REJECTED, response, providerName, message, null, null, null, null);
+        }
+
+        static Outcome unknown(Object response, String providerName, String message) {
+            return new Outcome(EwayBillAttemptOutcome.UNKNOWN, response, providerName, message, null, null, null, null);
+        }
+
+        static Outcome error(Object response, String message) {
+            return new Outcome(EwayBillAttemptOutcome.ERROR, response, null, message, null, null, null, null);
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private EwayBill load(UUID companyId, UUID billId) {
+        return repository.findByIdWithinCompany(billId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, billId));
+    }
+
+    /** From the bill's own snapshot, so a retry sends exactly what was prepared. */
+    EwayBillProvider.PartARequest toPartARequest(EwayBill bill, UUID companyId) {
+        List<EwayBillProvider.Line> lines = itemRepository.findAllByEwayBillIdWithinCompany(bill.getId(), companyId)
+                .stream()
+                .map(i -> new EwayBillProvider.Line(i.getProductName(), i.getHsnCode(), i.getQuantity(),
+                        i.getQuantityUnit() == null ? null : i.getQuantityUnit().name(), i.getTaxableValue(),
+                        i.getCgstRate(), i.getSgstRate(), i.getIgstRate(), i.getCessRate()))
+                .toList();
+        return new EwayBillProvider.PartARequest(bill.getInvoiceNumber(), bill.getInvoiceDate(),
+                bill.getInvoiceValue(), bill.getDocumentType() == null ? null : bill.getDocumentType().name(),
+                bill.getDocumentNumber(), bill.getDocumentDate(),
+                bill.getConsignorGstin(), bill.getConsignorName(), bill.getConsignorAddress(), bill.getConsignorPincode(),
+                bill.getConsigneeGstin(), bill.getConsigneeName(), bill.getConsigneeAddress(), bill.getConsigneePincode(),
+                bill.getProductDescription(),
+                nameOf(bill.getSupplyType()), nameOf(bill.getSubSupplyType()), nameOf(bill.getTransactionType()),
+                bill.getConsignorTradeName(), bill.getConsignorPlace(), bill.getConsignorStateCode(),
+                bill.getConsigneeTradeName(), bill.getConsigneePlace(), bill.getConsigneeStateCode(),
+                bill.getTaxableValue(), bill.getCgstAmount(), bill.getSgstAmount(),
+                bill.getIgstAmount(), bill.getCessAmount(),
+                bill.getDistance(), lines);
+    }
+
+    private static String nameOf(Enum<?> value) {
+        return value == null ? null : value.name();
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static String firstNonBlank(String a, String b) {
+        return !isBlank(a) ? a : (isBlank(b) ? null : b);
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+}

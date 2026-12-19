@@ -119,6 +119,8 @@ class ShipmentMovementServiceImplTest {
     @Mock private com.courier.modules.communication.application.CommunicationSettingService communicationSettingService;
     @Mock private com.courier.modules.communication.application.provider.SmsProvider smsProvider;
     @Mock private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    @Mock private com.courier.modules.shipment.domain.ShipmentInvoiceRepository invoiceRepository;
+    @Mock private com.courier.modules.shipment.domain.GstStateLookupPort gstStateLookup;
 
     private ShipmentServiceImpl service;
 
@@ -133,7 +135,8 @@ class ShipmentMovementServiceImplTest {
                 ewayBillService, freightCalculationService,
                 applicableChargesCalculator, auditService, eventPublisher, fileStoragePort,
                 shipmentAssetRepository, deliveryDispatchOtpRepository, passwordEncoder, companySettingsService,
-                communicationSettingService, smsProvider, objectMapper);
+                communicationSettingService, smsProvider, objectMapper,
+                invoiceRepository, gstStateLookup);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");

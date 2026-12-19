@@ -43,6 +43,14 @@ public record EwayBillDataCommand(
          *  capture GST numbers on {@code Shipment} itself. */
         String consignorGstin,
         /** GSTIN of the shipment's receiver — optional, same reasoning. */
-        String consigneeGstin
+        String consigneeGstin,
+        String supplyType,
+        String subSupplyType,
+        String transactionType
 ) {
+    /** Pre-Phase-1 shape: no supplyType, subSupplyType, transactionType. */
+    public EwayBillDataCommand(String ewayBillNumber, String invoiceNumber, LocalDate invoiceDate, BigDecimal invoiceValue, String documentType, String documentNumber, LocalDate documentDate, String transporterId, String vehicleNumber, Integer distance, Instant validFrom, Instant validUntil, String documentUrl, String remarks, String consignorGstin, String consigneeGstin) {
+        this(ewayBillNumber, invoiceNumber, invoiceDate, invoiceValue, documentType, documentNumber, documentDate, transporterId, vehicleNumber, distance, validFrom, validUntil, documentUrl, remarks, consignorGstin, consigneeGstin, null, null, null);
+    }
+
 }

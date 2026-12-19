@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
-import { ShipmentItemRequest } from '@core/models/shipment.model';
+import { QUANTITY_UNITS, ShipmentItemRequest } from '@core/models/shipment.model';
 
 /** One editable row, kept as a plain object rather than a FormArray — the grid is small
  *  (a handful of packages per shipment) and the host only ever wants the finished list. */
@@ -15,6 +15,26 @@ export interface ItemRow {
   declaredValue: number | null;
   fragile: boolean;
   dangerousGoods: boolean;
+  /** GST data for the E-Way Bill — kept on every row (hidden unless `gst` is on) so an
+   *  edit round-trips what was booked. */
+  hsnCode: string | null;
+  quantityUnit: string | null;
+  taxableValue: number | null;
+  cgstRate: number | null;
+  sgstRate: number | null;
+  igstRate: number | null;
+  cessRate: number | null;
+  invoiceNumber: string | null;
+}
+
+/** The GST fields of an item request, all null when absent. */
+const NO_GST = { hsnCode: null, quantityUnit: null, taxableValue: null, cgstRate: null, sgstRate: null,
+  igstRate: null, cessRate: null, invoiceNumber: null } as const;
+
+/** 4, 6 or 8 digits — what the backend accepts. Blank is fine (only an E-Way Bill needs it). */
+export function hsnLooksValid(hsn: string | null | undefined): boolean {
+  const v = (hsn ?? '').trim();
+  return v === '' || /^(\d{4}|\d{6}|\d{8})$/.test(v);
 }
 
 const VOLUMETRIC_DIVISOR = 5000;
@@ -32,7 +52,7 @@ function emptyRow(weightKg: number = FALLBACK_DEFAULT_WEIGHT_KG): ItemRow {
   // An empty string here silently dropped every never-touched default row from the
   // request instead.
   return { itemName: 'Package', quantity: 1, weight: weightKg, lengthCm: null, widthCm: null,
-    heightCm: null, declaredValue: null, fragile: false, dangerousGoods: false };
+    heightCm: null, declaredValue: null, fragile: false, dangerousGoods: false, ...NO_GST };
 }
 
 /**
@@ -69,6 +89,36 @@ function emptyRow(weightKg: number = FALLBACK_DEFAULT_WEIGHT_KG): ItemRow {
               <mat-icon>delete</mat-icon>
             </button>
           </div>
+          @if (gst()) {
+            <div class="ieg__gst">
+              <label class="ieg__g">HSN
+                <input class="ieg__i" inputmode="numeric" maxlength="8" placeholder="e.g. 8471" [class.ieg__i--bad]="!hsnOk(row.hsnCode)"
+                       [attr.aria-label]="'HSN code, row ' + ($index + 1)" [value]="row.hsnCode ?? ''" (input)="patch($index, { hsnCode: text($event) })" /></label>
+              <label class="ieg__g">Unit
+                <select class="ieg__i" [attr.aria-label]="'Quantity unit, row ' + ($index + 1)" [value]="row.quantityUnit ?? ''" (change)="patch($index, { quantityUnit: text($event) })">
+                  <option value="">—</option>
+                  @for (u of units; track u.code) { <option [value]="u.code" [selected]="u.code === row.quantityUnit">{{ u.code }} · {{ u.label }}</option> }
+                </select></label>
+              <label class="ieg__g">Taxable value
+                <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" [attr.aria-label]="'Taxable value, row ' + ($index + 1)" [value]="row.taxableValue" (input)="patch($index, { taxableValue: num($event) })" /></label>
+              <label class="ieg__g">CGST %
+                <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" max="100" [attr.aria-label]="'CGST rate, row ' + ($index + 1)" [value]="row.cgstRate" (input)="patch($index, { cgstRate: num($event) })" /></label>
+              <label class="ieg__g">SGST %
+                <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" max="100" [attr.aria-label]="'SGST rate, row ' + ($index + 1)" [value]="row.sgstRate" (input)="patch($index, { sgstRate: num($event) })" /></label>
+              <label class="ieg__g">IGST %
+                <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" max="100" [attr.aria-label]="'IGST rate, row ' + ($index + 1)" [value]="row.igstRate" (input)="patch($index, { igstRate: num($event) })" /></label>
+              <label class="ieg__g">Cess %
+                <input class="ieg__i ieg__i--n" type="number" step="0.01" min="0" [attr.aria-label]="'Cess rate, row ' + ($index + 1)" [value]="row.cessRate" (input)="patch($index, { cessRate: num($event) })" /></label>
+              @if (invoiceNumbers().length > 1) {
+                <label class="ieg__g">Invoice
+                  <select class="ieg__i" [attr.aria-label]="'Invoice, row ' + ($index + 1)" (change)="patch($index, { invoiceNumber: text($event) })">
+                    <option value="">—</option>
+                    @for (n of invoiceNumbers(); track n) { <option [value]="n" [selected]="n === row.invoiceNumber">{{ n }}</option> }
+                  </select></label>
+              }
+            </div>
+            @if (taxMix(row)) { <div class="ieg__warn">Use IGST alone, or CGST + SGST — not both.</div> }
+          }
         }
       </div>
 
@@ -97,6 +147,10 @@ function emptyRow(weightKg: number = FALLBACK_DEFAULT_WEIGHT_KG): ItemRow {
     .ieg__head, .ieg__row { display:grid; grid-template-columns:1.6fr .7fr 1fr 1fr 1fr 1fr 1fr 40px; gap:8px; align-items:center; padding:8px 10px; min-width:640px; }
     .ieg__head { background:var(--surface-muted); font:600 15px var(--font-sans); color:var(--content-muted); }
     .ieg__row { border-top:1px solid var(--surface-border); }
+    .ieg__gst { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; padding:0 10px 10px; min-width:640px; }
+    .ieg__g { display:flex; flex-direction:column; gap:2px; font:500 13px var(--font-sans); color:var(--content-muted); }
+    .ieg__i--bad { border-color:var(--danger); }
+    .ieg__warn { padding:0 10px 8px; color:var(--danger); font:500 13px var(--font-sans); }
     .ieg__i { height:36px; padding:0 8px; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:8px; font:400 16px var(--font-sans); color:var(--content-fg); width:100%; min-width:0; }
     .ieg__i--n { text-align:right; }
@@ -128,6 +182,12 @@ export class ItemEntryGrid {
   /** CFT (kg per cubic foot) of the TBB customer being booked; volumetric weight is then
    *  cubic feet x CFT instead of cm3 / 5000. Null keeps the standard divisor. */
   readonly cft = input<number | null>(null);
+  /** Show the HSN / unit / taxable value / tax rate line under each row (E-Way Bill data). */
+  readonly gst = input(false);
+  /** The booking's invoice numbers; with two or more, each row picks which invoice it is on. */
+  readonly invoiceNumbers = input<string[]>([]);
+
+  protected readonly units = QUANTITY_UNITS;
 
   readonly itemsChange = output<ShipmentItemRequest[]>();
   readonly weightChange = output<{ actual: number; volumetric: number; chargeable: number }>();
@@ -183,7 +243,10 @@ export class ItemEntryGrid {
         this.rows.set(initial.map((i) => ({
           itemName: i.itemName, quantity: i.quantity ?? 1, weight: i.weight,
           lengthCm: i.lengthCm ?? null, widthCm: i.widthCm ?? null, heightCm: i.heightCm ?? null,
-          declaredValue: i.declaredValue ?? null, fragile: !!i.fragile, dangerousGoods: !!i.dangerousGoods
+          declaredValue: i.declaredValue ?? null, fragile: !!i.fragile, dangerousGoods: !!i.dangerousGoods,
+          hsnCode: i.hsnCode ?? null, quantityUnit: i.quantityUnit ?? null, taxableValue: i.taxableValue ?? null,
+          cgstRate: i.cgstRate ?? null, sgstRate: i.sgstRate ?? null, igstRate: i.igstRate ?? null,
+          cessRate: i.cessRate ?? null, invoiceNumber: i.invoiceNumber ?? null
         })));
       }
     });
@@ -214,6 +277,15 @@ export class ItemEntryGrid {
   }
 
   protected input(e: Event): string { return (e.target as HTMLInputElement).value; }
+  /** Trimmed text, null when blank. */
+  protected text(e: Event): string | null {
+    const v = (e.target as HTMLInputElement | HTMLSelectElement).value.trim();
+    return v === '' ? null : v;
+  }
+  protected hsnOk(hsn: string | null): boolean { return hsnLooksValid(hsn); }
+  protected taxMix(r: ItemRow): boolean {
+    return !!r.igstRate && (!!r.cgstRate || !!r.sgstRate);
+  }
   protected num(e: Event): number | null {
     const v = (e.target as HTMLInputElement).value;
     return v === '' ? null : Number(v);
@@ -239,9 +311,25 @@ export class ItemEntryGrid {
       .map((r) => ({
         itemName: r.itemName.trim(), quantity: r.quantity || 1, weight: r.weight as number,
         lengthCm: r.lengthCm, widthCm: r.widthCm, heightCm: r.heightCm,
-        declaredValue: r.declaredValue, fragile: r.fragile, dangerousGoods: r.dangerousGoods
+        declaredValue: r.declaredValue, fragile: r.fragile, dangerousGoods: r.dangerousGoods,
+        ...gstFields(r)
       }));
   }
+}
+
+/** Only the GST fields that hold a value, so a booking with no GST data sends what it always did. */
+function gstFields(r: ItemRow): Partial<ShipmentItemRequest> {
+  const out: Partial<ShipmentItemRequest> = {};
+  const hsn = r.hsnCode?.trim();
+  if (hsn) out.hsnCode = hsn;
+  if (r.quantityUnit) out.quantityUnit = r.quantityUnit;
+  if (r.taxableValue != null) out.taxableValue = r.taxableValue;
+  if (r.cgstRate != null) out.cgstRate = r.cgstRate;
+  if (r.sgstRate != null) out.sgstRate = r.sgstRate;
+  if (r.igstRate != null) out.igstRate = r.igstRate;
+  if (r.cessRate != null) out.cessRate = r.cessRate;
+  if (r.invoiceNumber) out.invoiceNumber = r.invoiceNumber;
+  return out;
 }
 
 function round3(n: number): number { return Math.round(n * 1000) / 1000; }

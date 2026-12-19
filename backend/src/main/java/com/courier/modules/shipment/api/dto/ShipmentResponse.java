@@ -45,7 +45,11 @@ public record ShipmentResponse(
         UUID createdBy, String createdByName, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
         @Schema(description = "STANDARD or MSRTC") String flowType,
         List<ShipmentItemResponse> items,
-        String invoiceNumber, String dodText, String codText
+        String invoiceNumber, String dodText, String codText,
+        @Schema(description = "Consignor GSTIN; null = unregistered or not given") String senderGstin,
+        String senderTradeName, String senderPlace,
+        @Schema(description = "Two-digit GST state code") String senderStateCode,
+        String receiverGstin, String receiverTradeName, String receiverPlace, String receiverStateCode
 ) {
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain

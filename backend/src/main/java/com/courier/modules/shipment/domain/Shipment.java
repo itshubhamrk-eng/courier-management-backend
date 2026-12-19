@@ -167,6 +167,21 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "sender_contact", nullable = false, length = 20)
     private String senderContact;
 
+    /** Consignor (sender)'s GSTIN; null = unregistered or not given. Checked with the GSTN checksum at booking. */
+    @Column(name = "sender_gstin", length = 15)
+    private String senderGstin;
+
+    /** Consignor (sender)'s legal / trade name as on its GST registration, where it differs from the name above. */
+    @Column(name = "sender_trade_name", length = 150)
+    private String senderTradeName;
+
+    @Column(name = "sender_place", length = 100)
+    private String senderPlace;
+
+    /** Two-digit GST state code, from the GSTIN or else the pincode's state master. */
+    @Column(name = "sender_state_code", length = 2)
+    private String senderStateCode;
+
     @Column(name = "receiver_name", nullable = false, length = 150)
     private String receiverName;
 
@@ -175,6 +190,21 @@ public class Shipment extends CompanyOwnedEntity {
 
     @Column(name = "receiver_contact", nullable = false, length = 20)
     private String receiverContact;
+
+    /** Consignee (receiver)'s GSTIN; null = unregistered or not given. Checked with the GSTN checksum at booking. */
+    @Column(name = "receiver_gstin", length = 15)
+    private String receiverGstin;
+
+    /** Consignee (receiver)'s legal / trade name as on its GST registration, where it differs from the name above. */
+    @Column(name = "receiver_trade_name", length = 150)
+    private String receiverTradeName;
+
+    @Column(name = "receiver_place", length = 100)
+    private String receiverPlace;
+
+    /** Two-digit GST state code, from the GSTIN or else the pincode's state master. */
+    @Column(name = "receiver_state_code", length = 2)
+    private String receiverStateCode;
 
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "service_type_id", columnDefinition = "BINARY(16)", nullable = false)
@@ -380,6 +410,18 @@ public class Shipment extends CompanyOwnedEntity {
         this.receiverName = blankToNull(receiverName);
         this.receiverAddress = blankToNull(receiverAddress);
         this.receiverContact = blankToNull(receiverContact);
+        this.senderGstin = com.courier.shared.gst.Gstin.normalize(senderGstin);
+        this.receiverGstin = com.courier.shared.gst.Gstin.normalize(receiverGstin);
+        this.senderTradeName = blankToNull(senderTradeName);
+        this.receiverTradeName = blankToNull(receiverTradeName);
+        this.senderPlace = blankToNull(senderPlace);
+        this.receiverPlace = blankToNull(receiverPlace);
+        if (senderGstin != null && !com.courier.shared.gst.Gstin.isValid(senderGstin)) {
+            throw new BusinessRuleException("Consignor GSTIN " + senderGstin + " is not a valid GSTIN.");
+        }
+        if (receiverGstin != null && !com.courier.shared.gst.Gstin.isValid(receiverGstin)) {
+            throw new BusinessRuleException("Consignee GSTIN " + receiverGstin + " is not a valid GSTIN.");
+        }
         if (senderName == null || senderAddress == null || senderContact == null) {
             throw new BusinessRuleException("A shipment needs sender name, address and contact number.");
         }

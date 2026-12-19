@@ -11,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -144,7 +145,15 @@ public interface EwayBillService {
      * @throws com.courier.shared.exception.BusinessRuleException already cancelled, or
      *         the provider refuses/cannot be reached for the remote cancellation
      */
-    EwayBill cancel(UUID id, String remarks);
+    EwayBill cancel(UUID id, String reasonCode, String remarks);
+
+    /** Without a reason: only for a bill that has no E-Way Bill number yet. */
+    default EwayBill cancel(UUID id, String remarks) {
+        return cancel(id, null, remarks);
+    }
+
+    /** The calls made to the provider for this bill, newest first. */
+    List<com.courier.modules.ewaybill.domain.EwayBillEvent> events(UUID id);
 
     record UploadCommand(byte[] content, String filename, String contentType) {
     }
@@ -160,7 +169,31 @@ public interface EwayBillService {
     record ShipmentEwayBillContext(
             String consignorName, String consignorAddress, String consignorPincode,
             String consigneeName, String consigneeAddress, String consigneePincode,
-            String productDescription) {
+            String productDescription,
+            PartyGst consignorGst, PartyGst consigneeGst,
+            UUID invoiceId, List<GoodsLine> lines) {
+
+        public ShipmentEwayBillContext {
+            lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+
+        /** Pre-Phase-1 shape: no party GST data, invoice or goods lines. */
+        public ShipmentEwayBillContext(String consignorName, String consignorAddress, String consignorPincode,
+                                       String consigneeName, String consigneeAddress, String consigneePincode,
+                                       String productDescription) {
+            this(consignorName, consignorAddress, consignorPincode, consigneeName, consigneeAddress,
+                    consigneePincode, productDescription, null, null, null, List.of());
+        }
+    }
+
+    /** A party's GST identity as the shipment holds it. {@code gstin} null = unregistered. */
+    record PartyGst(String gstin, String tradeName, String place, String stateCode) {
+    }
+
+    /** One goods line as the shipment's item grid holds it, for the bill's snapshot. */
+    record GoodsLine(String productName, String hsnCode, BigDecimal quantity, String quantityUnit,
+                     BigDecimal taxableValue, BigDecimal cgstRate, BigDecimal sgstRate,
+                     BigDecimal igstRate, BigDecimal cessRate) {
     }
 
     /** Read-only projection Shipment Booking's own response embeds — deliberately not the

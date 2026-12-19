@@ -51,7 +51,8 @@ public enum EwayBillStatus {
             case PART_A_PENDING -> next == PART_A_GENERATED || next == FAILED || next == CANCELLED;
             case PART_A_GENERATED -> next == PART_B_PENDING || next == EXPIRED || next == CANCELLED;
             case PART_B_PENDING -> next == GENERATED || next == FAILED || next == CANCELLED;
-            case GENERATED -> next == EXPIRED || next == CANCELLED;
+            // A later dispatch leg (new vehicle) sends Part-B again.
+            case GENERATED -> next == PART_B_PENDING || next == EXPIRED || next == CANCELLED;
             // Retryable from either stage: no ewayBillNumber yet means Part-A never
             // succeeded (-> PART_A_PENDING); one already issued means only Part-B was
             // outstanding (-> PART_B_PENDING). See EwayBillServiceImpl.retry.

@@ -19,6 +19,10 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
+import com.courier.shared.gst.SubSupplyType;
+import com.courier.shared.gst.SupplyType;
+import com.courier.shared.gst.TransactionType;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -67,6 +71,11 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "shipment_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID shipmentId;
 
+    /** The shipment invoice ({@code shipment_invoices}, V183) this bill is for, when known. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "invoice_id", columnDefinition = "BINARY(16)")
+    private UUID invoiceId;
+
     @Column(name = "eway_bill_number", length = 30)
     private String ewayBillNumber;
 
@@ -90,10 +99,42 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "document_date")
     private LocalDate documentDate;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "supply_type", length = 10)
+    private SupplyType supplyType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "sub_supply_type", length = 30)
+    private SubSupplyType subSupplyType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "transaction_type", length = 30)
+    private TransactionType transactionType;
+
+    // ------------------------------------------------------------- value break-up (sum of the goods lines)
+
+    @Column(name = "taxable_value", precision = 19, scale = 4)
+    private BigDecimal taxableValue;
+
+    @Column(name = "cgst_amount", precision = 19, scale = 4)
+    private BigDecimal cgstAmount;
+
+    @Column(name = "sgst_amount", precision = 19, scale = 4)
+    private BigDecimal sgstAmount;
+
+    @Column(name = "igst_amount", precision = 19, scale = 4)
+    private BigDecimal igstAmount;
+
+    @Column(name = "cess_amount", precision = 19, scale = 4)
+    private BigDecimal cessAmount;
+
     // ------------------------------------------------------------- Part-A snapshot
 
     @Column(name = "consignor_name", length = 150)
     private String consignorName;
+
+    @Column(name = "consignor_trade_name", length = 150)
+    private String consignorTradeName;
 
     @Column(name = "consignor_address", length = 500)
     private String consignorAddress;
@@ -101,17 +142,40 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "consignor_pincode", length = 10)
     private String consignorPincode;
 
+    @Column(name = "consignor_place", length = 100)
+    private String consignorPlace;
+
+    @Column(name = "consignor_state_code", length = 2)
+    private String consignorStateCode;
+
+    /** State goods actually leave from, when it differs from the consignor's own state. */
+    @Column(name = "actual_from_state_code", length = 2)
+    private String actualFromStateCode;
+
     @Column(name = "consignor_gstin", length = 15)
     private String consignorGstin;
 
     @Column(name = "consignee_name", length = 150)
     private String consigneeName;
 
+    @Column(name = "consignee_trade_name", length = 150)
+    private String consigneeTradeName;
+
     @Column(name = "consignee_address", length = 500)
     private String consigneeAddress;
 
     @Column(name = "consignee_pincode", length = 10)
     private String consigneePincode;
+
+    @Column(name = "consignee_place", length = 100)
+    private String consigneePlace;
+
+    @Column(name = "consignee_state_code", length = 2)
+    private String consigneeStateCode;
+
+    /** State goods are actually delivered to, when it differs from the consignee's own state. */
+    @Column(name = "actual_to_state_code", length = 2)
+    private String actualToStateCode;
 
     @Column(name = "consignee_gstin", length = 15)
     private String consigneeGstin;
@@ -126,11 +190,25 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "transporter_id", length = 50)
     private String transporterId;
 
+    @Column(name = "transporter_name", length = 150)
+    private String transporterName;
+
     @Column(name = "vehicle_number", length = 20)
     private String vehicleNumber;
 
+    /** REGULAR or OVER_DIMENSIONAL_CARGO; set with Part-B. */
+    @Column(name = "vehicle_type", length = 20)
+    private String vehicleType;
+
     @Column(name = "transport_mode", length = 20)
     private String transportMode;
+
+    /** LR / RR / airway bill / bill of lading number for Part-B. */
+    @Column(name = "transport_doc_number", length = 30)
+    private String transportDocNumber;
+
+    @Column(name = "transport_doc_date")
+    private LocalDate transportDocDate;
 
     @Column(name = "distance")
     private Integer distance;
@@ -168,6 +246,27 @@ public class EwayBill extends CompanyOwnedEntity {
     @Column(name = "retry_count", nullable = false)
     @Builder.Default
     private int retryCount = 0;
+
+    /** Request id of the latest provider call (V190). */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "last_request_id", columnDefinition = "BINARY(16)")
+    private UUID lastRequestId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "last_attempt_outcome", length = 12)
+    private EwayBillAttemptOutcome lastAttemptOutcome;
+
+    @Column(name = "last_attempt_at")
+    private Instant lastAttemptAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancel_reason_code", length = 20)
+    private EwayBillCancelReason cancelReasonCode;
+
+    /** Vehicle details sent so far, one per dispatch leg. */
+    @Column(name = "part_b_count", nullable = false)
+    @Builder.Default
+    private int partBCount = 0;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
@@ -208,8 +307,10 @@ public class EwayBill extends CompanyOwnedEntity {
         this.transporterId = blankToNull(transporterId);
         this.vehicleNumber = blankToNull(vehicleNumber);
         this.transportMode = blankToNull(transportMode);
-        this.consignorGstin = blankToNull(consignorGstin);
-        this.consigneeGstin = blankToNull(consigneeGstin);
+        this.consignorGstin = com.courier.shared.gst.Gstin.normalize(consignorGstin);
+        this.consigneeGstin = com.courier.shared.gst.Gstin.normalize(consigneeGstin);
+        requireGstin(consignorGstin, "Consignor");
+        requireGstin(consigneeGstin, "Consignee");
         this.remarks = blankToNull(remarks);
         if (invoiceNumber == null) {
             throw new BusinessRuleException("An E-Way Bill needs an invoice number.");
@@ -228,6 +329,14 @@ public class EwayBill extends CompanyOwnedEntity {
         }
         if (status == null) {
             this.status = EwayBillStatus.PART_A_PENDING;
+        }
+    }
+
+    /** A party GSTIN on an E-Way Bill must pass the GSTN checksum; URP marks an unregistered party. */
+    private static void requireGstin(String gstin, String party) {
+        if (gstin != null && !com.courier.shared.gst.Gstin.isUnregistered(gstin)
+                && !com.courier.shared.gst.Gstin.isValid(gstin)) {
+            throw new BusinessRuleException(party + " GSTIN " + gstin + " is not a valid GSTIN.");
         }
     }
 

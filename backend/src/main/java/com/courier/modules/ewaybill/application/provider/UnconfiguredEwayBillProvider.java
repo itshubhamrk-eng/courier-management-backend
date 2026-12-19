@@ -18,21 +18,32 @@ import lombok.extern.slf4j.Slf4j;
 public class UnconfiguredEwayBillProvider implements EwayBillProvider {
 
     private static final String NAME = "UNCONFIGURED";
-    private static final String MESSAGE = "No E-Way Bill provider is configured for this deployment. "
+    private static final String DEFAULT_MESSAGE = "No E-Way Bill provider is configured for this deployment. "
             + "A company administrator can retry once one is; the shipment itself is not affected.";
+
+    private final String message;
+
+    public UnconfiguredEwayBillProvider() {
+        this(DEFAULT_MESSAGE);
+    }
+
+    /** With a specific reason, e.g. which company setting is missing. */
+    public UnconfiguredEwayBillProvider(String message) {
+        this.message = message == null || message.isBlank() ? DEFAULT_MESSAGE : message;
+    }
 
     @Override
     public PartAResult generatePartA(PartARequest request) {
         log.warn("E-Way Bill Part-A generation refused: no provider configured (invoice {})",
                 request == null ? null : request.invoiceNumber());
-        return PartAResult.failure(NAME, MESSAGE);
+        return PartAResult.failure(NAME, message);
     }
 
     @Override
     public PartBResult updatePartB(PartBRequest request) {
         log.warn("E-Way Bill Part-B update refused: no provider configured (number {})",
                 request == null ? null : request.ewayBillNumber());
-        return PartBResult.failure(MESSAGE);
+        return PartBResult.failure(message);
     }
 
     @Override
@@ -41,8 +52,9 @@ public class UnconfiguredEwayBillProvider implements EwayBillProvider {
     }
 
     @Override
-    public CancelResult cancel(String ewayBillNumber, String reason) {
-        log.warn("E-Way Bill cancellation refused: no provider configured (number {})", ewayBillNumber);
-        return CancelResult.failure(MESSAGE);
+    public CancelResult cancel(CancelRequest request) {
+        log.warn("E-Way Bill cancellation refused: no provider configured (number {})",
+                request == null ? null : request.ewayBillNumber());
+        return CancelResult.failure(message);
     }
 }

@@ -46,9 +46,10 @@ class EwayBillStatusTest {
     }
 
     @Test
-    @DisplayName("GENERATED may only expire or be cancelled")
+    @DisplayName("GENERATED may expire, be cancelled, or take a new vehicle (Part-B again)")
     void generatedTransitions() {
         assertThat(EwayBillStatus.GENERATED.canTransitionTo(EwayBillStatus.EXPIRED)).isTrue();
+        assertThat(EwayBillStatus.GENERATED.canTransitionTo(EwayBillStatus.PART_B_PENDING)).isTrue();
         assertThat(EwayBillStatus.GENERATED.canTransitionTo(EwayBillStatus.CANCELLED)).isTrue();
         assertThat(EwayBillStatus.GENERATED.canTransitionTo(EwayBillStatus.PART_A_PENDING)).isFalse();
     }

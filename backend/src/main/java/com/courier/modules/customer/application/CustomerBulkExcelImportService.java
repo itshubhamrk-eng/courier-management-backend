@@ -60,7 +60,6 @@ import java.util.regex.Pattern;
 public class CustomerBulkExcelImportService {
 
     private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
-    private static final Pattern GSTIN = Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
     private static final Pattern PAN = Pattern.compile("^[A-Z]{5}[0-9]{4}[A-Z]$");
     private static final Pattern CODE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$");
     private static final Pattern PINCODE = Pattern.compile("^[0-9]{6}$");
@@ -256,7 +255,7 @@ public class CustomerBulkExcelImportService {
         if (!e.get("email").isEmpty() && !e.get("email").matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
             return "Email '" + e.get("email") + "' is not valid";
         }
-        if (!GSTIN.matcher(e.gstin()).matches()) return "GSTIN '" + e.get("gstin") + "' is not a valid 15-character GSTIN";
+        if (!com.courier.shared.gst.Gstin.isWellFormed(e.gstin())) return "GSTIN '" + e.get("gstin") + "' is not a valid 15-character GSTIN";
         if (!e.pan().isEmpty() && !PAN.matcher(e.pan()).matches()) return "PAN '" + e.get("pan") + "' is not a valid 10-character PAN";
         if (paymentMode(e.get("paymentMode")) == null) {
             return "Payment Mode '" + e.get("paymentMode") + "' must be CREDIT, PAID or TOPAY";

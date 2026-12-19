@@ -81,6 +81,10 @@ public record UpdateShipmentRequest(
         DeliveryType deliveryType,
         @Schema(description = "Optional, defaults to zero, meaningful only when deliveryType "
                 + "is DOOR. Deliberately never taxed with GST, unlike otherCharges.")
-        @DecimalMin(value = "0") BigDecimal doorDeliveryCharge
+        @DecimalMin(value = "0") BigDecimal doorDeliveryCharge,
+        @Valid
+        @Schema(description = "GST data for E-Way Bills: invoices and both parties' GSTIN / trade name / place. "
+                + "Optional; on an edit, omit to keep what is stored.")
+        ShipmentGstRequest gst
 ) {
 }

@@ -53,6 +53,12 @@ public record UpdateShipmentCommand(
         BigDecimal appointmentDeliveryCharge,
         Boolean insuranceApplicable,
         DeliveryType deliveryType,
-        BigDecimal doorDeliveryCharge
+        BigDecimal doorDeliveryCharge,
+        ShipmentGstCommand gst
 ) {
+    /** Pre-Phase-1 shape: no gst. */
+    public UpdateShipmentCommand(Long expectedVersion, String pickupPincode, String deliveryPincode, String senderName, String senderAddress, String senderContact, String receiverName, String receiverAddress, String receiverContact, UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType, LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks, BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride, List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width, BigDecimal height, BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId, BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate, String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable, DeliveryType deliveryType, BigDecimal doorDeliveryCharge) {
+        this(expectedVersion, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, null);
+    }
+
 }

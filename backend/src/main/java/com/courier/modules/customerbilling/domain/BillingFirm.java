@@ -30,8 +30,6 @@ public class BillingFirm extends CompanyOwnedEntity {
     /** The Company Profile's own series; no extra firm may use it. */
     public static final String DEFAULT_PREFIX = "BI";
 
-    private static final Pattern GSTIN_PATTERN =
-            Pattern.compile("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$");
     private static final Pattern PREFIX_PATTERN = Pattern.compile("^[A-Z0-9]{2,6}$");
 
     @Column(name = "firm_name", nullable = false, length = 200)
@@ -72,7 +70,7 @@ public class BillingFirm extends CompanyOwnedEntity {
         String gst = trim(gstNumber);
         if (gst != null) {
             gst = gst.toUpperCase(Locale.ROOT);
-            if (!GSTIN_PATTERN.matcher(gst).matches()) {
+            if (!com.courier.shared.gst.Gstin.isWellFormed(gst)) {
                 throw new BusinessRuleException("GSTIN must be a valid 15-character GST number, e.g. 27ABCDE1234F1Z5.");
             }
         }
