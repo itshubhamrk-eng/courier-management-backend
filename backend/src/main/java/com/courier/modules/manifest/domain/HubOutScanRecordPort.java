@@ -1,6 +1,7 @@
 package com.courier.modules.manifest.domain;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -11,8 +12,10 @@ import java.util.UUID;
  */
 public interface HubOutScanRecordPort {
 
-    /** Records one out-scan per shipment id against the manifest, at the given hub. */
-    void record(UUID manifestId, String manifestNumber, UUID hubBranchId, List<UUID> shipmentIds, UUID scannedBy);
+    /** Records every package (1..count) of each shipment as out-scanned against the manifest,
+     *  at the given hub. */
+    void record(UUID manifestId, String manifestNumber, UUID hubBranchId,
+                Map<UUID, Integer> packagesByShipment, UUID scannedBy);
 
     /** Number of shipments already out-scanned against this manifest. */
     int countScanned(UUID companyId, UUID manifestId);

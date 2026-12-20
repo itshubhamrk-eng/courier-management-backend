@@ -14,6 +14,7 @@ import com.courier.modules.manifest.domain.ManifestCriteria;
 import com.courier.modules.manifest.domain.ManifestStatus;
 import com.courier.modules.shipment.application.ShipmentService;
 import com.courier.modules.shipment.application.ShipmentService.MovementOutcome;
+import com.courier.modules.shipment.domain.PackageId;
 import com.courier.modules.shipment.domain.Shipment;
 import com.courier.modules.shipment.domain.ShipmentCriteria;
 import com.courier.modules.shipment.domain.ShipmentStatus;
@@ -95,20 +96,37 @@ public class HubOperationsServiceImpl implements HubOperationsService {
             return new MovementOutcome(trackingNumber, false,
                     "Cannot be out-scanned — currently " + shipment.getStatus() + ".");
         }
+        // Which package this label is: "<AWB>-NNN" names one; a bare AWB or shipment number
+        // only stands for the package of a single-package shipment.
+        int packages = shipment.getNumberOfPackages() == null || shipment.getNumberOfPackages() < 1
+                ? 1 : shipment.getNumberOfPackages();
+        String scanned = trackingNumber == null ? "" : trackingNumber.trim();
+        Integer packageNo = scanned.equalsIgnoreCase(shipment.getTrackingNumber()) ? null
+                : PackageId.parse(scanned)
+                        .filter(p -> p.awb().equalsIgnoreCase(shipment.getTrackingNumber()))
+                        .map(PackageId::packageNo).orElse(null);
+        if (packageNo == null) {
+            if (packages > 1) {
+                return new MovementOutcome(trackingNumber, false,
+                        "Shipment has %d packages — scan each package sticker.".formatted(packages));
+            }
+            packageNo = 1;
+        }
         // Pre-check, not catch-after-flush: a flush that throws leaves the Hibernate
         // session unusable for the rest of this bulk call's other tracking numbers (a
         // second, unrelated item then 500s instead of getting its own outcome) — found
         // live during verification, not by the mocked unit test. The unique constraint
         // stays as the structural, DB-level backstop against a genuine race between two
         // concurrent requests; this check is what makes the common case a clean outcome.
-        if (hubOutScanRepository.existsByCompanyIdAndManifestIdAndShipmentId(
-                manifest.getCompanyId(), manifest.getId(), shipment.getId())) {
+        if (hubOutScanRepository.existsByCompanyIdAndManifestIdAndShipmentIdAndPackageNo(
+                manifest.getCompanyId(), manifest.getId(), shipment.getId(), packageNo)) {
             return new MovementOutcome(trackingNumber, false, "Already out-scanned.");
         }
 
         HubOutScan scan = HubOutScan.builder()
                 .manifestId(manifest.getId())
                 .shipmentId(shipment.getId())
+                .packageNo(packageNo)
                 .hubBranchId(hubBranchId)
                 .scannedBy(currentUserId())
                 .scannedAt(Instant.now())
@@ -117,8 +135,9 @@ public class HubOperationsServiceImpl implements HubOperationsService {
 
         auditService.record(AuditAction.HUB_OUT_SCANNED, "Shipment", shipment.getId(),
                 Map.of("manifestId", manifest.getId().toString(), "manifestNumber", manifest.getManifestNumber(),
-                        "hubBranchId", hubBranchId.toString()));
-        return new MovementOutcome(trackingNumber, true, "Out-scanned.");
+                        "hubBranchId", hubBranchId.toString(), "packageNo", String.valueOf(packageNo)));
+        return new MovementOutcome(trackingNumber, true, packages == 1 ? "Out-scanned."
+                : "Out-scanned package %d of %d.".formatted(packageNo, packages));
     }
 
     @Override

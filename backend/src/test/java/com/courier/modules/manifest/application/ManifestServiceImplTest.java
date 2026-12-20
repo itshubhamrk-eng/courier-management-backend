@@ -150,7 +150,7 @@ class ManifestServiceImplTest {
         Manifest created = service.create(createCmd(List.of(s1, s2), List.of(s1)));
 
         verify(hubOutScanRecord).record(created.getId(), created.getManifestNumber(), BOOKING_BRANCH,
-                List.of(s1), CALLER);
+                java.util.Collections.singletonMap(s1, null), CALLER);
     }
 
     @Test
@@ -219,9 +219,9 @@ class ManifestServiceImplTest {
         grantHubOutScan();
         branchIs(BOOKING_BRANCH, "HUB");
         org.mockito.Mockito.doAnswer(inv -> {
-            recorded.addAll(inv.<List<UUID>>getArgument(3));
+            recorded.addAll(inv.<java.util.Map<UUID, Integer>>getArgument(3).keySet());
             return null;
-        }).when(hubOutScanRecord).record(any(), any(), any(), anyList(), any());
+        }).when(hubOutScanRecord).record(any(), any(), any(), org.mockito.ArgumentMatchers.anyMap(), any());
         Manifest created = service.create(createCmd(List.of(s1, s2), out));
         when(manifestRepository.findByIdWithinCompany(created.getId(), COMPANY))
                 .thenReturn(Optional.of(created));
@@ -231,8 +231,8 @@ class ManifestServiceImplTest {
             return s;
         }).toList();
         when(shipmentService.findManifestCreatedShipments(created.getId())).thenReturn(ready);
-        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(created.getId()), anyList())).thenAnswer(inv ->
-                recorded.containsAll(inv.<List<UUID>>getArgument(2)));
+        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(created.getId()), org.mockito.ArgumentMatchers.anyMap()))
+                .thenAnswer(inv -> recorded.containsAll(inv.<java.util.Map<UUID, Integer>>getArgument(2).keySet()));
         vehicleActive(true);
         return created;
     }
@@ -649,7 +649,7 @@ class ManifestServiceImplTest {
         when(branchDirectory.findBranch(BOOKING_BRANCH, COMPANY)).thenReturn(Optional.of(
                 new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(
                         BOOKING_BRANCH, COMPANY, "HUB", true)));
-        when(hubOutScanCheck.allScanned(COMPANY, manifest.getId(), List.of(ready.getId()))).thenReturn(false);
+        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(manifest.getId()), org.mockito.ArgumentMatchers.anyMap())).thenReturn(false);
 
         assertThatThrownBy(() -> service.dispatch(manifest.getId(), UUID.randomUUID(), UUID.randomUUID(), null, null, null, null, null))
                 .isInstanceOf(BusinessRuleException.class)
@@ -672,7 +672,7 @@ class ManifestServiceImplTest {
         when(branchDirectory.findBranch(BOOKING_BRANCH, COMPANY)).thenReturn(Optional.of(
                 new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(
                         BOOKING_BRANCH, COMPANY, "HUB", true)));
-        when(hubOutScanCheck.allScanned(COMPANY, manifest.getId(), List.of(ready.getId()))).thenReturn(true);
+        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(manifest.getId()), org.mockito.ArgumentMatchers.anyMap())).thenReturn(true);
         Vehicle active = Vehicle.builder().vehicleNumber("MH12AB1234").status(VehicleStatus.AVAILABLE).build();
         when(vehicleService.getById(vehicleId)).thenReturn(active);
         when(userService.getById(driverId)).thenReturn(mock(User.class));

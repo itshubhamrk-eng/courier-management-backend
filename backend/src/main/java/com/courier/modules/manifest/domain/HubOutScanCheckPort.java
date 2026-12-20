@@ -1,6 +1,7 @@
 package com.courier.modules.manifest.domain;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -11,8 +12,8 @@ import java.util.UUID;
  */
 public interface HubOutScanCheckPort {
 
-    /** True if every id in {@code shipmentIds} has been out-scanned against this
-     *  manifest. Called only when the manifest's booking branch is a hub — see
-     *  {@code ManifestServiceImpl.dispatch}. */
-    boolean allScanned(UUID companyId, UUID manifestId, List<UUID> shipmentIds);
+    /** True if every package (1..count) of every shipment in {@code packagesByShipment} has
+     *  been out-scanned against this manifest. Called only when the manifest's booking branch
+     *  is a hub — see {@code ManifestServiceImpl.dispatch}. */
+    boolean allScanned(UUID companyId, UUID manifestId, Map<UUID, Integer> packagesByShipment);
 }

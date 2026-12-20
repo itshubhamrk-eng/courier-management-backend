@@ -27,15 +27,20 @@ public class HubOutScanRecordAdapter implements HubOutScanRecordPort {
     @Override
     @Transactional
     public void record(UUID manifestId, String manifestNumber, UUID hubBranchId,
-                       List<UUID> shipmentIds, UUID scannedBy) {
-        for (UUID shipmentId : shipmentIds) {
-            hubOutScanRepository.save(HubOutScan.builder()
-                    .manifestId(manifestId)
-                    .shipmentId(shipmentId)
-                    .hubBranchId(hubBranchId)
-                    .scannedBy(scannedBy)
-                    .scannedAt(Instant.now())
-                    .build());
+                       Map<UUID, Integer> packagesByShipment, UUID scannedBy) {
+        for (Map.Entry<UUID, Integer> entry : packagesByShipment.entrySet()) {
+            UUID shipmentId = entry.getKey();
+            int packages = entry.getValue() == null || entry.getValue() < 1 ? 1 : entry.getValue();
+            for (int packageNo = 1; packageNo <= packages; packageNo++) {
+                hubOutScanRepository.save(HubOutScan.builder()
+                        .manifestId(manifestId)
+                        .shipmentId(shipmentId)
+                        .packageNo(packageNo)
+                        .hubBranchId(hubBranchId)
+                        .scannedBy(scannedBy)
+                        .scannedAt(Instant.now())
+                        .build());
+            }
             auditService.record(AuditAction.HUB_OUT_SCANNED, "Shipment", shipmentId,
                     Map.of("manifestId", manifestId.toString(), "manifestNumber", manifestNumber,
                             "hubBranchId", hubBranchId.toString()));
@@ -45,6 +50,6 @@ public class HubOutScanRecordAdapter implements HubOutScanRecordPort {
     @Override
     @Transactional(readOnly = true)
     public int countScanned(UUID companyId, UUID manifestId) {
-        return (int) hubOutScanRepository.countByCompanyIdAndManifestId(companyId, manifestId);
+        return (int) hubOutScanRepository.countShipments(companyId, manifestId);
     }
 }

@@ -117,6 +117,8 @@ class HubOperationsServiceImplTest {
         when(s.getManifestId()).thenReturn(manifestId);
         when(s.getStatus()).thenReturn(status);
         when(s.getShipmentNumber()).thenReturn("SHP-001");
+        when(s.getTrackingNumber()).thenReturn("TRK-1");
+        when(s.getNumberOfPackages()).thenReturn(1);
         return s;
     }
 
@@ -177,8 +179,8 @@ class HubOperationsServiceImplTest {
         // Pre-check, not catch-after-flush — see HubOperationsServiceImpl.outScanOne's own
         // doc: a flush exception leaves the Hibernate session unusable for the rest of a
         // bulk call's other tracking numbers, found live against real MySQL.
-        when(hubOutScanRepository.existsByCompanyIdAndManifestIdAndShipmentId(
-                manifest.getCompanyId(), manifest.getId(), shipment.getId()))
+        when(hubOutScanRepository.existsByCompanyIdAndManifestIdAndShipmentIdAndPackageNo(
+                manifest.getCompanyId(), manifest.getId(), shipment.getId(), 1))
                 .thenReturn(false, true);
 
         MovementOutcome first = service.outScan(manifest.getId(), HUB, List.of("TRK-1")).get(0);
@@ -187,6 +189,41 @@ class HubOperationsServiceImplTest {
         assertThat(first.success()).isTrue();
         assertThat(second.success()).isFalse();
         assertThat(second.message()).contains("Already out-scanned");
+    }
+
+    @Test
+    @DisplayName("outScan of a package label records that one package")
+    void outScanRecordsThePackageScanned() {
+        Manifest manifest = manifest(UUID.randomUUID(), ManifestStatus.CREATED);
+        Shipment shipment = shipment(UUID.randomUUID(), manifest.getId(), ShipmentStatus.MANIFEST_CREATED);
+        when(shipment.getNumberOfPackages()).thenReturn(2);
+        when(manifestService.getById(manifest.getId())).thenReturn(manifest);
+        when(shipmentService.getByTrackingNumber("TRK-1-002")).thenReturn(shipment);
+
+        MovementOutcome outcome = service.outScan(manifest.getId(), HUB, List.of("TRK-1-002")).get(0);
+
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.message()).contains("package 2 of 2");
+        org.mockito.ArgumentCaptor<HubOutScan> saved = org.mockito.ArgumentCaptor.forClass(HubOutScan.class);
+        verify(hubOutScanRepository).save(saved.capture());
+        assertThat(saved.getValue().getPackageNo()).isEqualTo(2);
+        assertThat(saved.getValue().getShipmentId()).isEqualTo(shipment.getId());
+    }
+
+    @Test
+    @DisplayName("outScan refuses a bare shipment number when the shipment has several packages")
+    void outScanRefusesBareNumberForMultiPackage() {
+        Manifest manifest = manifest(UUID.randomUUID(), ManifestStatus.CREATED);
+        Shipment shipment = shipment(UUID.randomUUID(), manifest.getId(), ShipmentStatus.MANIFEST_CREATED);
+        when(shipment.getNumberOfPackages()).thenReturn(2);
+        when(manifestService.getById(manifest.getId())).thenReturn(manifest);
+        when(shipmentService.getByTrackingNumber("TRK-1")).thenReturn(shipment);
+
+        MovementOutcome outcome = service.outScan(manifest.getId(), HUB, List.of("TRK-1")).get(0);
+
+        assertThat(outcome.success()).isFalse();
+        assertThat(outcome.message()).contains("2 packages").contains("scan each package sticker");
+        verify(hubOutScanRepository, never()).save(any());
     }
 
     // --- exceptions ---------------------------------------------------------

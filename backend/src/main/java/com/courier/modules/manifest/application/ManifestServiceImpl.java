@@ -58,6 +58,7 @@ import java.time.temporal.ChronoUnit;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -216,19 +217,24 @@ public class ManifestServiceImpl implements ManifestService {
                 .build();
         Manifest saved = manifestRepository.save(manifest);
 
+        Map<UUID, Integer> packagesByShipment = new LinkedHashMap<>();
         for (UUID shipmentId : command.shipmentIds()) {
+            Shipment attached;
             if (command.hubTransfer()) {
-                shipmentService.attachToManifest(shipmentId, saved.getId(), command.bookingBranchId(),
+                attached = shipmentService.attachToManifest(shipmentId, saved.getId(), command.bookingBranchId(),
                         command.deliveryBranchId(), command.destinationCity(), true);
             } else {
-                shipmentService.attachToManifest(shipmentId, saved.getId(),
+                attached = shipmentService.attachToManifest(shipmentId, saved.getId(),
                         command.bookingBranchId(), command.deliveryBranchId(), command.destinationCity());
             }
+            packagesByShipment.put(shipmentId, attached == null ? null : attached.getNumberOfPackages());
         }
 
         if (!outScanIds.isEmpty()) {
+            Map<UUID, Integer> outScanned = new LinkedHashMap<>();
+            outScanIds.forEach(id -> outScanned.put(id, packagesByShipment.get(id)));
             hubOutScanRecord.record(saved.getId(), saved.getManifestNumber(), command.bookingBranchId(),
-                    outScanIds, SecurityUtils.requireCurrentUser().userId());
+                    outScanned, SecurityUtils.requireCurrentUser().userId());
         }
 
         log.info("Manifest {} ({}) created in company {} with {} shipment(s) by {}",
@@ -442,10 +448,11 @@ public class ManifestServiceImpl implements ManifestService {
                 .map(branch -> "HUB".equals(branch.branchType()))
                 .orElse(false);
         if (fromHub) {
-            List<UUID> readyShipmentIds = readyShipments.stream().map(Shipment::getId).toList();
-            if (!hubOutScanCheck.allScanned(companyId, manifest.getId(), readyShipmentIds)) {
+            Map<UUID, Integer> readyPackages = new LinkedHashMap<>();
+            readyShipments.forEach(s -> readyPackages.put(s.getId(), s.getNumberOfPackages()));
+            if (!hubOutScanCheck.allScanned(companyId, manifest.getId(), readyPackages)) {
                 throw new BusinessRuleException(
-                        "Manifest %s has shipments that have not been out-scanned yet."
+                        "Manifest %s has packages that have not been out-scanned yet."
                                 .formatted(manifest.getManifestNumber()));
             }
         }

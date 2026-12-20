@@ -28,7 +28,7 @@ class HubOutScanRecordAdapterTest {
     @Mock private AuditService auditService;
 
     @Test
-    @DisplayName("record saves one row per shipment and audits each")
+    @DisplayName("record saves one row per package of each shipment and audits each shipment")
     void recordSavesOneRowPerShipmentAndAudits() {
         HubOutScanRecordAdapter adapter = new HubOutScanRecordAdapter(hubOutScanRepository, auditService);
         UUID manifestId = UUID.randomUUID();
@@ -37,11 +37,15 @@ class HubOutScanRecordAdapterTest {
         UUID s1 = UUID.randomUUID();
         UUID s2 = UUID.randomUUID();
 
-        adapter.record(manifestId, "MAN-1", hub, List.of(s1, s2), user);
+        java.util.Map<UUID, Integer> packages = new java.util.LinkedHashMap<>();
+        packages.put(s1, 1);
+        packages.put(s2, 2);
+        adapter.record(manifestId, "MAN-1", hub, packages, user);
 
         ArgumentCaptor<HubOutScan> captor = ArgumentCaptor.forClass(HubOutScan.class);
-        verify(hubOutScanRepository, times(2)).save(captor.capture());
-        assertThat(captor.getAllValues()).extracting(HubOutScan::getShipmentId).containsExactly(s1, s2);
+        verify(hubOutScanRepository, times(3)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(HubOutScan::getShipmentId).containsExactly(s1, s2, s2);
+        assertThat(captor.getAllValues()).extracting(HubOutScan::getPackageNo).containsExactly(1, 1, 2);
         assertThat(captor.getAllValues()).allSatisfy(s -> {
             assertThat(s.getManifestId()).isEqualTo(manifestId);
             assertThat(s.getHubBranchId()).isEqualTo(hub);
@@ -61,7 +65,7 @@ class HubOutScanRecordAdapterTest {
         HubOutScanRecordAdapter adapter = new HubOutScanRecordAdapter(hubOutScanRepository, auditService);
         UUID company = UUID.randomUUID();
         UUID manifestId = UUID.randomUUID();
-        when(hubOutScanRepository.countByCompanyIdAndManifestId(company, manifestId)).thenReturn(3L);
+        when(hubOutScanRepository.countShipments(company, manifestId)).thenReturn(3L);
 
         assertThat(adapter.countScanned(company, manifestId)).isEqualTo(3);
     }

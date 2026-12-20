@@ -7,6 +7,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -21,12 +24,22 @@ public class HubOutScanCheckAdapter implements HubOutScanCheckPort {
 
     @Override
     @Transactional(readOnly = true)
-    public boolean allScanned(UUID companyId, UUID manifestId, List<UUID> shipmentIds) {
-        if (shipmentIds == null || shipmentIds.isEmpty()) {
+    public boolean allScanned(UUID companyId, UUID manifestId, Map<UUID, Integer> packagesByShipment) {
+        if (packagesByShipment == null || packagesByShipment.isEmpty()) {
             return true;
         }
-        Set<UUID> scanned = Set.copyOf(
-                hubOutScanRepository.findScannedShipmentIds(companyId, manifestId, shipmentIds));
-        return scanned.containsAll(shipmentIds);
+        Map<UUID, Set<Integer>> scanned = new HashMap<>();
+        for (Object[] row : hubOutScanRepository.findScannedPackages(
+                companyId, manifestId, List.copyOf(packagesByShipment.keySet()))) {
+            scanned.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((Integer) row[1]);
+        }
+        return packagesByShipment.entrySet().stream().allMatch(e -> {
+            Set<Integer> got = scanned.getOrDefault(e.getKey(), Set.of());
+            int packages = e.getValue() == null || e.getValue() < 1 ? 1 : e.getValue();
+            for (int n = 1; n <= packages; n++) {
+                if (!got.contains(n)) return false;
+            }
+            return true;
+        });
     }
 }

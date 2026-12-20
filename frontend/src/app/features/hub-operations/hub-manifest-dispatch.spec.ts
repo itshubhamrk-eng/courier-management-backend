@@ -97,6 +97,15 @@ describe('HubManifestDispatch', () => {
     expect(p.openId()).toBeNull();
   });
 
+  it('out-scans every package label of a multi-package shipment at dispatch', () => {
+    manifests.shipments.mockReturnValue(of([item('S1'), { ...item('S2'), numberOfPackages: 3 }]));
+    const p = create().componentInstance;
+    p.openDispatch(ready);
+    p.dispatch();
+    expect(outScan).toHaveBeenCalledWith({ manifestId: 'm1', hubBranchId: 'h1',
+      trackingNumbers: ['T-S1', 'T-S2-001', 'T-S2-002', 'T-S2-003'] });
+  });
+
   it('needs driver and vehicle, then saves them onto the manifest before dispatching', () => {
     const p = create().componentInstance;
     p.openDispatch(bare);
