@@ -293,6 +293,24 @@ class ShipmentMovementServiceImplTest {
     }
 
     @Test
+    @DisplayName("attachToManifest records the history at the branch the shipment is leaving, "
+            + "not the branch it was booked at")
+    void attachRecordsHistoryAtCurrentBranch() {
+        Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
+        shipment.setCurrentLocationId(CROSSING_BRANCH);
+        shipment.setNextLocationId(DELIVERY_BRANCH);
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(shipment));
+
+        service.attachToManifest(shipment.getId(), MANIFEST, CROSSING_BRANCH, DELIVERY_BRANCH, null);
+
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentStatusHistory> history =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentStatusHistory.class);
+        verify(historyRepository).save(history.capture());
+        assertThat(history.getValue().getBranchId()).isEqualTo(CROSSING_BRANCH);
+    }
+
+    @Test
     @DisplayName("attachToManifest still refuses a second-leg shipment on the wrong lane")
     void attachRefusesSecondLegWrongLane() {
         Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
@@ -1530,6 +1548,64 @@ class ShipmentMovementServiceImplTest {
 
         assertThat(steps).hasSize(6);
         assertThat(steps).allMatch(s -> !s.completed());
+    }
+
+    private static com.courier.modules.shipment.domain.ShipmentStatusHistory step(
+            ShipmentStatus previous, ShipmentStatus status, java.time.Instant at) {
+        return com.courier.modules.shipment.domain.ShipmentStatusHistory.builder()
+                .previousStatus(previous).status(status).changedAt(at).build();
+    }
+
+    @Test
+    @DisplayName("timeline keeps both legs of a trip through a hub, in order")
+    void timelineKeepsEveryLeg() {
+        Shipment shipment = shipment(ShipmentStatus.DELIVERED);
+        java.time.Instant t = java.time.Instant.parse("2026-12-20T14:00:00Z");
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(shipment));
+        when(historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(List.of(
+                        step(null, ShipmentStatus.BOOKED, t),
+                        step(ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(10)),
+                        step(ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED, t.plusSeconds(20)),
+                        step(ShipmentStatus.DISPATCHED, ShipmentStatus.READY_FOR_MANIFEST, t.plusSeconds(30)),
+                        step(ShipmentStatus.READY_FOR_MANIFEST, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(40)),
+                        step(ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED, t.plusSeconds(50)),
+                        step(ShipmentStatus.DISPATCHED, ShipmentStatus.IN_SCAN, t.plusSeconds(60)),
+                        step(ShipmentStatus.IN_SCAN, ShipmentStatus.OUT_FOR_DELIVERY, t.plusSeconds(70)),
+                        step(ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED, t.plusSeconds(80))));
+
+        var steps = service.timeline(shipment.getId());
+
+        assertThat(steps).extracting(ShipmentService.TimelineStep::status).containsExactly(
+                ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED,
+                ShipmentStatus.IN_SCAN, ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED,
+                ShipmentStatus.IN_SCAN, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED);
+        assertThat(steps).allMatch(ShipmentService.TimelineStep::completed);
+        assertThat(steps).extracting(ShipmentService.TimelineStep::changedAt).isSorted();
+    }
+
+    @Test
+    @DisplayName("timeline drops a manifest step the shipment was later removed from")
+    void timelineDropsUndoneManifest() {
+        Shipment shipment = shipment(ShipmentStatus.MANIFEST_CREATED);
+        java.time.Instant t = java.time.Instant.parse("2026-12-20T14:00:00Z");
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(shipment));
+        when(historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(List.of(
+                        step(null, ShipmentStatus.BOOKED, t),
+                        step(ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(10)),
+                        step(ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.BOOKED, t.plusSeconds(20)),
+                        step(ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(30))));
+
+        var steps = service.timeline(shipment.getId());
+
+        assertThat(steps).extracting(ShipmentService.TimelineStep::status).containsExactly(
+                ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED,
+                ShipmentStatus.IN_SCAN, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED);
+        assertThat(steps.get(1).changedAt()).isEqualTo(t.plusSeconds(30));
+        assertThat(steps.subList(2, 6)).noneMatch(ShipmentService.TimelineStep::completed);
     }
 
     @Test
