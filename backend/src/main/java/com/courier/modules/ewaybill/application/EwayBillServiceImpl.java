@@ -33,7 +33,6 @@ import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -58,7 +57,6 @@ public class EwayBillServiceImpl implements EwayBillService {
     private static final String READERS = "isAuthenticated()";
 
     private static final Set<String> DOCUMENT_EXTENSIONS = Set.of("pdf", "jpg", "jpeg", "png");
-    private static final String DEFAULT_TRANSPORT_MODE = "ROAD";
     /** A pending call older than this with no live attempt can be retried by hand. */
     private static final java.time.Duration STUCK_AFTER = java.time.Duration.ofMinutes(5);
     private static final Set<EwayBillStatus> PART_A_DONE = Set.of(
@@ -172,46 +170,13 @@ public class EwayBillServiceImpl implements EwayBillService {
     // ------------------------------------------------------------- Part-B (dispatch)
 
     @Override
-    @Transactional
-    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
-    public void triggerPartBForShipments(Collection<UUID> shipmentIds, String vehicleNumber,
-                                         String transporterId, String transportMode) {
+    // Whoever may dispatch may complete the bills of what they dispatch.
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE') or hasAuthority('MANIFEST_DISPATCH')")
+    public void triggerPartBForShipments(Collection<UUID> shipmentIds, DispatchDetails details) {
         if (shipmentIds == null || shipmentIds.isEmpty()) {
             return;
         }
-        UUID companyId = requireCompany();
-        String mode = isBlank(transportMode) ? DEFAULT_TRANSPORT_MODE : transportMode;
-
-        // Without a GSP a GENERATED bill was made by hand on the portal, and its vehicle is
-        // updated there too. Sending Part-B could only turn a valid bill FAILED.
-        boolean noProvider = providerResolver.hasNoProvider(companyId);
-
-        List<EwayBill> current = repository.findAllByShipmentIdInWithinCompany(shipmentIds, companyId).stream()
-                .filter(b -> b.getStatus() != EwayBillStatus.CANCELLED)
-                .collect(Collectors.groupingBy(EwayBill::getShipmentId,
-                        Collectors.collectingAndThen(
-                                Collectors.maxBy(Comparator.comparing(EwayBill::getCreatedAt)),
-                                Optional::orElseThrow)))
-                .values().stream()
-                // The first leg (PART_A_GENERATED) and every later leg (GENERATED, new vehicle).
-                .filter(b -> b.getStatus() == EwayBillStatus.PART_A_GENERATED
-                        || (!noProvider && b.getStatus() == EwayBillStatus.GENERATED
-                                && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
-                .filter(b -> b.getValidUntil() == null || b.getValidUntil().isAfter(Instant.now()))
-                .toList();
-
-        List<UUID> scheduled = new java.util.ArrayList<>();
-        for (EwayBill bill : current) {
-            bill.setVehicleNumber(vehicleNumber);
-            if (!isBlank(transporterId)) {
-                bill.setTransporterId(transporterId);
-            }
-            bill.setTransportMode(mode);
-            bill.setLastAttemptOutcome(null);
-            applyStatus(bill, EwayBillStatus.PART_B_PENDING);
-            scheduled.add(repository.save(bill).getId());
-        }
-        callScheduler.partB(companyId, scheduled);
+        callScheduler.dispatched(requireCompany(), shipmentIds, details);
     }
 
     // ------------------------------------------------------------- manual attach

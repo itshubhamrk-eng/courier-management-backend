@@ -513,13 +513,13 @@ public class ManifestServiceImpl implements ManifestService {
         }
 
         // Part-B: vehicle details are now available, so every shipment on this manifest
-        // that already has a Part-A-generated E-Way Bill gets its transport details
-        // completed. Defensively wrapped even though EwayBillServiceImpl itself never
+        // that has an E-Way Bill gets its transport details completed, now or as soon as
+        // the bill has its number. Defensively wrapped even though EwayBillServiceImpl itself never
         // throws for a provider-side reason — a manifest dispatch must never fail
         // because of an E-Way Bill provider outage.
         try {
-            ewayBillService.triggerPartBForShipments(dispatchedShipmentIds, vehicle.getVehicleNumber(),
-                    null, "ROAD");
+            ewayBillService.triggerPartBForShipments(dispatchedShipmentIds, new EwayBillService.DispatchDetails(
+                    vehicle.getVehicleNumber(), "ROAD", saved.getBookingBranchId()));
         } catch (Exception e) {
             log.error("E-Way Bill Part-B trigger failed for manifest {} ({}) in company {}: {}",
                     saved.getManifestNumber(), saved.getId(), companyId, e.getMessage());

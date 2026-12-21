@@ -683,6 +683,41 @@ class ManifestServiceImplTest {
         com.courier.shared.activity.application.ActivityContext.clear();
     }
 
+    private Manifest dispatchReady(UUID shipmentId) {
+        Manifest manifest = existingManifest(ManifestStatus.CREATED);
+        Shipment ready = mock(Shipment.class);
+        when(ready.getId()).thenReturn(shipmentId);
+        when(manifestRepository.findByIdWithinCompany(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+        when(shipmentService.findManifestCreatedShipments(manifest.getId())).thenReturn(List.of(ready));
+        when(vehicleService.getById(any())).thenReturn(
+                Vehicle.builder().vehicleNumber("MH12AB1234").status(VehicleStatus.AVAILABLE).build());
+        Manifest dispatched = service.dispatch(manifest.getId(), UUID.randomUUID(), UUID.randomUUID(),
+                null, null, null, null, null);
+        com.courier.shared.activity.application.ActivityContext.clear();
+        return dispatched;
+    }
+
+    @Test
+    @DisplayName("dispatch tells the E-Way Bill side the vehicle and the branch it leaves from")
+    void dispatchPassesBranchPlace() {
+        UUID shipmentId = UUID.randomUUID();
+
+        dispatchReady(shipmentId);
+
+        verify(ewayBillService).triggerPartBForShipments(List.of(shipmentId),
+                new com.courier.modules.ewaybill.application.EwayBillService.DispatchDetails(
+                        "MH12AB1234", "ROAD", BOOKING_BRANCH));
+    }
+
+    @Test
+    @DisplayName("a failing E-Way Bill side never stops a dispatch")
+    void dispatchSurvivesEwayBillFailure() {
+        org.mockito.Mockito.doThrow(new RuntimeException("boom"))
+                .when(ewayBillService).triggerPartBForShipments(any(), any());
+
+        assertThat(dispatchReady(UUID.randomUUID()).getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+    }
+
     @Test
     @DisplayName("a dispatched manifest with nothing left to receive is completed")
     void completeIfReceivedCompletes() {

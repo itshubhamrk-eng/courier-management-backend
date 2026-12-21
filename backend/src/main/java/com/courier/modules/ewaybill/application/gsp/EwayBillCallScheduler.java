@@ -1,5 +1,6 @@
 package com.courier.modules.ewaybill.application.gsp;
 
+import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.shared.company.CompanyContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -25,10 +26,13 @@ import java.util.concurrent.Executor;
 public class EwayBillCallScheduler {
 
     private final EwayBillGspWorker worker;
+    private final EwayBillDispatchRecorder dispatchRecorder;
     private final Executor executor;
 
-    public EwayBillCallScheduler(EwayBillGspWorker worker, @Qualifier("ewayBillExecutor") Executor executor) {
+    public EwayBillCallScheduler(EwayBillGspWorker worker, EwayBillDispatchRecorder dispatchRecorder,
+                                 @Qualifier("ewayBillExecutor") Executor executor) {
         this.worker = worker;
+        this.dispatchRecorder = dispatchRecorder;
         this.executor = executor;
     }
 
@@ -36,12 +40,20 @@ public class EwayBillCallScheduler {
         afterCommit(() -> run(companyId, List.of(billId), true));
     }
 
-    public void partB(UUID companyId, Collection<UUID> billIds) {
-        if (billIds == null || billIds.isEmpty()) {
-            return;
-        }
-        List<UUID> ids = List.copyOf(billIds);
-        afterCommit(() -> run(companyId, ids, false));
+    /** Stores the vehicle on the shipments' bills once the dispatch commits, and sends it where it can be sent. */
+    public void dispatched(UUID companyId, Collection<UUID> shipmentIds, EwayBillService.DispatchDetails details) {
+        List<UUID> ids = List.copyOf(shipmentIds);
+        afterCommit(() -> {
+            List<UUID> ready;
+            try {
+                ready = CompanyContext.runAs(companyId, () -> dispatchRecorder.record(companyId, ids, details));
+            } catch (Exception e) {
+                log.error("Dispatched vehicle {} could not be stored on E-Way Bills in company {}: {}",
+                        details.vehicleNumber(), companyId, e.getClass().getSimpleName(), e);
+                return;
+            }
+            run(companyId, ready, false);
+        });
     }
 
     private void run(UUID companyId, List<UUID> billIds, boolean partA) {

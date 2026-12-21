@@ -50,6 +50,7 @@ class EwayBillServiceImplTest {
     private static final UUID COMPANY = UUID.randomUUID();
     private static final UUID CALLER = UUID.randomUUID();
     private static final UUID SHIPMENT = UUID.randomUUID();
+    private static final UUID BRANCH = UUID.randomUUID();
 
     @Mock private EwayBillRepository repository;
     @Mock private com.courier.modules.ewaybill.domain.EwayBillItemRepository itemRepository;
@@ -60,6 +61,9 @@ class EwayBillServiceImplTest {
     @Mock private com.courier.modules.ewaybill.domain.EwayBillEventRepository eventRepository;
     @Mock private com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver resolver;
     @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Mock private com.courier.modules.ewaybill.domain.EwayBillBranchPort branches;
+    @Mock private com.courier.modules.shipment.domain.GstStateLookupPort gstStates;
 
     private EwayBillServiceImpl service;
     private com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
@@ -77,6 +81,9 @@ class EwayBillServiceImplTest {
             events.add(inv.getArgument(0));
             return inv.getArgument(0);
         });
+        when(branches.findPlace(BRANCH, COMPANY)).thenReturn(java.util.Optional.of(
+                new com.courier.modules.ewaybill.domain.EwayBillBranchPort.BranchPlace("Pune", "411001")));
+        when(gstStates.gstStateCodeForPincode("411001")).thenReturn(java.util.Optional.of("27"));
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -107,9 +114,12 @@ class EwayBillServiceImplTest {
         var recorder = new com.courier.modules.ewaybill.application.gsp.EwayBillEventRecorder(eventRepository,
                 new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
         worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
-                resolver, recorder, auditService, transactionManager);
+                resolver, recorder, auditService, transactionManager, branches, gstStates);
+        var dispatchRecorder = new com.courier.modules.ewaybill.application.gsp.EwayBillDispatchRecorder(repository,
+                resolver, transactionManager);
         // Runs a scheduled call at once (no transaction is open in these tests).
-        var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker, Runnable::run);
+        var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker,
+                dispatchRecorder, Runnable::run);
         service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
                 resolver, companySettingsService, fileStoragePort, auditService);
     }
@@ -298,10 +308,11 @@ class EwayBillServiceImplTest {
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
                 .ewayBillNumber("123456789012").build();
         bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
         when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-2"));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("MH12AB1234", "ROAD", BRANCH));
 
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
         assertThat(bill.getVehicleNumber()).isEqualTo("MH12AB1234");
@@ -314,21 +325,173 @@ class EwayBillServiceImplTest {
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
                 .ewayBillNumber("123456789012").build();
         bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
         when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.failure("vehicle not registered"));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("MH12AB1234", "ROAD", BRANCH));
 
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
         assertThat(bill.getLastError()).contains("vehicle not registered");
     }
 
     @Test
-    @DisplayName("a shipment with no E-Way Bill, or one not past Part-A, is silently skipped at dispatch")
+    @DisplayName("a bill not past Part-A keeps the vehicle, and nothing is sent yet")
     void notPastPartAIsSkipped() {
-        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+        EwayBill bill = pending();
+
+        dispatch(bill, "MH12AB1234");
 
         verify(provider, never()).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+        assertThat(bill.getVehicleNumber()).isEqualTo("MH12AB1234");
+        assertThat(bill.isPartBWanted()).isTrue();
+    }
+
+    private EwayBill pending() {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.PART_A_PENDING)
+                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000")).build();
+        bill.setId(UUID.randomUUID());
+        bill.setCreatedAt(Instant.now());
+        stored.put(bill.getId(), bill);
+        return bill;
+    }
+
+    private void dispatch(EwayBill bill, String vehicle) {
+        when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
+        service.triggerPartBForShipments(List.of(SHIPMENT),
+                new EwayBillService.DispatchDetails(vehicle, "ROAD", BRANCH));
+    }
+
+    private void useAccount() {
+        when(resolver.resolve(any(), any(), any())).thenReturn(
+                new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
+                        provider, account("29AAGCB7383J1Z4")));
+    }
+
+    @Test
+    @DisplayName("dispatch while Part-A is still running: the vehicle is kept and Part-B follows")
+    void vehicleKeptWhilePartARuns() {
+        useAccount();
+        EwayBill bill = pending();
+        when(provider.generatePartA(any())).thenAnswer(inv -> {
+            dispatch(bill, "mh 12 ab 1234");
+            return EwayBillProvider.PartAResult.success("123456789012", null, null, "GSP", "ref");
+        });
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-2"));
+
+        worker.partA(COMPANY, bill.getId());
+
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartBRequest> request =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartBRequest.class);
+        verify(provider, times(1)).updatePartB(request.capture());
+        assertThat(request.getValue().vehicleNumber()).isEqualTo("MH12AB1234");
+        assertThat(request.getValue().fromPlace()).isEqualTo("Pune");
+        assertThat(request.getValue().fromStateCode()).isEqualTo("27");
+        assertThat(request.getValue().leg()).isEqualTo(1);
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.isPartBWanted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a bill whose first vehicle failed is picked up by the next dispatch")
+    void failedFirstLegIsPickedUpByNextDispatch() {
+        EwayBill bill = issued("MH12AB1234", 0);
+        bill.setStatus(EwayBillStatus.FAILED);
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-2"));
+
+        dispatch(bill, "KA01CD5678");
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getVehicleNumber()).isEqualTo("KA01CD5678");
+    }
+
+    @Test
+    void sameVehicleSendsNothing() {
+        EwayBill bill = issued("MH12AB1234", 1);
+
+        dispatch(bill, "MH 12 AB 1234");
+
+        verify(provider, never()).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.isPartBWanted()).isFalse();
+    }
+
+    @Test
+    void noStateForBranchPincodeFails() {
+        useAccount();
+        when(gstStates.gstStateCodeForPincode("411001")).thenReturn(java.util.Optional.empty());
+        EwayBill bill = issued("MH12AB1234", 1);
+
+        dispatch(bill, "KA01CD5678");
+
+        verify(provider, never()).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastError()).contains("check the branch's pincode");
+
+        when(gstStates.gstStateCodeForPincode("411001")).thenReturn(java.util.Optional.of("27"));
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-2"));
+        assertThat(service.retry(bill.getId()).getStatus()).as("fixed pincode, retried")
+                .isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void badVehicleFormatFails() {
+        useAccount();
+        EwayBill bill = issued("MH12AB1234", 1);
+
+        dispatch(bill, "TRUCK 9");
+
+        verify(provider, never()).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastError()).contains("vehicle number");
+    }
+
+    @Test
+    @DisplayName("a vehicle changed while Part-B is running is sent as well, not just recorded")
+    void vehicleChangedDuringPartBIsSentToo() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        java.util.List<String> sent = new java.util.ArrayList<>();
+        when(provider.updatePartB(any())).thenAnswer(inv -> {
+            sent.add(((EwayBillProvider.PartBRequest) inv.getArgument(0)).vehicleNumber());
+            if (sent.size() == 1) dispatch(bill, "GJ01EF9999");
+            return EwayBillProvider.PartBResult.success("ref");
+        });
+
+        dispatch(bill, "KA01CD5678");
+
+        assertThat(sent).containsExactly("KA01CD5678", "GJ01EF9999");
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getPartBCount()).isEqualTo(3);
+        assertThat(bill.isPartBWanted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("an issued number survives a version conflict while it is being saved")
+    void issuedNumberSurvivesLockConflict() {
+        EwayBill bill = pending();
+        when(provider.generatePartA(any())).thenAnswer(inv -> {
+            java.util.concurrent.atomic.AtomicBoolean conflicted = new java.util.concurrent.atomic.AtomicBoolean();
+            org.mockito.Mockito.doAnswer(i -> {
+                if (!conflicted.getAndSet(true)) {
+                    reset(bill); // what the rolled-back row reads as
+                    throw new org.springframework.orm.ObjectOptimisticLockingFailureException(EwayBill.class, "x");
+                }
+                return i.getArgument(0);
+            }).when(repository).save(any(EwayBill.class));
+            return EwayBillProvider.PartAResult.success("123456789012", null, null, "GSP", "ref");
+        });
+
+        EwayBill saved = worker.partA(COMPANY, bill.getId());
+
+        assertThat(saved.getEwayBillNumber()).isEqualTo("123456789012");
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+    }
+
+    private static EwayBill reset(EwayBill bill) {
+        bill.setStatus(EwayBillStatus.PART_A_PENDING);
+        bill.setEwayBillNumber(null);
+        return bill;
     }
 
     @Test
@@ -338,7 +501,7 @@ class EwayBillServiceImplTest {
         EwayBill bill = typedBill();
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("MH12AB1234", "ROAD", BRANCH));
 
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
         assertThat(bill.getLastError()).isNull();
@@ -355,7 +518,7 @@ class EwayBillServiceImplTest {
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
         when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-1"));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("MH12AB1234", "ROAD", BRANCH));
 
         verify(provider).updatePartB(any());
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
@@ -438,11 +601,12 @@ class EwayBillServiceImplTest {
                 new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(), List.of()));
     }
 
-    private static EwayBill typedBill() {
+    private EwayBill typedBill() {
         EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.GENERATED)
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
                 .ewayBillNumber("123456789012").build();
         bill.setId(UUID.randomUUID());
+        stored.put(bill.getId(), bill);
         return bill;
     }
 
@@ -637,7 +801,7 @@ class EwayBillServiceImplTest {
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
         when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-3"));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT), "KA01CD5678", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("KA01CD5678", "ROAD", BRANCH));
 
         org.mockito.ArgumentCaptor<EwayBillProvider.PartBRequest> request =
                 org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartBRequest.class);
@@ -658,8 +822,8 @@ class EwayBillServiceImplTest {
         when(repository.findAllByShipmentIdInWithinCompany(any(), any()))
                 .thenReturn(List.of(same, expired)).thenReturn(List.of(expired));
 
-        service.triggerPartBForShipments(List.of(SHIPMENT, expired.getShipmentId()), "MH12AB1234", null, "ROAD");
-        service.triggerPartBForShipments(List.of(expired.getShipmentId()), "KA01CD5678", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT, expired.getShipmentId()), new EwayBillService.DispatchDetails("MH12AB1234", "ROAD", BRANCH));
+        service.triggerPartBForShipments(List.of(expired.getShipmentId()), new EwayBillService.DispatchDetails("KA01CD5678", "ROAD", BRANCH));
 
         verify(provider, never()).updatePartB(any());
     }
@@ -795,7 +959,7 @@ class EwayBillServiceImplTest {
     private EwayBill dispatchedWith(EwayBill bill, EwayBillProvider.PartBResult result) {
         when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
         when(provider.updatePartB(any())).thenReturn(result);
-        service.triggerPartBForShipments(List.of(SHIPMENT), "KA01CD5678", null, "ROAD");
+        service.triggerPartBForShipments(List.of(SHIPMENT), new EwayBillService.DispatchDetails("KA01CD5678", "ROAD", BRANCH));
         return bill;
     }
 

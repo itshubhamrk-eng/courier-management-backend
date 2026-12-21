@@ -26,6 +26,10 @@ class EwayBillGspWorkerWiringTest {
             context.registerBean(EwayBillEventRecorder.class, () -> mock(EwayBillEventRecorder.class));
             context.registerBean(AuditService.class, () -> mock(AuditService.class));
             context.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
+            context.registerBean(com.courier.modules.ewaybill.domain.EwayBillBranchPort.class,
+                    () -> mock(com.courier.modules.ewaybill.domain.EwayBillBranchPort.class));
+            context.registerBean(com.courier.modules.shipment.domain.GstStateLookupPort.class,
+                    () -> mock(com.courier.modules.shipment.domain.GstStateLookupPort.class));
             context.register(EwayBillGspWorker.class);
 
             context.refresh();

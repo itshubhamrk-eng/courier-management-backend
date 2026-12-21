@@ -11,6 +11,7 @@
 ALTER TABLE eway_bill
     ADD COLUMN part_b_wanted            BOOLEAN      NOT NULL DEFAULT FALSE
         COMMENT 'Dispatch has asked for the vehicle to be sent and it has not been yet',
+    ADD COLUMN dispatch_branch_id       BINARY(16)   NULL COMMENT 'Branch the vehicle leaves from',
     ADD COLUMN dispatch_from_place      VARCHAR(100) NULL COMMENT 'City the vehicle leaves from',
     ADD COLUMN dispatch_from_state_code VARCHAR(2)   NULL COMMENT 'GST state code the vehicle leaves from',
     ADD COLUMN next_retry_at            TIMESTAMP(6) NULL COMMENT 'When the automatic retry is due; null = a person decides',

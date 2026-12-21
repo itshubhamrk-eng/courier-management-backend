@@ -9,6 +9,9 @@ import com.courier.modules.ewaybill.domain.EwayBillItemRepository;
 import com.courier.modules.ewaybill.domain.EwayBillOperation;
 import com.courier.modules.ewaybill.domain.EwayBillRepository;
 import com.courier.modules.ewaybill.domain.EwayBillStatus;
+import com.courier.modules.ewaybill.domain.EwayBillBranchPort;
+import com.courier.modules.ewaybill.domain.VehicleNumber;
+import com.courier.modules.shipment.domain.GstStateLookupPort;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
@@ -26,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -59,24 +63,31 @@ public class EwayBillGspWorker {
     private final EwayBillProviderResolver resolver;
     private final EwayBillEventRecorder recorder;
     private final AuditService auditService;
+    private final EwayBillBranchPort branches;
+    private final GstStateLookupPort gstStates;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     @Autowired
     public EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                              EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
-                             AuditService auditService, PlatformTransactionManager transactionManager) {
-        this(repository, itemRepository, resolver, recorder, auditService, transactionManager, Clock.systemUTC());
+                             AuditService auditService, PlatformTransactionManager transactionManager,
+                             EwayBillBranchPort branches, GstStateLookupPort gstStates) {
+        this(repository, itemRepository, resolver, recorder, auditService, transactionManager, branches, gstStates,
+                Clock.systemUTC());
     }
 
     EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                       EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
-                      AuditService auditService, PlatformTransactionManager transactionManager, Clock clock) {
+                      AuditService auditService, PlatformTransactionManager transactionManager,
+                      EwayBillBranchPort branches, GstStateLookupPort gstStates, Clock clock) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.resolver = resolver;
         this.recorder = recorder;
         this.auditService = auditService;
+        this.branches = branches;
+        this.gstStates = gstStates;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
@@ -84,8 +95,17 @@ public class EwayBillGspWorker {
 
     // ------------------------------------------------------------------ Part-A
 
-    /** Raises Part-A for a bill in {@code PART_A_PENDING}. Anything else is left alone. */
+    /**
+     * Raises Part-A for a bill in {@code PART_A_PENDING}. Anything else is left alone. When a
+     * dispatch already asked for the vehicle to be sent, Part-B follows at once.
+     */
     public EwayBill partA(UUID companyId, UUID billId) {
+        EwayBill bill = raisePartA(companyId, billId);
+        return bill.isPartBWanted() && bill.getStatus() == EwayBillStatus.PART_B_PENDING
+                ? partB(companyId, billId) : bill;
+    }
+
+    private EwayBill raisePartA(UUID companyId, UUID billId) {
         Claim claim = claim(companyId, billId, EwayBillStatus.PART_A_PENDING);
         if (claim == null) {
             return load(companyId, billId);
@@ -125,6 +145,7 @@ public class EwayBillGspWorker {
                 b.setPartAGeneratedAt(Instant.now(clock));
                 b.setLastError(null);
                 b.transitionTo(EwayBillStatus.PART_A_GENERATED);
+                if (b.isPartBWanted()) b.transitionTo(EwayBillStatus.PART_B_PENDING);
                 auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, b.getId(),
                         Map.of("shipmentId", String.valueOf(b.getShipmentId()),
                                 "ewayBillNumber", nullToEmpty(b.getEwayBillNumber())));
@@ -176,10 +197,12 @@ public class EwayBillGspWorker {
         EwayBill bill = claim.bill();
         EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
         String transporterId = firstNonBlank(bill.getTransporterId(), resolved.transporterId());
+        DispatchPlace from = dispatchPlace(companyId, bill);
         EwayBillProvider.PartBRequest request = new EwayBillProvider.PartBRequest(bill.getEwayBillNumber(),
-                bill.getVehicleNumber(), transporterId, bill.getTransportMode(), bill.getDispatchFromPlace(),
-                bill.getDispatchFromStateCode(), bill.getPartBCount() + 1, claim.requestId().toString());
-        Outcome outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
+                bill.getVehicleNumber(), transporterId, bill.getTransportMode(), from.place(), from.stateCode(),
+                bill.getPartBCount() + 1, claim.requestId().toString());
+        String problem = resolved.account() == null ? null : partBProblem(bill, from);
+        Outcome outcome = problem != null ? Outcome.rejected(null, null, problem) : timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
                 () -> {
                     EwayBillProvider.PartBResult r = resolved.provider().updatePartB(request);
                     if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
@@ -188,7 +211,11 @@ public class EwayBillGspWorker {
                     }
                     return Outcome.failed(r, null, r.failureReason(), r.failureKind());
                 });
-        return finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_B_PENDING, b -> {
+        EwayBill finished = finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_B_PENDING, b -> {
+            // Another dispatch may have put a new vehicle on the bill while this call ran.
+            boolean vehicleChanged = !Objects.equals(b.getVehicleNumber(), request.vehicleNumber());
+            b.setDispatchFromPlace(from.place());
+            b.setDispatchFromStateCode(from.stateCode());
             if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
                 if (outcome.providerReference() != null) b.setProviderReference(outcome.providerReference());
                 if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
@@ -197,6 +224,7 @@ public class EwayBillGspWorker {
                 if (outcome.validUntil() != null) b.setValidUntil(outcome.validUntil());
                 b.setPartBGeneratedAt(Instant.now(clock));
                 b.setPartBCount(b.getPartBCount() + 1);
+                b.setPartBWanted(vehicleChanged);
                 b.setLastError(null);
                 b.transitionTo(EwayBillStatus.GENERATED);
                 auditService.record(AuditAction.EWAY_BILL_PART_B_GENERATED, ENTITY, b.getId(),
@@ -207,7 +235,41 @@ public class EwayBillGspWorker {
                 fail(b, "PART_B", outcome.message());
             }
             b.setLastAttemptOutcome(outcome.kind());
+            if (vehicleChanged) {
+                b.setLastAttemptOutcome(null);
+                b.transitionTo(EwayBillStatus.PART_B_PENDING);
+            }
         });
+        boolean sendNewVehicle = finished.getStatus() == EwayBillStatus.PART_B_PENDING
+                && claim.requestId().equals(finished.getLastRequestId()) && finished.getLastAttemptOutcome() == null;
+        return sendNewVehicle ? partB(companyId, billId) : finished;
+    }
+
+    private record DispatchPlace(String place, String stateCode) {
+    }
+
+    /** Read from the branch at every call, so correcting the branch's pincode and retrying is enough. */
+    private DispatchPlace dispatchPlace(UUID companyId, EwayBill bill) {
+        EwayBillBranchPort.BranchPlace branch = bill.getDispatchBranchId() == null ? null
+                : branches.findPlace(bill.getDispatchBranchId(), companyId).orElse(null);
+        if (branch == null) {
+            return new DispatchPlace(bill.getDispatchFromPlace(), bill.getDispatchFromStateCode());
+        }
+        String state = isBlank(branch.pincode()) ? null
+                : gstStates.gstStateCodeForPincode(branch.pincode().trim()).orElse(null);
+        return new DispatchPlace(truncate(branch.city(), 100), state);
+    }
+
+    /** What would make the government refuse this Part-B, in words staff can act on. Null: nothing. */
+    private static String partBProblem(EwayBill bill, DispatchPlace from) {
+        if (!VehicleNumber.isValid(VehicleNumber.normalize(bill.getVehicleNumber()))) {
+            return "The vehicle number " + nullToEmpty(bill.getVehicleNumber()) + " is not in a format the E-Way Bill "
+                    + "system accepts, for example MH12AB1234.";
+        }
+        if (isBlank(from.place()) || isBlank(from.stateCode())) {
+            return "The state the vehicle leaves from is not known: check the branch's pincode and city, then retry.";
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ cancel
@@ -297,6 +359,19 @@ public class EwayBillGspWorker {
     /** Step 3b. Applies the outcome if the bill is still where the claim left it. */
     private EwayBill finish(UUID companyId, UUID billId, UUID requestId, EwayBillStatus expected,
                             java.util.function.Consumer<EwayBill> change) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return finishOnce(companyId, billId, requestId, expected, change);
+            } catch (OptimisticLockingFailureException e) {
+                // A dispatch or an edit saved the bill at the same moment. The answer must not be
+                // lost (it may hold the issued number), so read the bill again and apply it again.
+                if (attempt == 3) throw e;
+            }
+        }
+    }
+
+    private EwayBill finishOnce(UUID companyId, UUID billId, UUID requestId, EwayBillStatus expected,
+                                java.util.function.Consumer<EwayBill> change) {
         return tx.execute(status -> {
             EwayBill bill = load(companyId, billId);
             if (requestId != null && !requestId.equals(bill.getLastRequestId())) {
@@ -423,6 +498,10 @@ public class EwayBillGspWorker {
 
     private static String firstNonBlank(String a, String b) {
         return !isBlank(a) ? a : (isBlank(b) ? null : b);
+    }
+
+    private static String truncate(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 
     private static String nullToEmpty(String value) {

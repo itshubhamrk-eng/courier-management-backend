@@ -100,13 +100,16 @@ public interface EwayBillService {
 
     /**
      * Called by {@code ManifestServiceImpl.dispatch} once the vehicle/driver are
-     * assigned, for every shipment on the manifest. Shipments with no E-Way Bill, or
-     * one not yet past Part-A, are silently skipped — there is nothing to complete
-     * yet. Never throws: one shipment's provider failure must not stop the others, and
-     * dispatch itself must never roll back because of it.
+     * assigned, for every shipment on the manifest. Everything happens after the dispatch
+     * commits: the vehicle is stored on each shipment's current bill, and sent at once when
+     * the bill has its number, or as soon as Part-A gives it one. Dispatch itself can never
+     * roll back because of it. See {@code EwayBillDispatchRecorder}.
      */
-    void triggerPartBForShipments(Collection<UUID> shipmentIds, String vehicleNumber,
-                                  String transporterId, String transportMode);
+    void triggerPartBForShipments(Collection<UUID> shipmentIds, DispatchDetails details);
+
+    /** @param fromBranchId the branch the vehicle leaves from */
+    record DispatchDetails(String vehicleNumber, String transportMode, UUID fromBranchId) {
+    }
 
     // ------------------------------------------------------------- standalone lifecycle
 

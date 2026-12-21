@@ -276,6 +276,13 @@ public class EwayBill extends CompanyOwnedEntity {
     @Builder.Default
     private boolean partBWanted = false;
 
+    /** The branch the vehicle leaves from. Its city and pincode are read when Part-B is sent,
+     *  so correcting the branch and retrying is enough. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "dispatch_branch_id", columnDefinition = "BINARY(16)")
+    private UUID dispatchBranchId;
+
+    /** What the latest Part-B stated as the starting place. */
     @Column(name = "dispatch_from_place", length = 100)
     private String dispatchFromPlace;
 
