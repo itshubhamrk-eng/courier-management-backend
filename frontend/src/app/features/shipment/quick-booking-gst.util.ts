@@ -29,7 +29,8 @@ export function quickGstReason(required: boolean, invoices: InvoiceLine[], decla
   if (gstin) return gstin;
   if (!required) return null;
   if (e.ewayBillNumber.trim()) {
-    return /^\d{12}$/.test(e.ewayBillNumber.trim()) ? null : 'An E-Way Bill number is 12 digits.';
+    // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
+    return /^(\d{12}|\d{14})$/.test(e.ewayBillNumber.trim()) ? null : 'An E-Way Bill number is 12 or 14 digits.';
   }
   if (!filled.length) return 'E-Way Bill needed: enter the invoice number.';
   if (!e.invoiceDate) return 'E-Way Bill needed: enter the invoice date.';

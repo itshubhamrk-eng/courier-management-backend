@@ -9,12 +9,15 @@ describe('quick-booking-gst.util', () => {
     expect(ewayBillRequired(null, 50000)).toBe(false);
   });
 
-  it('above the threshold asks for invoice, date and HSN, unless a 12-digit E-Way Bill number is typed', () => {
+  it('above the threshold asks for invoice, date and HSN, unless a 12 or 14 digit E-Way Bill number is typed', () => {
     expect(quickGstReason(true, [{ no: '', value: '' }], 60000, blank)).toContain('invoice number');
     expect(quickGstReason(true, [{ no: 'INV-1', value: '' }], 60000, blank)).toContain('HSN');
     expect(quickGstReason(true, [{ no: 'INV-1', value: '' }], 60000, { ...blank, hsnCode: '8471' })).toBeNull();
     expect(quickGstReason(true, [{ no: '', value: '' }], 60000, { ...blank, ewayBillNumber: '331000123456' })).toBeNull();
-    expect(quickGstReason(true, [{ no: '', value: '' }], 60000, { ...blank, ewayBillNumber: '3310' })).toContain('12 digits');
+    expect(quickGstReason(true, [{ no: '', value: '' }], 60000, { ...blank, ewayBillNumber: '33100012345678' })).toBeNull();
+    for (const wrong of ['3310', '3310001234567', '331000123456789']) {
+      expect(quickGstReason(true, [{ no: '', value: '' }], 60000, { ...blank, ewayBillNumber: wrong })).toContain('12 or 14 digits');
+    }
   });
 
   it('refuses a GSTIN typo and invoices that do not add up', () => {

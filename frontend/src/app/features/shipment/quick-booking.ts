@@ -225,7 +225,7 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
             <div class="fld inv">
               <label class="fld__l">E-Way Bill <span class="muted">(needed above ₹{{ ewayThreshold() }}; leave the number blank to have it made after booking)</span></label>
               <div class="row">
-                <input class="in grow" data-qb aria-label="E-Way Bill No" placeholder="E-Way Bill No (if the consignor made it)" inputmode="numeric" maxlength="12"
+                <input class="in grow" data-qb aria-label="E-Way Bill No" placeholder="E-Way Bill No (if the consignor made it)" inputmode="numeric" maxlength="14"
                        [value]="eway().ewayBillNumber" (input)="setEway('ewayBillNumber', val($event))" />
                 <input class="in grow" data-qb aria-label="Invoice Date" type="date" [value]="eway().invoiceDate" (input)="setEway('invoiceDate', val($event))" />
               </div>

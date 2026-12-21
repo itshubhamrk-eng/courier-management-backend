@@ -241,13 +241,19 @@ class BulkRowMapperTest {
     void ewayBillRuleAboveThreshold() {
         BulkRowMapper.Mapped none = mapper.map(row(cashCells()), cash(), true);
         assertThat(none.errors()).containsExactly(new BulkCellError("ewayBillNo",
-                "E-Way Bill needed: enter the 12-digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
+                "E-Way Bill needed: enter the 12 or 14 digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
 
         Map<String, String> withNumber = cashCells();
         withNumber.put("ewayBillNo", "123456789012");
         BulkRowMapper.Mapped numbered = mapper.map(row(withNumber), cash(), true);
         assertThat(numbered.errors()).isEmpty();
         assertThat(numbered.command().ewayBill().ewayBillNumber()).isEqualTo("123456789012");
+
+        // Numbers issued from 1 January 2027 have 14 digits.
+        withNumber.put("ewayBillNo", "12345678901234");
+        BulkRowMapper.Mapped longer = mapper.map(row(withNumber), cash(), true);
+        assertThat(longer.errors()).isEmpty();
+        assertThat(longer.command().ewayBill().ewayBillNumber()).isEqualTo("12345678901234");
 
         Map<String, String> partA = cashCells();
         partA.put("invoiceNo", "INV-7");
@@ -258,10 +264,12 @@ class BulkRowMapperTest {
         assertThat(later.command().ewayBill().invoiceNumber()).isEqualTo("INV-7");
         assertThat(later.command().items().get(0).hsnCode()).isEqualTo("8471");
 
-        Map<String, String> shortNumber = cashCells();
-        shortNumber.put("ewayBillNo", "12345");
-        assertThat(mapper.map(row(shortNumber), cash(), true).errors())
-                .containsExactly(new BulkCellError("ewayBillNo", "An E-Way Bill number is 12 digits."));
+        for (String wrong : List.of("12345", "1234567890123", "123456789012345", "12345678901A")) {
+            Map<String, String> wrongNumber = cashCells();
+            wrongNumber.put("ewayBillNo", wrong);
+            assertThat(mapper.map(row(wrongNumber), cash(), true).errors()).as(wrong)
+                    .containsExactly(new BulkCellError("ewayBillNo", "An E-Way Bill number is 12 or 14 digits."));
+        }
     }
 
     @Test

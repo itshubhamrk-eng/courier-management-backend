@@ -163,12 +163,13 @@ public class BulkRowMapper {
         String ewayBillNo = row.get(BulkColumn.EWAY_BILL_NO);
         if (withEwayBill) {
             if (!ewayBillNo.isEmpty()) {
-                if (!ewayBillNo.matches("\\d{12}")) {
-                    errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(), "An E-Way Bill number is 12 digits."));
+                // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
+                if (!ewayBillNo.matches("\\d{12}|\\d{14}")) {
+                    errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(), "An E-Way Bill number is 12 or 14 digits."));
                 }
             } else if (invoiceNumbers.isEmpty() || invoiceDate == null || !hsn.matches("\\d{4}|\\d{6}|\\d{8}")) {
                 errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(),
-                        "E-Way Bill needed: enter the 12-digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
+                        "E-Way Bill needed: enter the 12 or 14 digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
             }
         }
 
