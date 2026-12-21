@@ -17,6 +17,14 @@ All notable changes to this project. Format based on
 - Checked: V198 on MySQL 8.4 from V197 (order Dashboard, Instant, Consignment, In Scan, …);
   frontend tests and build.
 
+## 2026-12-22 — Instant Booking: consignor GSTIN follows the credit client
+
+- Picking another credit client kept the first client's GSTIN, also when the field was hidden (value
+  below the E-Way Bill limit), so a shipment could be saved with the wrong consignor GSTIN. It is now
+  cleared on every change of client and filled from the new one.
+- A slow answer about a client picked before no longer overwrites the new client's details.
+- Tests: `quick-booking.spec.ts`.
+
 ## 2026-12-21 — Booking menus by login type; TBB Customer Booking out of the sidebar
 
 - Hub login: Instant Booking and Consignment Booking at the top of the sidebar (then Manifest

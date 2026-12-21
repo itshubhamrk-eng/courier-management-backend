@@ -542,11 +542,14 @@ export class QuickBooking implements OnInit {
   protected pickClient(id: string): void {
     const opt = this.clientOptions().find((o) => o.value === id);
     if (!opt) return;
+    // The GSTIN belongs to the client: never carry the last one's over, even if this one fails to load.
+    if (id !== this.clientId()) this.setEway('consignorGstin', '');
     this.clientText.set(opt.label);
     this.clientId.set(id);
     this.clientOpen.set(false);
     this.customers.get(id).subscribe({
       next: (c: CustomerResponse) => {
+        if (this.clientId() !== id) return; // another client was picked meanwhile
         this.consignor.set(c.displayName);
         this.consignorMobile = c.mobile;
         // The credit client is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
@@ -554,6 +557,7 @@ export class QuickBooking implements OnInit {
         const from = consignorFromCustomer(c);
         this.consignorAddress.set(from.address);
         this.pincodeOf(from).subscribe((code) => {
+          if (this.clientId() !== id) return;
           const next = senderPincodeOnClientPick(code, this.senderPincode());
           this.senderPincode.set(next.pincode);
           if (next.missing) this.notify.error(`No pincode on file for ${c.displayName} — check the Sender Pincode.`);
