@@ -1,5 +1,6 @@
 package com.courier.modules.ewaybill.application.gsp;
 
+import com.courier.modules.ewaybill.application.EwayBillPreflight;
 import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
 import com.courier.modules.ewaybill.domain.EwayBill;
@@ -27,6 +28,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +59,7 @@ public class EwayBillGspWorker {
 
     /** An {@code IN_FLIGHT} claim older than this is taken to be dead (the server stopped mid-call). */
     static final Duration STALE_CLAIM = Duration.ofMinutes(2);
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final String ENTITY = "EwayBill";
 
     private final EwayBillRepository repository;
@@ -65,6 +69,7 @@ public class EwayBillGspWorker {
     private final AuditService auditService;
     private final EwayBillBranchPort branches;
     private final GstStateLookupPort gstStates;
+    private final EwayBillPreflight preflight;
     private final TransactionTemplate tx;
     private final Clock clock;
 
@@ -72,15 +77,17 @@ public class EwayBillGspWorker {
     public EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                              EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                              AuditService auditService, PlatformTransactionManager transactionManager,
-                             EwayBillBranchPort branches, GstStateLookupPort gstStates) {
+                             EwayBillBranchPort branches, GstStateLookupPort gstStates,
+                             EwayBillPreflight preflight) {
         this(repository, itemRepository, resolver, recorder, auditService, transactionManager, branches, gstStates,
-                Clock.systemUTC());
+                preflight, Clock.systemUTC());
     }
 
     EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                       EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                       AuditService auditService, PlatformTransactionManager transactionManager,
-                      EwayBillBranchPort branches, GstStateLookupPort gstStates, Clock clock) {
+                      EwayBillBranchPort branches, GstStateLookupPort gstStates, EwayBillPreflight preflight,
+                      Clock clock) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.resolver = resolver;
@@ -88,6 +95,7 @@ public class EwayBillGspWorker {
         this.auditService = auditService;
         this.branches = branches;
         this.gstStates = gstStates;
+        this.preflight = preflight;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
@@ -120,6 +128,12 @@ public class EwayBillGspWorker {
         Outcome outcome = null;
         if (claim.previousUnknown()) {
             outcome = lookUp(companyId, bill, claim.requestId(), resolved);
+        }
+        if (outcome == null && resolved.account() != null) {
+            EwayBillPreflight.Result checked = preflight.check(bill,
+                    itemRepository.findAllByEwayBillIdWithinCompany(billId, companyId),
+                    LocalDate.now(clock.withZone(INDIA)));
+            if (!checked.ok()) outcome = Outcome.rejected(null, null, checked.summary());
         }
         if (outcome == null) {
             outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_A, claim.requestId(), resolved, request,

@@ -117,6 +117,18 @@ class EwayBillProviderResolverTest {
     }
 
     @Test
+    @DisplayName("an enabled account counts even while it is blocked; the deployment's provider does not")
+    void enabledAccountEvenWhenBlocked() {
+        CompanyEwayBillConfig blocked = config(A, true, "GENERIC");
+        blocked.setBlockedAt(java.time.Instant.now());
+        when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(blocked))
+                .thenReturn(List.of(config(A, false, "GENERIC")));
+
+        assertThat(resolver.hasEnabledAccount(COMPANY)).isTrue();
+        assertThat(resolver.hasEnabledAccount(COMPANY)).isFalse();
+    }
+
+    @Test
     @DisplayName("a built provider is reused until the account is saved again")
     void cachedPerVersion() {
         CompanyEwayBillConfig c = config(A, true, null);

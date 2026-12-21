@@ -72,6 +72,11 @@ public class EwayBillProviderResolver {
                         .noneMatch(CompanyEwayBillConfig::isEnabled);
     }
 
+    /** True when the company has an enabled GSP account of its own, blocked or not: bills are made automatically. */
+    public boolean hasEnabledAccount(UUID companyId) {
+        return configRepository.findAllWithinCompany(companyId).stream().anyMatch(CompanyEwayBillConfig::isEnabled);
+    }
+
     public Resolved resolve(UUID companyId, String consignorGstin, String consigneeGstin) {
         List<CompanyEwayBillConfig> enabled = configRepository.findAllWithinCompany(companyId).stream()
                 .filter(CompanyEwayBillConfig::isEnabled).toList();

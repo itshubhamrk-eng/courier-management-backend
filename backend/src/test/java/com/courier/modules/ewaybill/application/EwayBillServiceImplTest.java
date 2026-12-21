@@ -81,6 +81,8 @@ class EwayBillServiceImplTest {
             events.add(inv.getArgument(0));
             return inv.getArgument(0);
         });
+        when(itemRepository.findAllByEwayBillIdWithinCompany(any(), any()))
+                .thenReturn(List.of(EwayBillPreflightTest.validLine()));
         when(branches.findPlace(BRANCH, COMPANY)).thenReturn(java.util.Optional.of(
                 new com.courier.modules.ewaybill.domain.EwayBillBranchPort.BranchPlace("Pune", "411001")));
         when(gstStates.gstStateCodeForPincode("411001")).thenReturn(java.util.Optional.of("27"));
@@ -114,7 +116,8 @@ class EwayBillServiceImplTest {
         var recorder = new com.courier.modules.ewaybill.application.gsp.EwayBillEventRecorder(eventRepository,
                 new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
         worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
-                resolver, recorder, auditService, transactionManager, branches, gstStates);
+                resolver, recorder, auditService, transactionManager, branches, gstStates,
+                new EwayBillPreflight());
         var dispatchRecorder = new com.courier.modules.ewaybill.application.gsp.EwayBillDispatchRecorder(repository,
                 resolver, transactionManager);
         // Runs a scheduled call at once (no transaction is open in these tests).
@@ -348,9 +351,13 @@ class EwayBillServiceImplTest {
         assertThat(bill.isPartBWanted()).isTrue();
     }
 
+    /** A bill waiting for Part-A that would pass every check. */
     private EwayBill pending() {
-        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.PART_A_PENDING)
-                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000")).build();
+        EwayBill bill = EwayBillPreflightTest.validBill();
+        bill.setShipmentId(SHIPMENT);
+        bill.setInvoiceNumber("INV-001");
+        bill.setInvoiceDate(LocalDate.now());
+        bill.setStatus(EwayBillStatus.PART_A_PENDING);
         bill.setId(UUID.randomUUID());
         bill.setCreatedAt(Instant.now());
         stored.put(bill.getId(), bill);
@@ -777,7 +784,7 @@ class EwayBillServiceImplTest {
         when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
                 "123456789012", Instant.now(), Instant.now().plusSeconds(86400), "GSP", "ref-1"));
 
-        EwayBill saved = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+        EwayBill saved = service.generatePartAForShipment(SHIPMENT, sampleData(), validContext());
 
         org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> request =
                 org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
@@ -954,6 +961,25 @@ class EwayBillServiceImplTest {
         verify(provider, never()).cancel(any());
     }
 
+    // ------------------------------------------------------------- checks before sending
+
+    @Test
+    void invalidBillIsNotSent() {
+        useAccount();
+        EwayBill bill = pending();
+        bill.setConsigneePincode("5600");
+        bill.setDocumentNumber("INV_1");
+
+        worker.partA(COMPANY, bill.getId());
+
+        verify(provider, never()).generatePartA(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
+        assertThat(bill.getLastError()).isEqualTo(new EwayBillPreflight().check(bill,
+                List.of(EwayBillPreflightTest.validLine()), LocalDate.now()).summary()).contains("pincode");
+    }
+
     // ------------------------------------------------------------- failure kinds, validity
 
     private EwayBill dispatchedWith(EwayBill bill, EwayBillProvider.PartBResult result) {
@@ -1015,6 +1041,16 @@ class EwayBillServiceImplTest {
     private EwayBillDataCommand sampleData() {
         return new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
                 "INVOICE", null, null, null, null, null, null, null, null, null, "27AAPFU0939F1ZV", "29AAGCB7383J1Z4");
+    }
+
+    /** With everything a GSP account needs. */
+    private ShipmentEwayBillContext validContext() {
+        return new ShipmentEwayBillContext("Sender Co", "123 Sender St", "411001",
+                "Receiver Co", "456 Receiver St", "560001", "Electronics",
+                new EwayBillService.PartyGst("27AAPFU0939F1ZV", "Sender Co", "Pune", "27"),
+                new EwayBillService.PartyGst("29AAGCB7383J1Z4", "Receiver Co", "Bengaluru", "29"), null,
+                List.of(new EwayBillService.GoodsLine("Laptop", "84713010", BigDecimal.ONE, "NOS",
+                        new BigDecimal("50000"), null, null, new BigDecimal("18"), null)));
     }
 
     private ShipmentEwayBillContext sampleContext() {
