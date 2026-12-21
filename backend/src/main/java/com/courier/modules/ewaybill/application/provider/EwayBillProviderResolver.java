@@ -94,7 +94,24 @@ public class EwayBillProviderResolver {
                     + "clear which one files this bill. Add the GSTIN to the bill, or keep one account enabled."), null);
         }
         GspAccount account = toAccount(chosen);
+        if (chosen.isBlocked()) {
+            return new Resolved(new BlockedEwayBillProvider(chosen.getBlockedReason()), account);
+        }
         return new Resolved(providerFor(account), account);
+    }
+
+    /** Stops every further call on an account whose login was refused, until it is saved again. */
+    public void block(GspAccount account, String reason) {
+        CompanyEwayBillConfig config = configRepository.findByIdWithinCompany(account.configId(), account.companyId())
+                .orElse(null);
+        if (config == null || config.isBlocked()) {
+            return;
+        }
+        config.setBlockedAt(java.time.Instant.now());
+        config.setBlockedReason(reason == null || reason.length() <= 500 ? reason : reason.substring(0, 500));
+        configRepository.save(config);
+        log.error("E-Way Bill GSP account {} refused the login and is blocked until it is saved again: {}", account,
+                reason);
     }
 
     private EwayBillProvider providerFor(GspAccount account) {

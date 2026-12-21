@@ -59,6 +59,7 @@ public class CompanyEwayBillConfigController {
     private static CompanyEwayBillConfigResponse toResponse(CompanyEwayBillConfig c) {
         return new CompanyEwayBillConfigResponse(c.getId(), c.getGstin(), c.isEnabled(), c.getMode(),
                 c.getGspProvider(), c.getTransporterId(), c.getApiUsername(), c.hasApiPassword(),
-                c.getClientId(), c.hasClientSecret(), c.getRemarks(), c.getUpdatedAt(), c.getVersion());
+                c.getClientId(), c.hasClientSecret(), c.getRemarks(),
+                c.getBlockedAt(), c.getBlockedReason(), c.getUpdatedAt(), c.getVersion());
     }
 }

@@ -116,6 +116,8 @@ public class EwayBillDispatchRecorder {
                 bill.setLastAttemptOutcome(null);
             }
             bill.clearRetry();
+            // Should the server stop before the call, the recovery job picks it up.
+            bill.setNextRetryAt(Instant.now().plus(EwayBillGspWorker.RECOVER_AFTER));
             if (bill.getStatus() != EwayBillStatus.PART_B_PENDING) {
                 bill.transitionTo(EwayBillStatus.PART_B_PENDING);
             }

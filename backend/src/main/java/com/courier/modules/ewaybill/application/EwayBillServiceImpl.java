@@ -162,6 +162,12 @@ public class EwayBillServiceImpl implements EwayBillService {
         }
         // A fresh preparation is a fresh start: an earlier timed-out attempt was for other data.
         bill.setLastAttemptOutcome(null);
+        bill.clearRetry();
+        if (refusal.isEmpty()) {
+            // Should the server stop before the call, the recovery job picks it up.
+            bill.setNextRetryAt(Instant.now().plus(
+                    com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker.RECOVER_AFTER));
+        }
         // The bill row must exist before its lines (fk_eway_bill_items_bill).
         EwayBill saved = repository.save(bill);
         if (ctx != null && !ctx.lines().isEmpty()) {
@@ -318,7 +324,7 @@ public class EwayBillServiceImpl implements EwayBillService {
 
     @Override
     @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
-    public EwayBill retry(UUID id) {
+    public EwayBill retry(UUID id, boolean checkedOnPortal) {
         UUID companyId = requireCompany();
         EwayBill bill = loadOrThrow(id, companyId);
         if (bill.getStatus() != EwayBillStatus.FAILED && bill.getStatus() != EwayBillStatus.EXPIRED
@@ -334,7 +340,8 @@ public class EwayBillServiceImpl implements EwayBillService {
         }
         // Retry is a person waiting for the answer, so the call runs now (in its own
         // transactions, see EwayBillGspWorker), not after commit.
-        EwayBill saved = retryPartB ? worker.partB(companyId, id) : worker.partA(companyId, id);
+        EwayBill saved = retryPartB ? worker.partB(companyId, id, checkedOnPortal)
+                : worker.partA(companyId, id, checkedOnPortal);
 
         log.info("E-Way Bill {} ({}) retried -> {} in company {} by {}", saved.getEwayBillNumber(),
                 saved.getId(), saved.getStatus(), companyId, currentActor());

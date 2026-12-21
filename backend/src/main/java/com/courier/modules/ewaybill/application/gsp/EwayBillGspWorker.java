@@ -61,6 +61,9 @@ public class EwayBillGspWorker {
 
     /** An {@code IN_FLIGHT} claim older than this is taken to be dead (the server stopped mid-call). */
     static final Duration STALE_CLAIM = Duration.ofMinutes(2);
+    /** A prepared or claimed call that has not ended by then is taken up by the recovery job. */
+    public static final Duration RECOVER_AFTER = Duration.ofMinutes(5);
+    private static final String CHECK_PORTAL = "). Check the E-Way Bill portal before retrying.";
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final String ENTITY = "EwayBill";
 
@@ -112,12 +115,45 @@ public class EwayBillGspWorker {
      * dispatch already asked for the vehicle to be sent, Part-B follows at once.
      */
     public EwayBill partA(UUID companyId, UUID billId) {
-        EwayBill bill = raisePartA(companyId, billId);
+        return partA(companyId, billId, false);
+    }
+
+    /** @param checkedOnPortal a person looked and an earlier, unanswered attempt made no bill */
+    public EwayBill partA(UUID companyId, UUID billId, boolean checkedOnPortal) {
+        EwayBill bill = raisePartA(companyId, billId, checkedOnPortal);
         return bill.isPartBWanted() && bill.getStatus() == EwayBillStatus.PART_B_PENDING
                 ? partB(companyId, billId) : bill;
     }
 
-    private EwayBill raisePartA(UUID companyId, UUID billId) {
+    /**
+     * Takes up a bill whose automatic retry is due: one the GSP could not be reached for, or
+     * one whose call never ran or never ended.
+     */
+    public EwayBill recover(UUID companyId, UUID billId) {
+        boolean noProvider = resolver.hasNoProvider(companyId);
+        EwayBill bill = tx.execute(status -> {
+            EwayBill b = load(companyId, billId);
+            if (noProvider) {
+                b.setNextRetryAt(null);
+                return repository.save(b);
+            }
+            if (b.getStatus() == EwayBillStatus.FAILED && b.getNextRetryAt() != null) {
+                b.transitionTo(b.partAGenerated() ? EwayBillStatus.PART_B_PENDING : EwayBillStatus.PART_A_PENDING);
+                return repository.save(b);
+            }
+            return b;
+        });
+        if (noProvider) {
+            return bill;
+        }
+        return switch (bill.getStatus()) {
+            case PART_A_PENDING -> partA(companyId, billId);
+            case PART_B_PENDING -> partB(companyId, billId);
+            default -> bill;
+        };
+    }
+
+    private EwayBill raisePartA(UUID companyId, UUID billId, boolean checkedOnPortal) {
         Claim claim = claim(companyId, billId, EwayBillStatus.PART_A_PENDING);
         if (claim == null) {
             return load(companyId, billId);
@@ -130,7 +166,7 @@ public class EwayBillGspWorker {
                 .withCall(transporterId, claim.requestId().toString());
 
         Outcome outcome = null;
-        if (claim.previousUnknown()) {
+        if (claim.previousUnknown() && !checkedOnPortal) {
             outcome = lookUp(companyId, bill, claim.requestId(), resolved);
         }
         if (outcome == null && resolved.account() != null) {
@@ -163,13 +199,15 @@ public class EwayBillGspWorker {
                 if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
                 b.setPartAGeneratedAt(Instant.now(clock));
                 b.setLastError(null);
+                b.clearRetry();
+                if (b.isPartBWanted()) b.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
                 b.transitionTo(EwayBillStatus.PART_A_GENERATED);
                 if (b.isPartBWanted()) b.transitionTo(EwayBillStatus.PART_B_PENDING);
                 auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, b.getId(),
                         Map.of("shipmentId", String.valueOf(b.getShipmentId()),
                                 "ewayBillNumber", nullToEmpty(b.getEwayBillNumber())));
             } else {
-                fail(b, "PART_A", finalOutcome.message());
+                fail(b, "PART_A", finalOutcome);
             }
             b.setLastAttemptOutcome(finalOutcome.kind());
         });
@@ -212,19 +250,23 @@ public class EwayBillGspWorker {
                     bill.getId());
             return looked;
         }
-        if (looked.kind() == EwayBillAttemptOutcome.UNKNOWN) {
-            // Could not tell: raising another might duplicate it. Leave it for a person to check.
-            return Outcome.unknown(null, null, "An earlier attempt got no answer and the provider could not be "
-                    + "asked whether that bill exists (" + looked.message() + "). Check the E-Way Bill portal "
-                    + "before retrying.");
+        if (looked.kind() == EwayBillAttemptOutcome.REJECTED) {
+            return null; // a clear "no such bill"
         }
-        return null;
+        // Could not tell: raising another might duplicate it. Leave it for a person to check.
+        return Outcome.forAPerson("An earlier attempt got no answer and the provider could not be asked whether that "
+                + "bill exists (" + looked.message() + CHECK_PORTAL);
     }
 
     // ------------------------------------------------------------------ Part-B
 
     /** Sends the vehicle for a bill in {@code PART_B_PENDING}. Anything else is left alone. */
     public EwayBill partB(UUID companyId, UUID billId) {
+        return partB(companyId, billId, false);
+    }
+
+    /** @param checkedOnPortal a person looked and an earlier, unanswered attempt did not go through */
+    public EwayBill partB(UUID companyId, UUID billId, boolean checkedOnPortal) {
         Claim claim = claim(companyId, billId, EwayBillStatus.PART_B_PENDING);
         if (claim == null) {
             return load(companyId, billId);
@@ -237,7 +279,10 @@ public class EwayBillGspWorker {
                 bill.getVehicleNumber(), transporterId, bill.getTransportMode(), from.place(), from.stateCode(),
                 bill.getPartBCount() + 1, claim.requestId().toString());
         String problem = resolved.account() == null ? null : partBProblem(bill, from);
-        Outcome outcome = problem != null ? Outcome.rejected(null, null, problem) : timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
+        Outcome already = claim.previousUnknown() && !checkedOnPortal
+                ? lookUpVehicle(companyId, bill, claim.requestId(), resolved) : null;
+        Outcome outcome = already != null ? already
+                : problem != null ? Outcome.rejected(null, null, problem) : timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
                 () -> {
                     EwayBillProvider.PartBResult r = resolved.provider().updatePartB(request);
                     if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
@@ -260,6 +305,7 @@ public class EwayBillGspWorker {
                 b.setPartBGeneratedAt(Instant.now(clock));
                 b.setPartBCount(b.getPartBCount() + 1);
                 b.setPartBWanted(vehicleChanged);
+                b.clearRetry();
                 b.setLastError(null);
                 b.transitionTo(EwayBillStatus.GENERATED);
                 auditService.record(AuditAction.EWAY_BILL_PART_B_GENERATED, ENTITY, b.getId(),
@@ -267,17 +313,40 @@ public class EwayBillGspWorker {
                                 "vehicleNumber", nullToEmpty(b.getVehicleNumber()),
                                 "leg", String.valueOf(b.getPartBCount())));
             } else {
-                fail(b, "PART_B", outcome.message());
+                fail(b, "PART_B", outcome);
             }
             b.setLastAttemptOutcome(outcome.kind());
             if (vehicleChanged) {
                 b.setLastAttemptOutcome(null);
+                b.clearRetry();
+                b.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
                 b.transitionTo(EwayBillStatus.PART_B_PENDING);
             }
         });
         boolean sendNewVehicle = finished.getStatus() == EwayBillStatus.PART_B_PENDING
                 && claim.requestId().equals(finished.getLastRequestId()) && finished.getLastAttemptOutcome() == null;
         return sendNewVehicle ? partB(companyId, billId) : finished;
+    }
+
+    /** Whether an unanswered Part-B went through after all. Null: it did not, so send it. */
+    private Outcome lookUpVehicle(UUID companyId, EwayBill bill, UUID requestId,
+                                  EwayBillProviderResolver.Resolved resolved) {
+        Map<String, String> request = Map.of("ewayBillNumber", nullToEmpty(bill.getEwayBillNumber()),
+                "vehicleNumber", nullToEmpty(bill.getVehicleNumber()));
+        Outcome looked = timed(companyId, bill.getId(), EwayBillOperation.STATUS, requestId, resolved, request, () -> {
+            EwayBillProvider.VehicleLookupResult r = resolved.provider().findVehicle(bill.getEwayBillNumber(),
+                    bill.getVehicleNumber());
+            if (r == null || !r.supported()) return Outcome.error(r, "The provider cannot read bills back.");
+            if (r.found()) return Outcome.success(r, null, null, null, r.validUntil(), null);
+            return r.failureReason() == null ? Outcome.rejected(r, null, "This vehicle is not on the bill yet.")
+                    : Outcome.unknown(r, null, r.failureReason());
+        });
+        return switch (looked.kind()) {
+            case SUCCESS -> looked;
+            case REJECTED -> null;
+            default -> Outcome.forAPerson("An earlier attempt got no answer and the provider could not say whether "
+                    + "the vehicle is on the bill (" + looked.message() + CHECK_PORTAL);
+        };
     }
 
     private record DispatchPlace(String place, String stateCode) {
@@ -382,6 +451,9 @@ public class EwayBillGspWorker {
                 bill.setLastRequestId(requestId);
                 bill.setLastAttemptOutcome(EwayBillAttemptOutcome.IN_FLIGHT);
                 bill.setLastAttemptAt(Instant.now(clock));
+                if (expected == EwayBillStatus.PART_A_PENDING || expected == EwayBillStatus.PART_B_PENDING) {
+                    bill.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
+                }
                 EwayBill saved = repository.saveAndFlush(bill);
                 return new Claim(saved, requestId, previousUnknown);
             });
@@ -423,7 +495,9 @@ public class EwayBillGspWorker {
         });
     }
 
-    private void fail(EwayBill bill, String stage, String reason) {
+    private void fail(EwayBill bill, String stage, Outcome outcome) {
+        String reason = outcome.message();
+        scheduleRetry(bill, outcome);
         bill.setLastError(reason);
         bill.setRetryCount(bill.getRetryCount() + 1);
         bill.transitionTo(EwayBillStatus.FAILED);
@@ -432,6 +506,20 @@ public class EwayBillGspWorker {
         auditService.record(AuditAction.EWAY_BILL_GENERATION_FAILED, ENTITY, bill.getId(),
                 Map.of("shipmentId", String.valueOf(bill.getShipmentId()), "stage", stage,
                         "reason", nullToEmpty(reason)));
+    }
+
+    /** Only what never got through, or got no answer, is tried again by itself. */
+    private void scheduleRetry(EwayBill bill, Outcome outcome) {
+        boolean again = !outcome.needsPerson() && (outcome.kind() == EwayBillAttemptOutcome.UNAVAILABLE
+                || outcome.kind() == EwayBillAttemptOutcome.UNKNOWN);
+        if (!again) {
+            bill.clearRetry();
+            return;
+        }
+        Instant now = Instant.now(clock);
+        if (bill.getFirstFailedAt() == null) bill.setFirstFailedAt(now);
+        bill.setNextRetryAt(RetrySchedule.next(bill.getFirstFailedAt(), bill.getAutoRetries(), now).orElse(null));
+        bill.setAutoRetries(bill.getAutoRetries() + 1);
     }
 
     private EwayBillProviderResolver.Resolved resolve(UUID companyId, EwayBill bill) {
@@ -452,6 +540,14 @@ public class EwayBillGspWorker {
             outcome = Outcome.error(null, "E-Way Bill provider error: " + e.getClass().getSimpleName());
         }
         long ms = (System.nanoTime() - t0) / 1_000_000;
+        if (outcome.kind() == EwayBillAttemptOutcome.ACCOUNT && resolved.account() != null) {
+            try {
+                resolver.block(resolved.account(), outcome.message());
+            } catch (Exception e) {
+                log.error("E-Way Bill GSP account {} could not be blocked: {}", resolved.account(),
+                        e.getClass().getSimpleName());
+            }
+        }
         try {
             recorder.record(new EwayBillEventRecorder.Call(companyId, billId, operation, requestId,
                     firstNonBlank(outcome.providerName(), resolved.provider().getClass().getSimpleName()),
@@ -463,19 +559,20 @@ public class EwayBillGspWorker {
     }
 
     private record Outcome(EwayBillAttemptOutcome kind, Object response, String providerName, String message,
-                           String ewayBillNumber, Instant validFrom, Instant validUntil, String providerReference) {
+                           String ewayBillNumber, Instant validFrom, Instant validUntil, String providerReference,
+                           boolean needsPerson) {
         static Outcome success(Object response, String providerName, String number, Instant from, Instant until,
                                String reference) {
             return new Outcome(EwayBillAttemptOutcome.SUCCESS, response, providerName, null, number, from, until,
-                    reference);
+                    reference, false);
         }
 
         static Outcome rejected(Object response, String providerName, String message) {
-            return new Outcome(EwayBillAttemptOutcome.REJECTED, response, providerName, message, null, null, null, null);
+            return new Outcome(EwayBillAttemptOutcome.REJECTED, response, providerName, message, null, null, null, null, false);
         }
 
         static Outcome unknown(Object response, String providerName, String message) {
-            return new Outcome(EwayBillAttemptOutcome.UNKNOWN, response, providerName, message, null, null, null, null);
+            return new Outcome(EwayBillAttemptOutcome.UNKNOWN, response, providerName, message, null, null, null, null, false);
         }
 
         static Outcome failed(Object response, String providerName, String message,
@@ -486,11 +583,16 @@ public class EwayBillGspWorker {
                 case ACCOUNT -> EwayBillAttemptOutcome.ACCOUNT;
                 case REJECTED -> EwayBillAttemptOutcome.REJECTED;
             };
-            return new Outcome(outcome, response, providerName, message, null, null, null, null);
+            return new Outcome(outcome, response, providerName, message, null, null, null, null, false);
+        }
+
+        /** Not known whether it went through, and no way to find out by itself. */
+        static Outcome forAPerson(String message) {
+            return new Outcome(EwayBillAttemptOutcome.UNKNOWN, null, null, message, null, null, null, null, true);
         }
 
         static Outcome error(Object response, String message) {
-            return new Outcome(EwayBillAttemptOutcome.ERROR, response, null, message, null, null, null, null);
+            return new Outcome(EwayBillAttemptOutcome.ERROR, response, null, message, null, null, null, null, false);
         }
     }
 

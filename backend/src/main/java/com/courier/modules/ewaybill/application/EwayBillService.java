@@ -128,10 +128,20 @@ public interface EwayBillService {
      * booking-flow/dispatch-flow calls above, this is a direct user action and throws
      * on a provider failure so the user sees it immediately.
      *
+     * <p>When the last attempt got no answer, the bill is looked up first, and nothing is sent
+     * when that cannot tell whether it went through.
+     *
+     * @param checkedOnPortal the person looked on the portal and the earlier attempt did not go
+     *                        through, so send again without looking it up
      * @throws com.courier.shared.exception.BusinessRuleException the row is not
      *         {@code FAILED}/{@code EXPIRED}, or the provider call itself fails
      */
-    EwayBill retry(UUID id);
+    EwayBill retry(UUID id, boolean checkedOnPortal);
+
+    /** Without having checked the portal. */
+    default EwayBill retry(UUID id) {
+        return retry(id, false);
+    }
 
     /**
      * Stores the E-Way Bill document (PDF/JPG/PNG) via the same {@code FileStoragePort}

@@ -20,6 +20,9 @@ public record CompanyEwayBillConfigResponse(
         String clientId,
         @Schema(description = "Whether a client secret is saved, never the secret") boolean clientSecretConfigured,
         String remarks,
+        @Schema(description = "Set when the GSP refused this account's login. No calls are made until it is saved again")
+        Instant blockedAt,
+        String blockedReason,
         Instant updatedAt,
         Long version
 ) {

@@ -1055,6 +1055,213 @@ class EwayBillServiceImplTest {
                 + "their e-invoice. Enter the E-Way Bill number.");
     }
 
+    // ------------------------------------------------------------- automatic retry
+
+    private static final com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome UNKNOWN =
+            com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN;
+
+    @Test
+    @DisplayName("the GSP answers after our timeout: the bill is found, never raised again")
+    void timedOutBillIsFoundNotRaisedAgain() {
+        try (var gsp = new com.courier.modules.ewaybill.infrastructure.nic.FakeGsp()) {
+            when(resolver.resolve(any(), any(), any())).thenReturn(
+                    new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
+                            new com.courier.modules.ewaybill.infrastructure.nic.NicEwayBillClient("FAKE",
+                                    gsp.transport(),
+                                    new com.courier.modules.ewaybill.infrastructure.nic.NicEwayBillFormat()),
+                            account("29AAGCB7383J1Z4")));
+            EwayBill bill = pending();
+            gsp.mode(com.courier.modules.ewaybill.infrastructure.nic.FakeGsp.Mode.TIMEOUT_AFTER_SAVING);
+            worker.partA(COMPANY, bill.getId());
+            assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+            assertThat(bill.getNextRetryAt()).isAfter(Instant.now());
+
+            gsp.mode(com.courier.modules.ewaybill.infrastructure.nic.FakeGsp.Mode.OK);
+            worker.recover(COMPANY, bill.getId());
+
+            assertThat(gsp.generateCalls()).isEqualTo(1);
+            assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+            assertThat(bill.getEwayBillNumber()).isEqualTo(gsp.billsByDocument().get("INV-001"));
+            assertThat(bill.getNextRetryAt()).isNull();
+            assertThat(bill.getFirstFailedAt()).isNull();
+        }
+    }
+
+    @Test
+    void unavailableIsRetriedLaterAndLater() {
+        EwayBill bill = pending();
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.unavailable("GSP", "down"));
+
+        worker.partA(COMPANY, bill.getId());
+        assertThat(bill.getNextRetryAt()).isBetween(Instant.now().plusSeconds(290), Instant.now().plusSeconds(301));
+        Instant first = bill.getFirstFailedAt();
+
+        worker.recover(COMPANY, bill.getId());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getFirstFailedAt()).isEqualTo(first);
+        assertThat(bill.getNextRetryAt()).isBetween(Instant.now().plusSeconds(890), Instant.now().plusSeconds(901));
+        verify(provider, times(2)).generatePartA(any());
+        verify(provider, never()).findByDocument(any());
+    }
+
+    private EwayBill unanswered() {
+        EwayBill bill = pending();
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.unknown("GSP", "timed out"));
+        worker.partA(COMPANY, bill.getId());
+        return bill;
+    }
+
+    @Test
+    void unsupportedLookupWaitsForPerson() {
+        EwayBill bill = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.unsupported());
+
+        worker.recover(COMPANY, bill.getId());
+
+        verify(provider, times(1)).generatePartA(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+        assertThat(bill.getNextRetryAt()).isNull();
+        assertThat(bill.getLastError()).contains("Check the E-Way Bill portal");
+    }
+
+    @Test
+    void checkedOnPortalRaisesAgain() {
+        EwayBill bill = unanswered();
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success(
+                "123456789012", null, null, "GSP", null));
+
+        service.retry(bill.getId(), true);
+
+        verify(provider, never()).findByDocument(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+    }
+
+    @Test
+    void unknownPartBAlreadyOnBillIsSuccess() {
+        Instant until = Instant.now().plusSeconds(5 * 86400);
+        EwayBill bill = dispatchedWith(issued("MH12AB1234", 1), EwayBillProvider.PartBResult.unknown("timed out"));
+        when(provider.findVehicle("123456789012", "KA01CD5678"))
+                .thenReturn(EwayBillProvider.VehicleLookupResult.found(until));
+
+        worker.recover(COMPANY, bill.getId());
+
+        verify(provider, times(1)).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getValidUntil()).isEqualTo(until);
+        assertThat(bill.isPartBWanted()).isFalse();
+    }
+
+    @Test
+    void unknownPartBThatCannotBeCheckedWaitsForPerson() {
+        EwayBill bill = dispatchedWith(issued("MH12AB1234", 1), EwayBillProvider.PartBResult.unknown("timed out"));
+
+        worker.recover(COMPANY, bill.getId());
+
+        verify(provider, times(1)).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    @Test
+    void rejectedIsNeverRetried() {
+        EwayBill bill = pending();
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.rejected("GSP", "bad", "1"));
+
+        worker.partA(COMPANY, bill.getId());
+
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("a wrong password stops after one call; saving the account lets the waiting bills go")
+    void badLoginStopsAccount() {
+        var config = new com.courier.modules.ewaybill.domain.CompanyEwayBillConfig();
+        config.setCompanyId(COMPANY);
+        config.setVersion(0L);
+        config.setGstin("27AAPFU0939F1ZV");
+        config.setEnabled(true);
+        config.setApiUsername("u");
+        config.setApiPassword("p");
+        var configs = org.mockito.Mockito.mock(
+                com.courier.modules.ewaybill.domain.CompanyEwayBillConfigRepository.class);
+        when(configs.findAllWithinCompany(COMPANY)).thenReturn(List.of(config));
+        when(configs.findByIdWithinCompany(config.getId(), COMPANY)).thenReturn(java.util.Optional.of(config));
+        when(configs.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        var factory = org.mockito.Mockito.mock(
+                com.courier.modules.ewaybill.application.provider.EwayBillProviderFactory.class);
+        when(factory.gspProvider()).thenReturn("GENERIC");
+        when(factory.create(any())).thenReturn(provider);
+        buildService(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver(configs,
+                new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(),
+                List.of(factory)));
+        when(provider.generatePartA(any())).thenReturn(
+                EwayBillProvider.PartAResult.accountRefused("GSP", "Invalid Password (102)"));
+        EwayBill one = pending();
+        EwayBill two = pending();
+
+        worker.partA(COMPANY, one.getId());
+        worker.partA(COMPANY, two.getId());
+
+        verify(provider, times(1)).generatePartA(any());
+        assertThat(config.isBlocked()).isTrue();
+        assertThat(config.getBlockedReason()).contains("Invalid Password");
+        assertThat(List.of(one, two)).allSatisfy(b -> {
+            assertThat(b.getLastAttemptOutcome())
+                    .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.ACCOUNT);
+            assertThat(b.getNextRetryAt()).isNull();
+        });
+
+        new CompanyEwayBillConfigServiceImpl(configs, auditService, repository).update(config.getId(),
+                new CompanyEwayBillConfigService.Command("27AAPFU0939F1ZV", true, config.getMode(), "GENERIC", null,
+                        "u", "right", null, null, null));
+
+        assertThat(config.isBlocked()).isFalse();
+        verify(repository).resumeAfterAccountFix(org.mockito.ArgumentMatchers.eq(COMPANY), any());
+    }
+
+    @Test
+    @DisplayName("an unanswered bill keeps its lookup while the account is blocked")
+    void blockedAccountKeepsAnUnansweredBillUnknown() {
+        EwayBill bill = unanswered();
+        when(resolver.resolve(any(), any(), any())).thenReturn(
+                new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
+                        new com.courier.modules.ewaybill.application.provider.BlockedEwayBillProvider("wrong password"),
+                        account(null)));
+
+        worker.recover(COMPANY, bill.getId());
+
+        assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+        assertThat(bill.getLastError()).contains("wrong password");
+    }
+
+    @Test
+    @DisplayName("a bill prepared but never called (server stopped) is due in five minutes; a hand-noted one is not")
+    void preparedBillsAreDueSoon() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(service.generatePartAForShipment(SHIPMENT, sampleData(), validContext()).getNextRetryAt())
+                    .isBetween(Instant.now().plusSeconds(290), Instant.now().plusSeconds(301));
+            assertThat(service.upsertForShipment(SHIPMENT, sampleData()).getNextRetryAt()).isNull();
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void recoverWithoutAnyGspMakesNoCall() {
+        EwayBill bill = pending();
+        bill.setNextRetryAt(Instant.now());
+        when(resolver.hasNoProvider(COMPANY)).thenReturn(true);
+
+        worker.recover(COMPANY, bill.getId());
+
+        verify(provider, never()).generatePartA(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
     // ------------------------------------------------------------- failure kinds, validity
 
     private EwayBill dispatchedWith(EwayBill bill, EwayBillProvider.PartBResult result) {

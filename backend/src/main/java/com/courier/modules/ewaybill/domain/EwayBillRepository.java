@@ -3,9 +3,11 @@ package com.courier.modules.ewaybill.domain;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -31,6 +33,29 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
             + "order by e.createdAt desc")
     List<EwayBill> findAllByShipmentIdInWithinCompany(@Param("shipmentIds") Collection<UUID> shipmentIds,
                                                        @Param("companyId") UUID companyId);
+
+    record BillRef(UUID companyId, UUID billId) {
+    }
+
+    /** Across companies: bills whose automatic retry is due. Never one whose shipment was cancelled. */
+    @Query("select new com.courier.modules.ewaybill.domain.EwayBillRepository$BillRef(e.companyId, e.id) "
+            + "from EwayBill e where e.nextRetryAt <= :now "
+            + "and e.status in (com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED, "
+            + "com.courier.modules.ewaybill.domain.EwayBillStatus.PART_A_PENDING, "
+            + "com.courier.modules.ewaybill.domain.EwayBillStatus.PART_B_PENDING) "
+            + "and not exists (select s.id from Shipment s where s.id = e.shipmentId "
+            + "and s.status = com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED) "
+            + "order by e.nextRetryAt asc")
+    List<BillRef> findDueForRecovery(@Param("now") Instant now, Pageable page);
+
+    /** After a refused GSP login was corrected: everything it held up is due now. */
+    @Modifying
+    @Query("update versioned EwayBill e set e.nextRetryAt = :now, e.firstFailedAt = null, e.autoRetries = 0 "
+            + "where e.companyId = :companyId "
+            + "and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED "
+            + "and e.lastAttemptOutcome in (com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.ACCOUNT, "
+            + "com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN)")
+    int resumeAfterAccountFix(@Param("companyId") UUID companyId, @Param("now") Instant now);
 
     @Query("select e from EwayBill e where e.companyId = :companyId "
             + "and (:shipmentId is null or e.shipmentId = :shipmentId) "

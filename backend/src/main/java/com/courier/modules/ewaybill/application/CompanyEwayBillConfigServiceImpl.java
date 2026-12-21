@@ -2,6 +2,7 @@ package com.courier.modules.ewaybill.application;
 
 import com.courier.modules.ewaybill.domain.CompanyEwayBillConfig;
 import com.courier.modules.ewaybill.domain.CompanyEwayBillConfigRepository;
+import com.courier.modules.ewaybill.domain.EwayBillRepository;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
@@ -14,6 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,7 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
 
     private final CompanyEwayBillConfigRepository repository;
     private final AuditService auditService;
+    private final EwayBillRepository billRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -79,8 +82,14 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
         }
         config.setRemarks(trimToNull(command.remarks()));
         config.setEnabled(command.enabled());
+        boolean wasBlocked = config.isBlocked();
+        config.setBlockedAt(null);
+        config.setBlockedReason(null);
         config.applyInvariants();
         CompanyEwayBillConfig saved = repository.save(config);
+        if (wasBlocked && saved.isEnabled()) {
+            billRepository.resumeAfterAccountFix(requireCompany(), Instant.now());
+        }
 
         Map<String, Object> details = new HashMap<>();
         details.put("gstin", saved.getGstin());

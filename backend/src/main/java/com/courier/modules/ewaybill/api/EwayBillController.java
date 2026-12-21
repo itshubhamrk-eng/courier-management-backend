@@ -95,9 +95,12 @@ public class EwayBillController {
             description = "Re-attempts whichever stage last failed — Part-A when no "
                     + "E-Way Bill number was ever issued, Part-B otherwise (or a fresh "
                     + "Part-A when `EXPIRED`). Refused unless the row is `FAILED`/`EXPIRED`; "
-                    + "throws with the provider's own reason if the retry itself fails.")
-    public ApiResponse<EwayBillResponse> retry(@PathVariable UUID id) {
-        return ApiResponse.success(mapper.toResponse(service.retry(id)), "E-Way Bill retried");
+                    + "throws with the provider's own reason if the retry itself fails. After an unanswered "
+                    + "attempt the bill is looked up first; `checkedOnPortal=true` says a person has looked and "
+                    + "it does not exist.")
+    public ApiResponse<EwayBillResponse> retry(@PathVariable UUID id,
+                                               @RequestParam(defaultValue = "false") boolean checkedOnPortal) {
+        return ApiResponse.success(mapper.toResponse(service.retry(id, checkedOnPortal)), "E-Way Bill retried");
     }
 
     @PostMapping("/{id}/upload")
