@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Quick Booking: compact From / To / Parcel columns, no locks
+
+- `frontend/src/app/features/shipment/quick-booking.ts` only. Three side-by-side cards (1 From,
+  2 To, 3 Parcel) and one bar with the service, total incl. GST and the Book buttons. Fits a
+  1366x768 screen without scrolling; From + To side by side and Parcel below under 1100px, one column
+  under 760px.
+- Lock buttons removed. The From column (credit client, consignor, sender pincode, type) is always kept
+  for the next parcel; To, Parcel, service and the per-parcel E-Way Bill fields are cleared. After
+  a booking the cursor goes to the first empty field. Picking a client now always fills its
+  consignor name and address.
+- Enter order unchanged in spirit: From, then To, then Parcel. No backend change.
+
 ## 2026-12-21 — Automatic E-Way Bill, everything except the GSP connection
 
 - Part-A at booking and Part-B at dispatch run by themselves for authorised customers and

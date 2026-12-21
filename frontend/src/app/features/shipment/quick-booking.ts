@@ -6,7 +6,7 @@ import { PermissionService } from '@core/auth/permission.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { Observable, Subject, catchError, debounceTime, forkJoin, map, of, switchMap } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -30,129 +30,89 @@ import { printShipmentCopies } from './shipment-copy-print.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
 type ParcelType = 'DOCUMENT' | 'PARCEL';
-type LockKey = 'client' | 'consignor' | 'senderPincode' | 'parcelType'
-  | 'pieces' | 'weight' | 'consignee' | 'receiverPincode' | 'address' | 'phone' | 'declared' | 'invoice' | 'service';
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
 interface ServiceRate { id: string; label: string; net: number | null; error: string | null; }
 
-/** Batch fields — kept for every parcel until unlocked. */
-const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelType'];
-
 /**
  * Quick Booking — a rapid-entry counter screen for booking many parcels in a row for one
- * credit client. The left "Batch" panel (client, consignor, sender pincode, parcel type)
- * is locked by default and carried to every parcel; the right "This parcel" panel is
- * cleared after each booking unless an individual field is locked. Uses the same pricing,
+ * credit client. The "From" column (client, consignor, sender pincode, parcel type) is
+ * carried to every parcel; the "To" and "Parcel" columns are cleared after each booking.
+ * Uses the same pricing,
  * freight and `POST /shipments` calls as the full booking screen — nothing new server-side.
  */
 @Component({
   selector: 'app-quick-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, DecimalPipe, NgTemplateOutlet, ActAsBranch, RouterLink],
+  imports: [MatIconModule, DecimalPipe, ActAsBranch, RouterLink],
   template: `
     <div class="qb-top"><app-act-as-branch label="Book as branch / hub" /><a routerLink="/shipments/bulk" class="qb-bulk">Bulk upload</a></div>
     <div class="qb" (keydown)="onKey($event)">
-      <!-- ───────── Batch ───────── -->
-      <section class="card card--batch">
-        <header class="card__head">
-          <h2><mat-icon class="head-lock">lock</mat-icon> Batch</h2>
-          <span class="muted">kept for every parcel</span>
-        </header>
+      <div class="cols">
+        <!-- ───────── 1 From (kept for every parcel) ───────── -->
+        <section class="card card--from">
+          <header class="card__head">
+            <h2><span class="num">1</span> From</h2>
+            <span class="muted keep">Kept for next parcel</span>
+          </header>
 
-        <div class="fld">
-          <label class="fld__l">Credit Client <b>*</b></label>
-          <div class="row">
-            <div class="grow pick">
-              <input class="in" data-qb aria-label="Credit Client" autocomplete="off" placeholder="Type the client's name or code…"
-                     [value]="clientText()" (input)="onClientInput($event)" (focus)="clientOpen.set(true)"
-                     (blur)="closeClient()" />
-              @if (clientOpen() && clientMatches().length) {
-                <ul class="pick__list">
-                  @for (c of clientMatches(); track c.value) {
-                    <li (mousedown)="pickClient(c.value)">{{ c.label }}</li>
-                  }
-                </ul>
-              }
-            </div>
-            <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'client' }" />
-          </div>
-        </div>
-
-        <div class="fld">
-          <label class="fld__l">Consignor Name <b>*</b></label>
-          <div class="row">
-            <input class="in grow" data-qb aria-label="Consignor Name" [value]="consignor()" (input)="consignor.set(val($event))" />
-            <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'consignor' }" />
-          </div>
-        </div>
-
-        <div class="fld">
-          <label class="fld__l">Sender Pincode <b>*</b></label>
-          <div class="row">
-            <input class="in grow" data-qb aria-label="Sender Pincode" inputmode="numeric" maxlength="6" [value]="senderPincode()"
-                   (input)="senderPincode.set(digits($event))" />
-            <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'senderPincode' }" />
-          </div>
-        </div>
-
-        <div class="fld">
-          <label class="fld__l">Consignor Address</label>
-          <textarea class="in in--area" aria-label="Consignor Address" placeholder="Filled from the client; edit if needed"
-                    [value]="consignorAddress()" (input)="consignorAddress.set(val($event))"></textarea>
-        </div>
-
-        <div class="fld">
-          <label class="fld__l">Parcel Type <b>*</b></label>
-          <div class="row">
-            <div class="grow seg">
-              <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'DOCUMENT'" (click)="parcelType.set('DOCUMENT')">
-                <mat-icon>description</mat-icon> Document
-              </button>
-              <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'PARCEL'" (click)="parcelType.set('PARCEL')">
-                <mat-icon>inventory_2</mat-icon> Parcel
-              </button>
-            </div>
-            <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'parcelType' }" />
-          </div>
-        </div>
-
-        <button type="button" class="unlock-all" (click)="toggleAllBatch()">
-          <mat-icon>{{ allBatchLocked() ? 'lock_open' : 'lock' }}</mat-icon>
-          {{ allBatchLocked() ? 'Unlock all' : 'Lock all' }}
-        </button>
-      </section>
-
-      <!-- ───────── This parcel ───────── -->
-      <section class="card">
-        <header class="card__head"><h2>This parcel</h2></header>
-
-        <div class="grid3">
           <div class="fld">
-            <label class="fld__l">Shipment No</label>
+            <label class="fld__l">Credit Client <b>*</b></label>
             <div class="row">
-              <input class="in grow" data-qb aria-label="Shipment No" placeholder="Auto if empty" maxlength="30" [value]="shipmentNo()"
-                     (input)="shipmentNo.set(val($event))" />
+              <div class="grow pick">
+                <input class="in" data-qb aria-label="Credit Client" autocomplete="off" placeholder="Type the client's name or code…"
+                       [value]="clientText()" (input)="onClientInput($event)" (focus)="clientOpen.set(true)"
+                       (blur)="closeClient()" />
+                @if (clientOpen() && clientMatches().length) {
+                  <ul class="pick__list">
+                    @for (c of clientMatches(); track c.value) {
+                      <li (mousedown)="pickClient(c.value)">{{ c.label }}</li>
+                    }
+                  </ul>
+                }
+              </div>
             </div>
           </div>
-          <div class="fld">
-            <label class="fld__l">Pieces <b>*</b></label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Pieces" inputmode="numeric" [value]="pieces()" (input)="pieces.set(digits($event))" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'pieces' }" />
-            </div>
-          </div>
-          <div class="fld">
-            <label class="fld__l">Weight (g) <b>*</b></label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Weight (g)" inputmode="decimal" [value]="weight()" (input)="weight.set(num($event))" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'weight' }" />
-            </div>
-          </div>
-        </div>
 
-        <div class="grid2">
+          <div class="fld">
+            <label class="fld__l">Consignor Name <b>*</b></label>
+            <div class="row">
+              <input class="in grow" data-qb aria-label="Consignor Name" [value]="consignor()" (input)="consignor.set(val($event))" />
+            </div>
+          </div>
+
+          <div class="pair">
+            <div class="fld">
+              <label class="fld__l">Pincode <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Sender Pincode" inputmode="numeric" maxlength="6" [value]="senderPincode()"
+                       (input)="senderPincode.set(digits($event))" />
+              </div>
+            </div>
+            <div class="fld">
+              <label class="fld__l">Type <b>*</b></label>
+              <div class="row">
+                <div class="grow seg">
+                  <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'DOCUMENT'" (click)="parcelType.set('DOCUMENT')"
+                          title="Document">Doc</button>
+                  <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'PARCEL'" (click)="parcelType.set('PARCEL')">Parcel</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fld">
+            <label class="fld__l">Address</label>
+            <textarea class="in in--area" aria-label="Consignor Address" placeholder="Filled from the client; edit if needed"
+                      [value]="consignorAddress()" (input)="consignorAddress.set(val($event))"></textarea>
+          </div>
+        </section>
+
+        <!-- ───────── 2 To ───────── -->
+        <section class="card">
+          <header class="card__head"><h2><span class="num">2</span> To</h2></header>
+
           <div class="fld">
             <label class="fld__l">Consignee Name <b>*</b></label>
             <div class="row">
@@ -167,17 +127,23 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
                   </ul>
                 }
               </div>
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'consignee' }" />
             </div>
           </div>
-          <div class="fld">
-            <label class="fld__l">Receiver Pincode <b>*</b></label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Receiver Pincode" inputmode="numeric" maxlength="6" [value]="receiverPincode()"
-                     (input)="onReceiverPincode($event)" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'receiverPincode' }" />
+
+          <div class="pair">
+            <div class="fld">
+              <label class="fld__l">Pincode <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Receiver Pincode" inputmode="numeric" maxlength="6" [value]="receiverPincode()"
+                       (input)="onReceiverPincode($event)" />
+              </div>
             </div>
-            @if (areaMsg()) { <span class="hint">{{ areaMsg() }}</span> }
+            <div class="fld">
+              <label class="fld__l">Phone <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Phone" inputmode="numeric" placeholder="10-digit mobile" [value]="phone()" (input)="phone.set(mobile($event))" />
+              </div>
+            </div>
           </div>
 
           <div class="fld">
@@ -185,28 +151,48 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
             <div class="row row--top">
               <textarea class="in in--area grow" data-qb aria-label="Address" data-multiline placeholder="Shift+Enter for a new line"
                         [value]="address()" (input)="address.set(val($event))"></textarea>
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'address' }" />
+            </div>
+            @if (areaMsg()) { <span class="hint">{{ areaMsg() }}</span> }
+          </div>
+        </section>
+
+        <!-- ───────── 3 Parcel ───────── -->
+        <section class="card">
+          <header class="card__head"><h2><span class="num">3</span> Parcel</h2></header>
+
+          <div class="pair">
+            <div class="fld">
+              <label class="fld__l">Pieces <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Pieces" inputmode="numeric" [value]="pieces()" (input)="pieces.set(digits($event))" />
+              </div>
+            </div>
+            <div class="fld">
+              <label class="fld__l">Weight (g) <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Weight (g)" inputmode="decimal" [value]="weight()" (input)="weight.set(num($event))" />
+              </div>
             </div>
           </div>
-          <div class="fld">
-            <label class="fld__l">Phone <b>*</b></label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Phone" inputmode="numeric" placeholder="10-digit mobile" [value]="phone()" (input)="phone.set(mobile($event))" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'phone' }" />
+
+          <div class="pair">
+            <div class="fld">
+              <label class="fld__l">Declared Value (₹) <b>*</b></label>
+              <div class="row">
+                <input class="in grow" data-qb aria-label="Declared Value (₹)" inputmode="decimal" [value]="declared()" (input)="declared.set(num($event))" />
+              </div>
+            </div>
+            <div class="fld">
+              <label class="fld__l">Shipment No</label>
+              <input class="in" data-qb aria-label="Shipment No" placeholder="Auto if empty" maxlength="30" [value]="shipmentNo()"
+                     (input)="shipmentNo.set(val($event))" />
             </div>
           </div>
 
           <div class="fld">
-            <label class="fld__l">Declared Value (₹) <b>*</b></label>
-            <div class="row">
-              <input class="in grow" data-qb aria-label="Declared Value (₹)" inputmode="decimal" [value]="declared()" (input)="declared.set(num($event))" />
-              <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'declared' }" />
-            </div>
-          </div>
-          <div class="fld inv">
-            <label class="fld__l">Invoices <span class="muted">(optional — values add up to Declared Value)</span></label>
+            <label class="fld__l">Invoices <span class="muted">(optional — add up to Declared Value)</span></label>
             @for (l of invoices(); track $index; let i = $index) {
-              <div class="row">
+              <div class="row inv-row">
                 <input class="in grow" data-qb [attr.aria-label]="'Invoice No ' + (i + 1)" placeholder="Invoice No" maxlength="50"
                        [value]="l.no" (input)="setInvoice(i, 'no', val($event))" />
                 <input class="in grow" data-qb [attr.aria-label]="'Invoice Value ' + (i + 1)" placeholder="Value ₹" inputmode="decimal"
@@ -216,13 +202,13 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
                 }
                 @if (i === invoices().length - 1) {
                   <button class="icon-btn" type="button" aria-label="Add invoice" title="Add another invoice" (click)="addInvoice()"><mat-icon>add</mat-icon></button>
-                  <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'invoice' }" />
                 }
               </div>
             }
           </div>
+
           @if (ewayRequired()) {
-            <div class="fld inv">
+            <div class="fld eway">
               <label class="fld__l">E-Way Bill <span class="muted">(needed above ₹{{ ewayThreshold() }}; leave the number blank to have it made after booking)</span></label>
               <div class="row">
                 <input class="in grow" data-qb aria-label="E-Way Bill No" placeholder="E-Way Bill No (if the consignor made it)" inputmode="numeric" maxlength="14"
@@ -244,121 +230,109 @@ const BATCH_LOCKS: LockKey[] = ['client', 'consignor', 'senderPincode', 'parcelT
             </div>
           }
           @if (gstReason(); as r) { <p class="err">{{ r }}</p> }
-        </div>
+        </section>
+      </div>
 
-        <div class="fld">
-          <label class="fld__l">Service <b>*</b></label>
-          <div class="row row--top">
-            <div class="grow">
-              @if (!readyForRates()) {
-                <p class="muted">Enter the client, receiver pincode, pieces and weight to see the rate of every service.</p>
-              } @else if (ratesLoading()) {
-                <p class="muted">Calculating rates…</p>
-              } @else if (ratesError()) {
-                <p class="err">{{ ratesError() }}</p>
-              } @else {
-                <div class="svc">
-                  @for (s of rates(); track s.id) {
-                    <button type="button" class="svc__b" [class.svc__b--on]="serviceId() === s.id" [disabled]="s.net === null"
-                            (click)="serviceId.set(s.id)" [title]="s.error ?? ''">
-                      <span class="svc__n">{{ s.label }}</span>
-                      <span class="svc__p">{{ s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
-                    </button>
-                  }
-                </div>
+      <!-- ───────── Service, total, book ───────── -->
+      <footer class="bar">
+        <span class="fld__l bar__l">Service <b>*</b></span>
+        <div class="bar__svc">
+          @if (!readyForRates()) {
+            <p class="muted">Enter the client, receiver pincode, pieces and weight to see the rate of every service.</p>
+          } @else if (ratesLoading()) {
+            <p class="muted">Calculating rates…</p>
+          } @else if (ratesError()) {
+            <p class="err">{{ ratesError() }}</p>
+          } @else {
+            <div class="svc">
+              @for (s of rates(); track s.id) {
+                <button type="button" class="svc__b" [class.svc__b--on]="serviceId() === s.id" [disabled]="s.net === null"
+                        (click)="serviceId.set(s.id)" [title]="s.error ?? ''">
+                  <span class="svc__n">{{ s.label }}</span>
+                  <span class="svc__p">{{ s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
+                </button>
               }
             </div>
-            <ng-container *ngTemplateOutlet="lockBtn; context: { k: 'service' }" />
-          </div>
+          }
         </div>
-
-        <footer class="foot">
-          <span class="muted">Enter → next field · Ctrl+Enter → Book &amp; Print</span>
-          <div class="foot__btns">
-            <button type="button" class="book book--plain" [disabled]="submitting() || !canBook()" (click)="book(false)">
-              <mat-icon>check</mat-icon> Book
-            </button>
-            <button type="button" class="book" [disabled]="submitting() || !canBook()" (click)="book(true)">
-              <mat-icon>print</mat-icon> {{ submitting() ? 'Booking…' : 'Book & Print' }}
-            </button>
-          </div>
-        </footer>
-      </section>
+        @if (selectedNet(); as total) {
+          <div class="total"><small>Total incl. GST</small><b>₹ {{ total | number: '1.2-2' }}</b></div>
+        }
+        <div class="bar__btns">
+          <button type="button" class="book book--plain" [disabled]="submitting() || !canBook()" (click)="book(false)">
+            <mat-icon>check</mat-icon> Book
+          </button>
+          <button type="button" class="book" [disabled]="submitting() || !canBook()" (click)="book(true)">
+            <mat-icon>print</mat-icon> {{ submitting() ? 'Booking…' : 'Book & Print' }}
+          </button>
+        </div>
+      </footer>
+      <p class="muted keys">Enter → next field · Ctrl+Enter → Book &amp; Print</p>
     </div>
-
-    <ng-template #lockBtn let-k="k">
-      <button type="button" class="lock" [class.lock--on]="isLocked(k)" (click)="toggleLock(k)"
-              [attr.aria-pressed]="isLocked(k)" [attr.aria-label]="isLocked(k) ? 'Unlock field' : 'Keep for next parcel'"
-              tabindex="-1">
-        <mat-icon>{{ isLocked(k) ? 'lock' : 'lock_open' }}</mat-icon>
-      </button>
-    </ng-template>
   `,
   styles: [`
     :host { display:block; }
-    .qb-top { margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .qb-top { margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .qb-bulk { font-weight:600; }
     .qb { --rose:#c8304b; --rose-d:#a3223a; --ink:#1d1b3a; --sub:#55527a; --line:#e3e1ec;
-          display:grid; grid-template-columns:minmax(300px,360px) 1fr; gap:24px; align-items:start;
           font-family:'Outfit','Inter',sans-serif; color:var(--ink); }
-    @media (max-width: 900px) { .qb { grid-template-columns:1fr; } }
-    .card { background:#fff; border:1px solid var(--line); border-radius:22px; padding:24px 26px; box-shadow:0 6px 24px rgba(40,30,80,.05); }
-    .card--batch { background:linear-gradient(#fff4f6,#fdeef1); border-color:#f3c1cb; }
-    .card__head { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
-    .card__head h2 { margin:0; font-size:22px; font-weight:700; display:flex; align-items:center; gap:10px; }
-    .head-lock { color:var(--rose); }
-    .muted { color:var(--sub); font-size:14px; margin:0; }
-    .err { color:#b3261e; font-size:14px; margin:0; }
-    .hint { font-size:12px; color:var(--sub); }
-    .fld { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; min-width:0; }
-    .fld__l { font-size:14px; font-weight:500; color:var(--sub); }
+    .cols { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; align-items:stretch; }
+    @media (max-width: 1100px) { .cols { grid-template-columns:1fr 1fr; } .cols > :nth-child(3) { grid-column:1 / -1; } }
+    @media (max-width: 760px) { .cols { grid-template-columns:1fr; } }
+    .card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px 16px; box-shadow:0 4px 16px rgba(40,30,80,.05); min-width:0; }
+    .card--from { background:linear-gradient(#fff4f6,#fdeef1); border-color:#f3c1cb; }
+    .card__head { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+    .card__head h2 { margin:0; font-size:18px; font-weight:700; display:flex; align-items:center; gap:8px; }
+    .num { width:24px; height:24px; border-radius:50%; background:var(--rose); color:#fff; display:grid; place-items:center; font:700 13px 'Outfit',sans-serif; }
+    .muted { color:var(--sub); font-size:12px; margin:0; font-family:'Inter',sans-serif; font-weight:400; }
+    .err { color:#b3261e; font-size:13px; margin:0; }
+    .hint { font-size:11px; color:var(--sub); }
+    .fld { display:flex; flex-direction:column; gap:3px; margin-bottom:9px; min-width:0; }
+    .fld__l { font:500 12px 'Inter',sans-serif; color:var(--sub); }
     .fld__l b { color:#b3261e; }
-    .row { display:flex; align-items:center; gap:10px; }
+    .row { display:flex; align-items:center; gap:6px; }
     .row--top { align-items:flex-start; }
     .grow { flex:1; min-width:0; }
-    .grid3 { display:grid; grid-template-columns:1.2fr 1fr 1.4fr; gap:0 18px; }
-    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 18px; }
-    @media (max-width: 700px) { .grid3, .grid2 { grid-template-columns:1fr; } }
-    .in { height:44px; padding:0 14px; border:1px solid var(--line); border-radius:14px; background:#fff;
-          font:400 15px 'Inter',sans-serif; color:var(--ink); outline:none; width:100%; box-sizing:border-box; }
+    .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+    .in { height:34px; padding:0 10px; border:1px solid var(--line); border-radius:10px; background:#fff;
+          font:400 14px 'Inter',sans-serif; color:var(--ink); outline:none; width:100%; box-sizing:border-box; }
     .in:focus { border-color:var(--rose); box-shadow:0 0 0 3px rgba(200,48,75,.15); }
-    .in--area { height:82px; padding:10px 14px; resize:vertical; }
+    .in--area { height:52px; padding:7px 10px; resize:vertical; }
     .pick { position:relative; }
-    .pick__list { position:absolute; z-index:20; top:48px; left:0; right:0; margin:0; padding:4px; list-style:none; background:#fff;
-                  border:1px solid var(--line); border-radius:14px; box-shadow:0 10px 30px rgba(40,30,80,.15); max-height:260px; overflow:auto; }
-    .pick__list li { padding:9px 12px; border-radius:10px; cursor:pointer; font:400 14px 'Inter',sans-serif; }
+    .pick__list { position:absolute; z-index:20; top:38px; left:0; right:0; margin:0; padding:4px; list-style:none; background:#fff;
+                  border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 30px rgba(40,30,80,.15); max-height:260px; overflow:auto; }
+    .pick__list li { padding:8px 10px; border-radius:8px; cursor:pointer; font:400 14px 'Inter',sans-serif; }
     .pick__list li:hover { background:#fdeef1; }
-    .lock { flex-shrink:0; width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:#fff;
-            color:var(--sub); display:grid; place-items:center; cursor:pointer; }
-    .lock mat-icon { font-size:20px; width:20px; height:20px; }
-    .lock--on { background:var(--rose); border-color:var(--rose); color:#fff; }
-    .icon-btn { flex-shrink:0; width:44px; height:44px; border-radius:14px; border:1px solid var(--line); background:#fff;
-                color:var(--sub); display:grid; place-items:center; cursor:pointer; }
+    .keep { font-size:12px; }
+    .icon-btn { flex-shrink:0; width:34px; height:34px; border-radius:10px; border:1px solid var(--line); background:#fff;
+                       color:var(--sub); display:grid; place-items:center; cursor:pointer; }
+    .icon-btn mat-icon { font-size:18px; width:18px; height:18px; }
     .icon-btn:hover { color:var(--rose); border-color:var(--rose); }
-    .icon-btn mat-icon { font-size:20px; width:20px; height:20px; }
-    .inv { grid-column:1 / -1; }
-    .inv .row + .row { margin-top:8px; }
-    .seg { display:flex; gap:10px; }
-    .seg__b { height:44px; padding:0 18px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink);
-              display:inline-flex; align-items:center; gap:8px; font:600 15px 'Outfit',sans-serif; cursor:pointer; }
-    .seg__b mat-icon { font-size:18px; width:18px; height:18px; }
+    .inv-row + .inv-row, .eway .row + .row { margin-top:6px; }
+    .seg { display:flex; gap:6px; }
+    .seg__b { flex:1; height:34px; padding:0 8px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink);
+              font:600 13px 'Outfit',sans-serif; cursor:pointer; }
     .seg__b--on { border-color:var(--rose); color:var(--rose-d); box-shadow:0 0 0 1px var(--rose) inset; }
-    .unlock-all { display:inline-flex; align-items:center; gap:6px; background:none; border:0; padding:4px 0; cursor:pointer;
-                  color:var(--rose-d); font:600 16px 'Outfit',sans-serif; }
-    .unlock-all mat-icon { font-size:20px; width:20px; height:20px; }
-    .svc { display:flex; flex-wrap:wrap; gap:10px; }
-    .svc__b { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 16px; min-width:150px; border-radius:14px;
+    .bar { margin-top:14px; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 16px;
+           display:flex; align-items:center; gap:14px; flex-wrap:wrap; box-shadow:0 4px 16px rgba(40,30,80,.05); }
+    .bar__l { white-space:nowrap; }
+    .bar__svc { flex:1; min-width:240px; }
+    .svc { display:flex; flex-wrap:wrap; gap:8px; }
+    .svc__b { display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:6px 12px; min-width:120px; border-radius:10px;
               border:1px solid var(--line); background:#fff; cursor:pointer; font-family:inherit; text-align:left; }
     .svc__b:disabled { opacity:.5; cursor:not-allowed; }
     .svc__b--on { border-color:var(--rose); box-shadow:0 0 0 1px var(--rose) inset; background:#fff4f6; }
-    .svc__n { font-weight:600; font-size:15px; }
-    .svc__p { color:var(--sub); font:500 14px 'Inter',sans-serif; }
-    .foot { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:22px; flex-wrap:wrap; }
-    .book { display:inline-flex; align-items:center; gap:8px; height:50px; padding:0 30px; border:0; border-radius:14px; cursor:pointer;
-            color:#fff; font:700 18px 'Outfit',sans-serif; background:linear-gradient(#d23a55,#a3223a); box-shadow:0 6px 16px rgba(163,34,58,.35); }
+    .svc__n { font-weight:600; font-size:14px; }
+    .svc__p { color:var(--sub); font:500 12px 'Inter',sans-serif; }
+    .total { text-align:right; line-height:1.15; }
+    .total small { display:block; font:400 12px 'Inter',sans-serif; color:var(--sub); }
+    .total b { font:700 22px 'Outfit',sans-serif; color:var(--rose-d); }
+    .bar__btns { display:flex; gap:8px; flex-wrap:wrap; }
+    .book { display:inline-flex; align-items:center; gap:6px; height:42px; padding:0 22px; border:0; border-radius:12px; cursor:pointer;
+            color:#fff; font:700 16px 'Outfit',sans-serif; background:linear-gradient(#d23a55,#a3223a); box-shadow:0 4px 12px rgba(163,34,58,.3); }
     .book:disabled { opacity:.6; cursor:wait; }
     .book--plain { background:#fff; color:#a3223a; border:2px solid #d23a55; box-shadow:none; }
-    .foot__btns { display:flex; gap:12px; flex-wrap:wrap; }
+    .keys { margin-top:6px; }
   `]
 })
 export class QuickBooking implements OnInit {
@@ -432,6 +406,8 @@ export class QuickBooking implements OnInit {
   protected readonly rates = signal<ServiceRate[]>([]);
   protected readonly ratesLoading = signal(false);
   protected readonly ratesError = signal<string | null>(null);
+  /** The chosen service's price, GST included, shown beside the Book buttons. */
+  protected readonly selectedNet = computed(() => this.rates().find((r) => r.id === this.serviceId())?.net ?? null);
   protected readonly submitting = signal(false);
   private freightCalc: FreightCalculationResponse | null = null;
 
@@ -441,11 +417,6 @@ export class QuickBooking implements OnInit {
   private minWeightKg: number | null = null;
   private toPayCharge = 0;
   private roundOffRule = 'NEAREST_ONE';
-
-  /** Locks start with the whole Batch panel locked, matching the screen design. */
-  private readonly locks = signal<Set<LockKey>>(new Set(BATCH_LOCKS));
-  protected isLocked(k: LockKey): boolean { return this.locks().has(k); }
-  protected readonly allBatchLocked = computed(() => BATCH_LOCKS.every((k) => this.locks().has(k)));
 
   private readonly rateTrigger$ = new Subject<void>();
   private readonly areaTrigger$ = new Subject<string>();
@@ -590,12 +561,12 @@ export class QuickBooking implements OnInit {
     this.clientOpen.set(false);
     this.customers.get(id).subscribe({
       next: (c: CustomerResponse) => {
-        if (!this.isLocked('consignor') || !this.consignor()) this.consignor.set(c.displayName);
+        this.consignor.set(c.displayName);
         this.consignorMobile = c.mobile;
         // The credit client is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
         if (c.gstNumber && !this.eway().consignorGstin.trim()) this.setEway('consignorGstin', c.gstNumber);
         const from = consignorFromCustomer(c);
-        if (!this.isLocked('consignor') || !this.consignorAddress()) this.consignorAddress.set(from.address);
+        this.consignorAddress.set(from.address);
         this.pincodeOf(from).subscribe((code) => {
           const next = senderPincodeOnClientPick(code, this.senderPincode());
           this.senderPincode.set(next.pincode);
@@ -667,19 +638,6 @@ export class QuickBooking implements OnInit {
       },
       error: () => this.notify.error('Could not load that customer.')
     });
-  }
-
-  // ---- locks -----------------------------------------------------------------
-  protected toggleLock(k: LockKey): void {
-    const s = new Set(this.locks());
-    if (s.has(k)) s.delete(k); else s.add(k);
-    this.locks.set(s);
-  }
-  protected toggleAllBatch(): void {
-    const s = new Set(this.locks());
-    const lock = !this.allBatchLocked();
-    BATCH_LOCKS.forEach((k) => (lock ? s.add(k) : s.delete(k)));
-    this.locks.set(s);
   }
 
   // ---- rates -----------------------------------------------------------------
@@ -763,11 +721,8 @@ export class QuickBooking implements OnInit {
   private focusFirstOpen(): void {
     setTimeout(() => {
       const fields = Array.from(this.host.nativeElement.querySelectorAll<HTMLInputElement>('[data-qb]'));
-      // Fields are in the same order as these keys.
-      const order: (LockKey | 'shipmentNo')[] = ['client', 'consignor', 'senderPincode', 'shipmentNo', 'pieces', 'weight', 'consignee',
-        'receiverPincode', 'address', 'phone', 'declared', 'invoice'];
-      const idx = order.findIndex((k) => k === 'shipmentNo' || !this.isLocked(k));
-      (fields[idx < 0 ? 0 : idx] ?? fields[0])?.focus();
+      // The first empty field: the client on a fresh screen, the consignee after a booking.
+      (fields.find((f) => !f.value.trim()) ?? fields[0])?.focus();
     });
   }
 
@@ -843,30 +798,20 @@ export class QuickBooking implements OnInit {
     });
   }
 
-  /** Clears every field that is not locked, ready for the next parcel. */
+  /** Clears the To and Parcel columns for the next parcel; the From column stays. */
   private resetParcel(): void {
-    const keep = (k: LockKey) => this.isLocked(k);
-    if (!keep('client')) { this.clientText.set(''); this.clientId.set(''); this.paymentModeId = null; this.consignorMobile = ''; this.consignorAddress.set(''); }
-    if (!keep('consignor')) this.consignor.set('');
-    if (!keep('senderPincode')) this.senderPincode.set('');
-    if (!keep('parcelType')) this.parcelType.set('PARCEL');
-    this.shipmentNo.set(''); // a manual number can never repeat
-    if (!keep('pieces')) this.pieces.set('1');
-    if (!keep('weight')) this.weight.set('');
-    if (!keep('consignee')) this.consignee.set('');
-    if (!keep('receiverPincode')) { this.receiverPincode.set(''); this.areaId = null; this.areaMsg.set(null); }
-    if (!keep('address')) this.address.set('');
-    if (!keep('phone')) this.phone.set('');
-    if (!keep('declared')) this.declared.set('');
-    if (!keep('invoice')) this.invoices.set([{ no: '', value: '' }]);
-    if (!keep('service')) this.serviceId.set(null);
-    // An E-Way Bill number and HSN belong to one parcel; GSTINs follow their party's lock.
-    const prev = this.eway();
-    const fresh = emptyEway();
-    this.eway.set({ ...fresh,
-      invoiceDate: keep('invoice') ? prev.invoiceDate : fresh.invoiceDate,
-      consignorGstin: keep('client') ? prev.consignorGstin : '',
-      consigneeGstin: keep('consignee') ? prev.consigneeGstin : '' });
+    this.shipmentNo.set('');
+    this.pieces.set('1');
+    this.weight.set('');
+    this.consignee.set('');
+    this.receiverPincode.set(''); this.areaId = null; this.areaMsg.set(null);
+    this.address.set('');
+    this.phone.set('');
+    this.declared.set('');
+    this.invoices.set([{ no: '', value: '' }]);
+    this.serviceId.set(null);
+    // The consignor's GSTIN stays with the client; everything else on the E-Way Bill is per parcel.
+    this.eway.set({ ...emptyEway(), consignorGstin: this.eway().consignorGstin });
     this.rates.set([]);
     this.scheduleRates();
     this.focusFirstOpen();
