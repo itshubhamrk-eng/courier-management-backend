@@ -274,7 +274,9 @@ class CompanyAdminBoundaryTest {
             assertThat(guardOf(UserServiceImpl.class, "create")).contains(Roles.COMPANY_ADMIN);
             assertThat(guardOf(CompanySettingsServiceImpl.class, "replace"))
                     .contains(Roles.COMPANY_ADMIN);
-            assertThat(guardOf(WalletServiceImpl.class, "credit")).contains(Roles.COMPANY_ADMIN);
+            // Wallet credit moved to permission ticks (Update on Branch Wallet), which a company
+            // admin always holds: FinanceTickAccessTest covers it.
+            assertThat(guardOf(WalletServiceImpl.class, "credit")).contains("branch-wallet:UPDATE");
             // Routes and the fleet catalogue are the company's own master data — global
             // geography is not, and SuperAdminBoundaryTest holds that other end.
             assertThat(guardOf(RouteServiceImpl.class, "create")).contains(Roles.COMPANY_ADMIN);

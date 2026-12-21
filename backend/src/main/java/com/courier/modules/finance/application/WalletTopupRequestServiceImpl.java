@@ -51,11 +51,6 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     private static final String ENTITY = "WalletTopupRequest";
 
-    private static final String COMPANY_ADMIN_ONLY = "hasRole('" + Roles.COMPANY_ADMIN + "')";
-    /** A branch raises its own request; a company admin may raise one on a branch's behalf. */
-    private static final String BRANCH_WRITERS =
-            "hasAnyRole('" + Roles.COMPANY_ADMIN + "', '" + Roles.BRANCH_MANAGER + "')";
-
     private static final Set<String> PROOF_IMAGE_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp", "heic");
 
     private final WalletTopupRequestRepository repository;
@@ -66,7 +61,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(BRANCH_WRITERS)
+    @PreAuthorize(FinanceTicks.RAISE_TOPUP)
     public WalletTopupRequest create(CreateTopupRequestCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
@@ -101,7 +96,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(BRANCH_WRITERS)
+    @PreAuthorize(FinanceTicks.VIEW_TOPUPS)
     public WalletTopupRequest getById(UUID id) {
         UUID companyId = requireCompany();
         WalletTopupRequest request = repository.findByIdWithinCompany(id, companyId)
@@ -112,7 +107,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(BRANCH_WRITERS)
+    @PreAuthorize(FinanceTicks.VIEW_TOPUPS)
     public Page<WalletTopupRequest> search(WalletTopupRequestCriteria criteria, Pageable pageable) {
         UUID companyId = requireCompany();
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
@@ -133,7 +128,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    @PreAuthorize(FinanceTicks.DECIDE_TOPUP)
     public WalletTopupRequest approve(UUID id, String decisionRemarks) {
         UUID companyId = requireCompany();
         WalletTopupRequest request = repository.findByIdWithinCompany(id, companyId)
@@ -165,7 +160,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    @PreAuthorize(FinanceTicks.DECIDE_TOPUP)
     public WalletTopupRequest reject(UUID id, String decisionRemarks) {
         UUID companyId = requireCompany();
         WalletTopupRequest request = repository.findByIdWithinCompany(id, companyId)
@@ -189,7 +184,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     @Override
     @Transactional
-    @PreAuthorize(BRANCH_WRITERS)
+    @PreAuthorize(FinanceTicks.RAISE_TOPUP)
     public String uploadProofImage(UploadProofImageCommand command) {
         UUID companyId = requireCompany();
 

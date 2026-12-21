@@ -1,5 +1,7 @@
 package com.courier.modules.finance.api;
 
+import com.courier.modules.finance.application.FinanceTicks;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.courier.modules.finance.api.dto.CreateTopupRequestRequest;
 import com.courier.modules.finance.api.dto.DecideTopupRequestRequest;
 import com.courier.modules.finance.api.dto.ProofImageUploadResponse;
@@ -53,6 +55,7 @@ public class TopupRequestController {
     private final WalletTopupRequestService service;
     private final TopupRequestMapper mapper;
 
+    @PreAuthorize(FinanceTicks.RAISE_TOPUP)
     @PostMapping(value = "/upload-proof", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Upload top-up proof of payment",
             description = "Stores a proof image (JPEG/PNG/WEBP/HEIC) — cash handover slip, "
@@ -71,6 +74,7 @@ public class TopupRequestController {
         return ApiResponse.success(new ProofImageUploadResponse(url), "File uploaded");
     }
 
+    @PreAuthorize(FinanceTicks.RAISE_TOPUP)
     @PostMapping
     @Operation(summary = "Raise a top-up request",
             description = "COMPANY_ADMIN or BRANCH_MANAGER. A branch caller's own branch is "
@@ -86,11 +90,13 @@ public class TopupRequestController {
                 .body(ApiResponse.success(mapper.toResponse(created), "Top-up request raised"));
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_TOPUPS)
     @GetMapping("/{id}")
     public ApiResponse<TopupRequestResponse> get(@PathVariable UUID id) {
         return ApiResponse.success(mapper.toResponse(service.getById(id)));
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_TOPUPS)
     @GetMapping
     @Operation(summary = "List top-up requests",
             description = "A branch caller (BRANCH_MANAGER) sees only their own branch's "
@@ -104,6 +110,7 @@ public class TopupRequestController {
         return ApiResponse.success(PageResponse.from(page, mapper::toResponse));
     }
 
+    @PreAuthorize(FinanceTicks.DECIDE_TOPUP)
     @PatchMapping("/{id}/approve")
     @Operation(summary = "Approve a top-up request",
             description = "COMPANY_ADMIN only. Credits the branch wallet for the requested "
@@ -116,6 +123,7 @@ public class TopupRequestController {
         return ApiResponse.success(mapper.toResponse(service.approve(id, remarks)), "Top-up request approved");
     }
 
+    @PreAuthorize(FinanceTicks.DECIDE_TOPUP)
     @PatchMapping("/{id}/reject")
     @Operation(summary = "Reject a top-up request",
             description = "COMPANY_ADMIN only. Marks the request REJECTED. Moves nothing.")

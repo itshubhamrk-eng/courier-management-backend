@@ -13,7 +13,9 @@ public class SwitchedMenus {
 
     private static final Set<String> BUILT_IN = Set.of(
             // Shipments
-            "booking", "quick-booking", "business-booking", "consignment-booking", "shipment-search", "track");
+            "booking", "quick-booking", "business-booking", "consignment-booking", "shipment-search", "track",
+            // Finance
+            "branch-wallet", "wallet-transactions", "topup-requests", "wallet-recharge-report", "finance-reports");
 
     /**
      * Menus every signed-in user may read, whatever their roles: holding Read here is not a

@@ -51,8 +51,8 @@ public interface WalletService {
     WalletSummary summarise(UUID branchId);
 
     /** One summary per branch of the caller's company — the Finance Report's company-wide
-     *  table. `COMPANY_ADMIN`/`FINANCE_USER` only, since every other wallet read is scoped
-     *  to a single branch. */
+     *  table. Only for a caller who reaches every branch (an admin, or staff with no branch of
+     *  their own); refused otherwise, since every other wallet read is scoped to one branch. */
     List<WalletSummary> companySummary();
 
     /** The statement, paged and filtered. Criteria are pinned to the resolved wallet. */

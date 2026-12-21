@@ -88,27 +88,7 @@ public class WalletServiceImpl implements WalletService {
     private static final String ENTITY = "Wallet";
     private static final String LEDGER_ENTITY = "WalletTransaction";
 
-    private static final String COMPANY_ADMIN_ONLY = "hasRole('" + Roles.COMPANY_ADMIN + "')";
     private static final String AUTHENTICATED = "isAuthenticated()";
-
-    /** Company-wide financial reach — restricted to the two roles the Finance Report's
-     *  nav entry itself is gated on, not every company user with wallet read access. */
-    private static final String FINANCE_READERS = "hasAnyRole('" + Roles.COMPANY_ADMIN
-            + "', '" + com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER + "')";
-
-    /**
-     * Moving a company's money is a company's own act.
-     *
-     * <p>A platform operator is excluded explicitly rather than by accident. They have no
-     * branch, so {@code resolveBranchForWrite} would refuse them anyway — but "it happens
-     * not to work" is not the same as "it is not allowed", and the day someone gives a
-     * super admin a branch for testing, the accident stops protecting anything. A
-     * recharge that a platform operator made is indistinguishable in the ledger from one
-     * the branch made, which is precisely what a ledger exists to prevent.
-     */
-    private static final String COMPANY_USERS_ONLY =
-            "isAuthenticated() and !hasRole('" + Roles.SUPER_ADMIN + "') "
-                    + "and !hasRole('" + Roles.PLATFORM_ADMIN + "')";
 
     /** Wallet numbers are random; a collision is improbable, not impossible. */
     private static final int NUMBER_ATTEMPTS = 5;
@@ -243,7 +223,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(FINANCE_READERS + " or hasAuthority('REPORT_READ')")
+    @PreAuthorize(AUTHENTICATED)
     public List<WalletSummary> companySummary() {
         UUID companyId = requireCompany();
         if (!reachesAllBranches(SecurityUtils.requireCurrentUser(), companyId)) {
@@ -321,7 +301,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(COMPANY_USERS_ONLY)
+    @PreAuthorize(FinanceTicks.VIEW_RECHARGE_REPORT)
     public Page<RechargeOrder> searchRechargeAttempts(UUID branchId, PaymentStatus status, RechargeMode mode,
                                                       java.time.LocalDate fromDate, java.time.LocalDate toDate,
                                                       String search, Pageable pageable) {
@@ -359,7 +339,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_USERS_ONLY)
+    @PreAuthorize(FinanceTicks.RECHARGE)
     public PaymentGatewayPort.GatewayOrder openRecharge(RechargeCommand command) {
         UUID companyId = requireCompany();
         PaymentGatewayPort paymentGateway = paymentGatewayResolver.resolve(companyId);
@@ -408,7 +388,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_USERS_ONLY)
+    @PreAuthorize(FinanceTicks.RECHARGE)
     public WalletTransaction completeRecharge(RechargeCommand command) {
         UUID companyId = requireCompany();
         PaymentGatewayPort paymentGateway = paymentGatewayResolver.resolve(companyId);
@@ -545,7 +525,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_USERS_ONLY)
+    @PreAuthorize(FinanceTicks.RECHECK_RECHARGE)
     public RechargeOrder checkRechargeAttempt(UUID rechargeOrderId) {
         UUID companyId = requireCompany();
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
@@ -626,7 +606,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    @PreAuthorize(FinanceTicks.CREDIT)
     public WalletTransaction credit(CreditCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
@@ -670,7 +650,7 @@ public class WalletServiceImpl implements WalletService {
 
     @Override
     @Transactional
-    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    @PreAuthorize(FinanceTicks.DEBIT)
     public WalletTransaction debit(DebitCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);

@@ -63,11 +63,14 @@ class SuperAdminBoundaryTest {
                         .contains("!hasRole('" + Roles.PLATFORM_ADMIN + "')");
             }
 
+            // Credit and debit are decided by permission ticks, which every admin passes, so the
+            // platform tier is excluded in so many words here too.
             for (String method : List.of("credit", "debit")) {
                 assertThat(guardOf(WalletServiceImpl.class, method))
                         .as("guard on WalletServiceImpl.%s", method)
-                        .contains(Roles.COMPANY_ADMIN)
-                        .doesNotContain(Roles.SUPER_ADMIN);
+                        .contains("@ticks")
+                        .contains("!hasRole('" + Roles.SUPER_ADMIN + "')")
+                        .contains("!hasRole('" + Roles.PLATFORM_ADMIN + "')");
             }
         }
 

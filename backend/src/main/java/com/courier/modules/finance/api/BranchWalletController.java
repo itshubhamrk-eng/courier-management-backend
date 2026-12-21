@@ -1,5 +1,7 @@
 package com.courier.modules.finance.api;
 
+import com.courier.modules.finance.application.FinanceTicks;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.courier.modules.finance.api.dto.CreditRequest;
 import com.courier.modules.finance.api.dto.DebitRequest;
 import com.courier.modules.finance.api.dto.RechargeAttemptResponse;
@@ -84,6 +86,7 @@ public class BranchWalletController {
     private final WalletMapper mapper;
     private final com.courier.modules.finance.application.RechargeSettlementSync settlementSync;
 
+    @PreAuthorize(FinanceTicks.VIEW_WALLET)
     @GetMapping
     @Operation(summary = "Get the wallet",
             description = "Your branch's wallet. A `COMPANY_ADMIN` may pass `branchId` to "
@@ -94,6 +97,7 @@ public class BranchWalletController {
         return ApiResponse.success(mapper.toResponse(service.getForBranch(branchId)));
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_WALLET)
     @GetMapping("/summary")
     @Operation(summary = "Wallet summary",
             description = "Balances plus today's, this month's and lifetime credit and debit, "
@@ -105,6 +109,7 @@ public class BranchWalletController {
         return ApiResponse.success(mapper.toResponse(service.summarise(branchId)));
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_ALL_BRANCHES)
     @GetMapping("/company-summary")
     @Operation(summary = "Wallet summary for every branch",
             description = "`COMPANY_ADMIN`/`FINANCE_USER` only — one `summary` row per "
@@ -115,6 +120,7 @@ public class BranchWalletController {
         return ApiResponse.success(service.companySummary().stream().map(mapper::toResponse).toList());
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_TRANSACTIONS)
     @GetMapping("/transactions")
     @Operation(summary = "Transaction history",
             description = """
@@ -136,6 +142,7 @@ public class BranchWalletController {
         return ApiResponse.success(PageResponse.from(page, mapper::toResponse));
     }
 
+    @PreAuthorize(FinanceTicks.VIEW_RECHARGE_REPORT)
     @GetMapping("/recharge-report")
     @Operation(summary = "Recharge report",
             description = """
@@ -159,6 +166,7 @@ public class BranchWalletController {
         return ApiResponse.success(PageResponse.from(page, mapper::toAttemptResponse));
     }
 
+    @PreAuthorize(FinanceTicks.RECHECK_RECHARGE)
     @PostMapping("/recharge-report/{id}/check")
     @Operation(summary = "Check a pending recharge now",
             description = """
@@ -177,6 +185,7 @@ public class BranchWalletController {
         return ApiResponse.success(mapper.toAttemptResponse(order));
     }
 
+    @PreAuthorize(FinanceTicks.RECHARGE)
     @PostMapping("/recharge/order")
     @Operation(summary = "Open a recharge payment",
             description = """
@@ -199,6 +208,7 @@ public class BranchWalletController {
                 "Recharge order created");
     }
 
+    @PreAuthorize(FinanceTicks.RECHARGE)
     @PostMapping("/recharge")
     @Operation(summary = "Recharge the wallet",
             description = """
@@ -214,6 +224,7 @@ public class BranchWalletController {
         return ApiResponse.success(mapper.toResponse(entry), "Wallet recharged");
     }
 
+    @PreAuthorize(FinanceTicks.CREDIT)
     @PostMapping("/credit")
     @Operation(summary = "Credit a wallet",
             description = "`COMPANY_ADMIN` only. Writes a CR entry and raises the balance in "
@@ -223,6 +234,7 @@ public class BranchWalletController {
                 mapper.toResponse(service.credit(mapper.toCommand(request))), "Wallet credited");
     }
 
+    @PreAuthorize(FinanceTicks.DEBIT)
     @PostMapping("/debit")
     @Operation(summary = "Debit a wallet",
             description = "`COMPANY_ADMIN` only. Writes a DR entry and lowers the balance in "

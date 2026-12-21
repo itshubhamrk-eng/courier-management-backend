@@ -35,7 +35,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 class TickCoverageTest {
 
     /** Classes whose every public method must carry an access check or {@link PublicEndpoint}. */
-    private static final List<Class<?>> SWITCHED_CLASSES = List.of(ShipmentServiceImpl.class);
+    private static final List<Class<?>> SWITCHED_CLASSES = List.of(ShipmentServiceImpl.class,
+            com.courier.modules.finance.application.WalletTopupRequestServiceImpl.class,
+            com.courier.modules.finance.api.BranchWalletController.class,
+            com.courier.modules.finance.api.TopupRequestController.class);
 
     /** Switched menus with no server action of their own: the screen only reads, and reading is
      *  gated by the sidebar and route guard. Each needs a reason. */
