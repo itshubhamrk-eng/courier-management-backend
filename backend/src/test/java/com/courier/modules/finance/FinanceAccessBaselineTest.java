@@ -76,25 +76,27 @@ class FinanceAccessBaselineTest {
                 FINANCE_REPORT.contains(role) && permissions.contains("REPORT_READ"));
     }
 
-    /** The role rule of V193 for a role with no ticks stored: menu code to ticked boxes. */
+    /** The role rule of V193 for a role with no menus assigned, written as the SQL is. */
     static Map<String, Set<TickAction>> seededTicks(String role, Set<String> permissions) {
-        Access a = today(role, permissions);
+        boolean wallet = permissions.contains("WALLET_READ");
+        boolean desk = wallet && ACCOUNTS_DESK.contains(role);
+        boolean topups = desk && TOPUP_SERVER.contains(role);
         Map<String, Set<TickAction>> ticks = new LinkedHashMap<>();
-        Set<TickAction> wallet = EnumSet.noneOf(TickAction.class);
-        if (a.viewWallet()) { wallet.add(TickAction.READ); wallet.add(TickAction.DOWNLOAD); }
-        if (a.recharge()) wallet.add(TickAction.CREATE);
-        if (a.creditDebit()) wallet.add(TickAction.UPDATE);
-        if (!wallet.isEmpty()) ticks.put("branch-wallet", wallet);
-        if (a.viewTransactions()) ticks.put("wallet-transactions", EnumSet.of(TickAction.READ, TickAction.DOWNLOAD));
-        Set<TickAction> topups = EnumSet.noneOf(TickAction.class);
-        if (a.viewTopups()) topups.add(TickAction.READ);
-        if (a.requestTopup()) topups.add(TickAction.CREATE);
-        if (a.approveTopup()) topups.add(TickAction.UPDATE);
-        if (!topups.isEmpty()) ticks.put("topup-requests", topups);
-        if (a.viewRechargeReport()) {
+        Set<TickAction> bw = EnumSet.noneOf(TickAction.class);
+        if (desk) {
+            bw.add(TickAction.READ);
+            bw.add(TickAction.DOWNLOAD);
+            if (permissions.contains("WALLET_RECHARGE")) bw.add(TickAction.CREATE);
+        }
+        if (!bw.isEmpty()) ticks.put("branch-wallet", bw);
+        if (desk) ticks.put("wallet-transactions", EnumSet.of(TickAction.READ, TickAction.DOWNLOAD));
+        if (topups) ticks.put("topup-requests", EnumSet.of(TickAction.READ, TickAction.CREATE));
+        if (wallet && RECHARGE_REPORT.contains(role)) {
             ticks.put("wallet-recharge-report", EnumSet.of(TickAction.READ, TickAction.UPDATE, TickAction.DOWNLOAD));
         }
-        if (a.viewFinanceReport()) ticks.put("finance-reports", EnumSet.of(TickAction.READ, TickAction.DOWNLOAD));
+        if (permissions.contains("REPORT_READ") && FINANCE_REPORT.contains(role)) {
+            ticks.put("finance-reports", EnumSet.of(TickAction.READ, TickAction.DOWNLOAD));
+        }
         return ticks;
     }
 
@@ -145,5 +147,21 @@ class FinanceAccessBaselineTest {
             assertThat(expected).as("src/test/resources/finance-baseline.json").isNotNull();
             assertThat(actual).isEqualTo(new String(expected.readAllBytes(), StandardCharsets.UTF_8));
         }
+    }
+
+    @Test
+    @DisplayName("the seeded ticks give every built-in role exactly what it had")
+    void seededTicksKeepEveryRolesAccess() {
+        for (RoleDefinition definition : DefaultRoleCatalog.definitions()) {
+            if (Roles.COMPANY_ADMIN.equals(definition.code())) {
+                continue; // an admin passes every tick whatever is stored
+            }
+            Set<String> permissions = permissionsOf(definition);
+            assertThat(byTicks(seededTicks(definition.code(), permissions)))
+                    .as(definition.code())
+                    .isEqualTo(today(definition.code(), permissions));
+        }
+        assertThat(byTicks(seededTicks("CUSTOM", Set.of())))
+                .isEqualTo(today("CUSTOM", Set.of()));
     }
 }
