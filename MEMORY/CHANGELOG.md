@@ -6,6 +6,22 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Quick Booking renamed to Instant Booking
+
+- Screen title, browser tab, breadcrumb, sidebar and the Bulk Booking link now say "Instant Booking".
+- `V197__rename_quick_booking_to_instant_booking.sql` renames the `quick-booking` menu title on the
+  permission screens. The menu code, route `/shipments/quick`, file names and existing ticks are unchanged.
+- Checked: V197 on MySQL 8.4 from V196; frontend tests and build.
+
+## 2026-12-21 — Standard page header on booking pages and Settings; Quick Booking is parcel only
+
+- Quick Booking, Bulk Booking, Consignment Booking and Company Settings now use the shared
+  `.page` / `.page__head` header (title, one-line caption, actions on the right) like the other
+  ~140 pages. Act-as-branch and the Quick/Bulk links moved into the header actions. Detail pages
+  (their own banner), login/public pages and the dashboard welcome card are unchanged on purpose.
+- Quick Booking: the Doc/Parcel choice is removed; every quick booking is a parcel
+  (`shipmentType: NON_DOCUMENT`, item "Parcel"). Documents can still be booked on Shipment Booking.
+
 ## 2026-12-21 — Quick Booking: compact From / To / Parcel columns, no locks
 
 - `frontend/src/app/features/shipment/quick-booking.ts` only. Three side-by-side cards (1 From,

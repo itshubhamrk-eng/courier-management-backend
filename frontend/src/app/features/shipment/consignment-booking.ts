@@ -41,8 +41,11 @@ const FOV_LINE = 'FOV';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary, MobileInputDirective],
   template: `
+    <div class="page">
+    <header class="page__head">
+      <div><h1 class="text-h1">Consignment Booking</h1><p class="text-caption">Add a new consignment with full sender, receiver and charge details.</p></div>
+    </header>
     <div class="cb">
-      <header class="cb__head"><h1 class="cb__title">Add New Consignment</h1></header>
 
       <!-- General Information -->
       <section class="sec">
@@ -401,14 +404,13 @@ const FOV_LINE = 'FOV';
         </div>
       </footer>
     </div>
+    </div>
   `,
   styles: [`
     /* One card, sections separated by rules, label above a tall white box — the old
        "Add New Consignment" look. */
     .cb { display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--surface-border);
       border-radius:var(--r-card); box-shadow:0 1px 3px rgba(15,23,42,.06); }
-    .cb__head { padding:18px 24px; border-bottom:1px solid var(--surface-border); }
-    .cb__title { margin:0; font:600 26px var(--font-sans); color:var(--content-fg); }
     .sec { padding:20px 24px 24px; border-bottom:1px solid var(--surface-border); }
     .sec__h { margin:0 0 18px; padding-bottom:12px; border-bottom:1px solid var(--surface-border);
       font:600 20px var(--font-sans); color:var(--content-fg); }

@@ -564,13 +564,13 @@ export const routes: Routes = [
         path: 'shipments/consignment', title: 'Consignment Booking', canActivate: [tickGuard], data: { roles: HUB_WRITERS, businessBooking: true, tick: { menu: 'consignment-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/consignment-booking').then((m) => m.ConsignmentBooking)
       },
-      // Quick Booking: rapid-entry counter screen (locked batch fields + per-parcel fields).
+      // Instant Booking (code and route still say quick-booking): rapid-entry counter screen.
       {
-        path: 'shipments/quick', title: 'Quick Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'READ' } },
+        path: 'shipments/quick', title: 'Instant Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'READ' } },
         loadComponent: () => import('@features/shipment/quick-booking').then((m) => m.QuickBooking)
       },
       // Bulk Booking: an Excel file of shipments, fixed in a table, then booked row by row.
-      // Uses Quick Booking's Create tick — no box of its own.
+      // Uses Instant Booking's Create tick — no box of its own.
       {
         path: 'shipments/bulk', title: 'Bulk Booking', canActivate: [tickGuard], data: { roles: SHIPMENT_WRITERS, tick: { menu: 'quick-booking', action: 'CREATE' } },
         loadComponent: () => import('@features/shipment/bulk/bulk-booking').then((m) => m.BulkBooking)

@@ -29,14 +29,13 @@ import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
-type ParcelType = 'DOCUMENT' | 'PARCEL';
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
 interface ServiceRate { id: string; label: string; net: number | null; error: string | null; }
 
 /**
- * Quick Booking — a rapid-entry counter screen for booking many parcels in a row for one
- * credit client. The "From" column (client, consignor, sender pincode, parcel type) is
+ * Instant Booking (formerly Quick Booking) — a rapid-entry counter screen for booking many parcels in a row for one
+ * credit client. Every booking is a parcel. The "From" column (client, consignor, sender pincode) is
  * carried to every parcel; the "To" and "Parcel" columns are cleared after each booking.
  * Uses the same pricing,
  * freight and `POST /shipments` calls as the full booking screen — nothing new server-side.
@@ -47,7 +46,11 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MatIconModule, DecimalPipe, ActAsBranch, RouterLink],
   template: `
-    <div class="qb-top"><app-act-as-branch label="Book as branch / hub" /><a routerLink="/shipments/bulk" class="qb-bulk">Bulk upload</a></div>
+    <div class="page">
+    <header class="page__head">
+      <div><h1 class="text-h1">Instant Booking</h1><p class="text-caption">Book parcel after parcel for one client — Enter moves to the next field.</p></div>
+      <div class="page__actions"><app-act-as-branch label="Book as branch / hub" /><a routerLink="/shipments/bulk" class="qb-bulk">Bulk upload</a></div>
+    </header>
     <div class="qb" (keydown)="onKey($event)">
       <div class="cols">
         <!-- ───────── 1 From (kept for every parcel) ───────── -->
@@ -82,23 +85,11 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
             </div>
           </div>
 
-          <div class="pair">
-            <div class="fld">
-              <label class="fld__l">Pincode <b>*</b></label>
-              <div class="row">
-                <input class="in grow" data-qb aria-label="Sender Pincode" inputmode="numeric" maxlength="6" [value]="senderPincode()"
-                       (input)="senderPincode.set(digits($event))" />
-              </div>
-            </div>
-            <div class="fld">
-              <label class="fld__l">Type <b>*</b></label>
-              <div class="row">
-                <div class="grow seg">
-                  <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'DOCUMENT'" (click)="parcelType.set('DOCUMENT')"
-                          title="Document">Doc</button>
-                  <button type="button" class="seg__b" [class.seg__b--on]="parcelType() === 'PARCEL'" (click)="parcelType.set('PARCEL')">Parcel</button>
-                </div>
-              </div>
+          <div class="fld">
+            <label class="fld__l">Pincode <b>*</b></label>
+            <div class="row">
+              <input class="in grow" data-qb aria-label="Sender Pincode" inputmode="numeric" maxlength="6" [value]="senderPincode()"
+                     (input)="senderPincode.set(digits($event))" />
             </div>
           </div>
 
@@ -269,10 +260,10 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
       </footer>
       <p class="muted keys">Enter → next field · Ctrl+Enter → Book &amp; Print</p>
     </div>
+    </div>
   `,
   styles: [`
     :host { display:block; }
-    .qb-top { margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .qb-bulk { font-weight:600; }
     .qb { --rose:#c8304b; --rose-d:#a3223a; --ink:#1d1b3a; --sub:#55527a; --line:#e3e1ec;
           font-family:'Outfit','Inter',sans-serif; color:var(--ink); }
@@ -309,10 +300,6 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
     .icon-btn mat-icon { font-size:18px; width:18px; height:18px; }
     .icon-btn:hover { color:var(--rose); border-color:var(--rose); }
     .inv-row + .inv-row, .eway .row + .row { margin-top:6px; }
-    .seg { display:flex; gap:6px; }
-    .seg__b { flex:1; height:34px; padding:0 8px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink);
-              font:600 13px 'Outfit',sans-serif; cursor:pointer; }
-    .seg__b--on { border-color:var(--rose); color:var(--rose-d); box-shadow:0 0 0 1px var(--rose) inset; }
     .bar { margin-top:14px; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 16px;
            display:flex; align-items:center; gap:14px; flex-wrap:wrap; box-shadow:0 4px 16px rgba(40,30,80,.05); }
     .bar__l { white-space:nowrap; }
@@ -371,7 +358,6 @@ export class QuickBooking implements OnInit {
   private readonly clientOptions = signal<SelectOption[]>([]);
   protected readonly consignor = signal('');
   protected readonly senderPincode = signal('');
-  protected readonly parcelType = signal<ParcelType>('PARCEL');
   private consignorMobile = '';
   protected readonly consignorAddress = signal('');
   private paymentModeId: string | null = null;
@@ -440,7 +426,7 @@ export class QuickBooking implements OnInit {
   }
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Operations' }, { label: 'Quick Booking' }]);
+    this.breadcrumb.set([{ label: 'Operations' }, { label: 'Instant Booking' }]);
 
     this.businessCustomers.businessCustomers().subscribe({
       next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))),
@@ -752,7 +738,6 @@ export class QuickBooking implements OnInit {
 
     const declared = Number(this.declared());
     const pieces = Number(this.pieces());
-    const isDoc = this.parcelType() === 'DOCUMENT';
     const body: CreateShipmentRequest = {
       bookingBranchId: this.myBranchId,
       manualShipmentNumber: this.shipmentNo().trim() || null,
@@ -761,9 +746,9 @@ export class QuickBooking implements OnInit {
       senderContact: this.consignorMobile || this.phone(),
       receiverName: this.consignee().trim(), receiverAddress: this.address().trim(), receiverContact: this.phone(),
       serviceTypeId: this.serviceId() as string, paymentModeId: this.paymentModeId,
-      shipmentType: isDoc ? 'DOCUMENT' : 'NON_DOCUMENT',
+      shipmentType: 'NON_DOCUMENT', // Instant Booking books parcels only
       declaredValue: declared, invoiceValue: declared, numberOfPackages: pieces,
-      items: [{ itemName: isDoc ? 'Document' : 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared,
+      items: [{ itemName: 'Parcel', quantity: pieces, weight: this.weightKg(), declaredValue: declared,
         hsnCode: this.eway().hsnCode.trim() || null, quantityUnit: this.eway().hsnCode.trim() ? 'NOS' : null }],
       gst: quickGstBlock(this.invoices(), this.eway()),
       ewayBill: quickEwayBillBlock(this.ewayRequired(), this.invoices(), this.eway()),

@@ -41,13 +41,13 @@ const RECHECK_MS = 400;
   imports: [ActAsBranch, UiAutocomplete, ReactiveFormsModule, MatIconModule, DecimalPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="bb-top">
-      <app-act-as-branch label="Book as branch / hub" />
-      <a routerLink="/shipments/quick" class="bb-link">Quick Booking</a>
-    </div>
+    <div class="page">
+    <header class="page__head">
+      <div><h1 class="text-h1">Bulk Booking</h1><p class="text-caption">Book many shipments at once from an Excel sheet.</p></div>
+      <div class="page__actions"><app-act-as-branch label="Book as branch / hub" /><a routerLink="/shipments/quick" class="bb-link">Instant Booking</a></div>
+    </header>
 
     <section class="card">
-      <header class="card__head"><h2><mat-icon>upload_file</mat-icon> Bulk Booking</h2></header>
       <div class="bb-setup">
         <div class="bb-modes" role="radiogroup" aria-label="Booking type">
           <button type="button" class="chip" [class.on]="mode() === 'TBB'" [disabled]="locked()" (click)="setMode('TBB')">TBB customer</button>
@@ -140,12 +140,11 @@ const RECHECK_MS = 400;
         </div>
       </section>
     }
+    </div>
   `,
   styles: [`
-    :host { display: block; padding: 12px; }
-    .bb-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
-    .card__head h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; margin: 0 0 10px; }
+    :host { display: block; }
+    .card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; }
     .bb-setup, .bb-bar, .bb-filters, .bb-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
     .bb-bar { margin-bottom: 8px; }
     .bb-filters { margin-right: auto; }
