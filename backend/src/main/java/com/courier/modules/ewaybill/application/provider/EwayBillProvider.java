@@ -294,8 +294,10 @@ public interface EwayBillProvider {
     record CancelRequest(String ewayBillNumber, String reasonCode, String remarks, String requestId) {
     }
 
+    /** @param consignorGstin the parties, null when unregistered: a transporter files for many
+     *                         customers, whose document numbers may be the same */
     record LookupRequest(String documentType, String documentNumber, LocalDate documentDate,
-                         String generatorGstin, String requestId) {
+                         String generatorGstin, String consignorGstin, String consigneeGstin, String requestId) {
     }
 
     /**

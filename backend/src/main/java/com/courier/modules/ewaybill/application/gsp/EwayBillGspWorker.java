@@ -162,7 +162,8 @@ public class EwayBillGspWorker {
                 bill.getDocumentType() == null ? null : bill.getDocumentType().name(),
                 firstNonBlank(bill.getDocumentNumber(), bill.getInvoiceNumber()),
                 bill.getDocumentDate() != null ? bill.getDocumentDate() : bill.getInvoiceDate(),
-                firstNonBlank(resolved.gstin(), bill.getConsignorGstin()), requestId.toString());
+                firstNonBlank(resolved.gstin(), bill.getConsignorGstin()), bill.getConsignorGstin(),
+                bill.getConsigneeGstin(), requestId.toString());
         Outcome looked = timed(companyId, bill.getId(), EwayBillOperation.LOOKUP, requestId, resolved, request, () -> {
             EwayBillProvider.LookupResult r = resolved.provider().findByDocument(request);
             if (r == null || !r.supported()) return Outcome.error(r, "The provider cannot look bills up.");
