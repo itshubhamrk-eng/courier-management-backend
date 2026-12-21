@@ -29,6 +29,24 @@ const PARTNER_OPERATIONS = new Set([
 /** A hub has no wallet: its users do not see the wallet pages. */
 const HUB_HIDDEN = new Set(['branch-wallet', 'wallet-transactions', 'topup-requests', 'wallet-recharge-report']);
 
+/** A hub login works only the operational desk: these leaves and nothing else. */
+const HUB_MENU = new Set(['quick-booking', 'manifest', 'dispatch', 'receive']);
+/** ...with Quick Booking at the very top of its menu, out of Operations. */
+const HUB_TOP = 'quick-booking';
+
+/** Moves a visible leaf out of its group to the top of the menu; prunes a group it leaves empty. */
+function liftToTop(tree: NavNode[], id: string): NavNode[] {
+  let found: NavNode | undefined;
+  const rest = tree
+    .map((n): NavNode | null => {
+      if (!n.children?.length) return n;
+      const kids = n.children.filter((c) => (c.id === id && !c.children?.length ? ((found = c), false) : true));
+      return kids.length ? { ...n, children: kids } : null;
+    })
+    .filter((n): n is NavNode => n !== null);
+  return found ? [found, ...rest] : tree;
+}
+
 @Injectable({ providedIn: 'root' })
 export class NavigationService {
   private readonly perm = inject(PermissionService);
@@ -56,7 +74,10 @@ export class NavigationService {
   );
 
   /** The visible, permission-filtered, order-sorted menu tree. */
-  readonly menu = computed<NavNode[]>(() => this.filter(this.override() ?? NAVIGATION));
+  readonly menu = computed<NavNode[]>(() => {
+    const tree = this.filter(this.override() ?? NAVIGATION);
+    return this.partner.isHub() ? liftToTop(tree, HUB_TOP) : tree;
+  });
 
   // ── collapse ──────────────────────────────────────────────────────────────
   toggleCollapsed(): void { this.setCollapsed(!this.collapsed()); }
@@ -101,6 +122,7 @@ export class NavigationService {
       .filter((n) => !locked.has(n.id))
       .filter((n) => !denied.has(n.id))
       .filter((n) => !hub || !HUB_HIDDEN.has(n.id))
+      .filter((n) => !hub || n.children?.length || HUB_MENU.has(n.id))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)
         : parentId !== 'operations' || PARTNER_OPERATIONS.has(n.id)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))

@@ -39,6 +39,8 @@ interface Setup {
   /** Menus decided by permission ticks, and what the user may do on each. */
   switched?: string[];
   ticks?: Record<string, string[]>;
+  /** Signed in at a hub. */
+  hub?: boolean;
 }
 
 function leaves(nav: NavigationService): string[] {
@@ -56,7 +58,7 @@ function build(s: Setup): NavigationService {
         hasAnyRole: (roles: string[]) => roles.length === 0 || roles.some((r) => (s.roles ?? []).includes(r)),
         hasPermission: (code: string) => (s.permissions ?? []).includes(code)
       } },
-      { provide: PartnerContextService, useValue: { isPartner: () => false, isHub: () => false } },
+      { provide: PartnerContextService, useValue: { isPartner: () => false, isHub: () => !!s.hub } },
       { provide: MenuLockService, useValue: { locked: () => new Set<string>() } },
       { provide: TicksService, useValue: {
         isSwitched: (menu: string) => (s.switched ?? []).includes(menu),
@@ -176,5 +178,45 @@ describe('NavigationService borrowed tick', () => {
     const denied = build({ drives: false, roles: ['COMPANY_ADMIN'], switched: ['quick-booking'], ticks: { 'quick-booking': ['READ'] } });
     denied.setMenuFromApi(flat([bulk]));
     expect(leaves(denied)).toEqual([]);
+  });
+});
+
+describe('NavigationService hub login', () => {
+  const ops: NavNode = {
+    id: 'operations', title: 'Operations', icon: 'o', order: 5,
+    children: [
+      { id: 'booking', title: 'Shipment Booking', icon: 'b', route: '/shipments/new' },
+      { id: 'quick-booking', title: 'Quick Booking', icon: 'q', route: '/shipments/quick' },
+      { id: 'track', title: 'Track Shipment', icon: 't', route: '/track' },
+      { id: 'manifest', title: 'Manifest Creation', icon: 'm', route: '/movement/loading-sheet' },
+      { id: 'dispatch', title: 'Manifest Finalization', icon: 'd', route: '/movement/trip-hire-challan' },
+      { id: 'receive', title: 'Manifest In Scan', icon: 'r', route: '/movement/in-scan' }
+    ]
+  };
+  const hubOps: NavNode = {
+    id: 'hub-operations', title: 'Hub Operations', icon: 'h', order: 5.5,
+    children: [{ id: 'hub-in-scan', title: 'In Scan', icon: 'i', route: '/hub-operations/in-scan' }]
+  };
+  const dash: NavNode = { id: 'dashboard', title: 'Dashboard', icon: 'd', route: '/dashboard', order: 1 };
+
+  it('shows only Quick Booking on top, then the three manifest screens', () => {
+    const nav = build({ drives: false, hub: true });
+    nav.setMenuFromApi(flat([dash, ops, hubOps]));
+    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations']);
+    expect(nav.menu()[1].children!.map((n) => n.id)).toEqual(['manifest', 'dispatch', 'receive']);
+  });
+
+  it('keeps the full menu for other logins', () => {
+    const nav = build({ drives: false });
+    nav.setMenuFromApi(flat([dash, ops, hubOps]));
+    expect(nav.menu().map((n) => n.id)).toEqual(['dashboard', 'operations', 'hub-operations']);
+    expect(nav.menu()[1].children!.map((n) => n.id))
+      .toEqual(['booking', 'quick-booking', 'track', 'manifest', 'dispatch', 'receive']);
+  });
+
+  it('does not add Quick Booking for a hub login that cannot see it', () => {
+    const nav = build({ drives: false, hub: true, denied: ['quick-booking'] });
+    nav.setMenuFromApi(flat([dash, ops]));
+    expect(nav.menu().map((n) => n.id)).toEqual(['operations']);
   });
 });
