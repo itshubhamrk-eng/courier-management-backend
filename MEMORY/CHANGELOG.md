@@ -6,6 +6,36 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Finance on permission ticks ("assigned means it works")
+
+- Design: `docs/superpowers/specs/2026-12-21-menu-ticks-amendment-design.md` (amends the
+  2026-12-12 permission-ticks design); plan `docs/superpowers/plans/2026-12-21-finance-ticks.md`;
+  tick map `docs/superpowers/plans/finance-tick-map.md`.
+- Branch Wallet, Wallet Transactions, Top-up Requests, Recharge Report and Finance Report are now
+  decided by ticks alone (`SwitchedMenus`, `FinanceTicks`): Read = view, Create = recharge (Branch
+  Wallet) / raise a top-up (Top-up Requests), Update = manual credit and debit (Branch Wallet) /
+  approve-reject (Top-up Requests) / re-check (Recharge Report), Download = export. The old role
+  rules (company admin only, Finance User, branch writers) are gone. Recharge, credit, debit and
+  top-up decisions still exclude SUPER_ADMIN / PLATFORM_ADMIN explicitly.
+- Branch reach: staff with no branch of their own (no placement, manage none) reach every branch
+  and pick one; staff with a branch reach only it, whatever their role (replaces the Finance User
+  special case of `5bd8467`). `/me/ticks` returns `allBranches`; the Finance pages use it for
+  the branch picker and the Finance Report scope.
+- `V193__finance_tick_seed.sql` sets the Finance ticks to what each role and user could really do
+  (proof: `FinanceAccessBaselineTest`, `finance-baseline.json`). Boxes that never worked (e.g.
+  Update on Branch Wallet for a custom role, Read on Top-up Requests for roles the server refused)
+  are cleared and listed in `tick_switch_report` (module FINANCE). Run on a scratch MySQL with
+  fixtures (built-in roles, a custom Ops Mng role, a personal untick, a revoked WALLET_RECHARGE,
+  a legacy branch-manager login): results as expected; a bug where all-false rows were skipped
+  was found and fixed there.
+- Web: `FinanceAccessService` / `financeAccess()` drive every Finance button; routes use
+  `tickGuard`; the old role rule is the fallback until `/me/ticks` answers.
+- Tests: backend suite green (new `FinanceTickAccessTest`, `FinanceAccessBaselineTest`,
+  `WalletTopupRequestServiceImplTest`; boundary tests updated for credit/debit); frontend
+  94 files / 584 tests; `ng build` OK.
+- Deploy: backend + frontend rebuild; Flyway V193 runs, so take a mysqldump first. After deploy,
+  check User Permissions → switch report for FINANCE rows and re-tick anything intended.
+
 ## 2026-12-21 — Finance User can view any branch's wallet (read-only)
 
 - A Finance User with no branch of their own (e.g. the accounts desk) was refused on Branch

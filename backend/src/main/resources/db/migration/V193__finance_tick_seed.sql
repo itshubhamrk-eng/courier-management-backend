@@ -66,6 +66,7 @@ CREATE TABLE tmp_fin_role_menu (
     menu_item_id BINARY(16)   NOT NULL,
     menu_code    VARCHAR(100) NOT NULL,
     had_row      BOOLEAN NOT NULL,
+    old_r        BOOLEAN NOT NULL,
     old_c        BOOLEAN NOT NULL,
     old_u        BOOLEAN NOT NULL,
     r  BOOLEAN NOT NULL,
@@ -78,7 +79,7 @@ CREATE TABLE tmp_fin_role_menu (
 
 INSERT INTO tmp_fin_role_menu
 SELECT t.role_id, t.company_id, m.id, m.code,
-       e.id IS NOT NULL, COALESCE(e.can_create, FALSE), COALESCE(e.can_update, FALSE),
+       e.id IS NOT NULL, COALESCE(e.can_read, FALSE), COALESCE(e.can_create, FALSE), COALESCE(e.can_update, FALSE),
        -- Read (shown in the sidebar)
        CASE
            WHEN t.assigned THEN COALESCE(e.can_read, FALSE)
@@ -114,8 +115,12 @@ WHERE s.menu_code = 'topup-requests' AND s.r AND t.role_code IN ('COMPANY_ADMIN'
 UPDATE tmp_fin_role_menu SET u = TRUE WHERE menu_code = 'wallet-recharge-report' AND r;
 UPDATE tmp_fin_role_menu SET dl = TRUE WHERE menu_code <> 'topup-requests' AND r;
 
--- Role boxes that said something different from what really happened.
+-- Role boxes that said something different from what really happened (Read: only the top-up
+-- list, which the server refused to anyone but a company admin or branch manager).
 INSERT INTO tick_switch_report (company_id, role_id, user_id, menu_code, action, module, stored_value, real_value, created_at)
+SELECT company_id, role_id, NULL, menu_code, 'READ', 'FINANCE', old_r, r, UTC_TIMESTAMP(6)
+FROM tmp_fin_role_menu WHERE had_row AND old_r <> r
+UNION ALL
 SELECT company_id, role_id, NULL, menu_code, 'CREATE', 'FINANCE', old_c, c, UTC_TIMESTAMP(6)
 FROM tmp_fin_role_menu WHERE had_row AND old_c <> c
 UNION ALL
@@ -128,7 +133,9 @@ INSERT INTO role_menu (id, company_id, role_id, menu_item_id,
 SELECT UNHEX(REPLACE(UUID(), '-', '')), s.company_id, s.role_id, s.menu_item_id,
        s.c, s.r, s.u, FALSE, s.dl, s.seeded, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), FALSE, 0
 FROM tmp_fin_role_menu s
-WHERE s.c OR s.r OR s.u OR s.dl
+-- An existing row is always rewritten, even to all-unticked: a box that never worked must not
+-- start working at the switch.
+WHERE s.had_row OR s.c OR s.r OR s.u OR s.dl
 ON DUPLICATE KEY UPDATE
     can_create = VALUES(can_create), can_read = VALUES(can_read), can_update = VALUES(can_update),
     can_download = VALUES(can_download),
