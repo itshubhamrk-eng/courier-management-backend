@@ -469,6 +469,21 @@ class WalletServiceImplTest {
     }
 
     @Test
+    @DisplayName("a booking by staff with no branch debits the booking branch's wallet")
+    void bookingByUnplacedUserDebitsBookingBranch() {
+        UUID ops = UUID.randomUUID();
+        planted(ops, "OPS_MNGR");
+        when(branchDirectory.branchOfUser(ops, TENANT)).thenReturn(Optional.empty());
+        when(branchDirectory.branchManagedBy(ops, TENANT)).thenReturn(Optional.empty());
+
+        WalletTransaction entry = service.debitForBooking(new BookingDebitCommand(BRANCH,
+                new BigDecimal("50.00"), "C-KOL-000013", "Freight"));
+
+        assertThat(entry.getAmount()).isEqualByComparingTo("50.00");
+        assertThat(service.getForBranch(BRANCH).getAvailableBalance()).isEqualByComparingTo("950.00");
+    }
+
+    @Test
     @DisplayName("A hub has no wallet: a booking debit is skipped, nothing posted")
     void bookingDebitSkippedForHub() {
         when(branchDirectory.isHub(BRANCH, TENANT)).thenReturn(true);

@@ -65,7 +65,7 @@ class SuperAdminBoundaryTest {
 
             // Credit and debit are decided by permission ticks, which every admin passes, so the
             // platform tier is excluded in so many words here too.
-            for (String method : List.of("credit", "debit")) {
+            for (String method : List.of("credit", "debit", "creditApprovedTopup")) {
                 assertThat(guardOf(WalletServiceImpl.class, method))
                         .as("guard on WalletServiceImpl.%s", method)
                         .contains("@ticks")

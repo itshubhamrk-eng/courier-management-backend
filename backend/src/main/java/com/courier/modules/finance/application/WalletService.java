@@ -1,6 +1,7 @@
 package com.courier.modules.finance.application;
 
 import com.courier.modules.finance.application.command.BookingDebitCommand;
+import com.courier.modules.finance.domain.WalletTopupRequest;
 import com.courier.modules.finance.application.command.CodDeliveryDebitCommand;
 import com.courier.modules.finance.application.command.CommissionCreditCommand;
 import com.courier.modules.finance.application.command.CreditCommand;
@@ -118,8 +119,15 @@ public interface WalletService {
     WalletTransaction settleFromWebhook(UUID companyId, UUID branchId, String gatewayOrderId,
                                         String paymentId);
 
-    /** Manual credit by a company admin. */
+    /** Manual credit: Update on Branch Wallet. */
     WalletTransaction credit(CreditCommand command);
+
+    /**
+     * The credit an approved top-up request pays out: the request's own branch and amount
+     * (never a caller-named one), for whoever may decide top-ups (Update on Top-up Requests).
+     * Kept apart from {@link #credit} so deciding requests never unlocks free-form credits.
+     */
+    WalletTransaction creditApprovedTopup(WalletTopupRequest request, String remarks);
 
     /** Manual debit by a company admin. Refused if the balance is insufficient. */
     WalletTransaction debit(DebitCommand command);

@@ -14,6 +14,7 @@ import com.courier.modules.finance.application.payment.PaymentGatewayPort;
 import com.courier.modules.finance.domain.BranchDirectoryPort;
 import com.courier.modules.finance.domain.PaymentStatus;
 import com.courier.modules.finance.domain.RechargeMode;
+import com.courier.modules.finance.domain.WalletTopupRequest;
 import com.courier.modules.finance.domain.RechargeOrder;
 import com.courier.modules.finance.domain.RechargeOrderRepository;
 import com.courier.modules.finance.domain.PendingCommissionPort;
@@ -608,6 +609,18 @@ public class WalletServiceImpl implements WalletService {
     @Transactional
     @PreAuthorize(FinanceTicks.CREDIT)
     public WalletTransaction credit(CreditCommand command) {
+        return doCredit(command);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(FinanceTicks.DECIDE_TOPUP)
+    public WalletTransaction creditApprovedTopup(WalletTopupRequest request, String remarks) {
+        return doCredit(new CreditCommand(request.getBranchId(), request.getRequestedAmount(),
+                SubTransactionType.MCR, ReferenceType.MANUAL, request.getId().toString(), remarks));
+    }
+
+    private WalletTransaction doCredit(CreditCommand command) {
         UUID companyId = requireCompany();
         UUID branchId = resolveBranchForWrite(command.branchId(), companyId);
         requireWalletApplicable(branchId, companyId);

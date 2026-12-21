@@ -205,6 +205,9 @@ JOIN tmp_fin_user tu ON tu.user_id = s.user_id
 SET -- Unticking Read hides a menu today, and ticking it for one user shows it: both are kept.
     s.new_r = CASE WHEN s.old_r = FALSE AND s.rv_r = TRUE THEN FALSE
                    WHEN s.old_r = TRUE AND s.rv_r = FALSE THEN TRUE
+                   -- The top-up list was open to any branch-manager login, whatever the company
+                   -- role said; such a user keeps it.
+                   WHEN s.menu_code = 'topup-requests' AND tu.manager AND NOT s.rv_r AND s.old_r IS NULL THEN TRUE
                    ELSE NULL END,
     s.new_c = CASE
                   WHEN s.menu_code = 'branch-wallet' AND tu.recharge <> s.rv_c THEN tu.recharge

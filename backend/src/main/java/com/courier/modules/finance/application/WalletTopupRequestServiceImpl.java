@@ -1,10 +1,7 @@
 package com.courier.modules.finance.application;
 
 import com.courier.modules.finance.application.command.CreateTopupRequestCommand;
-import com.courier.modules.finance.application.command.CreditCommand;
 import com.courier.modules.finance.domain.BranchDirectoryPort;
-import com.courier.modules.finance.domain.ReferenceType;
-import com.courier.modules.finance.domain.SubTransactionType;
 import com.courier.modules.finance.domain.TopupRequestStatus;
 import com.courier.modules.finance.domain.Wallet;
 import com.courier.modules.finance.domain.WalletTopupRequest;
@@ -133,12 +130,11 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
         UUID companyId = requireCompany();
         WalletTopupRequest request = repository.findByIdWithinCompany(id, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));
+        requireReadable(request, companyId);
         requirePending(request);
 
-        WalletTransaction entry = walletService.credit(new CreditCommand(
-                request.getBranchId(), request.getRequestedAmount(), SubTransactionType.MCR,
-                ReferenceType.MANUAL, request.getId().toString(),
-                "Top-up request approved" + (hasText(decisionRemarks) ? ": " + decisionRemarks.trim() : "")));
+        WalletTransaction entry = walletService.creditApprovedTopup(request,
+                "Top-up request approved" + (hasText(decisionRemarks) ? ": " + decisionRemarks.trim() : ""));
 
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
         request.setStatus(TopupRequestStatus.APPROVED);
@@ -165,6 +161,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
         UUID companyId = requireCompany();
         WalletTopupRequest request = repository.findByIdWithinCompany(id, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));
+        requireReadable(request, companyId);
         requirePending(request);
 
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();

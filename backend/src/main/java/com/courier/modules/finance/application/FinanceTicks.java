@@ -31,9 +31,8 @@ public final class FinanceTicks {
     /** Paying into a branch wallet. */
     public static final String RECHARGE = "@ticks.can('branch-wallet', 'CREATE')" + NOT_PLATFORM;
 
-    /** Manual credit; approving a top-up credits through it. */
-    public static final String CREDIT =
-            "@ticks.canAny('branch-wallet:UPDATE', 'topup-requests:UPDATE')" + NOT_PLATFORM;
+    /** Manual credit of any amount: Update on Branch Wallet only (approving a top-up has its own way in). */
+    public static final String CREDIT = "@ticks.can('branch-wallet', 'UPDATE')" + NOT_PLATFORM;
 
     public static final String DEBIT = "@ticks.can('branch-wallet', 'UPDATE')" + NOT_PLATFORM;
 

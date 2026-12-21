@@ -181,7 +181,9 @@ class FinanceTickAccessTest {
 
         assertThat(allowed(WalletTopupRequestServiceImpl.class, "approve")).isTrue();
         assertThat(allowed(WalletTopupRequestServiceImpl.class, "reject")).isTrue();
-        assertThat(allowed(WalletServiceImpl.class, "credit")).isTrue();
+        assertThat(allowed(WalletServiceImpl.class, "creditApprovedTopup")).isTrue();
+        // Deciding requests is not a licence to credit any amount with no request behind it.
+        assertThat(allowed(WalletServiceImpl.class, "credit")).isFalse();
         assertThat(allowed(WalletServiceImpl.class, "debit")).isFalse();
     }
 

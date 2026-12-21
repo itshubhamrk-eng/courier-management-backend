@@ -114,4 +114,26 @@ class WalletTopupRequestServiceImplTest {
 
         assertThat(service.getById(request.getId())).isSameAs(request);
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("a branch user cannot reject another branch's request")
+    void placedUserCannotRejectOtherBranchRequest() {
+        signedInWith(Optional.of(BRANCH));
+        request.setStatus(com.courier.modules.finance.domain.TopupRequestStatus.PENDING);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.reject(request.getId(), "no"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("a branch user cannot approve another branch's request")
+    void placedUserCannotApproveOtherBranchRequest() {
+        signedInWith(Optional.of(BRANCH));
+        request.setStatus(com.courier.modules.finance.domain.TopupRequestStatus.PENDING);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.approve(request.getId(), "ok"))
+                .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verifyNoInteractions(walletService);
+    }
 }

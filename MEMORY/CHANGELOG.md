@@ -33,6 +33,11 @@ All notable changes to this project. Format based on
 - Tests: backend suite green (new `FinanceTickAccessTest`, `FinanceAccessBaselineTest`,
   `WalletTopupRequestServiceImplTest`; boundary tests updated for credit/debit); frontend
   94 files / 584 tests; `ng build` OK.
+- Final review fixes: approving a top-up no longer grants free-form manual credit (new
+  `WalletService.creditApprovedTopup`, Update on Top-up Requests; manual credit is Update on Branch
+  Wallet only); approve / reject are limited to requests the caller reaches; V193 keeps the
+  top-up list for branch-manager logins whose company role is something else. Staff with no
+  branch now book and deliver with the booking branch's wallet posted (before: posting skipped).
 - Deploy: backend + frontend rebuild; Flyway V193 runs, so take a mysqldump first. After deploy,
   check User Permissions → switch report for FINANCE rows and re-tick anything intended.
 
