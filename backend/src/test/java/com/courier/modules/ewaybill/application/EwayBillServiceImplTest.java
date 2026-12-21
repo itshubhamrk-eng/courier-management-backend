@@ -717,7 +717,7 @@ class EwayBillServiceImplTest {
     void cancelCallsProviderWhenNumberIssued() {
         EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.GENERATED)
                 .invoiceNumber("INV").invoiceDate(LocalDate.now()).invoiceValue(BigDecimal.TEN)
-                .ewayBillNumber("123456789012").build();
+                .ewayBillNumber("123456789012").partAGeneratedAt(Instant.now().minusSeconds(60)).build();
         UUID id = UUID.randomUUID();
         bill.setId(id);
         stored.put(id, bill);
@@ -750,7 +750,7 @@ class EwayBillServiceImplTest {
     private EwayBill issued(String vehicle, int legs) {
         EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.GENERATED)
                 .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
-                .ewayBillNumber("123456789012").vehicleNumber(vehicle).partBCount(legs)
+                .ewayBillNumber("123456789012").vehicleNumber(vehicle).partBCount(legs).partAGeneratedAt(Instant.now().minusSeconds(60))
                 .validUntil(Instant.now().plusSeconds(86400)).build();
         bill.setId(UUID.randomUUID());
         bill.setCreatedAt(Instant.now());
@@ -953,6 +953,40 @@ class EwayBillServiceImplTest {
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
         assertThat(bill.getLastAttemptOutcome())
                 .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
+    }
+
+    @Test
+    void raisedByAmboxCancelsWithin24Hours() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        bill.setPartAGeneratedAt(Instant.now().minus(java.time.Duration.ofMinutes(24 * 60 - 1)));
+        when(provider.cancel(any())).thenReturn(EwayBillProvider.CancelResult.ok());
+
+        assertThat(service.cancel(bill.getId(), "DUPLICATE", null).getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        verify(provider).cancel(any());
+    }
+
+    @Test
+    void after24HoursRefused() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        bill.setPartAGeneratedAt(Instant.now().minus(java.time.Duration.ofMinutes(24 * 60 + 1)));
+
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "DUPLICATE", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("24 hours");
+        verify(provider, never()).cancel(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void typedNumberIsOnlyDetached() {
+        useAccount();
+        EwayBill bill = typedBill();
+
+        EwayBill saved = service.cancel(bill.getId(), "OTHERS", "wrong shipment " + "x".repeat(490));
+
+        verify(provider, never()).cancel(any());
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        assertThat(saved.getRemarks()).startsWith("wrong shipment").hasSizeLessThanOrEqualTo(500)
+                .endsWith("Number entered by hand: cancel it on the portal too if it is not used.");
     }
 
     @Test

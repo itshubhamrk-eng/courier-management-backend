@@ -65,6 +65,10 @@ public class EwayBillGspWorker {
     static final Duration STALE_CLAIM = Duration.ofMinutes(2);
     /** A prepared or claimed call that has not ended by then is taken up by the recovery job. */
     public static final Duration RECOVER_AFTER = Duration.ofMinutes(5);
+    /** The government system cancels a bill only this long after it was made. */
+    private static final Duration CANCEL_WITHIN = Duration.ofHours(24);
+    private static final String TYPED_CANCEL_NOTE =
+            "Number entered by hand: cancel it on the portal too if it is not used.";
     /** Validity may be extended this long before and after it ends. */
     public static final Duration EXTENSION_WINDOW = Duration.ofHours(8);
     /** The government system's words for a bill that no longer stands. */
@@ -386,7 +390,7 @@ public class EwayBillGspWorker {
 
     /**
      * Cancels an issued bill with the provider, then marks it {@code CANCELLED}. A bill with
-     * no number yet is only marked.
+     * no number yet, or with a number a person typed, is only marked.
      *
      * @throws BusinessRuleException the provider refused or could not be reached; the bill
      *         stays as it was and the attempt is on the call log
@@ -398,6 +402,14 @@ public class EwayBillGspWorker {
         }
         if (!current.partAGenerated()) {
             return finishCancel(companyId, billId, null, reason, remarks);
+        }
+        if (!current.raisedByAmbox()) {
+            // Only whoever made a bill can cancel it. A typed number is just taken off the shipment.
+            return finishCancel(companyId, billId, null, reason, withNote(remarks));
+        }
+        if (current.getPartAGeneratedAt().plus(CANCEL_WITHIN).isBefore(Instant.now(clock))) {
+            throw new BusinessRuleException("This E-Way Bill was made more than 24 hours ago, and the government "
+                    + "system does not cancel it after that.");
         }
         Claim claim = claim(companyId, billId, current.getStatus());
         if (claim == null) {
@@ -417,6 +429,13 @@ public class EwayBillGspWorker {
         }
         finish(companyId, billId, claim.requestId(), null, b -> b.setLastAttemptOutcome(outcome.kind()));
         throw new BusinessRuleException("E-Way Bill cancellation was refused: " + outcome.message());
+    }
+
+    private static String withNote(String remarks) {
+        String own = remarks == null ? "" : remarks.trim();
+        int room = 500 - TYPED_CANCEL_NOTE.length() - 1;
+        return own.isEmpty() ? TYPED_CANCEL_NOTE
+                : own.substring(0, Math.min(own.length(), room)).trim() + " " + TYPED_CANCEL_NOTE;
     }
 
     private EwayBill finishCancel(UUID companyId, UUID billId, UUID requestId, EwayBillCancelReason reason,
