@@ -110,8 +110,7 @@ public class EwayBillGspWorker {
                             return Outcome.success(r, r.providerName(), r.ewayBillNumber(), r.validFrom(),
                                     r.validUntil(), r.providerReference());
                         }
-                        return r.outcomeUnknown() ? Outcome.unknown(r, r.providerName(), r.failureReason())
-                                : Outcome.rejected(r, r.providerName(), r.failureReason());
+                        return Outcome.failed(r, r.providerName(), r.failureReason(), r.failureKind());
                     });
         }
         Outcome finalOutcome = outcome;
@@ -178,20 +177,24 @@ public class EwayBillGspWorker {
         EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
         String transporterId = firstNonBlank(bill.getTransporterId(), resolved.transporterId());
         EwayBillProvider.PartBRequest request = new EwayBillProvider.PartBRequest(bill.getEwayBillNumber(),
-                bill.getVehicleNumber(), transporterId, bill.getTransportMode(), bill.getPartBCount() + 1,
-                claim.requestId().toString());
+                bill.getVehicleNumber(), transporterId, bill.getTransportMode(), bill.getDispatchFromPlace(),
+                bill.getDispatchFromStateCode(), bill.getPartBCount() + 1, claim.requestId().toString());
         Outcome outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_B, claim.requestId(), resolved, request,
                 () -> {
                     EwayBillProvider.PartBResult r = resolved.provider().updatePartB(request);
                     if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
-                    if (r.success()) return Outcome.success(r, null, null, null, null, r.providerReference());
-                    return r.outcomeUnknown() ? Outcome.unknown(r, null, r.failureReason())
-                            : Outcome.rejected(r, null, r.failureReason());
+                    if (r.success()) {
+                        return Outcome.success(r, null, null, r.validFrom(), r.validUntil(), r.providerReference());
+                    }
+                    return Outcome.failed(r, null, r.failureReason(), r.failureKind());
                 });
         return finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_B_PENDING, b -> {
             if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
                 if (outcome.providerReference() != null) b.setProviderReference(outcome.providerReference());
                 if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
+                // The validity starts with the first vehicle. A reply without one leaves what is known.
+                if (outcome.validFrom() != null) b.setValidFrom(outcome.validFrom());
+                if (outcome.validUntil() != null) b.setValidUntil(outcome.validUntil());
                 b.setPartBGeneratedAt(Instant.now(clock));
                 b.setPartBCount(b.getPartBCount() + 1);
                 b.setLastError(null);
@@ -235,7 +238,7 @@ public class EwayBillGspWorker {
             EwayBillProvider.CancelResult r = resolved.provider().cancel(request);
             if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
             return r.success() ? Outcome.success(r, null, null, null, null, null)
-                    : Outcome.rejected(r, null, r.failureReason());
+                    : Outcome.failed(r, null, r.failureReason(), r.failureKind());
         });
         if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
             return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
@@ -363,6 +366,17 @@ public class EwayBillGspWorker {
 
         static Outcome unknown(Object response, String providerName, String message) {
             return new Outcome(EwayBillAttemptOutcome.UNKNOWN, response, providerName, message, null, null, null, null);
+        }
+
+        static Outcome failed(Object response, String providerName, String message,
+                              EwayBillProvider.FailureKind kind) {
+            EwayBillAttemptOutcome outcome = switch (kind) {
+                case UNKNOWN -> EwayBillAttemptOutcome.UNKNOWN;
+                case UNAVAILABLE -> EwayBillAttemptOutcome.UNAVAILABLE;
+                case ACCOUNT -> EwayBillAttemptOutcome.ACCOUNT;
+                case REJECTED -> EwayBillAttemptOutcome.REJECTED;
+            };
+            return new Outcome(outcome, response, providerName, message, null, null, null, null);
         }
 
         static Outcome error(Object response, String message) {

@@ -790,6 +790,64 @@ class EwayBillServiceImplTest {
         verify(provider, never()).cancel(any());
     }
 
+    // ------------------------------------------------------------- failure kinds, validity
+
+    private EwayBill dispatchedWith(EwayBill bill, EwayBillProvider.PartBResult result) {
+        when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
+        when(provider.updatePartB(any())).thenReturn(result);
+        service.triggerPartBForShipments(List.of(SHIPMENT), "KA01CD5678", null, "ROAD");
+        return bill;
+    }
+
+    @Test
+    void partBValiditySaved() {
+        Instant until = Instant.now().plusSeconds(5 * 86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+
+        EwayBill bill = dispatchedWith(issued("MH12AB1234", 1),
+                EwayBillProvider.PartBResult.success("ref", Instant.now(), until));
+
+        assertThat(bill.getValidUntil()).isEqualTo(until);
+    }
+
+    @Test
+    void partBWithoutValidityKeepsOldOne() {
+        EwayBill issued = issued("MH12AB1234", 1);
+        Instant before = issued.getValidUntil();
+
+        EwayBill bill = dispatchedWith(issued, EwayBillProvider.PartBResult.success("ref"));
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getValidUntil()).isEqualTo(before);
+    }
+
+    @Test
+    void unavailableIsNotRejected() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        when(provider.generatePartA(any()))
+                .thenReturn(EwayBillProvider.PartAResult.unavailable("GSP", "portal down"))
+                .thenReturn(EwayBillProvider.PartAResult.accountRefused("GSP", "wrong password"))
+                .thenReturn(EwayBillProvider.PartAResult.rejected("GSP", "bad HSN", "233"));
+
+        EwayBill down = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+        EwayBill account = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+        EwayBill rejected = service.generatePartAForShipment(SHIPMENT, sampleData(), sampleContext());
+
+        assertThat(List.of(down, account, rejected)).extracting(EwayBill::getStatus)
+                .containsOnly(EwayBillStatus.FAILED);
+        assertThat(List.of(down, account, rejected)).extracting(EwayBill::getLastAttemptOutcome).containsExactly(
+                com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNAVAILABLE,
+                com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.ACCOUNT,
+                com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
+    }
+
+    @Test
+    void unansweredPartBIsUnknown() {
+        EwayBill bill = dispatchedWith(issued("MH12AB1234", 1), EwayBillProvider.PartBResult.unknown("timed out"));
+
+        assertThat(bill.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN);
+    }
+
     private EwayBillDataCommand sampleData() {
         return new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
                 "INVOICE", null, null, null, null, null, null, null, null, null, "27AAPFU0939F1ZV", "29AAGCB7383J1Z4");

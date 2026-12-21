@@ -44,10 +44,38 @@ public interface EwayBillProvider {
     /**
      * Looks up an E-Way Bill already raised for a document (invoice), so a Part-A whose
      * earlier attempt timed out is not raised twice. An adapter whose API has no such call
-     * keeps this default, and the retry then goes ahead as a fresh Part-A.
+     * keeps this default, and a person then has to check the portal before a retry.
      */
     default LookupResult findByDocument(LookupRequest request) {
         return LookupResult.unsupported();
+    }
+
+    /** Reads an issued bill and says whether this vehicle is already on it, so a Part-B whose
+     *  earlier attempt timed out is not sent twice. */
+    default VehicleLookupResult findVehicle(String ewayBillNumber, String vehicleNumber) {
+        return VehicleLookupResult.unsupported();
+    }
+
+    /** Asks for a longer validity. Allowed only around the expiry time and for a true reason. */
+    default ExtendResult extend(ExtendRequest request) {
+        return ExtendResult.failure(FailureKind.REJECTED, "This E-Way Bill provider cannot extend a bill.");
+    }
+
+    /** Logs in without raising anything, so an administrator can check an account. */
+    default ConnectionResult testConnection() {
+        return new ConnectionResult(false, false, "This E-Way Bill provider has no connection test.");
+    }
+
+    /** Why a call did not succeed. It decides whether and how the call may be repeated. */
+    enum FailureKind {
+        /** Answered and refused. The same data will be refused again. */
+        REJECTED,
+        /** Sent, but no answer: it may have gone through. Look before repeating. */
+        UNKNOWN,
+        /** Never reached the provider, or the provider said the government system is down. */
+        UNAVAILABLE,
+        /** The login or the account was refused. Nothing works until it is fixed. */
+        ACCOUNT
     }
 
     // ------------------------------------------------------------------------ Part-A
@@ -117,59 +145,139 @@ public interface EwayBillProvider {
     }
 
     /**
-     * @param outcomeUnknown no answer came back (timeout, connection dropped after sending):
-     *                       the bill may have been raised, so the next attempt looks it up first
+     * @param failureKind null on success
+     * @param errorCode   the provider's or the government's own code, when it gave one
      */
     record PartAResult(boolean success, String ewayBillNumber, Instant validFrom, Instant validUntil,
                        String providerName, String providerReference, String failureReason,
-                       boolean outcomeUnknown) {
-        public PartAResult(boolean success, String ewayBillNumber, Instant validFrom, Instant validUntil,
-                           String providerName, String providerReference, String failureReason) {
-            this(success, ewayBillNumber, validFrom, validUntil, providerName, providerReference, failureReason, false);
+                       FailureKind failureKind, String errorCode) {
+
+        public boolean outcomeUnknown() {
+            return failureKind == FailureKind.UNKNOWN;
         }
 
         public static PartAResult success(String ewayBillNumber, Instant validFrom, Instant validUntil,
                                           String providerName, String providerReference) {
-            return new PartAResult(true, ewayBillNumber, validFrom, validUntil, providerName, providerReference, null);
+            return new PartAResult(true, ewayBillNumber, validFrom, validUntil, providerName, providerReference,
+                    null, null, null);
+        }
+
+        public static PartAResult of(FailureKind kind, String providerName, String reason, String errorCode) {
+            return new PartAResult(false, null, null, null, providerName, null, reason, kind, errorCode);
         }
 
         public static PartAResult failure(String providerName, String reason) {
-            return new PartAResult(false, null, null, null, providerName, null, reason);
+            return of(FailureKind.REJECTED, providerName, reason, null);
+        }
+
+        public static PartAResult rejected(String providerName, String reason, String errorCode) {
+            return of(FailureKind.REJECTED, providerName, reason, errorCode);
         }
 
         public static PartAResult unknown(String providerName, String reason) {
-            return new PartAResult(false, null, null, null, providerName, null, reason, true);
+            return of(FailureKind.UNKNOWN, providerName, reason, null);
+        }
+
+        public static PartAResult unavailable(String providerName, String reason) {
+            return of(FailureKind.UNAVAILABLE, providerName, reason, null);
+        }
+
+        public static PartAResult accountRefused(String providerName, String reason) {
+            return of(FailureKind.ACCOUNT, providerName, reason, null);
         }
     }
 
     // ------------------------------------------------------------------------ Part-B
 
     /**
-     * @param leg 1 for the first vehicle on the bill, 2 for the next dispatch leg, and so on
+     * @param fromPlace     where the vehicle starts from, with its GST state code
+     * @param leg           1 for the first vehicle on the bill, 2 for the next dispatch leg, and so on
      */
     record PartBRequest(String ewayBillNumber, String vehicleNumber, String transporterId, String transportMode,
-                        int leg, String requestId) {
+                        String fromPlace, String fromStateCode, int leg, String requestId) {
         public PartBRequest(String ewayBillNumber, String vehicleNumber, String transporterId, String transportMode) {
-            this(ewayBillNumber, vehicleNumber, transporterId, transportMode, 1, null);
+            this(ewayBillNumber, vehicleNumber, transporterId, transportMode, null, null, 1, null);
         }
     }
 
-    record PartBResult(boolean success, String providerReference, String failureReason, boolean outcomeUnknown) {
-        public PartBResult(boolean success, String providerReference, String failureReason) {
-            this(success, providerReference, failureReason, false);
+    /**
+     * @param validUntil the validity starts with the first vehicle, so it arrives here; null when
+     *                   the reply had none
+     */
+    record PartBResult(boolean success, String providerReference, Instant validFrom, Instant validUntil,
+                       String failureReason, FailureKind failureKind, String errorCode) {
+
+        public boolean outcomeUnknown() {
+            return failureKind == FailureKind.UNKNOWN;
         }
 
         public static PartBResult success(String providerReference) {
-            return new PartBResult(true, providerReference, null);
+            return success(providerReference, null, null);
+        }
+
+        public static PartBResult success(String providerReference, Instant validFrom, Instant validUntil) {
+            return new PartBResult(true, providerReference, validFrom, validUntil, null, null, null);
+        }
+
+        public static PartBResult of(FailureKind kind, String reason, String errorCode) {
+            return new PartBResult(false, null, null, null, reason, kind, errorCode);
         }
 
         public static PartBResult failure(String reason) {
-            return new PartBResult(false, null, reason);
+            return of(FailureKind.REJECTED, reason, null);
         }
 
         public static PartBResult unknown(String reason) {
-            return new PartBResult(false, null, reason, true);
+            return of(FailureKind.UNKNOWN, reason, null);
         }
+
+        public static PartBResult unavailable(String reason) {
+            return of(FailureKind.UNAVAILABLE, reason, null);
+        }
+
+        public static PartBResult accountRefused(String reason) {
+            return of(FailureKind.ACCOUNT, reason, null);
+        }
+    }
+
+    /** @param supported false when the adapter cannot read a bill back */
+    record VehicleLookupResult(boolean supported, boolean found, Instant validUntil, String failureReason) {
+        public static VehicleLookupResult unsupported() {
+            return new VehicleLookupResult(false, false, null, null);
+        }
+
+        public static VehicleLookupResult notFound() {
+            return new VehicleLookupResult(true, false, null, null);
+        }
+
+        public static VehicleLookupResult found(Instant validUntil) {
+            return new VehicleLookupResult(true, true, validUntil, null);
+        }
+
+        public static VehicleLookupResult failure(String reason) {
+            return new VehicleLookupResult(true, false, null, reason);
+        }
+    }
+
+    // ------------------------------------------------------------------------ extend / connection
+
+    /** @param reasonCode this system's {@code EwayBillExtendReason} name; the adapter maps it */
+    record ExtendRequest(String ewayBillNumber, String vehicleNumber, String fromPlace, String fromStateCode,
+                         String fromPincode, int remainingKm, String reasonCode, String remarks, String requestId) {
+    }
+
+    record ExtendResult(boolean success, Instant validUntil, FailureKind failureKind, String failureReason) {
+        public static ExtendResult ok(Instant validUntil) {
+            return new ExtendResult(true, validUntil, null, null);
+        }
+
+        public static ExtendResult failure(FailureKind kind, String reason) {
+            return new ExtendResult(false, null, kind, reason);
+        }
+    }
+
+    /** @param message shown to the administrator, so it must not hold a secret */
+    record ConnectionResult(boolean supported, boolean ok, String message) {
     }
 
     // ------------------------------------------------------------------------ status / cancel
@@ -212,13 +320,17 @@ public interface EwayBillProvider {
         }
     }
 
-    record CancelResult(boolean success, String failureReason) {
+    record CancelResult(boolean success, String failureReason, FailureKind failureKind, String errorCode) {
         public static CancelResult ok() {
-            return new CancelResult(true, null);
+            return new CancelResult(true, null, null, null);
+        }
+
+        public static CancelResult of(FailureKind kind, String reason, String errorCode) {
+            return new CancelResult(false, reason, kind, errorCode);
         }
 
         public static CancelResult failure(String reason) {
-            return new CancelResult(false, reason);
+            return of(FailureKind.REJECTED, reason, null);
         }
     }
 }

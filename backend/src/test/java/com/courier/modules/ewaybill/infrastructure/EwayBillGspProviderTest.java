@@ -1,5 +1,6 @@
 package com.courier.modules.ewaybill.infrastructure;
 
+import com.courier.modules.ewaybill.application.provider.EwayBillProvider.FailureKind;
 import com.courier.modules.ewaybill.application.provider.GspAccount;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,27 @@ class EwayBillGspProviderTest {
 
         assertThat(result.success()).isFalse();
         assertThat(result.outcomeUnknown()).isFalse();
+    }
+
+    @Test
+    @DisplayName("each kind of HTTP failure gets its own failure kind")
+    void failureKinds() {
+        assertThat(EwayBillGspProvider.kindOf(new ResourceAccessException("x", new ConnectException("refused"))))
+                .isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(EwayBillGspProvider.kindOf(status(503))).isEqualTo(FailureKind.UNAVAILABLE);
+        assertThat(EwayBillGspProvider.kindOf(status(504))).as("the gateway gave up waiting; the bill may exist")
+                .isEqualTo(FailureKind.UNKNOWN);
+        assertThat(EwayBillGspProvider.kindOf(status(401))).isEqualTo(FailureKind.ACCOUNT);
+        assertThat(EwayBillGspProvider.kindOf(status(403))).isEqualTo(FailureKind.ACCOUNT);
+        assertThat(EwayBillGspProvider.kindOf(status(422))).isEqualTo(FailureKind.REJECTED);
+        assertThat(EwayBillGspProvider.kindOf(new ResourceAccessException("x",
+                new SocketTimeoutException("Read timed out")))).isEqualTo(FailureKind.UNKNOWN);
+        assertThat(EwayBillGspProvider.kindOf(new ResourceAccessException("x",
+                new java.net.SocketException("Connection reset")))).isEqualTo(FailureKind.UNKNOWN);
+    }
+
+    private static Exception status(int code) {
+        return new org.springframework.web.client.RestClientResponseException("x", code, "x", null, null, null);
     }
 
     @Test

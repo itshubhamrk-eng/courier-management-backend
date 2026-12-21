@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -115,6 +116,38 @@ public class EwayBillGspProvider implements EwayBillProvider {
         return false;
     }
 
+    /** What kind of failure an exception from the HTTP call was. */
+    static FailureKind kindOf(Throwable e) {
+        if (e instanceof RestClientResponseException answered) {
+            int status = answered.getStatusCode().value();
+            if (status == 401 || status == 403) return FailureKind.ACCOUNT;
+            // 504: a gateway in between gave up waiting, so the call may have gone through.
+            if (status == 504) return FailureKind.UNKNOWN;
+            return status >= 500 ? FailureKind.UNAVAILABLE : FailureKind.REJECTED;
+        }
+        if (mayHaveGoneThrough(e)) {
+            return FailureKind.UNKNOWN;
+        }
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.net.http.HttpConnectTimeoutException || t instanceof java.net.ConnectException
+                    || t instanceof java.net.UnknownHostException) {
+                return FailureKind.UNAVAILABLE;
+            }
+            // Dropped in the middle: it may have been acted on.
+            if (t instanceof java.net.SocketException) return FailureKind.UNKNOWN;
+        }
+        return FailureKind.REJECTED;
+    }
+
+    private static String reasonFor(FailureKind kind, String unknown) {
+        return switch (kind) {
+            case UNKNOWN -> unknown;
+            case UNAVAILABLE -> "The E-Way Bill provider could not be reached.";
+            case ACCOUNT -> "The E-Way Bill provider refused the account's login.";
+            case REJECTED -> "The E-Way Bill provider rejected the request.";
+        };
+    }
+
     @Override
     public PartAResult generatePartA(PartARequest request) {
         Map<String, Object> body = new HashMap<>();
@@ -148,11 +181,9 @@ public class EwayBillGspProvider implements EwayBillProvider {
         } catch (Exception e) {
             log.error("E-Way Bill GSP Part-A call failed for invoice {}: {}",
                     request.invoiceNumber(), e.getClass().getSimpleName());
-            if (mayHaveGoneThrough(e)) {
-                return PartAResult.unknown(name, "The E-Way Bill provider did not answer in time; "
-                        + "the bill may have been raised. It is looked up before any retry.");
-            }
-            return PartAResult.failure(name, "The E-Way Bill provider could not be reached or rejected the request.");
+            FailureKind kind = kindOf(e);
+            return PartAResult.of(kind, name, reasonFor(kind, "The E-Way Bill provider did not answer in time; "
+                    + "the bill may have been raised. It is looked up before any retry."), null);
         }
     }
 
@@ -172,15 +203,14 @@ public class EwayBillGspProvider implements EwayBillProvider {
                 return PartBResult.failure("The E-Way Bill provider refused the transport update.");
             }
             return PartBResult.success(
-                    response.get("referenceId") == null ? null : String.valueOf(response.get("referenceId")));
+                    response.get("referenceId") == null ? null : String.valueOf(response.get("referenceId")),
+                    parseInstant(response.get("validFrom")), parseInstant(response.get("validUpto")));
         } catch (Exception e) {
             log.error("E-Way Bill GSP Part-B call failed for {}: {}", request.ewayBillNumber(),
                     e.getClass().getSimpleName());
-            if (mayHaveGoneThrough(e)) {
-                return PartBResult.unknown("The E-Way Bill provider did not answer in time; "
-                        + "the vehicle may have been updated.");
-            }
-            return PartBResult.failure("The E-Way Bill provider could not be reached or rejected the request.");
+            FailureKind kind = kindOf(e);
+            return PartBResult.of(kind, reasonFor(kind, "The E-Way Bill provider did not answer in time; "
+                    + "the vehicle may have been updated."), null);
         }
     }
 
@@ -217,7 +247,9 @@ public class EwayBillGspProvider implements EwayBillProvider {
             return CancelResult.ok();
         } catch (Exception e) {
             log.error("E-Way Bill GSP cancel call failed for {}: {}", ewayBillNumber, e.getClass().getSimpleName());
-            return CancelResult.failure("The E-Way Bill provider could not be reached or rejected the cancellation.");
+            FailureKind kind = kindOf(e);
+            return CancelResult.of(kind, reasonFor(kind, "The E-Way Bill provider did not answer in time; "
+                    + "the bill may have been cancelled."), null);
         }
     }
 
