@@ -43,10 +43,12 @@ public class EwayBillCallScheduler {
     /** Stores the vehicle on the shipments' bills once the dispatch commits, and sends it where it can be sent. */
     public void dispatched(UUID companyId, Collection<UUID> shipmentIds, EwayBillService.DispatchDetails details) {
         List<UUID> ids = List.copyOf(shipmentIds);
+        // In the dispatch's own transaction: both are saved, or neither.
+        UUID rememberedAs = dispatchRecorder.remember(companyId, ids, details);
         afterCommit(() -> {
             List<UUID> ready;
             try {
-                ready = CompanyContext.runAs(companyId, () -> dispatchRecorder.record(companyId, ids, details));
+                ready = CompanyContext.runAs(companyId, () -> dispatchRecorder.record(companyId, ids, details, rememberedAs));
             } catch (Exception e) {
                 log.error("Dispatched vehicle {} could not be stored on E-Way Bills in company {}: {}",
                         details.vehicleNumber(), companyId, e.getClass().getSimpleName(), e);

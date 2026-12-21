@@ -151,7 +151,16 @@ role that holds Short Shipments).
   portal (`retry?checkedOnPortal=true`).
 - **Bills left pending before V194** have no `next_retry_at`: use Retry.
 - **Blocked account.** A refused login sets `blocked_at`; no calls until the account is saved or
-  a connection test passes, which also resumes the bills it stopped.
+  a connection test passes, which also resumes the bills it stopped. A refusal of a login that was
+  changed while the call ran blocks nothing; that bill is tried again.
+- **No account switched on.** A retry that comes due then becomes `FAILED` ("No GSP account is switched
+  on") and waits under Needs correction. Switching an account on makes those bills due again, except
+  for shipments delivered, returned or cancelled.
+- **Dispatch and a server stop.** `eway_bill_dispatches` (`V196`) keeps the vehicle in the dispatch's
+  own transaction until it is on the bills. The recovery job finishes rows left over; after a day it
+  gives up and logs an error.
+- **Dispatch after the validity ended.** The vehicle is stored, not sent: the bill becomes `FAILED` and
+  says to extend and retry. An `EXPIRED` bill passes the vehicle to the bill made after it.
 - **Validity.** `EwayBillExpiryJob` hourly; extend within 8 hours either side of the end; cancel on
   the portal within 24 hours and only for bills raised here (typed numbers are only detached).
 - **Sandbox** accounts need `EWAYBILL_ALLOW_SANDBOX=true`; their bills show `TEST` and never count as
@@ -166,7 +175,7 @@ role that holds Short Shipments).
   old data may exist. A bill with a number is never changed by an edit.
 - **Settled by a person.** `POST /{id}/number` puts a portal-made number on a bill without one;
   `POST /{id}/vehicle-on-portal` returns a failed Part-B to GENERATED. Both booking pages also take a
-  number. A number already on another shipment's bill is refused, also when a lookup returns it.
+  number. A typed number must be 12 or 14 digits (spaces are dropped). A number already on another shipment's bill is refused, also when a lookup returns it.
 - **Cancel without an answer.** A bill without a number is looked up first; an unanswered cancel reads
   the government status before the next one.
 - **Failed Part-B with a number** can still be extended, shows under Expiring and expires.

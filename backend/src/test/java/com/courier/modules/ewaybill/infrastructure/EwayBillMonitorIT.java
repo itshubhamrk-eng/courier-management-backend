@@ -171,12 +171,38 @@ class EwayBillMonitorIT {
 
         EwayBill refused = bill(company, ShipmentStatus.BOOKED, EwayBillStatus.FAILED, null,
                 b -> b.setLastAttemptOutcome(EwayBillAttemptOutcome.ACCOUNT));
+        EwayBill delivered = bill(company, ShipmentStatus.DELIVERED, EwayBillStatus.FAILED, null,
+                b -> b.setLastAttemptOutcome(EwayBillAttemptOutcome.ACCOUNT));
         EwayBill issued = bill(company, ShipmentStatus.BOOKED, EwayBillStatus.GENERATED, "100000000012",
                 b -> b.setLastAttemptOutcome(EwayBillAttemptOutcome.ACCOUNT));
         assertThat(bills.resumeAfterAccountFix(company, now)).isEqualTo(1);
         em.clear();
         assertThat(bills.findByIdWithinCompany(refused.getId(), company).orElseThrow().getNextRetryAt()).isNotNull();
         assertThat(bills.findByIdWithinCompany(issued.getId(), company).orElseThrow().getNextRetryAt()).isNull();
+        assertThat(bills.findByIdWithinCompany(delivered.getId(), company).orElseThrow().getNextRetryAt())
+                .as("no bill after delivery").isNull();
         assertThat(bills.countInvoices(refused.getShipmentId(), company)).isZero();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.courier.modules.ewaybill.domain.EwayBillDispatchRepository dispatches;
+
+    @Test
+    void leftOverDispatchIsFoundAndRemoved() {
+        var row = com.courier.modules.ewaybill.domain.EwayBillDispatch.builder().vehicleNumber("KA01CD5678")
+                .transportMode("ROAD").fromBranchId(branch)
+                .shipmentIds(com.courier.modules.ewaybill.domain.EwayBillDispatch.join(java.util.List.of(branch, company)))
+                .build();
+        row.setCompanyId(company);
+        dispatches.saveAndFlush(row);
+        em.clear();
+        assertThat(dispatches.findLeftOver(now.minusSeconds(60), PAGE)).noneMatch(d -> d.getId().equals(row.getId()));
+        assertThat(dispatches.findLeftOver(Instant.now().plusSeconds(60), PAGE))
+                .filteredOn(d -> d.getId().equals(row.getId())).singleElement()
+                .satisfies(d -> assertThat(d.shipments()).containsExactly(branch, company));
+
+        dispatches.remove(row.getId(), company);
+        em.clear();
+        assertThat(dispatches.findById(row.getId())).isEmpty();
     }
 }

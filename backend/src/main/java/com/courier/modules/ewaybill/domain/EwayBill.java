@@ -337,6 +337,16 @@ public class EwayBill extends CompanyOwnedEntity {
         return partAGenerated() && partAGeneratedAt != null;
     }
 
+    public static boolean isNumber(String value) {
+        return value != null && value.matches("\\d{12}|\\d{14}");
+    }
+
+    /** For a number stored before its length was checked. */
+    public static String wrongNumber(String stored) {
+        return "The stored E-Way Bill number " + stored + " is wrong: it must be 12 or 14 digits. Cancel this bill "
+                + "and enter the right number.";
+    }
+
     public void clearRetry() {
         this.nextRetryAt = null;
         this.firstFailedAt = null;

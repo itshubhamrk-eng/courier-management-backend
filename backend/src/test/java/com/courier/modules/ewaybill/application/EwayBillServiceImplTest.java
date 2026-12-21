@@ -101,6 +101,8 @@ class EwayBillServiceImplTest {
         settings.setCompanyId(COMPANY);
         when(companySettingsService.get()).thenReturn(settings); // default threshold 49000.0000
 
+        org.mockito.Mockito.lenient().when(resolver.block(any(), any())).thenReturn(true);
+
         org.mockito.stubbing.Answer<EwayBill> store = inv -> {
             EwayBill b = inv.getArgument(0);
             if (b.getId() == null) {
@@ -124,6 +126,7 @@ class EwayBillServiceImplTest {
                 resolver, recorder, auditService, transactionManager, branches, gstStates,
                 gate, consignorService);
         var dispatchRecorder = new com.courier.modules.ewaybill.application.gsp.EwayBillDispatchRecorder(repository,
+                org.mockito.Mockito.mock(com.courier.modules.ewaybill.domain.EwayBillDispatchRepository.class),
                 resolver, transactionManager);
         // Runs a scheduled call at once (no transaction is open in these tests).
         var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker,
@@ -1300,8 +1303,91 @@ class EwayBillServiceImplTest {
         worker.recover(COMPANY, bill.getId());
 
         verify(provider, never()).generatePartA(any());
-        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+        assertThat(bill.getStatus()).as("seen under Needs correction").isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastError()).contains("No GSP account is switched on");
+        assertThat(bill.getLastAttemptOutcome()).as("resumed when an account is switched on")
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.ACCOUNT);
         assertThat(bill.getNextRetryAt()).isNull();
+
+        EwayBill unknown = unanswered();
+        worker.recover(COMPANY, unknown.getId());
+        assertThat(unknown.getLastAttemptOutcome()).as("still looked up first").isEqualTo(UNKNOWN);
+        assertThat(unknown.getNextRetryAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("a login refused after the account was saved again is tried again, not held")
+    void lateLoginRefusalIsRetried() {
+        useAccount();
+        when(provider.generatePartA(any())).thenReturn(
+                EwayBillProvider.PartAResult.accountRefused("GSP", "Invalid Password (102)"));
+        when(resolver.block(any(), any())).thenReturn(false);
+        EwayBill bill = pending();
+
+        worker.partA(COMPANY, bill.getId());
+
+        assertThat(bill.getNextRetryAt()).isNotNull();
+        assertThat(bill.getLastAttemptOutcome())
+                .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNAVAILABLE);
+    }
+
+    @Test
+    void snapshotSaysHowTheLastCallEnded() {
+        current(unanswered());
+
+        assertThat(service.findLatestForShipment(SHIPMENT).orElseThrow().lastAttemptOutcome()).isEqualTo("UNKNOWN");
+    }
+
+    @Test
+    @DisplayName("a typed number of the wrong length is refused when it is typed")
+    void typedNumberLengthIsCheckedAtOnce() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        assertThatThrownBy(() -> service.generatePartAForShipment(SHIPMENT, typedData("12345"), sampleContext()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("12 or 14 digits");
+        assertThatThrownBy(() -> service.upsertForShipment(SHIPMENT, typedData("1234567890123")))
+                .hasMessageContaining("12 or 14 digits");
+        assertThatThrownBy(() -> service.create(new CreateEwayBillCommand(SHIPMENT, typedData("ABC"))))
+                .hasMessageContaining("12 or 14 digits");
+        assertThat(service.create(new CreateEwayBillCommand(SHIPMENT, typedData("1234 5678 9012"))).getEwayBillNumber())
+                .isEqualTo("123456789012");
+    }
+
+    @Test
+    void typedNumberOfAnotherShipmentIsNamed() {
+        when(repository.findShipmentNumbersHolding(org.mockito.ArgumentMatchers.eq("123456789012"), any(), any()))
+                .thenReturn(List.of("SHP-7"));
+
+        assertThatThrownBy(() -> service.generatePartAForShipment(SHIPMENT, typedData("123456789012"), sampleContext()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("already belongs to shipment SHP-7");
+    }
+
+    @Test
+    @DisplayName("a wrong number stored earlier is named in plain words, not as a program error")
+    void oldWrongNumberIsExplained() {
+        useAccount();
+        EwayBill bill = issued("MH12AB1234", 1);
+        bill.setEwayBillNumber("12345");
+
+        dispatch(bill, "KA01CD5678");
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastError()).contains("12345").contains("12 or 14 digits");
+        verify(provider, never()).updatePartB(any());
+        assertThatThrownBy(() -> {
+            bill.setValidUntil(Instant.now().plusSeconds(3600));
+            service.extend(bill.getId(), extension(100, "x"));
+        }).hasMessageContaining("12 or 14 digits");
+    }
+
+    @Test
+    void retryNamesTheStepThatFailed() {
+        EwayBill bill = refused();
+        bill.setPartBWanted(true);
+        bill.setVehicleNumber("KA01CD5678");
+        bill.setDispatchBranchId(BRANCH);
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.failure("vehicle not registered"));
+
+        assertThatThrownBy(() -> service.retry(bill.getId())).hasMessageContaining("Part-B retry failed: vehicle");
     }
 
     // ------------------------------------------------------------- correct and retry

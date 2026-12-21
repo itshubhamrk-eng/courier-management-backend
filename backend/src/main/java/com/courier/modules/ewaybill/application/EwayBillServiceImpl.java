@@ -321,7 +321,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     /** The bill has a number and the data brings no other one: nothing on it may be replaced. */
     private static boolean keepsIssued(EwayBill bill, EwayBillDataCommand data) {
         return bill.partAGenerated()
-                && (isBlank(data.ewayBillNumber()) || data.ewayBillNumber().trim().equals(bill.getEwayBillNumber()));
+                && (isBlank(data.ewayBillNumber()) || withoutSpaces(data.ewayBillNumber()).equals(bill.getEwayBillNumber()));
     }
 
     @Override
@@ -382,7 +382,8 @@ public class EwayBillServiceImpl implements EwayBillService {
         return new EwayBillSnapshot(b.getId(),
                 b.isTestBill() && b.partAGenerated() ? "TEST " + b.getEwayBillNumber() : b.getEwayBillNumber(), b.getStatus().name(), b.getInvoiceNumber(),
                 b.getInvoiceValue(), b.getValidFrom(), b.getValidUntil(), b.getDocumentUrl(), b.getLastError(),
-                b.isTestBill());
+                b.isTestBill(),
+                b.getLastAttemptOutcome() == null ? null : b.getLastAttemptOutcome().name());
     }
 
     // ------------------------------------------------------------- standalone lifecycle
@@ -475,7 +476,7 @@ public class EwayBillServiceImpl implements EwayBillService {
         auditService.record(AuditAction.EWAY_BILL_RETRIED, ENTITY, saved.getId(),
                 Map.of("status", saved.getStatus().name()));
         if (saved.getStatus() == EwayBillStatus.FAILED) {
-            throw new BusinessRuleException("E-Way Bill " + (retryPartB ? "Part-B" : "Part-A") + " retry failed: "
+            throw new BusinessRuleException("E-Way Bill " + (saved.partAGenerated() ? "Part-B" : "Part-A") + " retry failed: "
                     + (saved.getLastError() == null ? "no response from the provider" : saved.getLastError()));
         }
         return saved;
@@ -538,6 +539,9 @@ public class EwayBillServiceImpl implements EwayBillService {
         }
         if (providerResolver.hasNoProvider(companyId)) {
             throw new BusinessRuleException("No GSP account is enabled. Extend this E-Way Bill on the portal.");
+        }
+        if (!EwayBill.isNumber(bill.getEwayBillNumber())) {
+            throw new BusinessRuleException(EwayBill.wrongNumber(bill.getEwayBillNumber()));
         }
         if (command.reason() == null || isBlank(command.remarks())) {
             throw new BusinessRuleException("Pick the reason and explain it in the remarks.");
@@ -639,11 +643,34 @@ public class EwayBillServiceImpl implements EwayBillService {
 
     // ------------------------------------------------------------------------ helpers
 
+    private static String withoutSpaces(String number) {
+        return number.replaceAll("\\s", "");
+    }
+
+    /** The number as typed, checked here so that the desk is told what is wrong with it. */
+    private String typedNumber(EwayBill bill, String typed) {
+        if (isBlank(typed)) {
+            return null;
+        }
+        String number = withoutSpaces(typed);
+        if (number.equals(bill.getEwayBillNumber())) {
+            return number;
+        }
+        if (!EwayBill.isNumber(number)) {
+            throw new BusinessRuleException("An E-Way Bill number is 12 or 14 digits.");
+        }
+        UUID self = bill.getId() == null ? new UUID(0, 0) : bill.getId();
+        repository.findShipmentNumbersHolding(number, self, requireCompany()).stream().findFirst().ifPresent(other -> {
+            throw new BusinessRuleException("E-Way Bill " + number + " already belongs to shipment " + other + ".");
+        });
+        return number;
+    }
+
     private void applyData(EwayBill bill, EwayBillDataCommand data) {
         // ewayBillNumber/transporterId/vehicleNumber/distance/validFrom/validUntil are
         // only meaningful when a person typed them in. A bill the provider generates gets
         // its number and validity from the provider's answer instead.
-        bill.setEwayBillNumber(data.ewayBillNumber());
+        bill.setEwayBillNumber(typedNumber(bill, data.ewayBillNumber()));
         bill.setInvoiceNumber(data.invoiceNumber());
         bill.setInvoiceDate(data.invoiceDate());
         bill.setInvoiceValue(data.invoiceValue());

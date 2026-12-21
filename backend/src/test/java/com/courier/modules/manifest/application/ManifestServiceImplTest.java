@@ -781,7 +781,7 @@ class ManifestServiceImplTest {
     private static com.courier.modules.ewaybill.application.EwayBillService.EwayBillSnapshot ewayBill(
             String number, String status, java.time.Instant validUntil, boolean test) {
         return new com.courier.modules.ewaybill.application.EwayBillService.EwayBillSnapshot(UUID.randomUUID(), number,
-                status, "INV", null, null, validUntil, null, null, test);
+                status, "INV", null, null, validUntil, null, null, test, null);
     }
 
     private List<com.courier.modules.manifest.application.ManifestService.EwayBillWarning> warningsFor(

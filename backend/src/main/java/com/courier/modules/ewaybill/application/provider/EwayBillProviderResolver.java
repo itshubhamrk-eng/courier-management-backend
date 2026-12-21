@@ -102,18 +102,30 @@ public class EwayBillProviderResolver {
         return new Resolved(providerFor(account), account);
     }
 
-    /** Stops every further call on an account whose login was refused, until it is saved again. */
-    public void block(GspAccount account, String reason) {
+    /**
+     * Stops every further call on an account whose login was refused, until it is saved again.
+     *
+     * @return false when the account was saved since the refused call: the refusal says nothing about it
+     */
+    public boolean block(GspAccount account, String reason) {
         CompanyEwayBillConfig config = configRepository.findByIdWithinCompany(account.configId(), account.companyId())
                 .orElse(null);
         if (config == null || config.isBlocked()) {
-            return;
+            return true;
+        }
+        if (!java.util.Objects.equals(config.getVersion(), account.configVersion())) {
+            return false;
         }
         config.setBlockedAt(java.time.Instant.now());
         config.setBlockedReason(reason == null || reason.length() <= 500 ? reason : reason.substring(0, 500));
-        configRepository.save(config);
+        try {
+            configRepository.save(config);
+        } catch (org.springframework.dao.OptimisticLockingFailureException e) {
+            return false;
+        }
         log.error("E-Way Bill GSP account {} refused the login and is blocked until it is saved again: {}", account,
                 reason);
+        return true;
     }
 
     /** The provider of one saved account, blocked or not, for a connection test. */

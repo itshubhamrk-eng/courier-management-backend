@@ -109,13 +109,18 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
                       @Param("branchId") UUID branchId, @Param("soon") Instant soon,
                       @Param("oldPartA") Instant oldPartA);
 
-    /** After a refused GSP login was corrected: everything it held up is due now. */
+    /** After a GSP account was corrected or switched on: everything it held up is due now, unless the goods
+     *  have arrived or the shipment was cancelled. */
     @Modifying
     @Query("update versioned EwayBill e set e.nextRetryAt = :now, e.firstFailedAt = null, e.autoRetries = 0 "
             + "where e.companyId = :companyId "
             + "and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED "
             + "and e.lastAttemptOutcome in (com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.ACCOUNT, "
-            + "com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN)")
+            + "com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN) "
+            + "and not exists (select s.id from Shipment s where s.id = e.shipmentId "
+            + "and s.status in (com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED, "
+            + "com.courier.modules.shipment.domain.ShipmentStatus.DELIVERED, "
+            + "com.courier.modules.shipment.domain.ShipmentStatus.RETURNED))")
     int resumeAfterAccountFix(@Param("companyId") UUID companyId, @Param("now") Instant now);
 
     @Query("select e from EwayBill e where e.companyId = :companyId "

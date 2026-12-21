@@ -149,4 +149,20 @@ class CompanyEwayBillConfigServiceImplTest {
 
         assertThat(service(false).testConnection(c.getId()).message()).isEqualTo("No production address is set up.");
     }
+
+    @Test
+    void switchingAnAccountOnLetsTheHeldBillsGo() {
+        CompanyEwayBillConfig c = account(EwayBillApiMode.PRODUCTION);
+        c.setEnabled(false);
+        service(false).update(c.getId(), command(false, EwayBillApiMode.PRODUCTION));
+        verify(bills, never()).resumeAfterAccountFix(any(), any());
+
+        service(false).update(c.getId(), command(true, EwayBillApiMode.PRODUCTION));
+        verify(bills).resumeAfterAccountFix(eq(COMPANY), any());
+
+        service(false).update(c.getId(), command(true, EwayBillApiMode.PRODUCTION));
+        verify(bills, org.mockito.Mockito.times(1)).resumeAfterAccountFix(any(), any());
+        service(false).create(command(true, EwayBillApiMode.PRODUCTION));
+        verify(bills, org.mockito.Mockito.times(2)).resumeAfterAccountFix(any(), any());
+    }
 }

@@ -144,8 +144,7 @@ public class EwayBillGspWorker {
         EwayBill bill = tx.execute(status -> {
             EwayBill b = load(companyId, billId);
             if (noProvider) {
-                b.setNextRetryAt(null);
-                return repository.save(b);
+                return holdWithoutAccount(b);
             }
             if (b.getStatus() == EwayBillStatus.FAILED && b.getNextRetryAt() != null) {
                 b.transitionTo(b.partAGenerated() ? EwayBillStatus.PART_B_PENDING : EwayBillStatus.PART_A_PENDING);
@@ -161,6 +160,24 @@ public class EwayBillGspWorker {
             case PART_B_PENDING -> partB(companyId, billId);
             default -> bill;
         };
+    }
+
+    /** Shown to a person, and due again once an account is switched on. */
+    private EwayBill holdWithoutAccount(EwayBill bill) {
+        if (running(bill)) {
+            return bill;
+        }
+        if (bill.getStatus() == EwayBillStatus.PART_A_PENDING || bill.getStatus() == EwayBillStatus.PART_B_PENDING) {
+            bill.transitionTo(EwayBillStatus.FAILED);
+        }
+        bill.clearRetry();
+        if (bill.getStatus() == EwayBillStatus.FAILED) {
+            bill.setLastAttemptOutcome(unanswered(bill) ? EwayBillAttemptOutcome.UNKNOWN
+                    : EwayBillAttemptOutcome.ACCOUNT);
+            bill.setLastError("No GSP account is switched on, so this E-Way Bill was not sent. It is sent when one is "
+                    + "switched on in Settings, or make it on the portal and enter its number.");
+        }
+        return repository.save(bill);
     }
 
     private EwayBill raisePartA(UUID companyId, UUID billId, boolean checkedOnPortal) {
@@ -396,6 +413,9 @@ public class EwayBillGspWorker {
 
     /** What would make the government refuse this Part-B, in words staff can act on. Null: nothing. */
     private static String partBProblem(EwayBill bill, DispatchPlace from) {
+        if (!EwayBill.isNumber(bill.getEwayBillNumber())) {
+            return EwayBill.wrongNumber(bill.getEwayBillNumber());
+        }
         if (!VehicleNumber.isValid(VehicleNumber.normalize(bill.getVehicleNumber()))) {
             return "The vehicle number " + nullToEmpty(bill.getVehicleNumber()) + " is not in a format the E-Way Bill "
                     + "system accepts, for example MH12AB1234.";
@@ -463,7 +483,7 @@ public class EwayBillGspWorker {
     /** Puts a number a person made on the portal onto a bill that has none. */
     public EwayBill enterNumber(UUID companyId, UUID billId, String typed, Instant validUntil) {
         String number = typed == null ? "" : typed.replaceAll("\\s", "");
-        if (!number.matches("\\d{12}|\\d{14}")) {
+        if (!EwayBill.isNumber(number)) {
             throw new BusinessRuleException("An E-Way Bill number is 12 or 14 digits.");
         }
         takenBy(companyId, billId, number).ifPresent(why -> {
@@ -865,7 +885,10 @@ public class EwayBillGspWorker {
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (outcome.kind() == EwayBillAttemptOutcome.ACCOUNT && resolved.account() != null) {
             try {
-                resolver.block(resolved.account(), outcome.message());
+                if (!resolver.block(resolved.account(), outcome.message())) {
+                    outcome = Outcome.failed(outcome.response(), outcome.providerName(), "The GSP login was changed "
+                            + "while this call ran, so it is tried again.", EwayBillProvider.FailureKind.UNAVAILABLE);
+                }
             } catch (Exception e) {
                 log.error("E-Way Bill GSP account {} could not be blocked: {}", resolved.account(),
                         e.getClass().getSimpleName());

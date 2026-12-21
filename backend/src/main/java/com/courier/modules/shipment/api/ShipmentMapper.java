@@ -189,7 +189,8 @@ public class ShipmentMapper {
             return null;
         }
         return new ShipmentResponse.EwayBillInfo(s.id(), s.ewayBillNumber(), s.status(),
-                s.invoiceValue(), s.validFrom(), s.validUntil(), s.documentUrl(), s.lastError());
+                s.invoiceValue(), s.validFrom(), s.validUntil(), s.documentUrl(), s.lastError(),
+                s.lastAttemptOutcome());
     }
 
     /** Assets arrive newest-first ({@code ShipmentAssetRepository}'s own ordering) — the

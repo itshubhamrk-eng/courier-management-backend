@@ -163,4 +163,21 @@ class EwayBillProviderResolverTest {
         assertThat(result.failureReason()).contains("test account");
         org.mockito.Mockito.verify(factory, org.mockito.Mockito.never()).create(org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    @DisplayName("a refusal of a login that was changed meanwhile does not block the new one")
+    void lateRefusalDoesNotBlockASavedAccount() {
+        CompanyEwayBillConfig c = config(A, true, "GENERIC");
+        c.setVersion(3L);
+        when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(c));
+        when(repository.findByIdWithinCompany(any(), any())).thenReturn(java.util.Optional.of(c));
+        GspAccount used = resolver.resolve(COMPANY, A, null).account();
+        c.setVersion(4L);
+
+        assertThat(resolver.block(used, "wrong password")).isFalse();
+        assertThat(c.isBlocked()).isFalse();
+
+        assertThat(resolver.block(resolver.resolve(COMPANY, A, null).account(), "wrong password")).isTrue();
+        assertThat(c.isBlocked()).isTrue();
+    }
 }

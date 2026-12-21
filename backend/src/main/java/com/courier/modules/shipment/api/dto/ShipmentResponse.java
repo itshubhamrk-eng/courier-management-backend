@@ -56,6 +56,7 @@ public record ShipmentResponse(
      *  package, only its application interface (see {@code ShipmentMapper}). */
     @Schema(name = "ShipmentEwayBillInfo")
     public record EwayBillInfo(UUID id, String ewayBillNumber, String status, BigDecimal invoiceValue,
-                               Instant validFrom, Instant validUntil, String documentUrl, String lastError) {
+                               Instant validFrom, Instant validUntil, String documentUrl, String lastError,
+                               String lastAttemptOutcome) {
     }
 }

@@ -274,6 +274,8 @@ export interface ShipmentEwayBillInfo {
   documentUrl?: string | null;
   /** The provider's own sanitized failure reason — set only when `status` is `FAILED`. */
   lastError?: string | null;
+  /** How the last call ended; `UNKNOWN` got no answer, so the bill cannot be corrected yet. */
+  lastAttemptOutcome?: string | null;
 }
 
 /** Why an issued E-Way Bill is cancelled — mirrors backend `EwayBillCancelReason`. */

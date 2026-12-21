@@ -38,13 +38,16 @@ public class EwayBillRecoveryJob {
 
     private final EwayBillRepository repository;
     private final EwayBillGspWorker worker;
+    private final EwayBillDispatchRecorder dispatchRecorder;
     private final Executor executor;
     private final AtomicBoolean busy = new AtomicBoolean();
 
     public EwayBillRecoveryJob(EwayBillRepository repository, EwayBillGspWorker worker,
+                               EwayBillDispatchRecorder dispatchRecorder,
                                @Qualifier("ewayBillExecutor") Executor executor) {
         this.repository = repository;
         this.worker = worker;
+        this.dispatchRecorder = dispatchRecorder;
         this.executor = executor;
     }
 
@@ -69,6 +72,11 @@ public class EwayBillRecoveryJob {
     }
 
     private void run() {
+        try {
+            dispatchRecorder.finishLeftOver();
+        } catch (Exception e) {
+            log.error("Left-over dispatches could not be read", e);
+        }
         List<BillRef> due = repository.findDueForRecovery(Instant.now(), PageRequest.of(0, BATCH));
         Set<UUID> unreachable = new HashSet<>();
         int handled = 0;

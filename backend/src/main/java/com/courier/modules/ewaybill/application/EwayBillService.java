@@ -311,6 +311,8 @@ public interface EwayBillService {
                             BigDecimal invoiceValue, Instant validFrom, Instant validUntil,
                             String documentUrl, String lastError,
                             /** From a GSP's test environment: no legal meaning. The number starts with TEST. */
-                            boolean testBill) {
+                            boolean testBill,
+                            /** How the last call ended ({@code EwayBillAttemptOutcome} name), null when none did. */
+                            String lastAttemptOutcome) {
     }
 }

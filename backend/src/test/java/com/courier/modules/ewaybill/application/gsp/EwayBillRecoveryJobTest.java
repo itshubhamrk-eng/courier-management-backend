@@ -21,6 +21,7 @@ class EwayBillRecoveryJobTest {
 
     private final EwayBillRepository repository = mock(EwayBillRepository.class);
     private final EwayBillGspWorker worker = mock(EwayBillGspWorker.class);
+    private final EwayBillDispatchRecorder recorder = mock(EwayBillDispatchRecorder.class);
 
     @Test
     void eachBillRunsInItsOwnCompanyAndOneFailureStopsNothing() {
@@ -34,7 +35,7 @@ class EwayBillRecoveryJobTest {
             return null;
         });
 
-        new EwayBillRecoveryJob(repository, worker, Runnable::run).recover();
+        new EwayBillRecoveryJob(repository, worker, recorder, Runnable::run).recover();
 
         assertThat(bound).containsExactly(first.companyId(), second.companyId());
         assertThat(CompanyContext.isSet()).isFalse();
@@ -66,7 +67,7 @@ class EwayBillRecoveryJobTest {
         when(worker.recover(org.mockito.ArgumentMatchers.eq(up), any())).thenReturn(
                 ended(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.SUCCESS));
 
-        new EwayBillRecoveryJob(repository, worker, Runnable::run).recover();
+        new EwayBillRecoveryJob(repository, worker, recorder, Runnable::run).recover();
 
         verify(worker, org.mockito.Mockito.times(1)).recover(org.mockito.ArgumentMatchers.eq(down), any());
         verify(worker, org.mockito.Mockito.times(49)).recover(org.mockito.ArgumentMatchers.eq(up), any());
@@ -75,7 +76,7 @@ class EwayBillRecoveryJobTest {
     @Test
     void callsRunOffTheSchedulerThreadAndNeverTwiceAtOnce() {
         List<Runnable> queued = new ArrayList<>();
-        EwayBillRecoveryJob job = new EwayBillRecoveryJob(repository, worker, queued::add);
+        EwayBillRecoveryJob job = new EwayBillRecoveryJob(repository, worker, recorder, queued::add);
 
         job.recover();
         job.recover();
@@ -85,5 +86,17 @@ class EwayBillRecoveryJobTest {
         queued.get(0).run();
         job.recover();
         assertThat(queued).hasSize(2);
+    }
+
+    @Test
+    void leftOverDispatchesAreFinishedFirstAndCannotStopTheRun() {
+        BillRef bill = new BillRef(UUID.randomUUID(), UUID.randomUUID());
+        when(repository.findDueForRecovery(any(), any())).thenReturn(List.of(bill));
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom")).when(recorder).finishLeftOver();
+
+        new EwayBillRecoveryJob(repository, worker, recorder, Runnable::run).recover();
+
+        verify(recorder).finishLeftOver();
+        verify(worker).recover(bill.companyId(), bill.billId());
     }
 }

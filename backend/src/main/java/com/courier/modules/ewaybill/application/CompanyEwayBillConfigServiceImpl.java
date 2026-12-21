@@ -133,8 +133,8 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
             config.setClientSecret(command.clientSecret().trim());
         }
         config.setRemarks(trimToNull(command.remarks()));
+        boolean wasUsable = !created && config.isEnabled() && !config.isBlocked();
         config.setEnabled(command.enabled());
-        boolean wasBlocked = config.isBlocked();
         config.setBlockedAt(null);
         config.setBlockedReason(null);
         config.applyInvariants();
@@ -142,7 +142,8 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
             throw new BusinessRuleException(EwayBillSandboxPolicy.REFUSAL);
         }
         CompanyEwayBillConfig saved = repository.save(config);
-        if (wasBlocked && saved.isEnabled()) {
+        if (!wasUsable && saved.isEnabled()) {
+            // What a refused login, or no account at all, held up can go now.
             billRepository.resumeAfterAccountFix(requireCompany(), Instant.now());
         }
 
