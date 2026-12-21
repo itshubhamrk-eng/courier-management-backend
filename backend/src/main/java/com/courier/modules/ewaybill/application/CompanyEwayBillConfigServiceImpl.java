@@ -1,7 +1,11 @@
 package com.courier.modules.ewaybill.application;
 
+import com.courier.modules.ewaybill.application.provider.EwayBillProvider.ConnectionResult;
+import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
+import com.courier.modules.ewaybill.application.provider.EwayBillSandboxPolicy;
 import com.courier.modules.ewaybill.domain.CompanyEwayBillConfig;
 import com.courier.modules.ewaybill.domain.CompanyEwayBillConfigRepository;
+import com.courier.modules.ewaybill.domain.EwayBillApiMode;
 import com.courier.modules.ewaybill.domain.EwayBillRepository;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
@@ -11,9 +15,12 @@ import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.gst.Gstin;
 import com.courier.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -21,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigService {
@@ -31,6 +39,9 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
     private final CompanyEwayBillConfigRepository repository;
     private final AuditService auditService;
     private final EwayBillRepository billRepository;
+    private final EwayBillProviderResolver providerResolver;
+    private final EwayBillSandboxPolicy sandboxPolicy;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional(readOnly = true)
@@ -57,14 +68,55 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
     @PreAuthorize(COMPANY_ADMIN_ONLY)
     public CompanyEwayBillConfig update(UUID id, Command command) {
         UUID companyId = requireCompany();
-        CompanyEwayBillConfig config = repository.findByIdWithinCompany(id, companyId)
-                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));
+        CompanyEwayBillConfig config = find(id, companyId);
         String gstin = Gstin.normalize(command.gstin());
         if (gstin != null && !gstin.equals(config.getGstin())
                 && repository.findByGstinWithinCompany(gstin, companyId).isPresent()) {
             throw new BusinessRuleException("E-Way Bill settings for GSTIN " + gstin + " already exist.");
         }
         return save(config, command, false);
+    }
+
+    /** Not transactional: no connection is held while the GSP answers. */
+    @Override
+    @PreAuthorize(COMPANY_ADMIN_ONLY)
+    public ConnectionResult testConnection(UUID id) {
+        UUID companyId = requireCompany();
+        CompanyEwayBillConfig config = find(id, companyId);
+        ConnectionResult result;
+        try {
+            result = providerResolver.forConnectionTest(config).testConnection();
+        } catch (Exception e) {
+            log.warn("E-Way Bill connection test of account {} failed: {}", id, e.getClass().getSimpleName());
+            result = new ConnectionResult(true, false, "The GSP could not be reached.");
+        }
+        if (result.ok() && config.isBlocked()) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                CompanyEwayBillConfig current = find(id, companyId);
+                current.setBlockedAt(null);
+                current.setBlockedReason(null);
+                repository.save(current);
+                if (current.isEnabled()) {
+                    billRepository.resumeAfterAccountFix(companyId, Instant.now());
+                }
+            });
+        }
+        return new ConnectionResult(result.supported(), result.ok(), withoutSecrets(result.message(), config));
+    }
+
+    private static String withoutSecrets(String message, CompanyEwayBillConfig config) {
+        String safe = message;
+        for (String secret : new String[]{config.getApiPassword(), config.getClientSecret()}) {
+            if (safe != null && secret != null && !secret.isBlank()) {
+                safe = safe.replace(secret, "***");
+            }
+        }
+        return safe;
+    }
+
+    private CompanyEwayBillConfig find(UUID id, UUID companyId) {
+        return repository.findByIdWithinCompany(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));
     }
 
     private CompanyEwayBillConfig save(CompanyEwayBillConfig config, Command command, boolean created) {
@@ -86,6 +138,9 @@ public class CompanyEwayBillConfigServiceImpl implements CompanyEwayBillConfigSe
         config.setBlockedAt(null);
         config.setBlockedReason(null);
         config.applyInvariants();
+        if (config.isEnabled() && sandboxPolicy.refuses(config.getMode() == EwayBillApiMode.PRODUCTION)) {
+            throw new BusinessRuleException(EwayBillSandboxPolicy.REFUSAL);
+        }
         CompanyEwayBillConfig saved = repository.save(config);
         if (wasBlocked && saved.isEnabled()) {
             billRepository.resumeAfterAccountFix(requireCompany(), Instant.now());

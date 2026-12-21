@@ -207,6 +207,7 @@ public class EwayBillGspWorker {
                 b.setProviderReference(finalOutcome.providerReference());
                 if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
                 b.setPartAGeneratedAt(Instant.now(clock));
+                b.setTestBill(resolved.account() != null && !resolved.account().production());
                 b.setLastError(null);
                 b.clearRetry();
                 if (b.isPartBWanted()) b.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));

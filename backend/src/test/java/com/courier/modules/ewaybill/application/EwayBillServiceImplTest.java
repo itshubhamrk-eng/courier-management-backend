@@ -615,7 +615,8 @@ class EwayBillServiceImplTest {
                 com.courier.modules.ewaybill.domain.CompanyEwayBillConfigRepository.class);
         when(configs.findAllWithinCompany(COMPANY)).thenReturn(List.of());
         buildService(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver(configs,
-                new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(), List.of()));
+                new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(), List.of(),
+                new com.courier.modules.ewaybill.application.provider.EwayBillSandboxPolicy(true)));
     }
 
     private EwayBill typedBill() {
@@ -1230,9 +1231,11 @@ class EwayBillServiceImplTest {
                 com.courier.modules.ewaybill.application.provider.EwayBillProviderFactory.class);
         when(factory.gspProvider()).thenReturn("GENERIC");
         when(factory.create(any())).thenReturn(provider);
-        buildService(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver(configs,
+        var policy = new com.courier.modules.ewaybill.application.provider.EwayBillSandboxPolicy(true);
+        var realResolver = new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver(configs,
                 new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(),
-                List.of(factory)));
+                List.of(factory), policy);
+        buildService(realResolver);
         when(provider.generatePartA(any())).thenReturn(
                 EwayBillProvider.PartAResult.accountRefused("GSP", "Invalid Password (102)"));
         EwayBill one = pending();
@@ -1250,7 +1253,8 @@ class EwayBillServiceImplTest {
             assertThat(b.getNextRetryAt()).isNull();
         });
 
-        new CompanyEwayBillConfigServiceImpl(configs, auditService, repository).update(config.getId(),
+        new CompanyEwayBillConfigServiceImpl(configs, auditService, repository, realResolver, policy,
+                transactionManager).update(config.getId(),
                 new CompanyEwayBillConfigService.Command("27AAPFU0939F1ZV", true, config.getMode(), "GENERIC", null,
                         "u", "right", null, null, null));
 
@@ -1456,6 +1460,37 @@ class EwayBillServiceImplTest {
         assertThat(bill.getAutoRetries()).isZero();
         assertThat(bill.getFirstFailedAt()).isNull();
         assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    // ------------------------------------------------------------- test bills
+
+    private EwayBill raisedWith(boolean production) {
+        var a = new com.courier.modules.ewaybill.application.provider.GspAccount(UUID.randomUUID(), 0L, COMPANY,
+                "29AAGCB7383J1Z4", production, "GENERIC", null, "u", "p", null, null);
+        when(resolver.resolve(any(), any(), any())).thenReturn(
+                new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(provider, a));
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success("123456789012", null,
+                null, "GSP", null));
+        EwayBill bill = pending();
+        worker.partA(COMPANY, bill.getId());
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of(bill));
+        return bill;
+    }
+
+    @Test
+    void sandboxBillIsMarked() {
+        assertThat(raisedWith(false).isTestBill()).isTrue();
+        var snapshot = service.findLatestForShipment(SHIPMENT).orElseThrow();
+        assertThat(snapshot.ewayBillNumber()).isEqualTo("TEST 123456789012");
+        assertThat(snapshot.testBill()).isTrue();
+    }
+
+    @Test
+    void productionBillIsNotMarked() {
+        assertThat(raisedWith(true).isTestBill()).isFalse();
+        var snapshot = service.findLatestForShipment(SHIPMENT).orElseThrow();
+        assertThat(snapshot.ewayBillNumber()).isEqualTo("123456789012");
+        assertThat(snapshot.testBill()).isFalse();
     }
 
     // ------------------------------------------------------------- expiry and extension

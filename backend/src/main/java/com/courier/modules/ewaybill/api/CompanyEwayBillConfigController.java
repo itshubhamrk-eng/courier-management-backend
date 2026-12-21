@@ -6,6 +6,7 @@ import com.courier.modules.ewaybill.application.CompanyEwayBillConfigService;
 import com.courier.modules.ewaybill.domain.CompanyEwayBillConfig;
 import com.courier.shared.api.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -41,6 +42,18 @@ public class CompanyEwayBillConfigController {
     @Operation(summary = "Add an E-Way Bill GSP account for one GSTIN")
     public ApiResponse<CompanyEwayBillConfigResponse> create(@Valid @RequestBody CompanyEwayBillConfigRequest request) {
         return ApiResponse.success(toResponse(service.create(toCommand(request))), "E-Way Bill settings saved");
+    }
+
+    @PostMapping("/{id}/test")
+    @Operation(summary = "Log in to the GSP with a saved account",
+            description = "Makes no E-Way Bill. A login that works lifts the block on a refused account.")
+    public ApiResponse<ConnectionTest> test(@PathVariable UUID id) {
+        var result = service.testConnection(id);
+        return ApiResponse.success(new ConnectionTest(result.ok(), result.message()));
+    }
+
+    @Schema(name = "EwayBillConnectionTest")
+    public record ConnectionTest(boolean ok, String message) {
     }
 
     @PutMapping("/{id}")

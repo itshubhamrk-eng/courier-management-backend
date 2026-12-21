@@ -19,6 +19,12 @@ public interface CompanyEwayBillConfigService {
     CompanyEwayBillConfig update(UUID id, Command command);
 
     /**
+     * Logs in to the GSP with a saved account and does nothing else. A login that works lifts
+     * the block on an account whose login was refused before. The message never holds a secret.
+     */
+    com.courier.modules.ewaybill.application.provider.EwayBillProvider.ConnectionResult testConnection(UUID id);
+
+    /**
      * @param apiPassword  blank keeps the stored one
      * @param clientSecret blank keeps the stored one
      */

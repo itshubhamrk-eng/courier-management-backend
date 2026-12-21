@@ -52,6 +52,11 @@ public class UnconfiguredEwayBillProvider implements EwayBillProvider {
     }
 
     @Override
+    public ConnectionResult testConnection() {
+        return new ConnectionResult(true, false, message);
+    }
+
+    @Override
     public CancelResult cancel(CancelRequest request) {
         log.warn("E-Way Bill cancellation refused: no provider configured (number {})",
                 request == null ? null : request.ewayBillNumber());

@@ -37,7 +37,7 @@ class EwayBillProviderResolverTest {
                 return mock(EwayBillProvider.class);
             }
         };
-        resolver = new EwayBillProviderResolver(repository, deployment, List.of(generic));
+        resolver = new EwayBillProviderResolver(repository, deployment, List.of(generic), new EwayBillSandboxPolicy(true));
     }
 
     private static CompanyEwayBillConfig config(String gstin, boolean enabled, String gsp) {
@@ -106,7 +106,7 @@ class EwayBillProviderResolverTest {
     @DisplayName("no provider only when neither the deployment nor an enabled account has one")
     void hasNoProvider() {
         EwayBillProviderResolver bare = new EwayBillProviderResolver(repository, new UnconfiguredEwayBillProvider(),
-                List.of());
+                List.of(), new EwayBillSandboxPolicy(true));
         when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(config(A, false, null)));
         assertThat(bare.hasNoProvider(COMPANY)).isTrue();
         assertThat(resolver.hasNoProvider(COMPANY)).isFalse();
@@ -147,5 +147,20 @@ class EwayBillProviderResolverTest {
         GspAccount account = new GspAccount(UUID.randomUUID(), 0L, COMPANY, A, false, "GENERIC", null, "user",
                 "hunter2", "cid", "s3cret");
         assertThat(account.toString()).doesNotContain("hunter2").doesNotContain("s3cret").contains(A);
+    }
+
+    @Test
+    void resolverRefusesSandboxWhenSwitchOff() {
+        EwayBillProviderFactory factory = mock(EwayBillProviderFactory.class);
+        when(factory.gspProvider()).thenReturn("GENERIC");
+        EwayBillProviderResolver strict = new EwayBillProviderResolver(repository, deployment, List.of(factory),
+                new EwayBillSandboxPolicy(false));
+        when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(config(A, true, "GENERIC")));
+
+        EwayBillProvider.PartBResult result = strict.resolve(COMPANY, A, B).provider().updatePartB(null);
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.failureReason()).contains("test account");
+        org.mockito.Mockito.verify(factory, org.mockito.Mockito.never()).create(org.mockito.ArgumentMatchers.any());
     }
 }

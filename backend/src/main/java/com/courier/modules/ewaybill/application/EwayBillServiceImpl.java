@@ -259,8 +259,10 @@ public class EwayBillServiceImpl implements EwayBillService {
     }
 
     private EwayBillSnapshot toSnapshot(EwayBill b) {
-        return new EwayBillSnapshot(b.getId(), b.getEwayBillNumber(), b.getStatus().name(), b.getInvoiceNumber(),
-                b.getInvoiceValue(), b.getValidFrom(), b.getValidUntil(), b.getDocumentUrl(), b.getLastError());
+        return new EwayBillSnapshot(b.getId(),
+                b.isTestBill() && b.partAGenerated() ? "TEST " + b.getEwayBillNumber() : b.getEwayBillNumber(), b.getStatus().name(), b.getInvoiceNumber(),
+                b.getInvoiceValue(), b.getValidFrom(), b.getValidUntil(), b.getDocumentUrl(), b.getLastError(),
+                b.isTestBill());
     }
 
     // ------------------------------------------------------------- standalone lifecycle

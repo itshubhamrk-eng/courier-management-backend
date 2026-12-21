@@ -75,6 +75,8 @@ management:
       enabled: true
 
 app:
+  ewaybill:
+    allow-sandbox: true
   cors:
     allowed-origins:
       - http://localhost:4300

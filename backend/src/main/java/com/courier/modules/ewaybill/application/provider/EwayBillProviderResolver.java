@@ -37,11 +37,13 @@ public class EwayBillProviderResolver {
     private final CompanyEwayBillConfigRepository configRepository;
     private final EwayBillProvider deploymentProvider;
     private final Map<String, EwayBillProviderFactory> factories;
+    private final EwayBillSandboxPolicy sandboxPolicy;
     private final Map<String, EwayBillProvider> cache = new ConcurrentHashMap<>();
 
     public EwayBillProviderResolver(CompanyEwayBillConfigRepository configRepository,
                                     EwayBillProvider deploymentProvider,
-                                    List<EwayBillProviderFactory> factories) {
+                                    List<EwayBillProviderFactory> factories, EwayBillSandboxPolicy sandboxPolicy) {
+        this.sandboxPolicy = sandboxPolicy;
         this.configRepository = configRepository;
         this.deploymentProvider = deploymentProvider;
         this.factories = factories.stream().collect(Collectors.toMap(
@@ -114,7 +116,15 @@ public class EwayBillProviderResolver {
                 reason);
     }
 
+    /** The provider of one saved account, blocked or not, for a connection test. */
+    public EwayBillProvider forConnectionTest(CompanyEwayBillConfig config) {
+        return providerFor(toAccount(config));
+    }
+
     private EwayBillProvider providerFor(GspAccount account) {
+        if (sandboxPolicy.refuses(account.production())) {
+            return new UnconfiguredEwayBillProvider(EwayBillSandboxPolicy.REFUSAL);
+        }
         String name = account.gspProvider() == null ? "GENERIC" : account.gspProvider().trim().toUpperCase(Locale.ROOT);
         EwayBillProviderFactory factory = factories.get(name);
         if (factory == null) {

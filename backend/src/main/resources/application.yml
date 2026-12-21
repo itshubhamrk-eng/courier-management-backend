@@ -215,6 +215,9 @@ app:
       read-timeout: 15s
 
   ewaybill:
+    # GSP accounts in Sandbox mode are refused unless this is true. Bills from a test
+    # environment have no legal meaning; switch it on only for trying out a GSP.
+    allow-sandbox: ${EWAYBILL_ALLOW_SANDBOX:false}
     gsp:
       # Off by default and no default credentials: a deployment without a real GSP
       # integration gets UnconfiguredEwayBillProvider, which fails E-Way Bill generation

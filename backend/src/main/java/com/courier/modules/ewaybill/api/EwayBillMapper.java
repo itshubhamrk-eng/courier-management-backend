@@ -95,6 +95,7 @@ public class EwayBillMapper {
                 b.getPartAGeneratedAt(), b.getPartBGeneratedAt(),
                 b.getLastError(), b.getRetryCount(),
                 b.getDocumentUrl(), b.getRemarks(),
-                b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion());
+                b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion(),
+                b.isTestBill());
     }
 }

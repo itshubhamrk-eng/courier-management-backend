@@ -7,6 +7,8 @@ spring:
         format_sql: true
 
 app:
+  ewaybill:
+    allow-sandbox: true
   jwt:
     # Local-only placeholder so `mvn spring-boot:run` works out of the box.
     # It is >= 32 bytes and is NOT used anywhere else: dev and prod must set

@@ -24,6 +24,7 @@ public record EwayBillResponse(
         Instant partAGeneratedAt, Instant partBGeneratedAt,
         String lastError, int retryCount,
         String documentUrl, String remarks,
-        UUID createdBy, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version
+        UUID createdBy, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
+        @Schema(description = "Made in a GSP's test environment; it has no legal meaning") boolean testBill
 ) {
 }

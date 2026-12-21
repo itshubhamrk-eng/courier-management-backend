@@ -254,6 +254,8 @@ public interface EwayBillService {
      *  module's domain package (only its application interface). */
     record EwayBillSnapshot(UUID id, String ewayBillNumber, String status, String invoiceNumber,
                             BigDecimal invoiceValue, Instant validFrom, Instant validUntil,
-                            String documentUrl, String lastError) {
+                            String documentUrl, String lastError,
+                            /** From a GSP's test environment: no legal meaning. The number starts with TEST. */
+                            boolean testBill) {
     }
 }
