@@ -631,6 +631,8 @@ class ShipmentMovementServiceImplTest {
     @DisplayName("a received shipment is announced as in-scanned at the receiving branch")
     void inScanPublishesInScanned() {
         Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        UUID manifestId = UUID.randomUUID();
+        shipment.setManifestId(manifestId);
         when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, shipment.getTrackingNumber()))
                 .thenReturn(Optional.of(shipment));
 
@@ -638,7 +640,27 @@ class ShipmentMovementServiceImplTest {
 
         verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object e) ->
                 e instanceof com.courier.modules.shipment.application.event.ShipmentEvent.InScanned i
-                        && i.branchId().equals(DELIVERY_BRANCH) && i.shipmentId().equals(shipment.getId())));
+                        && i.branchId().equals(DELIVERY_BRANCH) && i.shipmentId().equals(shipment.getId())
+                        && manifestId.equals(i.manifestId())));
+    }
+
+    @Test
+    @DisplayName("an in-scan at a crossing hub announces the manifest the shipment came off")
+    void hubInScanPublishesTheManifestItLeft() {
+        UUID hub = UUID.randomUUID();
+        UUID manifestId = UUID.randomUUID();
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        shipment.setNextLocationId(hub);
+        shipment.setManifestId(manifestId);
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, shipment.getTrackingNumber()))
+                .thenReturn(Optional.of(shipment));
+
+        service.inScan(hub, List.of(shipment.getTrackingNumber()), null, List.of(), null, null);
+
+        assertThat(shipment.getManifestId()).isNull();
+        verify(eventPublisher).publishEvent(org.mockito.ArgumentMatchers.argThat((Object e) ->
+                e instanceof com.courier.modules.shipment.application.event.ShipmentEvent.InScanned i
+                        && manifestId.equals(i.manifestId())));
     }
 
     @Test

@@ -194,6 +194,16 @@ public class Manifest extends CompanyOwnedEntity {
         this.status = ManifestStatus.CANCELLED;
     }
 
+    /** Every shipment that left on it has been received at the next stop. */
+    public void complete(Instant completedAt) {
+        if (status != ManifestStatus.DISPATCHED) {
+            throw new BusinessRuleException(
+                    "Manifest %s is %s and cannot be completed.".formatted(manifestNumber, status));
+        }
+        this.status = ManifestStatus.COMPLETED;
+        this.completedAt = completedAt;
+    }
+
     /**
      * @throws BusinessRuleException already dispatched — a manifest's vehicle/driver are
      *         fixed at the moment it leaves, the same "point of no return" DISPATCH

@@ -1611,6 +1611,14 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public boolean hasShipmentInTransitOn(UUID manifestId) {
+        return shipmentRepository.existsByCompanyIdAndManifestIdAndStatus(
+                requireCompany(), manifestId, ShipmentStatus.DISPATCHED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public List<ShipmentInvoice> getInvoices(UUID shipmentId) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
@@ -2178,6 +2186,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         boolean finalDestination = Objects.equals(shipment.getDeliveryBranchId(), receivingBranchId);
         ShipmentStatus previous = shipment.getStatus();
+        UUID arrivedOn = shipment.getManifestId();
         shipment.setCurrentLocationId(receivingBranchId);
 
         if (finalDestination) {
@@ -2190,7 +2199,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                     Map.of("shipmentNumber", saved.getShipmentNumber()));
             eventPublisher.publishEvent(new ShipmentEvent.ReceivedAtBranch(saved.getId(), companyId, Instant.now()));
-            eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
+            eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, arrivedOn, Instant.now()));
 
             // TO_PAY's freight is the branch's liability the instant the shipment is
             // physically here, not deferred to actual delivery like COD (the consignee's
@@ -2233,7 +2242,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         recordAsset(saved.getId(), companyId, ShipmentAssetType.IN_SCAN, "PHOTO", photoUrl);
         auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "crossingHub", true));
-        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
+        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, arrivedOn, Instant.now()));
 
         // Booking-branch commission credits on the first in-scan at a hub, not only at the
         // final delivery branch — every payment mode, including TO_PAY/COD (company setting

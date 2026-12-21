@@ -322,4 +322,17 @@ class HubOperationsServiceImplTest {
         assertThat(stats.pendingExceptions()).isEqualTo(2L);
         verify(shipmentService).countArrivalsAt(org.mockito.ArgumentMatchers.eq(HUB), any(), any());
     }
+
+    @Test
+    @DisplayName("a manifest dispatched today still counts once the next stop has received it")
+    void dashboardCountsReceivedManifestsAsDispatchedToday() {
+        Page<Shipment> empty = new PageImpl<>(List.of());
+        when(shipmentService.search(any(ShipmentCriteria.class), any(Pageable.class))).thenReturn(empty);
+        com.courier.modules.manifest.domain.Manifest received = com.courier.modules.manifest.domain.Manifest.builder()
+                .status(com.courier.modules.manifest.domain.ManifestStatus.COMPLETED)
+                .dispatchedAt(java.time.Instant.now()).build();
+        when(manifestService.search(any(), any())).thenReturn(new PageImpl<>(List.of(received)));
+
+        assertThat(service.dashboard(HUB).dispatchedToday()).isEqualTo(1L);
+    }
 }

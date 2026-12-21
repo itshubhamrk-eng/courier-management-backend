@@ -683,6 +683,48 @@ class ManifestServiceImplTest {
         com.courier.shared.activity.application.ActivityContext.clear();
     }
 
+    @Test
+    @DisplayName("a dispatched manifest with nothing left to receive is completed")
+    void completeIfReceivedCompletes() {
+        Manifest manifest = existingManifest(ManifestStatus.DISPATCHED);
+        when(manifestRepository.findByIdForUpdate(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+        when(shipmentService.hasShipmentInTransitOn(manifest.getId())).thenReturn(false);
+        java.time.Instant at = java.time.Instant.parse("2026-12-21T05:00:00Z");
+
+        service.completeIfReceived(manifest.getId(), at);
+
+        assertThat(manifest.getStatus()).isEqualTo(ManifestStatus.COMPLETED);
+        assertThat(manifest.getCompletedAt()).isEqualTo(at);
+        verify(manifestRepository).save(manifest);
+    }
+
+    @Test
+    @DisplayName("a manifest received short stays dispatched")
+    void completeIfReceivedKeepsShortManifestOpen() {
+        Manifest manifest = existingManifest(ManifestStatus.DISPATCHED);
+        when(manifestRepository.findByIdForUpdate(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+        when(shipmentService.hasShipmentInTransitOn(manifest.getId())).thenReturn(true);
+
+        service.completeIfReceived(manifest.getId(), java.time.Instant.now());
+
+        assertThat(manifest.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+        verify(manifestRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("completing is a no-op for a manifest that is not on the road")
+    void completeIfReceivedIgnoresOtherStatuses() {
+        for (ManifestStatus status : List.of(ManifestStatus.CREATED, ManifestStatus.COMPLETED, ManifestStatus.CANCELLED)) {
+            Manifest manifest = existingManifest(status);
+            when(manifestRepository.findByIdForUpdate(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+
+            service.completeIfReceived(manifest.getId(), java.time.Instant.now());
+
+            assertThat(manifest.getStatus()).isEqualTo(status);
+        }
+        verify(manifestRepository, never()).save(any());
+    }
+
     private Manifest existingManifest(ManifestStatus status) {
         return existingManifest(status, DeliveryMode.BRANCH_DELIVERY, DELIVERY_BRANCH);
     }

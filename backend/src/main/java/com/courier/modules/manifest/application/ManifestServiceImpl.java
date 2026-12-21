@@ -678,6 +678,26 @@ public class ManifestServiceImpl implements ManifestService {
                 Map.of("reason", "Last shipment on the manifest creation was cancelled"));
     }
 
+    @Override
+    @Transactional
+    public void completeIfReceived(UUID manifestId, Instant receivedAt) {
+        UUID companyId = requireCompany();
+        // Locked: two in-scans finishing together must complete it once, not twice.
+        Manifest manifest = manifestRepository.findByIdForUpdate(manifestId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, manifestId));
+        if (manifest.getStatus() != ManifestStatus.DISPATCHED || shipmentService.hasShipmentInTransitOn(manifestId)) {
+            return;
+        }
+        manifest.complete(receivedAt);
+        manifestRepository.save(manifest);
+        log.info("Manifest {} ({}) completed in company {}: every shipment on it was received",
+                manifest.getManifestNumber(), manifestId, companyId);
+        trail(manifestId, "MANIFEST_COMPLETED", "Manifest " + manifest.getManifestNumber()
+                + " received: every shipment on it was in-scanned", Map.of("status", "DISPATCHED"), Map.of("status", "COMPLETED"));
+        auditService.record(AuditAction.MANIFEST_COMPLETED, ENTITY, manifestId,
+                Map.of("manifestNumber", manifest.getManifestNumber()));
+    }
+
     private Manifest loadOrThrow(UUID id, UUID companyId) {
         return manifestRepository.findByIdWithinCompany(id, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));

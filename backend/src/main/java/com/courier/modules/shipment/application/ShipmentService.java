@@ -239,6 +239,9 @@ public interface ShipmentService {
      */
     List<Shipment> findByManifestIds(Collection<UUID> manifestIds);
 
+    /** Whether any shipment on this manifest is still on the road (DISPATCHED), i.e. not received yet. */
+    boolean hasShipmentInTransitOn(UUID manifestId);
+
     /**
      * Cancels a shipment. Refused once it has left the branch —
      * {@link com.courier.modules.shipment.domain.ShipmentStatus#isCancellable()} is the

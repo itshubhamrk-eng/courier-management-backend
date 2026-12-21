@@ -11,7 +11,6 @@ import com.courier.modules.crossing.domain.ShipmentExceptionType;
 import com.courier.modules.manifest.application.ManifestService;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestCriteria;
-import com.courier.modules.manifest.domain.ManifestStatus;
 import com.courier.modules.shipment.application.ShipmentService;
 import com.courier.modules.shipment.application.ShipmentService.MovementOutcome;
 import com.courier.modules.shipment.domain.PackageId;
@@ -272,7 +271,7 @@ public class HubOperationsServiceImpl implements HubOperationsService {
                         Sort.by(Sort.Direction.DESC, "createdAt")))
                 .getContent();
         long dispatchedToday = hubManifests.stream()
-                .filter(m -> m.getStatus() == ManifestStatus.DISPATCHED)
+                .filter(Manifest::isDispatched)
                 .filter(m -> m.getDispatchedAt() != null && !m.getDispatchedAt().isBefore(from)
                         && m.getDispatchedAt().isBefore(to))
                 .count();
