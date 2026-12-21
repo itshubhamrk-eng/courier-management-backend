@@ -18,15 +18,18 @@ export class PartnerContextService {
   readonly isPartner = signal(false);
   /** Is the signed-in user staffed at a hub? A hub has no wallet, so wallet menus and pages hide. */
   readonly isHub = signal(false);
+  /** Is the signed-in user staffed at a Channel Partner (CP) branch? CP logins do not see the bulk booking screens. */
+  readonly isCp = signal(false);
 
   constructor() {
     effect(() => {
       const branchId = this.auth.user()?.branchId;
-      if (!branchId) { this.isPartner.set(false); this.isHub.set(false); return; }
+      if (!branchId) { this.isPartner.set(false); this.isHub.set(false); this.isCp.set(false); return; }
       this.masters.branchDirectory().pipe(catchError(() => of([]))).subscribe((list) => {
         const type = list.find((b) => b.id === branchId)?.branchType;
         this.isPartner.set(type === 'PICKUP_DELIVERY_PARTNER');
         this.isHub.set(type === 'HUB');
+        this.isCp.set(type === 'CP');
       });
     });
   }

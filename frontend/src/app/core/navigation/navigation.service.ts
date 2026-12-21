@@ -30,9 +30,20 @@ const PARTNER_OPERATIONS = new Set([
 const HUB_HIDDEN = new Set(['branch-wallet', 'wallet-transactions', 'topup-requests', 'wallet-recharge-report']);
 
 /** A hub login works only the operational desk: these leaves and nothing else. */
-const HUB_MENU = new Set(['quick-booking', 'manifest', 'dispatch', 'receive']);
-/** ...with Quick Booking at the very top of its menu, out of Operations. */
-const HUB_TOP = 'quick-booking';
+const HUB_MENU = new Set(['quick-booking', 'consignment-booking', 'manifest', 'dispatch', 'receive']);
+/** ...with Instant Booking, then Consignment Booking, at the very top of its menu. */
+const HUB_TOP = ['quick-booking', 'consignment-booking'];
+
+/** A Channel Partner (CP) login books one shipment at a time: no Instant, Bulk or Consignment Booking. */
+const CP_HIDDEN = new Set(['quick-booking', 'bulk-booking', 'consignment-booking']);
+
+/** Never in the sidebar, for any login. The TBB Customer Booking page still opens from its address. */
+const ALWAYS_HIDDEN = new Set(['business-booking']);
+
+/** Moves visible leaves out of their groups to the top of the menu, in the order given. */
+function liftAllToTop(tree: NavNode[], ids: string[]): NavNode[] {
+  return [...ids].reverse().reduce((t, id) => liftToTop(t, id), tree);
+}
 
 /** Moves a visible leaf out of its group to the top of the menu; prunes a group it leaves empty. */
 function liftToTop(tree: NavNode[], id: string): NavNode[] {
@@ -76,7 +87,7 @@ export class NavigationService {
   /** The visible, permission-filtered, order-sorted menu tree. */
   readonly menu = computed<NavNode[]>(() => {
     const tree = this.filter(this.override() ?? NAVIGATION);
-    return this.partner.isHub() ? liftToTop(tree, HUB_TOP) : tree;
+    return this.partner.isHub() ? liftAllToTop(tree, HUB_TOP) : tree;
   });
 
   // ── collapse ──────────────────────────────────────────────────────────────
@@ -116,11 +127,14 @@ export class NavigationService {
   private filter(nodes: NavNode[], parentId?: string): NavNode[] {
     const partner = this.partner.isPartner();
     const hub = this.partner.isHub();
+    const cp = this.partner.isCp();
     const locked = this.menuLocks.locked();
     const denied = this.menuGrants.denied();
     return [...nodes]
       .filter((n) => !locked.has(n.id))
       .filter((n) => !denied.has(n.id))
+      .filter((n) => !ALWAYS_HIDDEN.has(n.id))
+      .filter((n) => !cp || !CP_HIDDEN.has(n.id))
       .filter((n) => !hub || !HUB_HIDDEN.has(n.id))
       .filter((n) => !hub || n.children?.length || HUB_MENU.has(n.id))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)

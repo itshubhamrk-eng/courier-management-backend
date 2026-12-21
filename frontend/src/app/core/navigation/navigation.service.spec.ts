@@ -39,6 +39,8 @@ interface Setup {
   /** Menus decided by permission ticks, and what the user may do on each. */
   switched?: string[];
   ticks?: Record<string, string[]>;
+  /** Signed in at a Channel Partner (CP) branch. */
+  cp?: boolean;
   /** Signed in at a hub. */
   hub?: boolean;
 }
@@ -58,7 +60,7 @@ function build(s: Setup): NavigationService {
         hasAnyRole: (roles: string[]) => roles.length === 0 || roles.some((r) => (s.roles ?? []).includes(r)),
         hasPermission: (code: string) => (s.permissions ?? []).includes(code)
       } },
-      { provide: PartnerContextService, useValue: { isPartner: () => false, isHub: () => !!s.hub } },
+      { provide: PartnerContextService, useValue: { isPartner: () => false, isHub: () => !!s.hub, isCp: () => !!s.cp } },
       { provide: MenuLockService, useValue: { locked: () => new Set<string>() } },
       { provide: TicksService, useValue: {
         isSwitched: (menu: string) => (s.switched ?? []).includes(menu),
@@ -197,6 +199,13 @@ describe('NavigationService hub login', () => {
     id: 'hub-operations', title: 'Hub Operations', icon: 'h', order: 5.5,
     children: [{ id: 'hub-in-scan', title: 'In Scan', icon: 'i', route: '/hub-operations/in-scan' }]
   };
+  const hubOpsWithConsignment: NavNode = {
+    ...hubOps,
+    children: [
+      { id: 'consignment-booking', title: 'Consignment Booking', icon: 'c', route: '/shipments/consignment' },
+      ...hubOps.children!
+    ]
+  };
   const dash: NavNode = { id: 'dashboard', title: 'Dashboard', icon: 'd', route: '/dashboard', order: 1 };
 
   it('shows only Quick Booking on top, then the three manifest screens', () => {
@@ -214,9 +223,49 @@ describe('NavigationService hub login', () => {
       .toEqual(['booking', 'quick-booking', 'track', 'manifest', 'dispatch', 'receive']);
   });
 
+  it('puts Instant Booking and Consignment Booking on top for a hub login', () => {
+    const nav = build({ drives: false, hub: true });
+    nav.setMenuFromApi(flat([dash, ops, hubOpsWithConsignment]));
+    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'consignment-booking', 'operations']);
+  });
+
   it('does not add Quick Booking for a hub login that cannot see it', () => {
     const nav = build({ drives: false, hub: true, denied: ['quick-booking'] });
     nav.setMenuFromApi(flat([dash, ops]));
     expect(nav.menu().map((n) => n.id)).toEqual(['operations']);
+  });
+});
+
+describe('NavigationService booking menus', () => {
+  const ops: NavNode = {
+    id: 'operations', title: 'Operations', icon: 'o', order: 5,
+    children: [
+      { id: 'booking', title: 'Shipment Booking', icon: 'b', route: '/shipments/new' },
+      { id: 'quick-booking', title: 'Instant Booking', icon: 'q', route: '/shipments/quick' },
+      { id: 'bulk-booking', title: 'Bulk Booking', icon: 'u', route: '/shipments/bulk' },
+      { id: 'business-booking', title: 'TBB Customer Booking', icon: 'tb', route: '/business-customer/booking' },
+      { id: 'track', title: 'Track Shipment', icon: 't', route: '/track' }
+    ]
+  };
+  const hubOps: NavNode = {
+    id: 'hub-operations', title: 'Hub Operations', icon: 'h', order: 5.5,
+    children: [
+      { id: 'consignment-booking', title: 'Consignment Booking', icon: 'c', route: '/shipments/consignment' },
+      { id: 'hub-in-scan', title: 'In Scan', icon: 'i', route: '/hub-operations/in-scan' }
+    ]
+  };
+  const leaves = (nav: NavigationService) => nav.menu().flatMap((n) => n.children ? n.children.map((c) => c.id) : [n.id]);
+
+  it('never shows TBB Customer Booking in the sidebar', () => {
+    const nav = build({ drives: false });
+    nav.setMenuFromApi(flat([ops, hubOps]));
+    expect(leaves(nav)).not.toContain('business-booking');
+    expect(leaves(nav)).toContain('booking');
+  });
+
+  it('hides Instant, Bulk and Consignment Booking from a CP login', () => {
+    const nav = build({ drives: false, cp: true });
+    nav.setMenuFromApi(flat([ops, hubOps]));
+    expect(leaves(nav)).toEqual(['booking', 'track', 'hub-in-scan']);
   });
 });

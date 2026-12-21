@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Booking menus by login type; TBB Customer Booking out of the sidebar
+
+- Hub login: Instant Booking and Consignment Booking at the top of the sidebar (then Manifest
+  Creation / Finalization / In Scan). Consignment Booking was hidden from hub logins before.
+- Channel Partner (branch type `CP`) login: Instant, Bulk and Consignment Booking hidden.
+  New `PartnerContextService.isCp`.
+- TBB Customer Booking (`business-booking`) hidden from the sidebar for every login. The page and
+  its route stay; the TBB dashboard's "Book" link still opens it.
+- Sidebar only (`navigation.service.ts`); route guards and permission ticks are unchanged, so a
+  typed address still follows the old rules. Tests in `navigation.service.spec.ts`.
+
 ## 2026-12-21 — Quick Booking renamed to Instant Booking
 
 - Screen title, browser tab, breadcrumb, sidebar and the Bulk Booking link now say "Instant Booking".
