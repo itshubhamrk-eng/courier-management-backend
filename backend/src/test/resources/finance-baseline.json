@@ -1,0 +1,12 @@
+{
+  "(custom role, no permissions)": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false},
+  "ACCOUNTS": {"viewWallet": true, "viewTransactions": true, "viewTopups": false, "recharge": true, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": true},
+  "BOOKING_OPERATOR": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false},
+  "BRANCH_MANAGER": {"viewWallet": true, "viewTransactions": true, "viewTopups": true, "recharge": true, "requestTopup": true, "approveTopup": false, "creditDebit": false, "viewRechargeReport": true, "viewFinanceReport": false},
+  "COMPANY_ADMIN": {"viewWallet": true, "viewTransactions": true, "viewTopups": true, "recharge": true, "requestTopup": true, "approveTopup": true, "creditDebit": true, "viewRechargeReport": true, "viewFinanceReport": true},
+  "CUSTOMER_SERVICE": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false},
+  "DELIVERY_OPERATOR": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false},
+  "FINANCE_USER": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": true},
+  "HUB_MANAGER": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false},
+  "VIEWER": {"viewWallet": false, "viewTransactions": false, "viewTopups": false, "recharge": false, "requestTopup": false, "approveTopup": false, "creditDebit": false, "viewRechargeReport": false, "viewFinanceReport": false}
+}
