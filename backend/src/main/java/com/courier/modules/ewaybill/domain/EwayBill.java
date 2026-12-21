@@ -268,6 +268,36 @@ public class EwayBill extends CompanyOwnedEntity {
     @Builder.Default
     private int partBCount = 0;
 
+    // ------------------------------------------------------------- automatic flow (V194)
+
+    /** Dispatch asked for the vehicle to be sent and it has not been yet. Survives a Part-A
+     *  that is still running or failed, so the vehicle is never lost. */
+    @Column(name = "part_b_wanted", nullable = false)
+    @Builder.Default
+    private boolean partBWanted = false;
+
+    @Column(name = "dispatch_from_place", length = 100)
+    private String dispatchFromPlace;
+
+    @Column(name = "dispatch_from_state_code", length = 2)
+    private String dispatchFromStateCode;
+
+    /** When the automatic retry of a {@code FAILED} bill is due. Null: a person decides. */
+    @Column(name = "next_retry_at")
+    private Instant nextRetryAt;
+
+    @Column(name = "first_failed_at")
+    private Instant firstFailedAt;
+
+    @Column(name = "auto_retries", nullable = false)
+    @Builder.Default
+    private int autoRetries = 0;
+
+    /** Raised through a GSP sandbox account, so it is not a legal E-Way Bill. */
+    @Column(name = "test_bill", nullable = false)
+    @Builder.Default
+    private boolean testBill = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
@@ -295,6 +325,17 @@ public class EwayBill extends CompanyOwnedEntity {
         return ewayBillNumber != null && !ewayBillNumber.isBlank();
     }
 
+    /** True when this system raised the number, false when a person typed it. */
+    public boolean raisedByAmbox() {
+        return partAGenerated() && partAGeneratedAt != null;
+    }
+
+    public void clearRetry() {
+        this.nextRetryAt = null;
+        this.firstFailedAt = null;
+        this.autoRetries = 0;
+    }
+
     public void transitionTo(EwayBillStatus next) {
         status.requireCanTransitionTo(next);
         this.status = next;
@@ -318,6 +359,9 @@ public class EwayBill extends CompanyOwnedEntity {
         this.providerReference = null;
         this.partAGeneratedAt = null;
         this.partBGeneratedAt = null;
+        this.partBWanted = false;
+        this.testBill = false;
+        clearRetry();
     }
 
     public void applyInvariants() {

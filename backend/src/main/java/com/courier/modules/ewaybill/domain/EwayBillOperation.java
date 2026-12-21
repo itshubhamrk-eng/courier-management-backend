@@ -7,5 +7,9 @@ public enum EwayBillOperation {
     CANCEL,
     /** Looking an already-raised bill up by its document, before retrying a Part-A whose
      *  earlier attempt timed out. */
-    LOOKUP
+    LOOKUP,
+    /** Asking for a longer validity. */
+    EXTEND,
+    /** Reading a bill's current state from the provider. */
+    STATUS
 }

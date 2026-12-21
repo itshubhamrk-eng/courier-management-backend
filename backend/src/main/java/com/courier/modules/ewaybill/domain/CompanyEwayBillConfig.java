@@ -71,6 +71,17 @@ public class CompanyEwayBillConfig extends CompanyOwnedEntity {
     @Column(name = "remarks", length = 500)
     private String remarks;
 
+    /** The GSP refused this account's login. No calls are made until the account is saved again. */
+    @Column(name = "blocked_at")
+    private java.time.Instant blockedAt;
+
+    @Column(name = "blocked_reason", length = 500)
+    private String blockedReason;
+
+    public boolean isBlocked() {
+        return blockedAt != null;
+    }
+
     public boolean hasApiPassword() {
         return apiPassword != null && !apiPassword.isBlank();
     }
