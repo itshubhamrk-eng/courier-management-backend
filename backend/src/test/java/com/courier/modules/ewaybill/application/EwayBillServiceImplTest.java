@@ -1262,6 +1262,103 @@ class EwayBillServiceImplTest {
         assertThat(bill.getNextRetryAt()).isNull();
     }
 
+    // ------------------------------------------------------------- expiry and extension
+
+    private EwayBill endingIn(java.time.Duration left) {
+        EwayBill bill = issued("MH12AB1234", 1);
+        bill.setValidUntil(Instant.now().plus(left));
+        bill.setDistance(300);
+        return bill;
+    }
+
+    private static EwayBillService.ExtendCommand extension(int km, String remarks) {
+        return new EwayBillService.ExtendCommand(com.courier.modules.ewaybill.domain.EwayBillExtendReason.ACCIDENT,
+                remarks, "Pune", "411001", km);
+    }
+
+    @Test
+    void expiresEightHoursAfterValidity() {
+        EwayBill recent = endingIn(java.time.Duration.ofMinutes(-479));
+        EwayBill old = endingIn(java.time.Duration.ofMinutes(-481));
+        EwayBill unknown = issued("MH12AB1234", 1);
+        unknown.setValidUntil(null);
+
+        List.of(recent, old, unknown).forEach(b -> worker.expire(COMPANY, b.getId()));
+
+        assertThat(recent.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(old.getStatus()).isEqualTo(EwayBillStatus.EXPIRED);
+        assertThat(unknown.getStatus()).as("validity never known").isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void extendOnlyInWindow() {
+        when(provider.extend(any())).thenReturn(EwayBillProvider.ExtendResult.ok(Instant.now().plusSeconds(99999)));
+        EwayBill early = endingIn(java.time.Duration.ofHours(9));
+        EwayBill late = endingIn(java.time.Duration.ofHours(-9));
+        assertThatThrownBy(() -> service.extend(early.getId(), extension(100, "breakdown")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("8 hours before");
+        assertThatThrownBy(() -> service.extend(late.getId(), extension(100, "breakdown")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("8 hours");
+        verify(provider, never()).extend(any());
+
+        EwayBill now = endingIn(java.time.Duration.ofHours(7));
+        Instant before = now.getValidUntil();
+        service.extend(now.getId(), extension(100, "breakdown"));
+
+        assertThat(now.getValidUntil()).isAfter(before);
+        assertThat(now.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        org.mockito.ArgumentCaptor<EwayBillProvider.ExtendRequest> sent =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.ExtendRequest.class);
+        verify(provider).extend(sent.capture());
+        assertThat(sent.getValue().fromStateCode()).isEqualTo("27");
+        assertThat(sent.getValue().reasonCode()).isEqualTo("ACCIDENT");
+    }
+
+    @Test
+    void extendNeedsRemarksAndASensibleDistance() {
+        EwayBill bill = endingIn(java.time.Duration.ofHours(1));
+
+        assertThatThrownBy(() -> service.extend(bill.getId(), extension(100, " "))).hasMessageContaining("remarks");
+        assertThatThrownBy(() -> service.extend(bill.getId(), extension(301, "x"))).hasMessageContaining("300 km");
+        assertThatThrownBy(() -> service.extend(bill.getId(), extension(0, "x"))).hasMessageContaining("distance");
+        verify(provider, never()).extend(any());
+    }
+
+    @Test
+    void refusedExtensionLeavesTheBill() {
+        EwayBill bill = endingIn(java.time.Duration.ofHours(1));
+        Instant before = bill.getValidUntil();
+        when(provider.extend(any())).thenReturn(EwayBillProvider.ExtendResult.failure(
+                EwayBillProvider.FailureKind.REJECTED, "not the current transporter"));
+
+        assertThatThrownBy(() -> service.extend(bill.getId(), extension(100, "x")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("not the current transporter");
+        assertThat(bill.getValidUntil()).isEqualTo(before);
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void expiredRetryRefusedUnlessDiscarded() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        bill.setStatus(EwayBillStatus.EXPIRED);
+        when(provider.getStatus("123456789012")).thenReturn(new EwayBillProvider.StatusResult(true, "ACT", null));
+        assertThatThrownBy(() -> service.retry(bill.getId())).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("extend it or cancel it on the portal");
+        verify(provider, never()).generatePartA(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.EXPIRED);
+
+        when(provider.getStatus("123456789012")).thenReturn(new EwayBillProvider.StatusResult(true, "DIS", null));
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success("123456789099", null,
+                null, "GSP", null));
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref"));
+        service.retry(bill.getId());
+
+        assertThat(bill.getEwayBillNumber()).isEqualTo("123456789099");
+        assertThat(bill.getStatus()).as("the vehicle goes on the new bill too").isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getPartBCount()).isEqualTo(1);
+        assertThat(bill.getValidUntil()).as("the old bill's validity is not the new one's").isNull();
+    }
+
     // ------------------------------------------------------------- failure kinds, validity
 
     private EwayBill dispatchedWith(EwayBill bill, EwayBillProvider.PartBResult result) {

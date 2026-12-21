@@ -3,6 +3,7 @@ package com.courier.modules.ewaybill.application.gsp;
 import com.courier.modules.ewaybill.application.EwayBillAutomationGate;
 import com.courier.modules.ewaybill.application.EwayBillConsignorService;
 import com.courier.modules.ewaybill.application.EwayBillPreflight;
+import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
 import com.courier.modules.ewaybill.domain.EwayBill;
@@ -35,6 +36,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -63,6 +65,10 @@ public class EwayBillGspWorker {
     static final Duration STALE_CLAIM = Duration.ofMinutes(2);
     /** A prepared or claimed call that has not ended by then is taken up by the recovery job. */
     public static final Duration RECOVER_AFTER = Duration.ofMinutes(5);
+    /** Validity may be extended this long before and after it ends. */
+    public static final Duration EXTENSION_WINDOW = Duration.ofHours(8);
+    /** The government system's words for a bill that no longer stands. */
+    private static final Set<String> GONE = Set.of("DIS", "CNL");
     private static final String CHECK_PORTAL = "). Check the E-Way Bill portal before retrying.";
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final String ENTITY = "EwayBill";
@@ -423,6 +429,105 @@ public class EwayBillGspWorker {
             auditService.record(AuditAction.EWAY_BILL_CANCELLED, ENTITY, b.getId(),
                     Map.of("reason", reason == null ? "" : reason.name()));
         });
+    }
+
+    // ------------------------------------------------------------------ expiry
+
+    /** Marks the bill {@code EXPIRED} when it can no longer be extended either. */
+    public void expire(UUID companyId, UUID billId) {
+        tx.executeWithoutResult(status -> {
+            EwayBill bill = load(companyId, billId);
+            boolean issued = bill.getStatus() == EwayBillStatus.GENERATED
+                    || bill.getStatus() == EwayBillStatus.PART_A_GENERATED;
+            if (issued && bill.getValidUntil() != null
+                    && bill.getValidUntil().plus(EXTENSION_WINDOW).isBefore(Instant.now(clock))) {
+                bill.transitionTo(EwayBillStatus.EXPIRED);
+                repository.save(bill);
+            }
+        });
+    }
+
+    /**
+     * Before raising a new bill for an expired one: the old one must no longer stand in the
+     * government system. Clears the old number, and asks for the vehicle to go on the new bill.
+     *
+     * @throws BusinessRuleException it still stands, or its state could not be read
+     */
+    public EwayBill releaseExpired(UUID companyId, UUID billId) {
+        EwayBill bill = load(companyId, billId);
+        if (!bill.partAGenerated()) {
+            return bill;
+        }
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
+        Map<String, String> request = Map.of("ewayBillNumber", bill.getEwayBillNumber());
+        Outcome read = timed(companyId, billId, EwayBillOperation.STATUS, UUID.randomUUID(), resolved, request, () -> {
+            EwayBillProvider.StatusResult r = resolved.provider().getStatus(bill.getEwayBillNumber());
+            if (r == null || !r.found()) {
+                return Outcome.unknown(r, null, r == null || r.detail() == null ? "no answer" : r.detail());
+            }
+            return GONE.contains(nullToEmpty(r.remoteStatus()).toUpperCase(java.util.Locale.ROOT))
+                    ? Outcome.success(r, null, null, null, null, null)
+                    : Outcome.rejected(r, null, "it is " + r.remoteStatus());
+        });
+        if (read.kind() == EwayBillAttemptOutcome.REJECTED) {
+            throw new BusinessRuleException("E-Way Bill " + bill.getEwayBillNumber() + " still stands in the "
+                    + "government system: extend it or cancel it on the portal.");
+        }
+        if (read.kind() != EwayBillAttemptOutcome.SUCCESS) {
+            throw new BusinessRuleException("The state of E-Way Bill " + bill.getEwayBillNumber()
+                    + " could not be read (" + read.message() + "). Check the E-Way Bill portal.");
+        }
+        return finish(companyId, billId, null, EwayBillStatus.EXPIRED, b -> {
+            b.setPartBWanted(b.getPartBCount() > 0 && !isBlank(b.getVehicleNumber()));
+            b.setPartBCount(0);
+            b.setEwayBillNumber(null);
+            b.setPartAGeneratedAt(null);
+            b.setPartBGeneratedAt(null);
+            b.setValidFrom(null);
+            b.setValidUntil(null);
+            b.setLastAttemptOutcome(null);
+        });
+    }
+
+    /** @throws BusinessRuleException the place is unknown, or the provider refused; the bill stays as it was */
+    public EwayBill extend(UUID companyId, UUID billId, EwayBillService.ExtendCommand command) {
+        String state = gstStates.gstStateCodeForPincode(command.pincode().trim()).orElseThrow(() ->
+                new BusinessRuleException("The state of pincode " + command.pincode() + " is not known. Check it."));
+        Claim claim = claim(companyId, billId, EwayBillStatus.GENERATED);
+        if (claim == null) {
+            throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a minute.");
+        }
+        EwayBill bill = claim.bill();
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
+        EwayBillProvider.ExtendRequest request = new EwayBillProvider.ExtendRequest(bill.getEwayBillNumber(),
+                bill.getVehicleNumber(), command.place().trim(), state, command.pincode().trim(),
+                command.remainingKm(), command.reason().name(), command.remarks().trim(),
+                claim.requestId().toString());
+        Outcome outcome = isBlank(bill.getVehicleNumber())
+                ? Outcome.rejected(null, null, "its vehicle is not known here. Extend it on the portal")
+                : timed(companyId, billId, EwayBillOperation.EXTEND, claim.requestId(), resolved, request, () -> {
+                    EwayBillProvider.ExtendResult r = resolved.provider().extend(request);
+                    if (r == null) return Outcome.error(null, "No response from the E-Way Bill provider.");
+                    return r.success() ? Outcome.success(r, null, null, null, r.validUntil(), null)
+                            : Outcome.failed(r, null, r.failureReason(), r.failureKind());
+                });
+        EwayBill saved = finish(companyId, billId, claim.requestId(), null, b -> {
+            b.setLastAttemptOutcome(outcome.kind());
+            if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
+                if (outcome.validUntil() != null) b.setValidUntil(outcome.validUntil());
+                auditService.record(AuditAction.EWAY_BILL_EXTENDED, ENTITY, b.getId(),
+                        Map.of("reason", command.reason().name(), "place", command.place(),
+                                "validUntil", String.valueOf(b.getValidUntil())));
+            }
+        });
+        if (outcome.kind() == EwayBillAttemptOutcome.UNKNOWN) {
+            throw new BusinessRuleException("No answer came back, so the E-Way Bill may have been extended. Check the "
+                    + "portal before trying again.");
+        }
+        if (outcome.kind() != EwayBillAttemptOutcome.SUCCESS) {
+            throw new BusinessRuleException("E-Way Bill could not be extended: " + outcome.message());
+        }
+        return saved;
     }
 
     // ------------------------------------------------------------------ steps

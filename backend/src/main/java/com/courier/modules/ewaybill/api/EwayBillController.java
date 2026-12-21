@@ -3,6 +3,7 @@ package com.courier.modules.ewaybill.api;
 import com.courier.modules.ewaybill.api.dto.CreateEwayBillRequest;
 import com.courier.modules.ewaybill.api.dto.EwayBillResponse;
 import com.courier.modules.ewaybill.api.dto.EwayBillUploadResponse;
+import com.courier.modules.ewaybill.api.dto.ExtendEwayBillRequest;
 import com.courier.modules.ewaybill.api.dto.UpdateEwayBillRequest;
 import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.ewaybill.domain.EwayBill;
@@ -101,6 +102,16 @@ public class EwayBillController {
     public ApiResponse<EwayBillResponse> retry(@PathVariable UUID id,
                                                @RequestParam(defaultValue = "false") boolean checkedOnPortal) {
         return ApiResponse.success(mapper.toResponse(service.retry(id, checkedOnPortal)), "E-Way Bill retried");
+    }
+
+    @PostMapping("/{id}/extend")
+    @Operation(summary = "Extend an E-Way Bill's validity",
+            description = "Allowed from 8 hours before to 8 hours after the validity ends.")
+    public ApiResponse<EwayBillResponse> extend(@PathVariable UUID id,
+                                                @Valid @RequestBody ExtendEwayBillRequest request) {
+        return ApiResponse.success(mapper.toResponse(service.extend(id, new EwayBillService.ExtendCommand(
+                request.reason(), request.remarks(), request.place(), request.pincode(), request.remainingKm()))),
+                "E-Way Bill extended");
     }
 
     @PostMapping("/{id}/upload")

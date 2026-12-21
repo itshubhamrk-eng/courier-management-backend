@@ -333,6 +333,10 @@ public class EwayBillServiceImpl implements EwayBillService {
                     "E-Way Bill %s is not FAILED/EXPIRED or stuck pending, so there is nothing to retry.".formatted(id));
         }
 
+        if (bill.getStatus() == EwayBillStatus.EXPIRED && !providerResolver.hasNoProvider(companyId)) {
+            // The government system refuses a second bill for a document whose first one still stands.
+            bill = worker.releaseExpired(companyId, id);
+        }
         boolean retryPartB = bill.partAGenerated() && bill.getStatus() != EwayBillStatus.EXPIRED;
         if (bill.getStatus() == EwayBillStatus.FAILED || bill.getStatus() == EwayBillStatus.EXPIRED) {
             applyStatus(bill, retryPartB ? EwayBillStatus.PART_B_PENDING : EwayBillStatus.PART_A_PENDING);
@@ -351,6 +355,45 @@ public class EwayBillServiceImpl implements EwayBillService {
             throw new BusinessRuleException("E-Way Bill " + (retryPartB ? "Part-B" : "Part-A") + " retry failed: "
                     + (saved.getLastError() == null ? "no response from the provider" : saved.getLastError()));
         }
+        return saved;
+    }
+
+    @Override
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
+    public EwayBill extend(UUID id, ExtendCommand command) {
+        UUID companyId = requireCompany();
+        EwayBill bill = loadOrThrow(id, companyId);
+        if (bill.getStatus() != EwayBillStatus.GENERATED) {
+            throw new BusinessRuleException("Only an E-Way Bill with its vehicle on it can be extended.");
+        }
+        if (providerResolver.hasNoProvider(companyId)) {
+            throw new BusinessRuleException("No GSP account is enabled. Extend this E-Way Bill on the portal.");
+        }
+        if (command.reason() == null || isBlank(command.remarks())) {
+            throw new BusinessRuleException("Pick the reason and explain it in the remarks.");
+        }
+        if (isBlank(command.place()) || isBlank(command.pincode())) {
+            throw new BusinessRuleException("Say where the goods are now: place and pincode.");
+        }
+        if (command.remainingKm() < 1) {
+            throw new BusinessRuleException("Enter the remaining distance in km.");
+        }
+        if (bill.getDistance() != null && bill.getDistance() > 0 && command.remainingKm() > bill.getDistance()) {
+            throw new BusinessRuleException("Remaining distance cannot be more than the bill's "
+                    + bill.getDistance() + " km.");
+        }
+        Instant ends = bill.getValidUntil();
+        java.time.Duration window = com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker.EXTENSION_WINDOW;
+        Instant now = Instant.now();
+        if (ends == null || now.isBefore(ends.minus(window)) || now.isAfter(ends.plus(window))) {
+            throw new BusinessRuleException("An E-Way Bill can be extended only from 8 hours before to 8 hours after "
+                    + "its validity ends" + (ends == null ? ", and this one's validity is not known." : " ("
+                    + java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", Locale.ENGLISH)
+                            .withZone(java.time.ZoneId.of("Asia/Kolkata")).format(ends) + ")."));
+        }
+        EwayBill saved = worker.extend(companyId, id, command);
+        log.info("E-Way Bill {} ({}) extended to {} in company {} by {}", saved.getEwayBillNumber(), id,
+                saved.getValidUntil(), companyId, currentActor());
         return saved;
     }
 

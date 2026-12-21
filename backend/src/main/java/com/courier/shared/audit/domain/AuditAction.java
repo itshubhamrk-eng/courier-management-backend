@@ -255,6 +255,7 @@ public enum AuditAction {
     EWAY_BILL_PART_B_GENERATED,
     EWAY_BILL_GENERATION_FAILED,
     EWAY_BILL_RETRIED,
+    EWAY_BILL_EXTENDED,
 
     // --- shipment movement (V19: minimal Manifest + the movement pipeline on top of it)
     VEHICLE_CREATED,

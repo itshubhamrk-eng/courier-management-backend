@@ -48,6 +48,15 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
             + "order by e.nextRetryAt asc")
     List<BillRef> findDueForRecovery(@Param("now") Instant now, Pageable page);
 
+    /** Across companies with a GSP account enabled: bills whose validity ended before {@code before}. */
+    @Query("select new com.courier.modules.ewaybill.domain.EwayBillRepository$BillRef(e.companyId, e.id) "
+            + "from EwayBill e where e.validUntil < :before "
+            + "and e.status in (com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED, "
+            + "com.courier.modules.ewaybill.domain.EwayBillStatus.PART_A_GENERATED) "
+            + "and exists (select c.id from CompanyEwayBillConfig c where c.companyId = e.companyId "
+            + "and c.enabled = true) order by e.validUntil asc")
+    List<BillRef> findPastValidity(@Param("before") Instant before, Pageable page);
+
     /** After a refused GSP login was corrected: everything it held up is due now. */
     @Modifying
     @Query("update versioned EwayBill e set e.nextRetryAt = :now, e.firstFailedAt = null, e.autoRetries = 0 "

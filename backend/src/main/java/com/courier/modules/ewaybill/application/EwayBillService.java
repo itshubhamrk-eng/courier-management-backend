@@ -144,6 +144,19 @@ public interface EwayBillService {
     }
 
     /**
+     * Asks for a longer validity, from 8 hours before to 8 hours after it ends. A person states
+     * the true reason, where the goods are, and how far they still have to go.
+     *
+     * @throws com.courier.shared.exception.BusinessRuleException outside that time, bad data, or
+     *         the provider refuses; the bill stays as it was
+     */
+    EwayBill extend(UUID id, ExtendCommand command);
+
+    record ExtendCommand(com.courier.modules.ewaybill.domain.EwayBillExtendReason reason, String remarks,
+                         String place, String pincode, int remainingKm) {
+    }
+
+    /**
      * Stores the E-Way Bill document (PDF/JPG/PNG) via the same {@code FileStoragePort}
      * Shipment Booking already uses — no second file-storage seam. Purely a document
      * attachment; it never changes the row's status.
