@@ -32,6 +32,12 @@ public interface ManifestService {
     /** How many of the manifest's shipments have been hub out-scanned. */
     int outScannedCount(UUID manifestId);
 
+    /** Shipments about to be dispatched that need an E-Way Bill and have no valid one. Never stops a dispatch. */
+    java.util.List<EwayBillWarning> ewayBillWarnings(UUID manifestId);
+
+    record EwayBillWarning(String shipmentNumber, String reason) {
+    }
+
     /** Edits a manifest that is still {@code CREATED}: destination, trip details and shipments. */
     Manifest update(UUID id, UpdateManifestCommand command);
 

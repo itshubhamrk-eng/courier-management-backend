@@ -129,6 +129,13 @@ public class ManifestController {
         return ManifestShipmentAggregate.of(shipmentService.findByManifestIds(List.of(manifestId)));
     }
 
+    @GetMapping("/{id}/eway-bill-warnings")
+    @Operation(summary = "Shipments on this manifest that need an E-Way Bill and have no valid one",
+            description = "For a question before dispatch. Dispatch itself is never refused for it.")
+    public ApiResponse<List<ManifestService.EwayBillWarning>> ewayBillWarnings(@PathVariable UUID id) {
+        return ApiResponse.success(manifestService.ewayBillWarnings(id));
+    }
+
     @GetMapping("/{id}/shipments")
     @Operation(summary = "List the shipments scanned onto this manifest",
             description = "Manifest Creation's own \"Search Manifest -> Display Shipments\" and Dispatch's "

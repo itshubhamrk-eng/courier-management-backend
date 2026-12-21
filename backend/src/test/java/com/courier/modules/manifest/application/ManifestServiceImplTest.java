@@ -775,4 +775,60 @@ class ManifestServiceImplTest {
         manifest.setCompanyId(COMPANY);
         return manifest;
     }
+
+    // ------------------------------------------------------------- E-Way Bill warnings
+
+    private static com.courier.modules.ewaybill.application.EwayBillService.EwayBillSnapshot ewayBill(
+            String number, String status, java.time.Instant validUntil, boolean test) {
+        return new com.courier.modules.ewaybill.application.EwayBillService.EwayBillSnapshot(UUID.randomUUID(), number,
+                status, "INV", null, null, validUntil, null, null, test);
+    }
+
+    private List<com.courier.modules.manifest.application.ManifestService.EwayBillWarning> warningsFor(
+            boolean required, com.courier.modules.ewaybill.application.EwayBillService.EwayBillSnapshot bill) {
+        UUID id = UUID.randomUUID();
+        Manifest m = openManifest(id);
+        Shipment s = shipmentService.findManifestCreatedShipments(m.getId()).get(0);
+        s.setShipmentNumber("AMB-1");
+        s.setEwayBillRequired(required);
+        when(ewayBillService.findLatestForShipments(any()))
+                .thenReturn(bill == null ? java.util.Map.of() : java.util.Map.of(id, bill));
+        return service.ewayBillWarnings(m.getId());
+    }
+
+    @Test
+    void warnsForRequiredBillWithoutNumber() {
+        assertThat(warningsFor(true, null)).singleElement().satisfies(w -> {
+            assertThat(w.shipmentNumber()).isEqualTo("AMB-1");
+            assertThat(w.reason()).isEqualTo("No E-Way Bill number");
+        });
+        assertThat(warningsFor(true, ewayBill(null, "FAILED", null, false))).hasSize(1);
+        assertThat(warningsFor(true, ewayBill("123456789012", "CANCELLED", null, false))).singleElement()
+                .satisfies(w -> assertThat(w.reason()).isEqualTo("E-Way Bill is cancelled"));
+    }
+
+    @Test
+    void warnsForExpiredBill() {
+        assertThat(warningsFor(true, ewayBill("123456789012", "GENERATED", java.time.Instant.now().minusSeconds(5),
+                false))).singleElement().satisfies(w -> assertThat(w.reason()).isEqualTo("E-Way Bill has expired"));
+        assertThat(warningsFor(true, ewayBill("123456789012", "EXPIRED", null, false))).hasSize(1);
+    }
+
+    @Test
+    void warnsForTestBill() {
+        assertThat(warningsFor(true, ewayBill("TEST 123456789012", "GENERATED", null, true))).singleElement()
+                .satisfies(w -> assertThat(w.reason()).isEqualTo("Only a test E-Way Bill"));
+    }
+
+    @Test
+    void noWarningWhenNotRequired() {
+        assertThat(warningsFor(false, null)).isEmpty();
+    }
+
+    @Test
+    void noWarningWithNumber() {
+        assertThat(warningsFor(true, ewayBill("123456789012", "PART_A_GENERATED", null, false))).isEmpty();
+        assertThat(warningsFor(true, ewayBill("123456789012", "GENERATED", java.time.Instant.now().plusSeconds(60),
+                false))).isEmpty();
+    }
 }

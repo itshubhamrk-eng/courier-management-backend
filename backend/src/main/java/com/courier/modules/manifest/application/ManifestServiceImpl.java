@@ -256,6 +256,40 @@ public class ManifestServiceImpl implements ManifestService {
 
     @Override
     @Transactional(readOnly = true)
+    @PreAuthorize("hasAuthority('MANIFEST_READ') or hasAuthority('MANIFEST_DISPATCH')")
+    public List<EwayBillWarning> ewayBillWarnings(UUID manifestId) {
+        loadOrThrow(manifestId, requireCompany());
+        List<Shipment> required = shipmentService.findManifestCreatedShipments(manifestId).stream()
+                .filter(Shipment::isEwayBillRequired).toList();
+        Map<UUID, EwayBillService.EwayBillSnapshot> bills = ewayBillService.findLatestForShipments(
+                required.stream().map(Shipment::getId).toList());
+        List<EwayBillWarning> warnings = new java.util.ArrayList<>();
+        for (Shipment shipment : required) {
+            String reason = whyNotValid(bills.get(shipment.getId()));
+            if (reason != null) {
+                warnings.add(new EwayBillWarning(shipment.getShipmentNumber(), reason));
+            }
+        }
+        return warnings;
+    }
+
+    private static String whyNotValid(EwayBillService.EwayBillSnapshot bill) {
+        if (bill == null || bill.ewayBillNumber() == null || bill.ewayBillNumber().isBlank()) {
+            return "No E-Way Bill number";
+        }
+        if (bill.testBill()) {
+            return "Only a test E-Way Bill";
+        }
+        if ("CANCELLED".equals(bill.status())) {
+            return "E-Way Bill is cancelled";
+        }
+        boolean expired = "EXPIRED".equals(bill.status())
+                || (bill.validUntil() != null && bill.validUntil().isBefore(Instant.now()));
+        return expired ? "E-Way Bill has expired" : null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     @PreAuthorize("hasAuthority('MANIFEST_READ') or hasAuthority('MANIFEST_CREATE')")
     public int outScannedCount(UUID manifestId) {
         return hubOutScanRecord.countScanned(requireCompany(), manifestId);

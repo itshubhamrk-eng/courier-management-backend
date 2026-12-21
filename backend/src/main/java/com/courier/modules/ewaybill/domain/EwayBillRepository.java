@@ -61,6 +61,45 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
     @Query("select count(i) from ShipmentInvoice i where i.shipmentId = :shipmentId and i.companyId = :companyId")
     long countInvoices(@Param("shipmentId") UUID shipmentId, @Param("companyId") UUID companyId);
 
+    String MONITOR_WHERE = " from EwayBill e join Shipment s on s.id = e.shipmentId"
+            + " where e.companyId = :companyId and e.status <> com.courier.modules.ewaybill.domain.EwayBillStatus.CANCELLED"
+            + " and (:branchId is null or s.bookingBranchId = :branchId or s.deliveryBranchId = :branchId)"
+            + " and (:view = 'ALL'"
+            + " or (:view = 'SHIPMENT_CANCELLED'"
+            + "     and s.status = com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED and e.ewayBillNumber is not null"
+            + "     and e.status <> com.courier.modules.ewaybill.domain.EwayBillStatus.EXPIRED)"
+            + " or (s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED and ("
+            + "     (:view = 'NEEDS_CORRECTION'"
+            + "         and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED and e.nextRetryAt is null)"
+            + "  or (:view = 'WAITING_RETRY'"
+            + "         and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED and e.nextRetryAt is not null)"
+            + "  or (s.status not in (com.courier.modules.shipment.domain.ShipmentStatus.DELIVERED,"
+            + "                       com.courier.modules.shipment.domain.ShipmentStatus.RETURNED) and ("
+            + "         (:view = 'EXPIRING'"
+            + "             and (e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.EXPIRED"
+            + "               or (e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED"
+            + "                   and e.validUntil <= :soon)))"
+            + "      or (:view = 'NO_VEHICLE'"
+            + "             and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.PART_A_GENERATED"
+            + "             and (e.partAGeneratedAt < :oldPartA or s.status in ("
+            + "                 com.courier.modules.shipment.domain.ShipmentStatus.DISPATCHED,"
+            + "                 com.courier.modules.shipment.domain.ShipmentStatus.IN_SCAN,"
+            + "                 com.courier.modules.shipment.domain.ShipmentStatus.OUT_FOR_DELIVERY))))))))";
+
+    /** The E-Way Bill Monitor. {@code view} is an {@link EwayBillMonitorView} name; {@code branchId} matches the shipment's booking or delivery branch; null is all. */
+    @Query(value = "select new com.courier.modules.ewaybill.domain.EwayBillMonitorRow(e.id, s.id, s.shipmentNumber,"
+            + " s.status, coalesce(e.consignorName, s.senderName), s.bookingBranchId, e.ewayBillNumber, e.status,"
+            + " e.validUntil, e.nextRetryAt, e.lastError, e.lastAttemptOutcome, e.testBill)" + MONITOR_WHERE,
+            countQuery = "select count(e)" + MONITOR_WHERE)
+    Page<EwayBillMonitorRow> monitor(@Param("companyId") UUID companyId, @Param("view") String view,
+                                     @Param("branchId") UUID branchId, @Param("soon") Instant soon,
+                                     @Param("oldPartA") Instant oldPartA, Pageable page);
+
+    @Query("select count(e)" + MONITOR_WHERE)
+    long monitorCount(@Param("companyId") UUID companyId, @Param("view") String view,
+                      @Param("branchId") UUID branchId, @Param("soon") Instant soon,
+                      @Param("oldPartA") Instant oldPartA);
+
     /** After a refused GSP login was corrected: everything it held up is due now. */
     @Modifying
     @Query("update versioned EwayBill e set e.nextRetryAt = :now, e.firstFailedAt = null, e.autoRetries = 0 "
