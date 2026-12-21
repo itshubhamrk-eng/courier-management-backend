@@ -69,16 +69,7 @@ class EwayBillServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
-                .findAndRegisterModules();
-        var recorder = new com.courier.modules.ewaybill.application.gsp.EwayBillEventRecorder(eventRepository,
-                new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
-        worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
-                resolver, recorder, auditService, transactionManager);
-        // Runs a scheduled call at once (no transaction is open in these tests).
-        var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker, Runnable::run);
-        service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
-                companySettingsService, fileStoragePort, auditService);
+        buildService(resolver);
         when(resolver.resolve(any(), any(), any()))
                 .thenReturn(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
                         provider, null));
@@ -108,6 +99,19 @@ class EwayBillServiceImplTest {
         when(repository.saveAndFlush(any(EwayBill.class))).thenAnswer(store);
         when(repository.findByIdWithinCompany(any(), any()))
                 .thenAnswer(inv -> java.util.Optional.ofNullable(stored.get((UUID) inv.getArgument(0))));
+    }
+
+    private void buildService(com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver resolver) {
+        com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+                .findAndRegisterModules();
+        var recorder = new com.courier.modules.ewaybill.application.gsp.EwayBillEventRecorder(eventRepository,
+                new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
+        worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
+                resolver, recorder, auditService, transactionManager);
+        // Runs a scheduled call at once (no transaction is open in these tests).
+        var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker, Runnable::run);
+        service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
+                resolver, companySettingsService, fileStoragePort, auditService);
     }
 
     @AfterEach
@@ -325,6 +329,54 @@ class EwayBillServiceImplTest {
         service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
 
         verify(provider, never()).updatePartB(any());
+    }
+
+    @Test
+    @DisplayName("no GSP at all: dispatch leaves a bill with a hand-typed number GENERATED")
+    void typedBillStaysGeneratedAtDispatchWithoutGsp() {
+        useNoGsp();
+        EwayBill bill = typedBill();
+        when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
+
+        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getLastError()).isNull();
+        assertThat(bill.getRetryCount()).isZero();
+        // Nothing was declared to the portal, so the bill must not claim the new vehicle.
+        assertThat(bill.getVehicleNumber()).isNull();
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    @DisplayName("with a GSP, dispatch still sends the vehicle for a bill with a hand-typed number")
+    void typedBillSendsPartBWithGsp() {
+        EwayBill bill = typedBill();
+        when(repository.findAllByShipmentIdInWithinCompany(List.of(SHIPMENT), COMPANY)).thenReturn(List.of(bill));
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref-1"));
+
+        service.triggerPartBForShipments(List.of(SHIPMENT), "MH12AB1234", null, "ROAD");
+
+        verify(provider).updatePartB(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.getVehicleNumber()).isEqualTo("MH12AB1234");
+    }
+
+    /** No company GSP account and no deployment one, through the real resolver. */
+    private void useNoGsp() {
+        var configs = org.mockito.Mockito.mock(
+                com.courier.modules.ewaybill.domain.CompanyEwayBillConfigRepository.class);
+        when(configs.findAllWithinCompany(COMPANY)).thenReturn(List.of());
+        buildService(new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver(configs,
+                new com.courier.modules.ewaybill.application.provider.UnconfiguredEwayBillProvider(), List.of()));
+    }
+
+    private static EwayBill typedBill() {
+        EwayBill bill = EwayBill.builder().shipmentId(SHIPMENT).status(EwayBillStatus.GENERATED)
+                .invoiceNumber("INV-001").invoiceDate(LocalDate.now()).invoiceValue(new BigDecimal("60000"))
+                .ewayBillNumber("123456789012").build();
+        bill.setId(UUID.randomUUID());
+        return bill;
     }
 
     // ------------------------------------------------------------- retry

@@ -69,6 +69,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     private final com.courier.modules.ewaybill.domain.EwayBillEventRepository eventRepository;
     private final com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler callScheduler;
     private final com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
+    private final com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver providerResolver;
     private final CompanySettingsService companySettingsService;
     private final FileStoragePort fileStoragePort;
     private final AuditService auditService;
@@ -169,6 +170,10 @@ public class EwayBillServiceImpl implements EwayBillService {
         UUID companyId = requireCompany();
         String mode = isBlank(transportMode) ? DEFAULT_TRANSPORT_MODE : transportMode;
 
+        // Without a GSP a GENERATED bill was made by hand on the portal, and its vehicle is
+        // updated there too. Sending Part-B could only turn a valid bill FAILED.
+        boolean noProvider = providerResolver.hasNoProvider(companyId);
+
         List<EwayBill> current = repository.findAllByShipmentIdInWithinCompany(shipmentIds, companyId).stream()
                 .filter(b -> b.getStatus() != EwayBillStatus.CANCELLED)
                 .collect(Collectors.groupingBy(EwayBill::getShipmentId,
@@ -178,7 +183,8 @@ public class EwayBillServiceImpl implements EwayBillService {
                 .values().stream()
                 // The first leg (PART_A_GENERATED) and every later leg (GENERATED, new vehicle).
                 .filter(b -> b.getStatus() == EwayBillStatus.PART_A_GENERATED
-                        || (b.getStatus() == EwayBillStatus.GENERATED && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
+                        || (!noProvider && b.getStatus() == EwayBillStatus.GENERATED
+                                && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
                 .filter(b -> b.getValidUntil() == null || b.getValidUntil().isAfter(Instant.now()))
                 .toList();
 

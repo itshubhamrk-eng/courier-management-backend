@@ -103,6 +103,20 @@ class EwayBillProviderResolverTest {
     }
 
     @Test
+    @DisplayName("no provider only when neither the deployment nor an enabled account has one")
+    void hasNoProvider() {
+        EwayBillProviderResolver bare = new EwayBillProviderResolver(repository, new UnconfiguredEwayBillProvider(),
+                List.of());
+        when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(config(A, false, null)));
+        assertThat(bare.hasNoProvider(COMPANY)).isTrue();
+        assertThat(resolver.hasNoProvider(COMPANY)).isFalse();
+
+        // Enabled but unusable still counts: its refusal must be seen and fixed.
+        when(repository.findAllWithinCompany(COMPANY)).thenReturn(List.of(config(A, true, "ACME")));
+        assertThat(bare.hasNoProvider(COMPANY)).isFalse();
+    }
+
+    @Test
     @DisplayName("a built provider is reused until the account is saved again")
     void cachedPerVersion() {
         CompanyEwayBillConfig c = config(A, true, null);
