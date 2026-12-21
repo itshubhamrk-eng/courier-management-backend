@@ -71,6 +71,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     private final CompanySettingsService companySettingsService;
     private final FileStoragePort fileStoragePort;
     private final AuditService auditService;
+    private final EwayBillAutomationGate automationGate;
 
     // ------------------------------------------------------------- threshold / gate
 
@@ -132,7 +133,8 @@ public class EwayBillServiceImpl implements EwayBillService {
                     shipmentId, invoiceNumber, companyId);
             return bill;
         }
-        if (bill == null) {
+        boolean newBill = bill == null;
+        if (newBill) {
             bill = EwayBill.builder().shipmentId(shipmentId).status(EwayBillStatus.PART_A_PENDING).build();
         }
 
@@ -152,12 +154,24 @@ public class EwayBillServiceImpl implements EwayBillService {
                     Map.of("shipmentId", shipmentId.toString(), "status", typed.getStatus().name()));
             return typed;
         }
+        Optional<String> refusal = automationGate.refusal(companyId, bill, linesFor(bill, companyId, ctx),
+                ctx == null ? 1 : ctx.invoiceCount());
+        if (refusal.isPresent() && newBill) {
+            // Rolls the booking back: the desk either corrects it or types the number.
+            throw new BusinessRuleException(refusal.get());
+        }
         // A fresh preparation is a fresh start: an earlier timed-out attempt was for other data.
         bill.setLastAttemptOutcome(null);
         // The bill row must exist before its lines (fk_eway_bill_items_bill).
         EwayBill saved = repository.save(bill);
         if (ctx != null && !ctx.lines().isEmpty()) {
             replaceLines(saved, companyId, ctx);
+        }
+        if (refusal.isPresent()) {
+            // The shipment already had an unsent bill. Its edit stands; the bill waits for a person.
+            saved.setLastError(refusal.get());
+            applyStatus(saved, EwayBillStatus.FAILED);
+            return repository.save(saved);
         }
         // The provider is called once this booking commits, off the request thread
         // (EwayBillCallScheduler): a GSP outage or a slow answer never touches the booking.
@@ -519,11 +533,24 @@ public class EwayBillServiceImpl implements EwayBillService {
             return;
         }
         itemRepository.deleteAllByEwayBillIdAndCompanyId(bill.getId(), companyId);
-        int lineNumber = 1;
-        for (EwayBillService.GoodsLine l : ctx.lines()) {
-            itemRepository.save(EwayBillItem.builder()
-                    .ewayBillId(bill.getId())
-                    .lineNumber(lineNumber++)
+        toItems(bill.getId(), ctx.lines()).forEach(itemRepository::save);
+    }
+
+    /** The goods lines this preparation will leave on the bill. */
+    private List<EwayBillItem> linesFor(EwayBill bill, UUID companyId, ShipmentEwayBillContext ctx) {
+        if (ctx != null && !ctx.lines().isEmpty()) {
+            return toItems(bill.getId(), ctx.lines());
+        }
+        return bill.getId() == null ? List.of()
+                : itemRepository.findAllByEwayBillIdWithinCompany(bill.getId(), companyId);
+    }
+
+    private static List<EwayBillItem> toItems(UUID billId, List<EwayBillService.GoodsLine> lines) {
+        List<EwayBillItem> items = new java.util.ArrayList<>();
+        for (EwayBillService.GoodsLine l : lines) {
+            items.add(EwayBillItem.builder()
+                    .ewayBillId(billId)
+                    .lineNumber(items.size() + 1)
                     .productName(l.productName())
                     .hsnCode(l.hsnCode())
                     .quantity(l.quantity())
@@ -536,6 +563,7 @@ public class EwayBillServiceImpl implements EwayBillService {
                     .cessRate(l.cessRate())
                     .build());
         }
+        return items;
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> type, String raw, String label, E fallback) {

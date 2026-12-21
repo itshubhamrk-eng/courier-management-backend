@@ -65,6 +65,9 @@ class EwayBillServiceImplTest {
     @Mock private com.courier.modules.ewaybill.domain.EwayBillBranchPort branches;
     @Mock private com.courier.modules.shipment.domain.GstStateLookupPort gstStates;
 
+    @Mock private EwayBillConsignorService consignorService;
+    @Mock private EwayBillAutomationGate gate;
+
     private EwayBillServiceImpl service;
     private com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
     /** What the repository mock holds: save stores, findByIdWithinCompany reads. */
@@ -86,6 +89,8 @@ class EwayBillServiceImplTest {
         when(branches.findPlace(BRANCH, COMPANY)).thenReturn(java.util.Optional.of(
                 new com.courier.modules.ewaybill.domain.EwayBillBranchPort.BranchPlace("Pune", "411001")));
         when(gstStates.gstStateCodeForPincode("411001")).thenReturn(java.util.Optional.of("27"));
+        when(gate.refusal(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.Optional.empty());
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -117,14 +122,15 @@ class EwayBillServiceImplTest {
                 new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
         worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
                 resolver, recorder, auditService, transactionManager, branches, gstStates,
-                new EwayBillPreflight());
+                new EwayBillPreflight(),
+                consignorService);
         var dispatchRecorder = new com.courier.modules.ewaybill.application.gsp.EwayBillDispatchRecorder(repository,
                 resolver, transactionManager);
         // Runs a scheduled call at once (no transaction is open in these tests).
         var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker,
                 dispatchRecorder, Runnable::run);
         service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
-                resolver, companySettingsService, fileStoragePort, auditService);
+                resolver, companySettingsService, fileStoragePort, auditService, gate);
     }
 
     @AfterEach
@@ -978,6 +984,75 @@ class EwayBillServiceImplTest {
                 .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
         assertThat(bill.getLastError()).isEqualTo(new EwayBillPreflight().check(bill,
                 List.of(EwayBillPreflightTest.validLine()), LocalDate.now()).summary()).contains("pincode");
+    }
+
+    // ------------------------------------------------------------- who gets an automatic bill
+
+    private void gateRefuses(String why) {
+        when(gate.refusal(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(java.util.Optional.of(why));
+    }
+
+    @Test
+    void refusalStopsBooking() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        gateRefuses("not authorised");
+
+        assertThatThrownBy(() -> service.generatePartAForShipment(SHIPMENT, sampleData(), validContext()))
+                .isInstanceOf(BusinessRuleException.class).hasMessage("not authorised");
+        verify(provider, never()).generatePartA(any());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("editing a shipment whose unsent bill cannot go is saved; the bill says why")
+    void refusalOnEditMarksTheBill() {
+        EwayBill bill = pending();
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of(bill));
+        gateRefuses("not authorised");
+
+        EwayBill saved = service.generatePartAForShipment(SHIPMENT, sampleData(), validContext());
+
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(saved.getLastError()).isEqualTo("not authorised");
+        verify(provider, never()).generatePartA(any());
+    }
+
+    @Test
+    void typedNumberSkipsGate() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        gateRefuses("not authorised");
+
+        assertThat(service.generatePartAForShipment(SHIPMENT, typedData("123456789012"), validContext()).getStatus())
+                .isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void gateSeesTheInvoiceCountAndLines() {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of());
+        ShipmentEwayBillContext c = validContext();
+        service.generatePartAForShipment(SHIPMENT, sampleData(), new ShipmentEwayBillContext(c.consignorName(),
+                c.consignorAddress(), c.consignorPincode(), c.consigneeName(), c.consigneeAddress(),
+                c.consigneePincode(), c.productDescription(), c.consignorGst(), c.consigneeGst(), c.invoiceId(),
+                c.lines(), 3));
+
+        verify(gate).refusal(any(), any(), org.mockito.ArgumentMatchers.argThat(
+                l -> l.size() == 1 && "84713010".equals(l.get(0).getHsnCode())), org.mockito.ArgumentMatchers.eq(3));
+    }
+
+    @Test
+    void code720MarksEInvoice() {
+        useAccount();
+        EwayBill bill = pending();
+        bill.setConsignorName("Sender Traders");
+        when(provider.generatePartA(any())).thenReturn(
+                EwayBillProvider.PartAResult.rejected("GSP", "supplier is enabled for e-invoice (720)", "720"));
+
+        worker.partA(COMPANY, bill.getId());
+
+        verify(consignorService).markEInvoice(COMPANY, bill.getConsignorGstin(), "Sender Traders");
+        assertThat(bill.getLastError()).isEqualTo("Sender Traders uses e-invoicing, so the E-Way Bill must come from "
+                + "their e-invoice. Enter the E-Way Bill number.");
     }
 
     // ------------------------------------------------------------- failure kinds, validity

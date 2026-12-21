@@ -1,5 +1,7 @@
 package com.courier.modules.ewaybill.application.gsp;
 
+import com.courier.modules.ewaybill.application.EwayBillAutomationGate;
+import com.courier.modules.ewaybill.application.EwayBillConsignorService;
 import com.courier.modules.ewaybill.application.EwayBillPreflight;
 import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
@@ -70,6 +72,7 @@ public class EwayBillGspWorker {
     private final EwayBillBranchPort branches;
     private final GstStateLookupPort gstStates;
     private final EwayBillPreflight preflight;
+    private final EwayBillConsignorService consignorService;
     private final TransactionTemplate tx;
     private final Clock clock;
 
@@ -78,16 +81,16 @@ public class EwayBillGspWorker {
                              EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                              AuditService auditService, PlatformTransactionManager transactionManager,
                              EwayBillBranchPort branches, GstStateLookupPort gstStates,
-                             EwayBillPreflight preflight) {
+                             EwayBillPreflight preflight, EwayBillConsignorService consignorService) {
         this(repository, itemRepository, resolver, recorder, auditService, transactionManager, branches, gstStates,
-                preflight, Clock.systemUTC());
+                preflight, consignorService, Clock.systemUTC());
     }
 
     EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                       EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                       AuditService auditService, PlatformTransactionManager transactionManager,
                       EwayBillBranchPort branches, GstStateLookupPort gstStates, EwayBillPreflight preflight,
-                      Clock clock) {
+                      EwayBillConsignorService consignorService, Clock clock) {
         this.repository = repository;
         this.itemRepository = itemRepository;
         this.resolver = resolver;
@@ -96,6 +99,7 @@ public class EwayBillGspWorker {
         this.branches = branches;
         this.gstStates = gstStates;
         this.preflight = preflight;
+        this.consignorService = consignorService;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
@@ -144,7 +148,8 @@ public class EwayBillGspWorker {
                             return Outcome.success(r, r.providerName(), r.ewayBillNumber(), r.validFrom(),
                                     r.validUntil(), r.providerReference());
                         }
-                        return Outcome.failed(r, r.providerName(), r.failureReason(), r.failureKind());
+                        return eInvoiceSupplier(companyId, bill, r, Outcome.failed(r, r.providerName(),
+                                r.failureReason(), r.failureKind()));
                     });
         }
         Outcome finalOutcome = outcome;
@@ -168,6 +173,21 @@ public class EwayBillGspWorker {
             }
             b.setLastAttemptOutcome(finalOutcome.kind());
         });
+    }
+
+    /** The government refused because the sender issues e-invoices: remember it, and say what to do. */
+    private Outcome eInvoiceSupplier(UUID companyId, EwayBill bill, EwayBillProvider.PartAResult result,
+                                     Outcome refused) {
+        if (!EwayBillAutomationGate.E_INVOICE_SUPPLIER.equals(result.errorCode())) {
+            return refused;
+        }
+        try {
+            consignorService.markEInvoice(companyId, bill.getConsignorGstin(), bill.getConsignorName());
+        } catch (Exception e) {
+            log.error("Sender of E-Way Bill {} could not be marked as e-invoicing: {}", bill.getId(),
+                    e.getClass().getSimpleName());
+        }
+        return Outcome.rejected(result, result.providerName(), EwayBillAutomationGate.eInvoiceMessage(bill));
     }
 
     /** Asks the provider whether this document already has a bill. Null: go ahead with Part-A. */

@@ -3264,7 +3264,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                         shipment.getSenderPlace(), shipment.getSenderStateCode()),
                 new EwayBillService.PartyGst(shipment.getReceiverGstin(), shipment.getReceiverTradeName(),
                         shipment.getReceiverPlace(), shipment.getReceiverStateCode()),
-                invoiceId, lines);
+                invoiceId, lines, Math.max(1, invoices == null ? 0 : invoices.size()));
     }
 
     // -------------------------------------------------------------- GST data (E-Way Bill Phase 1)

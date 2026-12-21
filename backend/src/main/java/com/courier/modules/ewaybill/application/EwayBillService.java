@@ -174,10 +174,21 @@ public interface EwayBillService {
             String consigneeName, String consigneeAddress, String consigneePincode,
             String productDescription,
             PartyGst consignorGst, PartyGst consigneeGst,
-            UUID invoiceId, List<GoodsLine> lines) {
+            UUID invoiceId, List<GoodsLine> lines,
+            /** Invoices on the shipment. Only a shipment with one gets an automatic bill. */
+            int invoiceCount) {
 
         public ShipmentEwayBillContext {
             lines = lines == null ? List.of() : List.copyOf(lines);
+        }
+
+        /** A shipment with one invoice. */
+        public ShipmentEwayBillContext(String consignorName, String consignorAddress, String consignorPincode,
+                                       String consigneeName, String consigneeAddress, String consigneePincode,
+                                       String productDescription, PartyGst consignorGst, PartyGst consigneeGst,
+                                       UUID invoiceId, List<GoodsLine> lines) {
+            this(consignorName, consignorAddress, consignorPincode, consigneeName, consigneeAddress,
+                    consigneePincode, productDescription, consignorGst, consigneeGst, invoiceId, lines, 1);
         }
 
         /** Pre-Phase-1 shape: no party GST data, invoice or goods lines. */
