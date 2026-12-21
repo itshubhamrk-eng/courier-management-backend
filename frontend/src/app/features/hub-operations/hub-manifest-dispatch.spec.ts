@@ -27,7 +27,7 @@ const item = (id: string) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}
 describe('HubManifestDispatch', () => {
   const branch = signal<string | null>('h1');
   const notify = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
-  const manifests = { list: vi.fn(), update: vi.fn(), shipments: vi.fn(), delete: vi.fn() };
+  const manifests = { list: vi.fn(), update: vi.fn(), shipments: vi.fn(), delete: vi.fn(), ewayBillWarnings: vi.fn() };
   const outScan = vi.fn();
   const dispatch = vi.fn();
   const confirm = vi.fn();
@@ -65,6 +65,7 @@ describe('HubManifestDispatch', () => {
     manifests.list.mockReturnValue(of({ content: [ready, bare, empty] }));
     manifests.shipments.mockReturnValue(of([item('S1')]));
     manifests.delete.mockReturnValue(of(undefined));
+    manifests.ewayBillWarnings.mockReturnValue(of([]));
     manifests.update.mockImplementation((id: string, body: object) => of({ ...bare, ...body, id }));
     outScan.mockReturnValue(of([]));
     dispatch.mockReturnValue(of({}));
@@ -95,6 +96,22 @@ describe('HubManifestDispatch', () => {
     expect(outScan.mock.invocationCallOrder[0]).toBeLessThan(dispatch.mock.invocationCallOrder[0]);
     expect(p.manifests().map((m) => m.id)).toEqual(['m2', 'm3']);
     expect(p.openId()).toBeNull();
+  });
+
+  it('asks once more when a shipment has no valid E-Way Bill, before anything is changed', () => {
+    manifests.ewayBillWarnings.mockReturnValue(of([{ shipmentNumber: 'S1', reason: 'E-Way Bill has expired' }]));
+    confirm.mockReturnValueOnce(of(true)).mockReturnValueOnce(of(false));
+    const p = create().componentInstance;
+    p.openDispatch(ready);
+    p.dispatch();
+    expect(confirm.mock.calls[1][0].title).toBe('1 shipment has no valid E-Way Bill');
+    expect(outScan).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(p.dispatching()).toBe(false);
+
+    confirm.mockReturnValue(of(true));
+    p.dispatch();
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
   it('out-scans every package label of a multi-package shipment at dispatch', () => {

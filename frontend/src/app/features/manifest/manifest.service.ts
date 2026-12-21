@@ -1,5 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { ApiService } from '@core/services/api.service';
+import { HttpContext } from '@angular/common/http';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
+import { EwayBillWarning } from '@shared/utils/eway-bill-warning.util';
 import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import {
@@ -25,6 +27,10 @@ export class ManifestService {
     return this.api.get<ManifestSummaryStats>(`${API.manifests}/summary`, filters as Record<string, unknown>);
   }
   shipments(id: string) { return this.api.get<Shipment[]>(`${API.manifests}/${id}/shipments`); }
+  /** Shipments that need an E-Way Bill and have no valid one. A failure here is never shown: dispatch goes on. */
+  ewayBillWarnings(id: string) {
+    return this.api.get<EwayBillWarning[]>(`${API.manifests}/${id}/eway-bill-warnings`, undefined, new HttpContext().set(SILENT_ERRORS, true));
+  }
   /** Manifest Creation's own "which city am I creating this for" picker — every distinct
    *  destination city among this branch's own BOOKED/READY_FOR_MANIFEST shipments with no
    *  delivery branch resolved yet. */

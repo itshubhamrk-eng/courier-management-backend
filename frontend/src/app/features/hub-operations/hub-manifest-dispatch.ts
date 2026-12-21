@@ -23,6 +23,7 @@ import { ShipmentMovementService } from '@features/shipment-movement/shipment-mo
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { askAboutEwayBills } from '@shared/utils/eway-bill-warning.util';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
@@ -537,7 +538,9 @@ export class HubManifestDispatch implements OnInit {
       confirmLabel: 'Dispatch'
     }).pipe(
       filter(Boolean),
-      switchMap(() => { this.dispatching.set(true); return changed ? this.persist(m) : of(m); }),
+      switchMap(() => { this.dispatching.set(true); return askAboutEwayBills(this.manifestService.ewayBillWarnings(m.id), this.confirm); }),
+      filter(Boolean),
+      switchMap(() => changed ? this.persist(m) : of(m)),
       switchMap((saved) => {
         // One label per package: a multi-package shipment leaves only once each package is out-scanned.
         const trackingNumbers = rows.filter((s) => s.status === 'MANIFEST_CREATED').flatMap((s) => {
@@ -563,7 +566,8 @@ export class HubManifestDispatch implements OnInit {
         this.dispatching.set(false);
         this.notify.error(e.error?.message ?? 'Could not dispatch the manifest.');
         this.reload();
-      }
+      },
+      complete: () => this.dispatching.set(false)
     });
   }
 

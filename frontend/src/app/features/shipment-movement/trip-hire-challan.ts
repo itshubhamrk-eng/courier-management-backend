@@ -5,8 +5,8 @@ import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { Observable, forkJoin, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { Observable, defer, forkJoin, of } from 'rxjs';
+import { catchError, filter, map, switchMap } from 'rxjs/operators';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
@@ -21,6 +21,8 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { FlowType, Manifest, DispatchManifestResponse, Shipment, VehicleType } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { askAboutEwayBills } from '@shared/utils/eway-bill-warning.util';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
@@ -292,6 +294,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
+  private readonly dialogs = inject(DialogService);
   private readonly auth = inject(AuthService);
   protected readonly acting = inject(ActingBranchService);
   private firstBranchRun = true;
@@ -673,10 +676,16 @@ export class TripHireChallan implements OnInit, OnDestroy {
     if (!manifest || this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.dispatching.set(true);
     const removals = this.pendingRemovals();
-    const removed$: Observable<unknown> = removals.length
+    // Removals are only made after the question below, so a "no" leaves the manifest as it was.
+    const removed$: Observable<unknown> = defer(() => removals.length
       ? forkJoin(removals.map((shipmentId) => this.manifestService.removeShipment(manifest.id, shipmentId)))
-      : of(null);
-    removed$.pipe(
+      : of(null));
+    const listed = new Set(this.manifestShipments().map((s) => s.shipmentNumber));
+    askAboutEwayBills(this.manifestService.ewayBillWarnings(manifest.id).pipe(
+      map((warnings) => warnings.filter((w) => listed.has(w.shipmentNumber)))
+    ), this.dialogs).pipe(
+      filter(Boolean),
+      switchMap(() => removed$),
       switchMap(() => {
         const v = this.form.getRawValue();
         return this.movementService.dispatch({
@@ -708,7 +717,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
         // shipment's real post-dispatch status instead of the stale pre-dispatch snapshot.
         this.loadManifestShipments(dispatched);
       },
-      error: (e: HttpErrorResponse) => { this.dispatching.set(false); this.notify.error(e.error?.message ?? 'Could not dispatch the manifest.'); }
+      error: (e: HttpErrorResponse) => { this.dispatching.set(false); this.notify.error(e.error?.message ?? 'Could not dispatch the manifest.'); },
+      complete: () => this.dispatching.set(false)
     });
   }
 
