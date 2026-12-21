@@ -2,6 +2,8 @@ package com.courier.modules.shipment.infrastructure;
 
 import com.courier.modules.shipment.application.storage.FileStoragePort;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,6 +11,8 @@ import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+import java.nio.file.Path;
 
 /**
  * Picks the file storage backend for this deployment. Same shape as
@@ -46,9 +50,17 @@ public class FileStorageConfig {
         return new S3FileStorage(client, presigner, properties);
     }
 
+    /** Development only: keeps uploads on local disk. Never enable in production. */
     @Bean
-    @ConditionalOnProperty(prefix = "app.storage.s3", name = "enabled",
-            havingValue = "false", matchIfMissing = true)
+    @ConditionalOnExpression("!${app.storage.s3.enabled:false} && ${app.storage.local.enabled:false}")
+    public FileStoragePort localDiskFileStorage(
+            @Value("${app.storage.local.dir:${java.io.tmpdir}/courier-dev-files}") String dir) {
+        log.warn("LOCAL DISK file storage enabled at {} — development only.", dir);
+        return new LocalDiskFileStorage(Path.of(dir).toAbsolutePath().normalize());
+    }
+
+    @Bean
+    @ConditionalOnExpression("!${app.storage.s3.enabled:false} && !${app.storage.local.enabled:false}")
     public FileStoragePort unconfiguredFileStorage() {
         log.warn("No file storage backend configured — POD file upload will be refused.");
         return new UnconfiguredFileStorage();
