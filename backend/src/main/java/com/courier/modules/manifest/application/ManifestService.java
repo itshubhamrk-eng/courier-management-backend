@@ -103,6 +103,14 @@ public interface ManifestService {
      */
     void cancelIfEmpty(UUID manifestId);
 
+    /**
+     * Called when a shipment that travelled on this manifest was received: once none of its shipments
+     * is still on the road, the manifest is completed as of {@code receivedAt}. A manifest received
+     * short stays dispatched until the rest arrives. A no-op for a manifest that is not dispatched.
+     * Internal — driven by {@link ManifestReceivedListener}, not exposed over REST.
+     */
+    void completeIfReceived(UUID manifestId, Instant receivedAt);
+
     /** Result of a successful OTP request — never the raw code itself, only enough for the
      *  UI to tell the operator where it went and how long it lasts. */
     record DispatchOtpIssued(String maskedMobile, int expiresInMinutes) {

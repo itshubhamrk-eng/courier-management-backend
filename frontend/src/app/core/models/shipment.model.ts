@@ -942,6 +942,8 @@ export interface ManifestSummaryStats {
 
 export interface ManifestSearchRequest {
   status?: ManifestStatus;
+  /** Every manifest that has left its branch, received since or not (DISPATCHED + COMPLETED). */
+  dispatched?: boolean;
   bookingBranchId?: string;
   deliveryBranchId?: string;
   search?: string;

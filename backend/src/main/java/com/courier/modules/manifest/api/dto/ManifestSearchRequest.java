@@ -10,9 +10,11 @@ public record ManifestSearchRequest(
         UUID bookingBranchId,
         UUID deliveryBranchId,
         String search,
-        FlowType flowType
+        FlowType flowType,
+        /** true = every manifest that has left its branch, received since or not (DISPATCHED + COMPLETED). */
+        Boolean dispatched
 ) {
     public static ManifestSearchRequest empty() {
-        return new ManifestSearchRequest(null, null, null, null, null);
+        return new ManifestSearchRequest(null, null, null, null, null, null);
     }
 }

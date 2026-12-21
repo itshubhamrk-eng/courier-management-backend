@@ -19,7 +19,8 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 /**
  * Manifest Finalization Report — every dispatched manifest, company-wide for a
  * COMPANY_ADMIN or locked to the caller's own booking branch for a BRANCH_MANAGER, the
- * same branch-scoping `DrsReport` uses. Reads GET /manifests?status=DISPATCHED — a
+ * same branch-scoping `DrsReport` uses. Reads GET /manifests?dispatched=true (still on
+ * the road or already received) — a
  * manifest already carries its vehicle/driver/dispatchedAt once Manifest Finalization dispatches it
  * (see `Manifest.dispatch`), so no new backend endpoint is needed.
  */
@@ -125,13 +126,13 @@ export class ThcReport implements OnInit {
 
   load(): void {
     this.loading.set(true);
-    const params: PageQuery = { ...this.query, status: 'DISPATCHED' };
+    const params: PageQuery = { ...this.query, dispatched: true };
     if (this.myBranchId) params['bookingBranchId'] = this.myBranchId;
     this.manifestService.list(params).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => { this.page.set(emptyPage<Manifest>()); this.loading.set(false); }
     });
-    this.manifestService.summary({ status: 'DISPATCHED', bookingBranchId: this.myBranchId ?? undefined })
+    this.manifestService.summary({ dispatched: true, bookingBranchId: this.myBranchId ?? undefined })
       .subscribe({ next: (s) => this.summary.set(s), error: () => this.summary.set(null) });
   }
 

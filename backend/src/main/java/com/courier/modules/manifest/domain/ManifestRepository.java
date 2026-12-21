@@ -1,7 +1,9 @@
 package com.courier.modules.manifest.domain;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +15,11 @@ public interface ManifestRepository extends JpaRepository<Manifest, UUID>,
 
     @Query("select m from Manifest m where m.id = :id and m.companyId = :companyId")
     Optional<Manifest> findByIdWithinCompany(@Param("id") UUID id, @Param("companyId") UUID companyId);
+
+    /** Same, holding the row until commit: whoever comes second reads what the first one wrote. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select m from Manifest m where m.id = :id and m.companyId = :companyId")
+    Optional<Manifest> findByIdForUpdate(@Param("id") UUID id, @Param("companyId") UUID companyId);
 
     boolean existsByCompanyIdAndManifestNumber(UUID companyId, String manifestNumber);
 

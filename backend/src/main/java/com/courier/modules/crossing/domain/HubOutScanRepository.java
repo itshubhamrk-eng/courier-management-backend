@@ -9,12 +9,17 @@ import java.util.UUID;
 
 public interface HubOutScanRepository extends JpaRepository<HubOutScan, UUID> {
 
-    @Query("select h.shipmentId from HubOutScan h "
+
+    /** Each row is {@code [shipmentId (UUID), packageNo (Integer)]}. */
+    @Query("select h.shipmentId, h.packageNo from HubOutScan h "
             + "where h.companyId = :companyId and h.manifestId = :manifestId and h.shipmentId in :shipmentIds")
-    List<UUID> findScannedShipmentIds(@Param("companyId") UUID companyId, @Param("manifestId") UUID manifestId,
+    List<Object[]> findScannedPackages(@Param("companyId") UUID companyId, @Param("manifestId") UUID manifestId,
                                        @Param("shipmentIds") List<UUID> shipmentIds);
 
-    boolean existsByCompanyIdAndManifestIdAndShipmentId(UUID companyId, UUID manifestId, UUID shipmentId);
+    boolean existsByCompanyIdAndManifestIdAndShipmentIdAndPackageNo(UUID companyId, UUID manifestId,
+                                                                   UUID shipmentId, int packageNo);
 
-    long countByCompanyIdAndManifestId(UUID companyId, UUID manifestId);
+    @Query("select count(distinct h.shipmentId) from HubOutScan h "
+            + "where h.companyId = :companyId and h.manifestId = :manifestId")
+    long countShipments(@Param("companyId") UUID companyId, @Param("manifestId") UUID manifestId);
 }

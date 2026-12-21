@@ -34,7 +34,7 @@ const ICONS: Record<string, string> = {
       } @else {
         <app-card>
           <div class="tl">
-            @for (step of steps(); track step.status; let i = $index) {
+            @for (step of steps(); track $index; let i = $index) {
               <div class="tl__row" [class.tl__row--done]="step.completed" [class.tl__row--current]="isCurrent(i)">
                 <div class="tl__icon"><mat-icon>{{ icon(step.status) }}</mat-icon></div>
                 <div class="tl__body">

@@ -19,8 +19,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One shipment, confirmed physically present at a hub before its Manifest Creation may
- * dispatch. The {@code (company_id, manifest_id, shipment_id)} unique constraint on the
+ * One package of a shipment, confirmed physically present at a hub before its Manifest Creation
+ * may dispatch. The {@code (company_id, manifest_id, shipment_id, package_no)} unique constraint on the
  * table is the duplicate-scan guard — structural, not a service-layer check, the same
  * style {@code DeliveryAssignment}'s {@code uk_delivery_assignment_company_shipment}
  * already uses.
@@ -34,8 +34,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Table(name = "hub_out_scans",
-        uniqueConstraints = @UniqueConstraint(name = "uk_hub_out_scans_manifest_shipment",
-                columnNames = {"company_id", "manifest_id", "shipment_id"}),
+        uniqueConstraints = @UniqueConstraint(name = "uk_hub_out_scans_manifest_package",
+                columnNames = {"company_id", "manifest_id", "shipment_id", "package_no"}),
         indexes = @Index(name = "idx_hub_out_scans_hub", columnList = "company_id, hub_branch_id, scanned_at"))
 @Filter(name = CompanyOwnedEntity.COMPANY_FILTER, condition = "company_id = :companyId")
 @SQLRestriction("deleted = false")
@@ -48,6 +48,10 @@ public class HubOutScan extends CompanyOwnedEntity {
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "shipment_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID shipmentId;
+
+    /** Which package of the shipment (1..numberOfPackages) this scan was for. */
+    @Column(name = "package_no", nullable = false, updatable = false)
+    private int packageNo;
 
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "hub_branch_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)

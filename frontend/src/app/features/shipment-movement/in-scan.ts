@@ -235,9 +235,9 @@ export class InScan implements OnInit {
   readonly pendingManifests = signal<Manifest[]>([]);
   /** A hub's in-scan releases each shipment from its manifest as it is received (it goes on to its next leg),
    *  so a manifest left with no shipments is fully received — not shown as a blank Manifest Finalization/manifest. */
-  /** A branch's (or vendor's) in-scan keeps the shipments on the manifest, which stays DISPATCHED
-   *  (nothing closes it), so a manifest whose shipments are all received is told apart by its
-   *  cards reporting no shipment left to receive — and is not shown as pending any more. */
+  /** A fully received manifest is COMPLETED and no longer listed; ones received before the backend
+   *  did that are still DISPATCHED, and are told apart by their cards reporting no shipment left
+   *  to receive. */
   private readonly fullyReceived = signal<Set<string>>(new Set());
   readonly visibleManifests = computed(() => {
     const done = this.fullyReceived();

@@ -1611,6 +1611,14 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public boolean hasShipmentInTransitOn(UUID manifestId) {
+        return shipmentRepository.existsByCompanyIdAndManifestIdAndStatus(
+                requireCompany(), manifestId, ShipmentStatus.DISPATCHED);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public List<ShipmentInvoice> getInvoices(UUID shipmentId) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
@@ -1856,7 +1864,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.transitionTo(ShipmentStatus.MANIFEST_CREATED);
         Shipment saved = shipmentRepository.save(shipment);
         appendHistory(saved, companyId, previous, ShipmentStatus.MANIFEST_CREATED,
-                "Added to manifest", shipment.getBookingBranchId(), manifestId, null);
+                "Added to manifest", actualPosition, manifestId, null);
         return saved;
     }
 
@@ -2178,6 +2186,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         boolean finalDestination = Objects.equals(shipment.getDeliveryBranchId(), receivingBranchId);
         ShipmentStatus previous = shipment.getStatus();
+        UUID arrivedOn = shipment.getManifestId();
         shipment.setCurrentLocationId(receivingBranchId);
 
         if (finalDestination) {
@@ -2190,7 +2199,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                     Map.of("shipmentNumber", saved.getShipmentNumber()));
             eventPublisher.publishEvent(new ShipmentEvent.ReceivedAtBranch(saved.getId(), companyId, Instant.now()));
-            eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
+            eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, arrivedOn, Instant.now()));
 
             // TO_PAY's freight is the branch's liability the instant the shipment is
             // physically here, not deferred to actual delivery like COD (the consignee's
@@ -2233,7 +2242,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         recordAsset(saved.getId(), companyId, ShipmentAssetType.IN_SCAN, "PHOTO", photoUrl);
         auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "crossingHub", true));
-        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, Instant.now()));
+        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, receivingBranchId, arrivedOn, Instant.now()));
 
         // Booking-branch commission credits on the first in-scan at a hub, not only at the
         // final delivery branch — every payment mode, including TO_PAY/COD (company setting
@@ -2996,29 +3005,43 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
         List<ShipmentStatusHistory> log = historyRepository.findAllByShipmentIdWithinCompany(shipmentId, companyId);
-        Map<ShipmentStatus, ShipmentStatusHistory> reached = log.stream()
-                .collect(Collectors.toMap(ShipmentStatusHistory::getStatus, h -> h,
-                        (first, second) -> second));
 
-        // A receive at an intermediate hub never writes IN_SCAN (the shipment goes
-        // DISPATCHED -> READY_FOR_MANIFEST, see scanOneIn), so without this a hub-routed
-        // shipment's "Received" step would read Pending for good.
-        ShipmentStatusHistory hubReceive = reached.containsKey(ShipmentStatus.IN_SCAN) ? null
-                : log.stream()
-                        .filter(h -> h.getStatus() == ShipmentStatus.READY_FOR_MANIFEST
-                                && h.getPreviousStatus() == ShipmentStatus.DISPATCHED)
-                        .reduce((first, second) -> second).orElse(null);
+        // Walk the log in order, one step per milestone reached, so a trip through a hub shows
+        // both legs (manifest, dispatch, receive twice) instead of only the last of each.
+        List<TimelineStep> steps = new ArrayList<>();
+        for (ShipmentStatusHistory h : log) {
+            ShipmentStatus milestone = h.getStatus();
+            // A receive at an intermediate hub never writes IN_SCAN (the shipment goes
+            // DISPATCHED -> READY_FOR_MANIFEST, see scanOneIn): it is that leg's Received step.
+            if (milestone == ShipmentStatus.READY_FOR_MANIFEST
+                    && h.getPreviousStatus() == ShipmentStatus.DISPATCHED) {
+                milestone = ShipmentStatus.IN_SCAN;
+            } else if (h.getPreviousStatus() == ShipmentStatus.MANIFEST_CREATED
+                    && (milestone == ShipmentStatus.BOOKED || milestone == ShipmentStatus.READY_FOR_MANIFEST)) {
+                // Removed from the manifest: that manifest step never happened.
+                removeLastStep(steps, ShipmentStatus.MANIFEST_CREATED);
+                continue;
+            }
+            if (!TIMELINE_ORDER.contains(milestone)) continue;
+            steps.add(new TimelineStep(milestone, TIMELINE_LABELS.get(milestone),
+                    h.getChangedAt(), h.getChangedBy(), true));
+        }
 
-        List<TimelineStep> steps = new ArrayList<>(TIMELINE_ORDER.size());
-        for (ShipmentStatus status : TIMELINE_ORDER) {
-            ShipmentStatusHistory entry = reached.get(status);
-            if (entry == null && status == ShipmentStatus.IN_SCAN) entry = hubReceive;
-            steps.add(new TimelineStep(status, TIMELINE_LABELS.get(status),
-                    entry == null ? null : entry.getChangedAt(),
-                    entry == null ? null : entry.getChangedBy(),
-                    entry != null));
+        // The steps still ahead, after the last one reached, read Pending.
+        int next = steps.isEmpty() ? 0 : TIMELINE_ORDER.indexOf(steps.get(steps.size() - 1).status()) + 1;
+        for (ShipmentStatus status : TIMELINE_ORDER.subList(next, TIMELINE_ORDER.size())) {
+            steps.add(new TimelineStep(status, TIMELINE_LABELS.get(status), null, null, false));
         }
         return steps;
+    }
+
+    private static void removeLastStep(List<TimelineStep> steps, ShipmentStatus status) {
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            if (steps.get(i).status() == status) {
+                steps.remove(i);
+                return;
+            }
+        }
     }
 
     @Override

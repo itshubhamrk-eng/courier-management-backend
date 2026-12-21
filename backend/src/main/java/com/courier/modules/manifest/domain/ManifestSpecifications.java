@@ -22,6 +22,9 @@ public final class ManifestSpecifications {
             if (safe.status() != null) {
                 predicates.add(cb.equal(root.get("status"), safe.status()));
             }
+            if (safe.dispatched()) {
+                predicates.add(root.get("status").in(ManifestStatus.DISPATCHED, ManifestStatus.COMPLETED));
+            }
             if (safe.bookingBranchId() != null) {
                 predicates.add(cb.equal(root.get("bookingBranchId"), safe.bookingBranchId()));
             }

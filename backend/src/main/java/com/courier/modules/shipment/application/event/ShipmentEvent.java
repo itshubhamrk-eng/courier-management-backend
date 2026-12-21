@@ -235,8 +235,11 @@ public sealed interface ShipmentEvent {
                             java.util.List<ShortEntry> entries, Instant occurredAt) implements ShipmentEvent {
     }
 
-    /** Any successful In Scan of a shipment at {@code branchId} (crossing hub or final branch). */
-    record InScanned(UUID shipmentId, UUID companyId, UUID branchId, Instant occurredAt) implements ShipmentEvent {
+    /** Any successful In Scan of a shipment at {@code branchId} (crossing hub or final branch).
+     *  {@code manifestId} is the manifest it arrived on, null when it was on none: carried here because
+     *  a hub's in-scan has already taken the shipment off it. */
+    record InScanned(UUID shipmentId, UUID companyId, UUID branchId, UUID manifestId, Instant occurredAt)
+            implements ShipmentEvent {
     }
 
     record Delivered(UUID shipmentId, UUID companyId, Instant occurredAt) implements ShipmentEvent {

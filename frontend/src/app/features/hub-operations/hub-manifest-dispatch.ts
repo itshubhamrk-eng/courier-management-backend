@@ -27,6 +27,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { packageId } from '@features/shipment/shipment-label-print.util';
 import { HubOperationsService } from './hub-operations.service';
 import { renderHubManifestHtml } from './hub-manifest-print.util';
 
@@ -538,7 +539,12 @@ export class HubManifestDispatch implements OnInit {
       filter(Boolean),
       switchMap(() => { this.dispatching.set(true); return changed ? this.persist(m) : of(m); }),
       switchMap((saved) => {
-        const trackingNumbers = rows.filter((s) => s.status === 'MANIFEST_CREATED').map((s) => s.trackingNumber ?? s.shipmentNumber);
+        // One label per package: a multi-package shipment leaves only once each package is out-scanned.
+        const trackingNumbers = rows.filter((s) => s.status === 'MANIFEST_CREATED').flatMap((s) => {
+          const awb = s.trackingNumber ?? s.shipmentNumber;
+          const packages = s.numberOfPackages && s.numberOfPackages > 1 ? s.numberOfPackages : 1;
+          return packages === 1 || !s.trackingNumber ? [awb] : Array.from({ length: packages }, (_, i) => packageId(awb, i + 1));
+        });
         // Already out-scanned ones come back as failures; dispatch itself refuses if any is missing.
         return (trackingNumbers.length ? this.hubOperations.outScan({ manifestId: m.id, hubBranchId: hub, trackingNumbers }) : of([]))
           .pipe(map(() => saved));

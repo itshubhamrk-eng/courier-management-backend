@@ -137,7 +137,7 @@ const TIMELINE_ICONS: Record<string, string> = {
               <app-loader [minHeight]="140" caption="Loading…" />
             } @else {
               <div class="tl">
-                @for (step of steps(); track step.status) {
+                @for (step of steps(); track $index) {
                   <div class="tl__row" [class.tl__row--done]="step.completed">
                     <div class="tl__icon"><mat-icon>{{ timelineIcon(step.status) }}</mat-icon></div>
                     <div class="tl__body">

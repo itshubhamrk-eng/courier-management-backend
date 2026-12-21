@@ -108,7 +108,7 @@ class ShipmentShortageRecorderTest {
         when(shortages.findOpenByShipment(COMPANY, shipment.getId())).thenReturn(List.of(open));
         Instant at = Instant.now();
 
-        recorder.on(new ShipmentEvent.InScanned(shipment.getId(), COMPANY, BRANCH, at));
+        recorder.on(new ShipmentEvent.InScanned(shipment.getId(), COMPANY, BRANCH, null, at));
 
         assertThat(open.getReceivedAt()).isEqualTo(at);
         assertThat(open.getReceivedBranchId()).isEqualTo(BRANCH);
@@ -119,7 +119,7 @@ class ShipmentShortageRecorderTest {
     @DisplayName("an In Scan of a shipment never reported short writes nothing")
     void inScanWithoutShortage() {
         when(shortages.findOpenByShipment(COMPANY, shipment.getId())).thenReturn(List.of());
-        recorder.on(new ShipmentEvent.InScanned(shipment.getId(), COMPANY, BRANCH, Instant.now()));
+        recorder.on(new ShipmentEvent.InScanned(shipment.getId(), COMPANY, BRANCH, null, Instant.now()));
         verify(shortages, never()).save(any());
     }
 }
