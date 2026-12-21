@@ -122,15 +122,15 @@ class EwayBillServiceImplTest {
                 new com.courier.modules.ewaybill.application.gsp.EwayBillPayloadMasker(json));
         worker = new com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker(repository, itemRepository,
                 resolver, recorder, auditService, transactionManager, branches, gstStates,
-                new EwayBillPreflight(),
-                consignorService);
+                gate, consignorService);
         var dispatchRecorder = new com.courier.modules.ewaybill.application.gsp.EwayBillDispatchRecorder(repository,
                 resolver, transactionManager);
         // Runs a scheduled call at once (no transaction is open in these tests).
         var scheduler = new com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler(worker,
                 dispatchRecorder, Runnable::run);
         service = new EwayBillServiceImpl(repository, itemRepository, eventRepository, scheduler, worker,
-                resolver, companySettingsService, fileStoragePort, auditService, gate);
+                resolver, companySettingsService, fileStoragePort, auditService, gate,
+                new EwayBillPreflight());
     }
 
     @AfterEach
@@ -380,6 +380,10 @@ class EwayBillServiceImplTest {
         when(resolver.resolve(any(), any(), any())).thenReturn(
                 new com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver.Resolved(
                         provider, account("29AAGCB7383J1Z4")));
+        when(gate.refusal(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(inv -> {
+            var checked = new EwayBillPreflight().check(inv.getArgument(1), inv.getArgument(2), LocalDate.now());
+            return checked.ok() ? java.util.Optional.empty() : java.util.Optional.of(checked.summary());
+        });
     }
 
     @Test
@@ -1023,8 +1027,8 @@ class EwayBillServiceImplTest {
     // ------------------------------------------------------------- who gets an automatic bill
 
     private void gateRefuses(String why) {
-        when(gate.refusal(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
-                .thenReturn(java.util.Optional.of(why));
+        org.mockito.Mockito.doReturn(java.util.Optional.of(why)).when(gate)
+                .refusal(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -1293,6 +1297,164 @@ class EwayBillServiceImplTest {
 
         verify(provider, never()).generatePartA(any());
         assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    // ------------------------------------------------------------- correct and retry
+
+    private EwayBill refused() {
+        useAccount();
+        EwayBill bill = pending();
+        bill.setVersion(4L);
+        bill.setStatus(EwayBillStatus.FAILED);
+        bill.setConsigneePincode("999999");
+        bill.setConsigneeTradeName("Old Trade");
+        bill.setLastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.REJECTED);
+        bill.setLastError("pincode does not exist");
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success("123456789012", null,
+                null, "GSP", null));
+        // lines are read back as they were last saved
+        List<com.courier.modules.ewaybill.domain.EwayBillItem> lines =
+                new java.util.ArrayList<>(List.of(EwayBillPreflightTest.validLine()));
+        when(itemRepository.findAllByEwayBillIdWithinCompany(bill.getId(), COMPANY)).thenAnswer(inv ->
+                List.copyOf(lines));
+        when(itemRepository.save(any())).thenAnswer(inv -> {
+            lines.add(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+        org.mockito.Mockito.doAnswer(inv -> {
+            lines.clear();
+            return null;
+        }).when(itemRepository).deleteAllByEwayBillIdAndCompanyId(bill.getId(), COMPANY);
+        return bill;
+    }
+
+    private static com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand correction(Long version,
+                                                                                                      String hsn) {
+        return new com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand(version, "INVOICE",
+                "INV-9", LocalDate.now(), new BigDecimal("118000"), 840,
+                new com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand.Party("27AAPFU0939F1ZV",
+                        "Sender", "1 Market Yard", "Pune", "411001", "27"),
+                new com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand.Party(null,
+                        "Receiver", "2 Main Road", "Bengaluru", "560001", "29"),
+                List.of(new EwayBillService.GoodsLine("Phone", hsn, BigDecimal.ONE, "NOS",
+                        new BigDecimal("100000"), null, null, new BigDecimal("18"), null)));
+    }
+
+    @Test
+    void correctSendsNewData() {
+        EwayBill bill = refused();
+
+        EwayBill saved = service.correct(bill.getId(), correction(4L, "85171300"));
+
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> sent =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
+        verify(provider).generatePartA(sent.capture());
+        assertThat(sent.getValue().consigneePincode()).isEqualTo("560001");
+        assertThat(sent.getValue().consigneeGstin()).isNull();
+        assertThat(sent.getValue().consigneeTradeName()).as("the old trade name would be sent instead").isNull();
+        assertThat(sent.getValue().documentNumber()).isEqualTo("INV-9");
+        assertThat(sent.getValue().lines()).singleElement().satisfies(l ->
+                assertThat(l.hsnCode()).isEqualTo("85171300"));
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        assertThat(saved.getInvoiceNumber()).as("still the booking's invoice").isEqualTo("INV-001");
+    }
+
+    @Test
+    void correctRecalculatesTotals() {
+        EwayBill bill = refused();
+
+        service.correct(bill.getId(), correction(4L, "85171300"));
+
+        assertThat(bill.getTaxableValue()).isEqualByComparingTo("100000");
+        assertThat(bill.getIgstAmount()).isEqualTo(new BigDecimal("18000.00"));
+        assertThat(bill.getCgstAmount()).isEqualByComparingTo("0");
+    }
+
+    private void correctRefused(EwayBill bill, String why) {
+        assertThatThrownBy(() -> service.correct(bill.getId(), correction(4L, "85171300")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining(why);
+        verify(provider, never()).generatePartA(any());
+        verify(itemRepository, never()).deleteAllByEwayBillIdAndCompanyId(any(), any());
+    }
+
+    @Test
+    void correctRefusedOnceNumbered() {
+        EwayBill bill = refused();
+        bill.setEwayBillNumber("123456789012");
+        correctRefused(bill, "already has a number");
+    }
+
+    @Test
+    void correctRefusedWhileCallRuns() {
+        EwayBill bill = refused();
+        bill.setStatus(EwayBillStatus.PART_A_PENDING);
+        bill.setLastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT);
+        bill.setLastAttemptAt(Instant.now());
+        correctRefused(bill, "running right now");
+    }
+
+    @Test
+    void correctRefusedWhenUnknown() {
+        EwayBill bill = refused();
+        bill.setLastAttemptOutcome(UNKNOWN);
+        correctRefused(bill, "Retry it first");
+    }
+
+    @Test
+    void staleVersionRefused() {
+        EwayBill bill = refused();
+
+        assertThatThrownBy(() -> service.correct(bill.getId(), correction(3L, "85171300")))
+                .isInstanceOf(org.springframework.orm.ObjectOptimisticLockingFailureException.class);
+        assertThat(bill.getConsigneePincode()).isEqualTo("999999");
+    }
+
+    @Test
+    void correctStillInvalidIsSavedNotSent() {
+        EwayBill bill = refused();
+
+        EwayBill saved = service.correct(bill.getId(), correction(4L, "85"));
+
+        verify(provider, never()).generatePartA(any());
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(saved.getConsigneePincode()).isEqualTo("560001");
+        EwayBillService.EwayBillDetail detail = service.detail(bill.getId());
+        assertThat(detail.checks().errors()).extracting(EwayBillPreflight.Problem::field)
+                .containsExactly("lines[0].hsnCode");
+        assertThat(detail.lines()).singleElement().satisfies(l -> assertThat(l.getHsnCode()).isEqualTo("85"));
+    }
+
+    @Test
+    @DisplayName("Retry cannot send a bill for a customer who has not authorised us")
+    void retryAsksTheGateToo() {
+        EwayBill bill = refused();
+        gateRefuses("not authorised");
+        when(repository.countInvoices(SHIPMENT, COMPANY)).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.retry(bill.getId())).hasMessageContaining("not authorised");
+
+        verify(provider, never()).generatePartA(any());
+        verify(gate).refusal(any(), any(), any(), org.mockito.ArgumentMatchers.eq(2));
+    }
+
+    @Test
+    void shipmentEditRefreshesWaitingBill() {
+        EwayBill bill = refused();
+        bill.setNextRetryAt(Instant.now().plusSeconds(9999));
+        bill.setFirstFailedAt(Instant.now().minusSeconds(9999));
+        bill.setAutoRetries(3);
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of(bill));
+
+        service.generatePartAForShipment(SHIPMENT, sampleData(), validContext());
+
+        verify(itemRepository).deleteAllByEwayBillIdAndCompanyId(bill.getId(), COMPANY);
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> sent =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
+        verify(provider).generatePartA(sent.capture());
+        assertThat(sent.getValue().consigneePincode()).isEqualTo("560001");
+        assertThat(bill.getAutoRetries()).isZero();
+        assertThat(bill.getFirstFailedAt()).isNull();
         assertThat(bill.getNextRetryAt()).isNull();
     }
 

@@ -72,6 +72,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     private final FileStoragePort fileStoragePort;
     private final AuditService auditService;
     private final EwayBillAutomationGate automationGate;
+    private final EwayBillPreflight preflight;
 
     // ------------------------------------------------------------- threshold / gate
 
@@ -355,6 +356,52 @@ public class EwayBillServiceImpl implements EwayBillService {
             throw new BusinessRuleException("E-Way Bill " + (retryPartB ? "Part-B" : "Part-A") + " retry failed: "
                     + (saved.getLastError() == null ? "no response from the provider" : saved.getLastError()));
         }
+        return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public EwayBillDetail detail(UUID id) {
+        UUID companyId = requireCompany();
+        EwayBill bill = loadOrThrow(id, companyId);
+        List<EwayBillItem> lines = itemRepository.findAllByEwayBillIdWithinCompany(id, companyId);
+        return new EwayBillDetail(bill, lines, preflight.check(bill, lines,
+                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))));
+    }
+
+    @Override
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
+    public EwayBill correct(UUID id, com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand command) {
+        UUID companyId = requireCompany();
+        worker.correct(companyId, id, bill -> {
+            requireCurrentVersion(bill, command.expectedVersion());
+            bill.setDocumentType(parseDocumentType(command.documentType()));
+            bill.setDocumentNumber(command.documentNumber());
+            bill.setDocumentDate(command.documentDate());
+            bill.setInvoiceValue(command.invoiceValue());
+            bill.setDistance(command.distance());
+            var from = command.consignor();
+            bill.setConsignorGstin(from.gstin());
+            bill.setConsignorName(from.name());
+            bill.setConsignorTradeName(null);
+            bill.setConsignorAddress(from.address());
+            bill.setConsignorPlace(from.place());
+            bill.setConsignorPincode(blankToNull(from.pincode()));
+            bill.setConsignorStateCode(stateCodeFor(from.gstin(), blankToNull(from.stateCode())));
+            var to = command.consignee();
+            bill.setConsigneeGstin(to.gstin());
+            bill.setConsigneeName(to.name());
+            bill.setConsigneeTradeName(null);
+            bill.setConsigneeAddress(to.address());
+            bill.setConsigneePlace(to.place());
+            bill.setConsigneePincode(blankToNull(to.pincode()));
+            bill.setConsigneeStateCode(stateCodeFor(to.gstin(), blankToNull(to.stateCode())));
+            applyTotals(bill, command.lines());
+        }, toItems(id, command.lines()));
+        EwayBill saved = worker.partA(companyId, id);
+        log.info("E-Way Bill {} corrected and sent -> {} in company {} by {}", id, saved.getStatus(), companyId,
+                currentActor());
         return saved;
     }
 

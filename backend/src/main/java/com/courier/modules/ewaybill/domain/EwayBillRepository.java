@@ -57,6 +57,10 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
             + "and c.enabled = true) order by e.validUntil asc")
     List<BillRef> findPastValidity(@Param("before") Instant before, Pageable page);
 
+    /** Invoices on the bill's shipment; only a shipment with one gets an automatic bill. */
+    @Query("select count(i) from ShipmentInvoice i where i.shipmentId = :shipmentId and i.companyId = :companyId")
+    long countInvoices(@Param("shipmentId") UUID shipmentId, @Param("companyId") UUID companyId);
+
     /** After a refused GSP login was corrected: everything it held up is due now. */
     @Modifying
     @Query("update versioned EwayBill e set e.nextRetryAt = :now, e.firstFailedAt = null, e.autoRetries = 0 "

@@ -2,7 +2,6 @@ package com.courier.modules.ewaybill.application.gsp;
 
 import com.courier.modules.ewaybill.application.EwayBillAutomationGate;
 import com.courier.modules.ewaybill.application.EwayBillConsignorService;
-import com.courier.modules.ewaybill.application.EwayBillPreflight;
 import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.ewaybill.application.provider.EwayBillProvider;
 import com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver;
@@ -84,7 +83,7 @@ public class EwayBillGspWorker {
     private final AuditService auditService;
     private final EwayBillBranchPort branches;
     private final GstStateLookupPort gstStates;
-    private final EwayBillPreflight preflight;
+    private final EwayBillAutomationGate gate;
     private final EwayBillConsignorService consignorService;
     private final TransactionTemplate tx;
     private final Clock clock;
@@ -94,15 +93,15 @@ public class EwayBillGspWorker {
                              EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                              AuditService auditService, PlatformTransactionManager transactionManager,
                              EwayBillBranchPort branches, GstStateLookupPort gstStates,
-                             EwayBillPreflight preflight, EwayBillConsignorService consignorService) {
+                             EwayBillAutomationGate gate, EwayBillConsignorService consignorService) {
         this(repository, itemRepository, resolver, recorder, auditService, transactionManager, branches, gstStates,
-                preflight, consignorService, Clock.systemUTC());
+                gate, consignorService, Clock.systemUTC());
     }
 
     EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                       EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                       AuditService auditService, PlatformTransactionManager transactionManager,
-                      EwayBillBranchPort branches, GstStateLookupPort gstStates, EwayBillPreflight preflight,
+                      EwayBillBranchPort branches, GstStateLookupPort gstStates, EwayBillAutomationGate gate,
                       EwayBillConsignorService consignorService, Clock clock) {
         this.repository = repository;
         this.itemRepository = itemRepository;
@@ -111,7 +110,7 @@ public class EwayBillGspWorker {
         this.auditService = auditService;
         this.branches = branches;
         this.gstStates = gstStates;
-        this.preflight = preflight;
+        this.gate = gate;
         this.consignorService = consignorService;
         this.tx = new TransactionTemplate(transactionManager);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -180,10 +179,10 @@ public class EwayBillGspWorker {
             outcome = lookUp(companyId, bill, claim.requestId(), resolved);
         }
         if (outcome == null && resolved.account() != null) {
-            EwayBillPreflight.Result checked = preflight.check(bill,
-                    itemRepository.findAllByEwayBillIdWithinCompany(billId, companyId),
-                    LocalDate.now(clock.withZone(INDIA)));
-            if (!checked.ok()) outcome = Outcome.rejected(null, null, checked.summary());
+            // Asked again at sending time: Retry and Correct come here without passing the booking.
+            outcome = gate.refusal(companyId, bill, itemRepository.findAllByEwayBillIdWithinCompany(billId, companyId),
+                            (int) repository.countInvoices(bill.getShipmentId(), companyId))
+                    .map(why -> Outcome.rejected(null, null, why)).orElse(null);
         }
         if (outcome == null) {
             outcome = timed(companyId, bill.getId(), EwayBillOperation.PART_A, claim.requestId(), resolved, request,
@@ -386,6 +385,46 @@ public class EwayBillGspWorker {
         return null;
     }
 
+    // ------------------------------------------------------------------ correct
+
+    /** Changes a bill that has no number yet and puts it back to {@code PART_A_PENDING}, in one transaction. */
+    public EwayBill correct(UUID companyId, UUID billId, java.util.function.Consumer<EwayBill> change,
+                            java.util.List<com.courier.modules.ewaybill.domain.EwayBillItem> lines) {
+        return tx.execute(status -> {
+            EwayBill bill = load(companyId, billId);
+            if (bill.getStatus() == EwayBillStatus.CANCELLED) {
+                throw new BusinessRuleException("This E-Way Bill is cancelled and cannot be corrected.");
+            }
+            if (bill.partAGenerated()) {
+                throw new BusinessRuleException("This E-Way Bill already has a number, so its details cannot change. "
+                        + "Cancel it and make a new one.");
+            }
+            if (running(bill)) {
+                throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a "
+                        + "minute.");
+            }
+            if (bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.UNKNOWN
+                    || bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT) {
+                throw new BusinessRuleException("The last attempt got no answer, so this E-Way Bill may exist. Retry "
+                        + "it first, so that it is looked up.");
+            }
+            change.accept(bill);
+            bill.applyInvariants();
+            bill.setLastError(null);
+            bill.setLastAttemptOutcome(null);
+            bill.clearRetry();
+            bill.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
+            if (bill.getStatus() != EwayBillStatus.PART_A_PENDING) {
+                bill.transitionTo(EwayBillStatus.PART_A_PENDING);
+            }
+            EwayBill saved = repository.saveAndFlush(bill);
+            itemRepository.deleteAllByEwayBillIdAndCompanyId(billId, companyId);
+            lines.forEach(itemRepository::save);
+            auditService.record(AuditAction.EWAY_BILL_UPDATED, ENTITY, billId, Map.of("corrected", true));
+            return saved;
+        });
+    }
+
     // ------------------------------------------------------------------ cancel
 
     /**
@@ -555,6 +594,11 @@ public class EwayBillGspWorker {
     }
 
     /** Step 1. Null when the bill is not waiting for this call or a live attempt holds it. */
+    private boolean running(EwayBill bill) {
+        return bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT && bill.getLastAttemptAt() != null
+                && !bill.getLastAttemptAt().isBefore(Instant.now(clock).minus(STALE_CLAIM));
+    }
+
     private Claim claim(UUID companyId, UUID billId, EwayBillStatus expected) {
         try {
             return tx.execute(status -> {
@@ -562,10 +606,8 @@ public class EwayBillGspWorker {
                 if (bill.getStatus() != expected) {
                     return null;
                 }
-                boolean inFlight = bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT;
-                boolean stale = inFlight && (bill.getLastAttemptAt() == null
-                        || bill.getLastAttemptAt().isBefore(Instant.now(clock).minus(STALE_CLAIM)));
-                if (inFlight && !stale) {
+                boolean stale = bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT && !running(bill);
+                if (running(bill)) {
                     log.info("E-Way Bill {} is already being called (request {}); skipping", billId,
                             bill.getLastRequestId());
                     return null;

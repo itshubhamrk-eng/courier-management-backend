@@ -30,7 +30,8 @@ class EwayBillGspWorkerWiringTest {
                     () -> mock(com.courier.modules.ewaybill.domain.EwayBillBranchPort.class));
             context.registerBean(com.courier.modules.shipment.domain.GstStateLookupPort.class,
                     () -> mock(com.courier.modules.shipment.domain.GstStateLookupPort.class));
-            context.register(com.courier.modules.ewaybill.application.EwayBillPreflight.class);
+            context.registerBean(com.courier.modules.ewaybill.application.EwayBillAutomationGate.class,
+                    () -> mock(com.courier.modules.ewaybill.application.EwayBillAutomationGate.class));
             context.registerBean(com.courier.modules.ewaybill.application.EwayBillConsignorService.class,
                     () -> mock(com.courier.modules.ewaybill.application.EwayBillConsignorService.class));
             context.register(EwayBillGspWorker.class);

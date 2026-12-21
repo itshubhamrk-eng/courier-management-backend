@@ -3,6 +3,8 @@ package com.courier.modules.ewaybill.api;
 import com.courier.modules.ewaybill.api.dto.CreateEwayBillRequest;
 import com.courier.modules.ewaybill.api.dto.EwayBillResponse;
 import com.courier.modules.ewaybill.api.dto.EwayBillUploadResponse;
+import com.courier.modules.ewaybill.api.dto.CorrectEwayBillRequest;
+import com.courier.modules.ewaybill.api.dto.EwayBillDetailResponse;
 import com.courier.modules.ewaybill.api.dto.ExtendEwayBillRequest;
 import com.courier.modules.ewaybill.api.dto.UpdateEwayBillRequest;
 import com.courier.modules.ewaybill.application.EwayBillService;
@@ -102,6 +104,22 @@ public class EwayBillController {
     public ApiResponse<EwayBillResponse> retry(@PathVariable UUID id,
                                                @RequestParam(defaultValue = "false") boolean checkedOnPortal) {
         return ApiResponse.success(mapper.toResponse(service.retry(id, checkedOnPortal)), "E-Way Bill retried");
+    }
+
+    @GetMapping("/{id}/detail")
+    @Operation(summary = "A bill's Part-A data, goods lines and what is wrong with them")
+    public ApiResponse<EwayBillDetailResponse> detail(@PathVariable UUID id) {
+        return ApiResponse.success(mapper.toResponse(service.detail(id)));
+    }
+
+    @PutMapping("/{id}/part-a")
+    @Operation(summary = "Correct a bill that has no number yet and send it again",
+            description = "The correction is saved even when the bill is refused once more: see `status`, "
+                    + "`lastError` and `errors` in the answer.")
+    public ApiResponse<EwayBillDetailResponse> correct(@PathVariable UUID id,
+                                                       @Valid @RequestBody CorrectEwayBillRequest request) {
+        service.correct(id, mapper.toCommand(request));
+        return ApiResponse.success(mapper.toResponse(service.detail(id)));
     }
 
     @PostMapping("/{id}/extend")

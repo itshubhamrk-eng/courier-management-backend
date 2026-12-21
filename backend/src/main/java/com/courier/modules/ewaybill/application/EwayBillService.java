@@ -143,6 +143,22 @@ public interface EwayBillService {
         return retry(id, false);
     }
 
+    /** A bill with its goods lines and what the checks say about them right now. */
+    EwayBillDetail detail(UUID id);
+
+    record EwayBillDetail(EwayBill bill, List<com.courier.modules.ewaybill.domain.EwayBillItem> lines,
+                          EwayBillPreflight.Result checks) {
+    }
+
+    /**
+     * Replaces the Part-A data of a bill that has no number yet and sends it again. When it is
+     * refused once more the correction stays saved and the bill comes back {@code FAILED}.
+     *
+     * @throws com.courier.shared.exception.BusinessRuleException the bill has a number, is
+     *         cancelled, has a call running, or its last attempt got no answer
+     */
+    EwayBill correct(UUID id, com.courier.modules.ewaybill.application.command.CorrectEwayBillCommand command);
+
     /**
      * Asks for a longer validity, from 8 hours before to 8 hours after it ends. A person states
      * the true reason, where the goods are, and how far they still have to go.
