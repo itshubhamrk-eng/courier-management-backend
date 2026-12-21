@@ -1072,7 +1072,7 @@ public class WalletServiceImpl implements WalletService {
             }
             UUID walletId = postedWallet.get(line.category());
             UUID branchId = walletId != null
-                    ? walletRepository.findByIdWithinCompany(walletId, companyId).map(Wallet::getBranchId).orElse(line.branchId())
+                    ? walletRepository.findBranchIdWithinCompany(walletId, companyId).orElse(line.branchId())
                     : line.branchId();
             if (branchId == null) {
                 log.warn("Shipment {} edit moves {} {} but there is no branch wallet to post it to; reconcile manually",
@@ -1155,9 +1155,9 @@ public class WalletServiceImpl implements WalletService {
     }
 
     private WalletTransaction postReversal(WalletTransaction original, UUID companyId, String remarks) {
-        Wallet source = walletRepository.findByIdWithinCompany(original.getWalletId(), companyId)
+        UUID branchId = walletRepository.findBranchIdWithinCompany(original.getWalletId(), companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, original.getWalletId()));
-        Wallet wallet = lockOrThrow(source.getBranchId(), companyId);
+        Wallet wallet = lockOrThrow(branchId, companyId);
         requireOperational(wallet);
 
         boolean creditBack = original.isDebit();
@@ -1312,7 +1312,11 @@ public class WalletServiceImpl implements WalletService {
     private Wallet lockOrThrow(UUID branchId, UUID companyId) {
         // Ensure the wallet exists before taking the row lock — FOR UPDATE on no rows
         // locks nothing and would let two callers both proceed to create one.
-        getOrCreateForBranch(branchId);
+        // Asked without loading it: an unlocked copy in the session goes stale while we wait
+        // for the row, and Hibernate then refuses the locked read instead of queueing us.
+        if (!walletRepository.existsForBranchWithinCompany(branchId, companyId)) {
+            getOrCreateForBranch(branchId);
+        }
         return walletRepository.lockByBranchIdWithinCompany(branchId, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, branchId));
     }

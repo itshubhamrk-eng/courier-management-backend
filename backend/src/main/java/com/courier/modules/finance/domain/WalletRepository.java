@@ -46,6 +46,14 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID>,
     Optional<Wallet> lockByBranchIdWithinCompany(@Param("branchId") UUID branchId,
                                                 @Param("companyId") UUID companyId);
 
+    /** Whether the branch has a wallet, without loading it: safe before {@link #lockByBranchIdWithinCompany}. */
+    @Query("select count(w) > 0 from Wallet w where w.branchId = :branchId and w.companyId = :companyId")
+    boolean existsForBranchWithinCompany(@Param("branchId") UUID branchId, @Param("companyId") UUID companyId);
+
+    /** The branch a wallet belongs to, without loading the wallet: safe before the lock, same as above. */
+    @Query("select w.branchId from Wallet w where w.id = :id and w.companyId = :companyId")
+    Optional<UUID> findBranchIdWithinCompany(@Param("id") UUID id, @Param("companyId") UUID companyId);
+
     Optional<Wallet> findByWalletNumber(String walletNumber);
 
     boolean existsByWalletNumber(String walletNumber);

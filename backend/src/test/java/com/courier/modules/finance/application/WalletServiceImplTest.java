@@ -762,8 +762,8 @@ class WalletServiceImplTest {
         when(transactionRepository.findSettledByReferenceWithinCompany(
                 ReferenceType.SHIPMENT, "SHP-1", TENANT))
                 .thenReturn(List.of(original));
-        when(walletRepository.findByIdWithinCompany(wallet.getId(), TENANT))
-                .thenReturn(Optional.of(wallet));
+        when(walletRepository.findBranchIdWithinCompany(wallet.getId(), TENANT))
+                .thenReturn(Optional.of(wallet.getBranchId()));
 
         List<WalletTransaction> reversals = service.reverseForShipment(
                 new ShipmentReversalCommand("SHP-1", "Shipment SHP-1 cancelled"));
@@ -786,8 +786,8 @@ class WalletServiceImplTest {
         when(transactionRepository.findSettledByReferenceWithinCompany(
                 ReferenceType.SHIPMENT, "SHP-2", TENANT))
                 .thenReturn(List.of(original));
-        when(walletRepository.findByIdWithinCompany(wallet.getId(), TENANT))
-                .thenReturn(Optional.of(wallet));
+        when(walletRepository.findBranchIdWithinCompany(wallet.getId(), TENANT))
+                .thenReturn(Optional.of(wallet.getBranchId()));
 
         List<WalletTransaction> reversals = service.reverseForShipment(
                 new ShipmentReversalCommand("SHP-2", "Shipment SHP-2 cancelled"));
@@ -836,10 +836,10 @@ class WalletServiceImplTest {
         when(transactionRepository.findSettledByReferenceWithinCompany(
                 ReferenceType.SHIPMENT, "SHP-4", TENANT))
                 .thenReturn(List.of(failing, succeeding));
-        when(walletRepository.findByIdWithinCompany(inactiveWallet.getId(), TENANT))
-                .thenReturn(Optional.of(inactiveWallet));
-        when(walletRepository.findByIdWithinCompany(wallet.getId(), TENANT))
-                .thenReturn(Optional.of(wallet));
+        when(walletRepository.findBranchIdWithinCompany(inactiveWallet.getId(), TENANT))
+                .thenReturn(Optional.of(inactiveWallet.getBranchId()));
+        when(walletRepository.findBranchIdWithinCompany(wallet.getId(), TENANT))
+                .thenReturn(Optional.of(wallet.getBranchId()));
         when(walletRepository.findByBranchIdWithinCompany(OTHER_BRANCH, TENANT))
                 .thenReturn(Optional.of(inactiveWallet));
         when(walletRepository.lockByBranchIdWithinCompany(OTHER_BRANCH, TENANT))
@@ -867,7 +867,7 @@ class WalletServiceImplTest {
     private void ledger(WalletTransaction... entries) {
         when(transactionRepository.findSettledByReferenceWithinCompany(ReferenceType.SHIPMENT, "SHP-9", TENANT))
                 .thenReturn(List.of(entries));
-        when(walletRepository.findByIdWithinCompany(wallet.getId(), TENANT)).thenReturn(Optional.of(wallet));
+        when(walletRepository.findBranchIdWithinCompany(wallet.getId(), TENANT)).thenReturn(Optional.of(wallet.getBranchId()));
     }
 
     private List<WalletTransaction> repost(SubTransactionType category, UUID branch, String delta) {
@@ -974,5 +974,19 @@ class WalletServiceImplTest {
 
         // -500 + 50 was posted; the cancellation must add back +500 - 50.
         assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("1450.00");
+    }
+
+    // A plain read before the lock leaves an unlocked copy in the session; when another posting commits
+    // while this one waits for the row, Hibernate rejects the locked read against that copy.
+    @Test
+    @DisplayName("a posting never loads the wallet before locking it")
+    void postingLocksBeforeLoading() {
+        when(walletRepository.existsForBranchWithinCompany(BRANCH, TENANT)).thenReturn(true);
+
+        service.creditCommission(new com.courier.modules.finance.application.command.CommissionCreditCommand(
+                BRANCH, new BigDecimal("20.00"), "SHP-LOCK", "commission"));
+
+        verify(walletRepository).lockByBranchIdWithinCompany(BRANCH, TENANT);
+        verify(walletRepository, never()).findByBranchIdWithinCompany(any(), any());
     }
 }
