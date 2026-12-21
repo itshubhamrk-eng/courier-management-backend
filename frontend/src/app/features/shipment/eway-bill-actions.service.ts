@@ -35,7 +35,7 @@ export class EwayBillActionsService {
           title: 'Check the portal first',
           message: 'The last attempt got no answer, so the bill may already exist. '
             + 'Have you checked the portal, and is there no bill for this invoice?',
-          confirmLabel: 'No bill there, send again', danger: true
+          confirmLabel: 'Send again', danger: true
         }).pipe(switchMap((yes) => (yes ? this.attempt(id, true) : of(true))));
       })
     );

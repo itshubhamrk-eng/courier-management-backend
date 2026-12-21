@@ -38,6 +38,7 @@ import { EwayBillService } from '../eway-bill.service';
     </mat-dialog-actions>
   `,
   styles: [`
+    mat-dialog-actions { gap:8px; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
     .wide { grid-column:1 / -1; }
     label { display:flex; flex-direction:column; gap:3px; font-size:14px; color:var(--content-muted); }

@@ -105,11 +105,9 @@ enforced in `ShipmentController`, not here.
 - HSN is needed on every item only when an E-Way Bill is required and no E-Way Bill number was
   typed.
 - Per-GSTIN GSP accounts: `company_ewaybill_config` (V189), `/api/v1/company-ewaybill-config`.
-  Nothing reads them yet.
-- Open for Phase 2+:
-  - a per-tenant provider using that config, and real GSP field mapping (GSTN API docs not yet
-    obtained; every field name stays to be verified);
-  - one E-Way Bill per invoice;
+  Read by `EwayBillProviderResolver`.
+- Still open:
+  - one E-Way Bill per invoice (bookings with several invoices are left to a person);
   - decimal quantity;
   - dispatch-from / ship-to addresses.
 
@@ -133,8 +131,37 @@ enforced in `ShipmentController`, not here.
 - **Still open:**
   - The real GSP adapter and its field and code mapping, including the cancel reason codes
     and the Part-B "from place / state / reason" fields, which are not sent yet.
-  - A sweeper job for bills left pending (Phase 3; manual retry covers it now).
-  - Expiry and status sync jobs.
+  - Pending bills, retries and expiry: done, see the next section.
+
+## Automatic Part-A and Part-B (Phase 3, 2026-12-21)
+
+Design `docs/superpowers/specs/2026-12-21-automatic-eway-bill-design.md`, plan beside it in
+`plans/`. `V194` (columns, `eway_bill_consignors`) and `V195` (monitor menu row, copied to every
+role that holds Short Shipments).
+
+- **Who gets an automatic bill.** `EwayBillAutomationGate`, at booking and again when sending: one
+  invoice only, consignor listed as authorised (Settings > Customers for automatic E-Way Bills),
+  not a tax invoice of an e-invoice customer, preflight clean. Otherwise the desk types the number.
+- **Dispatch before Part-A.** `part_b_wanted` remembers the vehicle; it is sent once there is a
+  number.
+- **Retries.** Only `next_retry_at` starts one: 5, 15, 60 minutes, then every 3 hours, for 24
+  hours (`RetrySchedule`, `EwayBillRecoveryJob` every 5 minutes). Only "portal unavailable" and
+  "no answer" are retried; a refusal waits for a person. An unanswered Part-A is looked up by
+  document before anything is sent again; if the GSP cannot look it up, a person must check the
+  portal (`retry?checkedOnPortal=true`).
+- **Bills left pending before V194** have no `next_retry_at`: use Retry.
+- **Blocked account.** A refused login sets `blocked_at`; no calls until the account is saved or
+  a connection test passes, which also resumes the bills it stopped.
+- **Validity.** `EwayBillExpiryJob` hourly; extend within 8 hours either side of the end; cancel on
+  the portal within 24 hours and only for bills raised here (typed numbers are only detached).
+- **Sandbox** accounts need `EWAYBILL_ALLOW_SANDBOX=true`; their bills show `TEST` and never count as
+  valid.
+- **Dispatch never stops.** Manifest Finalization and Hub Dispatch ask first when a shipment has no
+  valid bill (`GET /manifests/{id}/eway-bill-warnings`).
+- **Screens.** Reports > E-Way Bill Monitor; Correct / Extend / Retry there and on Shipment Details
+  (`EwayBillActionsService` holds the shared flows); Settings cards for customers and accounts.
+- **Remaining:** the chosen GSP's transport and factory (needs its API document), sandbox tests, a
+  one-customer pilot, one bill per invoice.
 
 ## EwayBillProvider — the "future ready" seam
 
@@ -178,6 +205,12 @@ into `@PreAuthorize`.
 | `POST` | `/api/v1/eway-bills/{id}/validate` | Re-runs `EwayBillProvider` against current fields |
 | `POST` | `/api/v1/eway-bills/{id}/upload` | multipart `file`, PDF/JPG/PNG only |
 | `POST` | `/api/v1/eway-bills/{id}/cancel` | Terminal |
+| `POST` | `/api/v1/eway-bills/{id}/retry` | `checkedOnPortal=true` after a person looked |
+| `GET` / `PUT` | `/api/v1/eway-bills/{id}/detail`, `/part-a` | Read / correct a refused bill and send it again |
+| `POST` | `/api/v1/eway-bills/{id}/extend` | Longer validity |
+| `GET` | `/api/v1/eway-bills/monitor`, `/monitor/counts` | Bills that need a person |
+| `GET` / `POST` / `PUT` | `/api/v1/eway-bill-consignors` | `COMPANY_ADMIN` only |
+| `POST` | `/api/v1/company-ewaybill-config/{id}/test` | Logs in, makes no bill |
 | `PATCH` | `/api/v1/company-settings/eway-bill` | The mandatory threshold, `COMPANY_ADMIN` only |
 
 `ShipmentResponse` gained `invoiceValue`, `ewayBillRequired`, and a nested `ewayBill`
@@ -224,10 +257,7 @@ display, e.g. for data from before this module existed). `Validate`/`Upload Docu
 .service.ts`, mirrors `ShipmentService`'s own shape one-to-one) and reload the shipment on
 success.
 
-**Not built**: a standalone E-Way Bill list/management page. The brief's own Frontend
-section only asks for booking-flow integration and shipment-detail display, not a
-masters-style CRUD list — the standalone backend endpoints exist for that (and for
-Swagger/API consumers) without a redundant UI page nobody asked for.
+**List page**: Reports > E-Way Bill Monitor (2026-12-21), see Phase 3 above.
 
 ## Testing
 

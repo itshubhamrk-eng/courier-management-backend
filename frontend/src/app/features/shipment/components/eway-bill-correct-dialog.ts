@@ -105,6 +105,7 @@ const blankLine = (): EwayBillDetailLine => ({ productName: '', hsnCode: '', qua
     </mat-dialog-actions>
   `,
   styles: [`
+    mat-dialog-actions { gap:8px; }
     h3 { font:600 16px var(--font-sans); margin:16px 0 8px; }
     .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; align-items:start; }
     .line { position:relative; display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:8px; align-items:start;

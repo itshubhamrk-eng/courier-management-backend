@@ -442,8 +442,7 @@ Ordered. Top item is always the next thing to build.
       caught a real cancel-reissue bug in `upsertForShipment`), frontend `tsc`/`ng build`
       clean
 - [ ] Not verified live — no MySQL boot or browser click-through this session
-- [ ] No standalone E-Way Bill list/management page — not asked for by this module's own
-      Frontend section
+- [x] E-Way Bill Monitor page (2026-12-21)
 - [ ] External government/GST-network E-Way Bill API — deliberately not implemented, per
       the brief's own instruction; `EwayBillProvider` is the seam for it later
 

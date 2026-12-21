@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Automatic E-Way Bill, everything except the GSP connection
+
+- Part-A at booking and Part-B at dispatch run by themselves for authorised customers and
+  single-invoice bookings once a GSP is connected. Until then bookings and dispatch behave as before.
+- New: retries and expiry jobs, blocked-account handling, sandbox switch, correct and resend, extend,
+  E-Way Bill Monitor, customer authorisation list, connection test, warning before dispatch.
+- `V194__automatic_eway_bill.sql`, `V195__menu_eway_bill_monitor.sql`. New env
+  `EWAYBILL_ALLOW_SANDBOX` (default false). See `MEMORY/modules/eway-bill.md`, Phase 3.
+- Checked: all backend and frontend tests; upgrade from V193 on MySQL 8.0 with existing bills and
+  roles; booking, retry and dispatch compared with the previous version without a GSP; click-through
+  as company admin and branch manager. Not checked: any real GSP.
+
 ## 2026-12-21 — Finance on permission ticks ("assigned means it works")
 
 - Design: `docs/superpowers/specs/2026-12-21-menu-ticks-amendment-design.md` (amends the
