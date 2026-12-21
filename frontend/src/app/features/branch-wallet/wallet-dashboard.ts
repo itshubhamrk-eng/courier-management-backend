@@ -10,8 +10,6 @@ import { environment } from '@env/environment';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
-import { PermissionService } from '@core/auth/permission.service';
-import { AppRole } from '@core/models/role.model';
 import { WalletResponse, WalletSummary, WalletTransaction, formatMoney } from '@core/models/wallet.model';
 import { BranchService } from '@features/branch/branch.service';
 import { UiCard } from '@shared/components/ui-card/ui-card';
@@ -28,18 +26,12 @@ import { DebitDialog } from './components/debit-dialog';
 import { RequestTopupDialog } from './components/request-topup-dialog';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
-import { canPickWalletBranch } from './wallet-scope.util';
 import { branchOption } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { ALL_ROWS } from '@core/models/page.model';
 import { PartnerContextService } from '@core/auth/partner-context.service';
+import { FinanceAccessService } from './finance-access';
 
-const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
-const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
-// Alongside Recharge (direct, self-service), a branch manager may also ask the company
-// admin to fund the wallet instead — Request Top-up moves nothing until approved.
-const REQUESTERS = [AppRole.BRANCH_MANAGER];
-const ADMINS = [AppRole.COMPANY_ADMIN];
 
 /**
  * Branch Wallet — the wallet of the caller's own branch. There is no wallet id in the URL
@@ -93,7 +85,7 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
             @if (can().requestTopup) { <app-button icon="send" (pressed)="requestTopup()">Request Top-up</app-button> }
             @if (can().credit) { <app-button variant="stroked" icon="add" (pressed)="credit()">Credit</app-button> }
             @if (can().debit) { <app-button variant="stroked" icon="remove" (pressed)="debit()">Debit</app-button> }
-            @if (isAdmin()) { <app-button variant="stroked" icon="fact_check" (pressed)="topupRequests()">Top-up Requests</app-button> }
+            @if (can().viewTopups) { <app-button variant="stroked" icon="fact_check" (pressed)="topupRequests()">Top-up Requests</app-button> }
           </div>
         </header>
 
@@ -157,7 +149,6 @@ export class WalletDashboard implements OnInit {
   private readonly branches = inject(BranchService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly perms = inject(PermissionService);
   private readonly auth = inject(AuthService);
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly route = inject(ActivatedRoute);
@@ -176,9 +167,9 @@ export class WalletDashboard implements OnInit {
   readonly hubIds = signal<Set<string>>(new Set());
   readonly today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
-  readonly isAdmin = computed(() => this.perms.hasAnyRole(ADMINS));
-  /** Admin or Finance User: picks any branch's wallet (Finance User reads only). */
-  readonly canPickBranch = computed(() => canPickWalletBranch(this.auth.roles()));
+  private readonly finance = inject(FinanceAccessService);
+  /** Reaches every branch (an admin, or staff with no branch of their own): picks one. */
+  readonly canPickBranch = computed(() => this.finance.access().pickBranch);
   readonly branchControl = new FormControl<string | null>(null);
 
   private readonly branchIdParam = toSignal(
@@ -187,16 +178,9 @@ export class WalletDashboard implements OnInit {
   );
 
   readonly cur = computed(() => this.summary()?.currency ?? 'INR');
-  // No `permission` for credit/debit: the catalogue's WALLET module offers only READ/
-  // UPDATE/SEARCH/EXPORT/RECHARGE — a manual admin credit/debit is a business action
-  // with no corresponding right to grant or revoke, so ADMINS (the role check alone)
-  // is the whole gate, same as several roles-only leaves in navigation.config.ts.
-  readonly can = computed(() => ({
-    recharge: this.perms.canAccess({ roles: RECHARGERS, permissions: ['WALLET_RECHARGE'] }),
-    requestTopup: this.perms.canAccess({ roles: REQUESTERS, permissions: [] }),
-    credit: this.perms.canAccess({ roles: ADMINS }),
-    debit: this.perms.canAccess({ roles: ADMINS })
-  }));
+  // Every button follows a Finance tick (finance-access.ts): Recharge = Create, Credit / Debit =
+  // Update on Branch Wallet; Request Top-up = Create on Top-up Requests.
+  readonly can = computed(() => this.finance.access());
 
   constructor() {
     this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.company.set(c));
@@ -214,7 +198,7 @@ export class WalletDashboard implements OnInit {
   }
 
   ngOnInit(): void {
-    if (!this.perms.canAccess({ roles: VIEWERS, permissions: ['WALLET_READ'] })) {
+    if (!this.finance.can('branch-wallet', 'READ')) {
       this.router.navigate(['/unauthorized']); return;
     }
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet' }]);

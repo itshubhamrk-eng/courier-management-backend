@@ -4,9 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { PermissionService } from '@core/auth/permission.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
-import { AppRole } from '@core/models/role.model';
 import { TopupRequest, TopupRequestStatus, formatMoney } from '@core/models/wallet.model';
 import { ALL_ROWS, PageQuery } from '@core/models/page.model';
 import { BranchService } from '@features/branch/branch.service';
@@ -17,8 +15,8 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { BranchWalletService } from './branch-wallet.service';
 import { branchOption } from '@shared/utils/branch-label.util';
+import { FinanceAccessService } from './finance-access';
 
-const ADMINS = [AppRole.COMPANY_ADMIN];
 
 const STATUS_OPTIONS: SelectOption[] = [
   { value: 'PENDING', label: 'Pending' },
@@ -40,14 +38,14 @@ const STATUS_OPTIONS: SelectOption[] = [
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Top-up Requests</h1>
-          <p class="text-caption">{{ isAdmin() ? 'Branch asks to fund their wallet — approve to credit, reject to decline.' : 'Your branch\\'s top-up requests and their status.' }}</p></div>
+          <p class="text-caption">{{ access().pickBranch ? 'Branch asks to fund their wallet — approve to credit, reject to decline.' : 'Your branch\\'s top-up requests and their status.' }}</p></div>
         <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
       </header>
 
       <app-card>
         <div class="filters">
           <app-select [control]="statusControl" label="Status" [options]="statusOptions" />
-          @if (isAdmin()) {
+          @if (access().pickBranch) {
             <app-autocomplete [control]="branchControl" label="Branch" [options]="branchOptions()" placeholder="All branches" />
           }
         </div>
@@ -64,7 +62,7 @@ const STATUS_OPTIONS: SelectOption[] = [
               <thead>
                 <tr>
                   <th>#</th><th>Amount</th><th>Remarks</th><th>Proof</th><th>Status</th><th>Requested</th>
-                  @if (isAdmin()) { <th class="tbl--right">Actions</th> }
+                  @if (access().decideTopup) { <th class="tbl--right">Actions</th> }
                 </tr>
               </thead>
               <tbody>
@@ -80,7 +78,7 @@ const STATUS_OPTIONS: SelectOption[] = [
                     </td>
                     <td><span class="badge" [class]="'badge--' + r.status.toLowerCase()">{{ r.status }}</span></td>
                     <td class="text-caption">{{ r.createdAt | date: 'medium' }}</td>
-                    @if (isAdmin()) {
+                    @if (access().decideTopup) {
                       <td class="tbl--right">
                         @if (r.status === 'PENDING') {
                           <div class="rowbtns">
@@ -125,10 +123,11 @@ export class TopupRequests implements OnInit {
   private readonly branches = inject(BranchService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly perms = inject(PermissionService);
   private readonly confirmDialog = inject(DialogService);
 
-  readonly isAdmin = computed(() => this.perms.hasAnyRole(ADMINS));
+  private readonly finance = inject(FinanceAccessService);
+  /** Branch filter for whoever reaches every branch; approve / reject follow Update. */
+  readonly access = computed(() => this.finance.access());
   readonly loading = signal(true);
   readonly rows = signal<TopupRequest[]>([]);
   readonly branchOptions = signal<SelectOption[]>([]);
@@ -140,7 +139,7 @@ export class TopupRequests implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' }, { label: 'Top-up Requests' }]);
-    if (this.isAdmin()) {
+    if (this.access().pickBranch) {
       this.branches.list({ page: 0, size: ALL_ROWS, sort: 'branchName,asc' }).subscribe({
         next: (p) => this.branchOptions.set(p.content.map((b) => branchOption(b))),
         error: () => this.branchOptions.set([])

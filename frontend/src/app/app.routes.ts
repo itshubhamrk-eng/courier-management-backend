@@ -514,7 +514,7 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/branch-report').then((m) => m.BranchReport)
       },
       {
-        path: 'reports/finance', title: 'Finance Report', canActivate: [roleGuard], data: { roles: FINANCE_REPORT_READERS },
+        path: 'reports/finance', title: 'Finance Report', canActivate: [tickGuard], data: { roles: FINANCE_REPORT_READERS, tick: { menu: 'finance-reports', action: 'READ' } },
         loadComponent: () => import('@features/reports/finance-report').then((m) => m.FinanceReport)
       },
       {
@@ -794,24 +794,24 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/booking-report').then((m) => m.BookingReport)
       },
       {
-        path: 'finance/branch-wallet', title: 'Branch Wallet', canActivate: [roleGuard], data: { roles: WALLET_VIEWERS },
+        path: 'finance/branch-wallet', title: 'Branch Wallet', canActivate: [tickGuard], data: { roles: WALLET_VIEWERS, tick: { menu: 'branch-wallet', action: 'READ' } },
         loadComponent: () => import('@features/branch-wallet/wallet-dashboard').then((m) => m.WalletDashboard)
       },
       {
-        path: 'finance/branch-wallet/transactions', title: 'Wallet Transactions', canActivate: [roleGuard], data: { roles: WALLET_VIEWERS },
+        path: 'finance/branch-wallet/transactions', title: 'Wallet Transactions', canActivate: [tickGuard], data: { roles: WALLET_VIEWERS, tick: { menu: 'wallet-transactions', action: 'READ' } },
         loadComponent: () => import('@features/branch-wallet/wallet-transactions').then((m) => m.WalletTransactions)
       },
       {
-        path: 'finance/branch-wallet/recharge', title: 'Recharge Wallet', canActivate: [roleGuard], data: { roles: WALLET_RECHARGERS },
+        path: 'finance/branch-wallet/recharge', title: 'Recharge Wallet', canActivate: [tickGuard], data: { roles: WALLET_RECHARGERS, tick: { menu: 'branch-wallet', action: 'CREATE' } },
         loadComponent: () => import('@features/branch-wallet/wallet-recharge').then((m) => m.WalletRecharge)
       },
       {
-        path: 'finance/branch-wallet/topup-requests', title: 'Top-up Requests', canActivate: [roleGuard], data: { roles: WALLET_VIEWERS },
+        path: 'finance/branch-wallet/topup-requests', title: 'Top-up Requests', canActivate: [tickGuard], data: { roles: WALLET_VIEWERS, tick: { menu: 'topup-requests', action: 'READ' } },
         loadComponent: () => import('@features/branch-wallet/topup-requests').then((m) => m.TopupRequests)
       },
       {
         path: 'finance/branch-wallet/recharge-report', title: 'Wallet Recharge Report',
-        canActivate: [roleGuard], data: { roles: WALLET_RECHARGE_REPORT_READERS },
+        canActivate: [tickGuard], data: { roles: WALLET_RECHARGE_REPORT_READERS, tick: { menu: 'wallet-recharge-report', action: 'READ' } },
         loadComponent: () => import('@features/branch-wallet/wallet-recharge-report').then((m) => m.WalletRechargeReport)
       },
       { path: 'finance/branch-wallet/recharge-attempts', redirectTo: 'finance/branch-wallet/recharge-report', pathMatch: 'full' },

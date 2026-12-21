@@ -72,4 +72,17 @@ describe('TicksService', () => {
     expect(get).not.toHaveBeenCalled();
     expect(ticks.loaded()).toBe(false);
   });
+
+  it('allBranches() follows /me/ticks, and is unknown until it answers', () => {
+    const { ticks } = build({ admin: false, switchedMenus: [], ticks: {}, allBranches: true });
+    expect(ticks.allBranches()).toBe(true);
+
+    TestBed.resetTestingModule();
+    const placed = build({ admin: false, switchedMenus: [], ticks: {}, allBranches: false });
+    expect(placed.ticks.allBranches()).toBe(false);
+
+    TestBed.resetTestingModule();
+    const failed = build('error');
+    expect(failed.ticks.allBranches()).toBeNull();
+  });
 });

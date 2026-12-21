@@ -9,7 +9,9 @@ import { tickGuard, RouteTick } from './tick.guard';
  * (backend .../company/application/SwitchedMenus.java): switching a module adds its codes to
  * both, and this spec then names every route still missing its tick.
  */
-const SWITCHED_MENUS = ['booking', 'quick-booking', 'business-booking', 'consignment-booking', 'shipment-search', 'track'];
+const SWITCHED_MENUS = ['booking', 'quick-booking', 'business-booking', 'consignment-booking', 'shipment-search', 'track',
+  // Finance
+  'branch-wallet', 'wallet-transactions', 'topup-requests', 'wallet-recharge-report', 'finance-reports'];
 
 interface FlatRoute { path: string; route: Route; }
 

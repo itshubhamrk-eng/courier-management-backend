@@ -14,6 +14,8 @@ export interface MyTicks {
   switchedMenus: string[];
   /** Per switched menu, what the user may do. A menu with nothing ticked, or locked, is absent. */
   ticks: Record<string, TickAction[]>;
+  /** Reaches every branch of the company (an admin, or no branch of their own) and picks one. */
+  allBranches?: boolean;
 }
 
 /** How often a signed-in user's ticks are read again, so an admin's change applies without re-login. */
@@ -31,6 +33,9 @@ export class TicksService {
   private readonly switched = signal<ReadonlySet<string>>(new Set());
   private readonly byMenu = signal<Readonly<Record<string, readonly TickAction[]>>>({});
   private readonly _loaded = signal(false);
+  private readonly _allBranches = signal<boolean | null>(null);
+  /** Every branch (true), own branch only (false), or not known yet / fetch failed (null). */
+  readonly allBranches = this._allBranches.asReadonly();
   /** True once the fetch for this session has answered, success or failure. */
   readonly loaded = this._loaded.asReadonly();
 
@@ -62,6 +67,7 @@ export class TicksService {
       next: (r) => {
         this.switched.set(new Set(r.switchedMenus ?? []));
         this.byMenu.set(r.ticks ?? {});
+        this._allBranches.set(typeof r.allBranches === 'boolean' ? r.allBranches : null);
         this._loaded.set(true);
       },
       // A failed read changes nothing on screen; the server still refuses what is not ticked.
@@ -72,6 +78,7 @@ export class TicksService {
   private reset(): void {
     this.switched.set(new Set());
     this.byMenu.set({});
+    this._allBranches.set(null);
     this._loaded.set(false);
   }
 }

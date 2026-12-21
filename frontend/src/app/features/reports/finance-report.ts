@@ -3,7 +3,6 @@ import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { AuthService } from '@core/auth/auth.service';
 import { WalletSummary } from '@core/models/wallet.model';
 import { TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
@@ -12,9 +11,10 @@ import { BranchWalletService } from '@features/branch-wallet/branch-wallet.servi
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { localIsoDate } from '@shared/utils/date.util';
+import { FinanceAccessService } from '@features/branch-wallet/finance-access';
 
 /**
- * Finance Report — a branch-scoped caller (has `myBranchId`) sees their own wallet's
+ * Finance Report — a branch-scoped caller (has a branch of their own) sees their own wallet's
  * existing `summary()` (nothing new); a company-wide caller (`COMPANY_ADMIN`/
  * `FINANCE_USER`, no own branch) sees `companySummary()`'s one row per active branch plus
  * a summed total row. Read-only — recharge/credit/debit stay on Branch Wallet's own pages.
@@ -28,17 +28,17 @@ import { localIsoDate } from '@shared/utils/date.util';
     <div class="page">
       <header class="page__head">
         <div><h1 class="text-h1">Finance Report</h1>
-          <p class="text-caption">Wallet position {{ myBranchId ? 'for your branch' : 'across every branch' }}.</p></div>
+          <p class="text-caption">Wallet position {{ ownScope() ? 'for your branch' : 'across every branch' }}.</p></div>
         <div class="page__actions">
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
-          @if (!myBranchId) {
+          @if (!ownScope() && canExport()) {
             <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
           }
         </div>
       </header>
 
       <div class="stats">
-        <div class="stat"><span class="stat__l">{{ myBranchId ? 'Balance' : 'Total Balance' }}</span>
+        <div class="stat"><span class="stat__l">{{ ownScope() ? 'Balance' : 'Total Balance' }}</span>
           <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().balance | number: '1.2-2')) }}</span></div>
         <div class="stat"><span class="stat__l">Today's Credit</span>
           <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().todayCredit | number: '1.2-2')) }}</span></div>
@@ -50,7 +50,7 @@ import { localIsoDate } from '@shared/utils/date.util';
           <span class="stat__v">{{ loading() ? '—' : ('₹' + (totals().totalDebit | number: '1.2-2')) }}</span></div>
       </div>
 
-      @if (!myBranchId) {
+      @if (!ownScope()) {
         <app-table [columns]="columns" [rows]="rows()" [loading]="loading()"
                    emptyTitle="No branches" emptyHint="No active branch has a wallet yet." rowLink (rowClick)="view($event)">
           <ng-template #row let-w>
@@ -88,10 +88,12 @@ export class FinanceReport implements OnInit {
   private readonly service = inject(BranchWalletService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly auth = inject(AuthService);
   protected readonly router = inject(Router);
 
-  protected readonly myBranchId = this.auth.user()?.branchId ?? null;
+  private readonly finance = inject(FinanceAccessService);
+  /** Own branch only, or every branch (an admin, or staff with no branch of their own). */
+  protected readonly ownScope = computed(() => !this.finance.access().pickBranch);
+  protected readonly canExport = computed(() => this.finance.can('finance-reports', 'DOWNLOAD'));
 
   protected readonly loading = signal(true);
   protected readonly exporting = signal(false);
@@ -110,7 +112,7 @@ export class FinanceReport implements OnInit {
 
   protected readonly totals = computed(() => {
     const rows = this.rows();
-    if (this.myBranchId) {
+    if (this.ownScope()) {
       const r = rows[0];
       return {
         balance: r?.availableBalance ?? 0, todayCredit: r?.todayCredit ?? 0, todayDebit: r?.todayDebit ?? 0,
@@ -131,8 +133,8 @@ export class FinanceReport implements OnInit {
 
   load(): void {
     this.loading.set(true);
-    if (this.myBranchId) {
-      this.service.summary(this.myBranchId).subscribe({
+    if (this.ownScope()) {
+      this.service.summary().subscribe({
         next: (s) => { this.rows.set([s]); this.loading.set(false); },
         error: () => this.loading.set(false)
       });
@@ -145,7 +147,7 @@ export class FinanceReport implements OnInit {
   }
 
   view(w: WalletSummary): void {
-    if (!this.myBranchId) this.router.navigate(['/finance/branch-wallet'], { queryParams: { branchId: w.branchId } });
+    if (!this.ownScope()) this.router.navigate(['/finance/branch-wallet'], { queryParams: { branchId: w.branchId } });
   }
 
   exportCsv(): void {

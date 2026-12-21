@@ -8,8 +8,6 @@ import { environment } from '@env/environment';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
-import { PermissionService } from '@core/auth/permission.service';
-import { AppRole } from '@core/models/role.model';
 import { WalletResponse, WalletTransaction, RechargeOrderResponse, formatMoney } from '@core/models/wallet.model';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
@@ -22,8 +20,8 @@ import { CompanyLetterhead, CompanyProfileService } from '@features/company/comp
 import { WalletBranchPicker } from './components/wallet-branch-picker';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
+import { FinanceAccessService } from './finance-access';
 
-const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 const QUICK = [500, 1000, 2000, 5000, 10000];
 
 type Phase = 'form' | 'processing' | 'success' | 'failed';
@@ -165,7 +163,6 @@ export class WalletRecharge implements OnInit {
   private readonly razorpay = inject(RazorpayService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly perms = inject(PermissionService);
   private readonly auth = inject(AuthService);
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly route = inject(ActivatedRoute);
@@ -184,8 +181,9 @@ export class WalletRecharge implements OnInit {
     { initialValue: null as string | null }
   );
 
-  /** Someone with no branch of their own has no wallet to default to: they pick one first. */
-  protected readonly ownBranch = computed(() => !!this.auth.user()?.branchId);
+  protected readonly finance = inject(FinanceAccessService);
+  /** Someone who reaches every branch has no wallet to default to: they pick one first. */
+  protected readonly ownBranch = computed(() => !this.finance.access().pickBranch);
   protected readonly needsBranch = computed(() => !this.ownBranch() && !this.branchId());
 
   protected readonly quick = QUICK;
@@ -238,7 +236,7 @@ export class WalletRecharge implements OnInit {
   }
 
   ngOnInit(): void {
-    if (!this.perms.canAccess({ roles: RECHARGERS, permissions: ['WALLET_RECHARGE'] })) {
+    if (!this.finance.can('branch-wallet', 'CREATE')) {
       this.router.navigate(['/unauthorized']); return;
     }
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' },

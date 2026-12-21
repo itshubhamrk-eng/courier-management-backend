@@ -4,8 +4,6 @@ import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { PermissionService } from '@core/auth/permission.service';
-import { AppRole } from '@core/models/role.model';
 import { RechargeAttempt, RechargeAttemptStatus, RechargeMode, formatMoney } from '@core/models/wallet.model';
 import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
@@ -18,10 +16,9 @@ import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { localIsoDate } from '@shared/utils/date.util';
+import { FinanceAccessService } from './finance-access';
 
-const VIEWERS = [AppRole.COMPANY_ADMIN, AppRole.FINANCE_USER, AppRole.BRANCH_MANAGER];
 /** Same gate as the Recharge button on Branch Wallet. */
-const RECHARGERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 
 const MODE_TABS: { value: RechargeMode | null; label: string }[] = [
   { value: null, label: 'All modes' }, { value: 'ONLINE', label: 'Razorpay' }, { value: 'MANUAL', label: 'Manual' }
@@ -57,7 +54,9 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
           @if (canRecharge) {
             <app-button icon="add_card" [loading]="opening()" (pressed)="recharge()">Recharge</app-button>
           }
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          @if (finance.access().exportRechargeReport) {
+            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          }
         </div>
       </header>
 
@@ -152,7 +151,6 @@ export class WalletRechargeReport implements OnInit {
   private readonly service = inject(BranchWalletService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly perms = inject(PermissionService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
 
@@ -163,7 +161,8 @@ export class WalletRechargeReport implements OnInit {
   readonly exporting = signal(false);
   readonly checkingId = signal<string | null>(null);
   readonly opening = signal(false);
-  protected readonly canRecharge = this.perms.canAccess({ roles: RECHARGERS, permissions: ['WALLET_RECHARGE'] });
+  protected readonly finance = inject(FinanceAccessService);
+  protected readonly canRecharge = this.finance.can('branch-wallet', 'CREATE');
   readonly page = signal<Page<RechargeAttempt>>(emptyPage<RechargeAttempt>());
   readonly sort = signal<SortState | null>({ active: 'createdAt', direction: 'desc' });
   readonly status = signal<RechargeAttemptStatus | null>(null);
@@ -189,7 +188,7 @@ export class WalletRechargeReport implements OnInit {
   ];
 
   ngOnInit(): void {
-    if (!this.perms.canAccess({ roles: VIEWERS, permissions: ['WALLET_READ', 'WALLET_SEARCH'] })) {
+    if (!this.finance.can('wallet-recharge-report', 'READ')) {
       this.router.navigate(['/unauthorized']); return;
     }
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' },

@@ -8,8 +8,6 @@ import { environment } from '@env/environment';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
-import { PermissionService } from '@core/auth/permission.service';
-import { AppRole } from '@core/models/role.model';
 import {
   WalletResponse, WalletTransaction, WalletTransactionSearchRequest, subTypeLabel
 } from '@core/models/wallet.model';
@@ -26,8 +24,8 @@ import { TransactionFilter } from './components/transaction-filter';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { FinanceAccessService } from './finance-access';
 
-const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.FINANCE_USER];
 
 /**
  * Wallet Transactions — the full ledger for the caller's branch wallet (or, for a
@@ -52,7 +50,9 @@ const VIEWERS = [AppRole.SUPER_ADMIN, AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANA
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="needsBranch()" (pressed)="exportCsv()">Export</app-button>
+          @if (finance.access().exportTransactions) {
+            <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="needsBranch()" (pressed)="exportCsv()">Export</app-button>
+          }
         </div>
       </header>
 
@@ -80,7 +80,6 @@ export class WalletTransactions implements OnInit {
   private readonly service = inject(BranchWalletService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
-  private readonly perms = inject(PermissionService);
   private readonly auth = inject(AuthService);
   private readonly companyProfile = inject(CompanyProfileService);
   private readonly route = inject(ActivatedRoute);
@@ -99,8 +98,9 @@ export class WalletTransactions implements OnInit {
     { initialValue: null as string | null }
   );
 
-  /** Someone with no branch of their own has no wallet to default to: they pick one first. */
-  protected readonly ownBranch = computed(() => !!this.auth.user()?.branchId);
+  protected readonly finance = inject(FinanceAccessService);
+  /** Someone who reaches every branch has no wallet to default to: they pick one first. */
+  protected readonly ownBranch = computed(() => !this.finance.access().pickBranch);
   protected readonly needsBranch = computed(() => !this.ownBranch() && !this.branchId());
 
   private loadSub?: Subscription;
@@ -124,7 +124,7 @@ export class WalletTransactions implements OnInit {
   }
 
   ngOnInit(): void {
-    if (!this.perms.canAccess({ roles: VIEWERS, permissions: ['WALLET_READ', 'WALLET_SEARCH'] })) {
+    if (!this.finance.can('wallet-transactions', 'READ') && !this.finance.can('branch-wallet', 'READ')) {
       this.router.navigate(['/unauthorized']); return;
     }
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet', route: '/finance/branch-wallet' },
