@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-22 — Instant Booking moved to Hub Operations
+
+- Sidebar: Instant Booking now sits under Hub Operations, right after the hub Dashboard and before
+  Consignment Booking (was under Operations). Breadcrumb says Hub Operations. Roles unchanged
+  (branch counter staff still see it; for them it shows under Hub Operations). Hub logins still get it
+  at the top. Bulk Booking stays under Operations.
+- `V198__instant_booking_under_hub_operations.sql` moves the `quick-booking` menu row the same way
+  for the permission screens. Code, route and ticks unchanged.
+- Checked: V198 on MySQL 8.4 from V197 (order Dashboard, Instant, Consignment, In Scan, …);
+  frontend tests and build.
+
 ## 2026-12-21 — Booking menus by login type; TBB Customer Booking out of the sidebar
 
 - Hub login: Instant Booking and Consignment Booking at the top of the sidebar (then Manifest

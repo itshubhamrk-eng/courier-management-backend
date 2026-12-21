@@ -236,7 +236,6 @@ export const NAVIGATION: NavNode[] = [
       // branch (OPS_DELIVERY_DESK) — see MEMORY/modules/shipment-movement.md.
       // 'sorting' has no module behind it yet and stays aspirational.
       { id: 'booking', title: 'Shipment Booking', icon: 'add_box', route: '/shipments/new', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
-      { id: 'quick-booking', title: 'Instant Booking', icon: 'bolt', route: '/shipments/quick', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       // Shown with Instant Booking's Create tick (NavNode.tick) — Bulk Booking has no box of its own.
       { id: 'bulk-booking', title: 'Bulk Booking', icon: 'upload_file', route: '/shipments/bulk', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING, tick: { menu: 'quick-booking', action: 'CREATE' } },
       // Same booking screen, customer picked first — see ShipmentCreate.isBusinessBooking.
@@ -293,6 +292,8 @@ export const NAVIGATION: NavNode[] = [
     id: 'hub-operations', title: 'Hub Operations', icon: 'hub', order: 5.5, roles: HUB_OPS,
     children: [
       { id: 'hub-dashboard', title: 'Dashboard', icon: 'dashboard', route: '/hub-operations/dashboard', permission: 'HUB_READ', roles: HUB_OPS },
+      // Moved from Operations on request. Roles unchanged: branch counter staff keep it too.
+      { id: 'quick-booking', title: 'Instant Booking', icon: 'bolt', route: '/shipments/quick', permission: 'SHIPMENT_CREATE', roles: OPS_BOOKING },
       // Booking in the old one-page layout (moved from Operations on request). A hub manager books
       // from their own hub; an admin picks the Branch inline.
       { id: 'consignment-booking', title: 'Consignment Booking', icon: 'post_add', route: '/shipments/consignment', permission: 'SHIPMENT_CREATE', roles: HUB_OPS },

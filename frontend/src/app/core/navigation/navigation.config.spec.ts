@@ -138,9 +138,9 @@ describe('NAVIGATION — security incidents', () => {
 describe('NAVIGATION — Consignment Booking', () => {
   // Moved from Operations to Hub Operations on request: hub managers book from their own hub,
   // an admin picks the Branch inline. Branch staff keep their own Shipment Booking page.
-  it('is under Hub Operations right after the Dashboard, for admins and hub managers', () => {
+  it('is under Hub Operations right after the Dashboard and Instant Booking, for admins and hub managers', () => {
     const hub = NAVIGATION.find((n) => n.id === 'hub-operations')!.children!.map((c) => c.id);
-    expect(hub.indexOf('consignment-booking')).toBe(hub.indexOf('hub-dashboard') + 1);
+    expect(hub.indexOf('consignment-booking')).toBe(hub.indexOf('hub-dashboard') + 2);
     expect(NAVIGATION.find((n) => n.id === 'operations')!.children!.some((c) => c.id === 'consignment-booking')).toBe(false);
     const node = leaf('consignment-booking');
     expect(node.route).toBe('/shipments/consignment');
@@ -148,5 +148,19 @@ describe('NAVIGATION — Consignment Booking', () => {
     for (const role of [AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.DELIVERY_OPERATOR]) {
       expect(node.roles).not.toContain(role);
     }
+  });
+});
+
+describe('NAVIGATION — Instant Booking', () => {
+  // Moved from Operations to Hub Operations on request, right after the hub Dashboard and
+  // before Consignment Booking. Its roles are unchanged so no one who books on it loses it.
+  it('is under Hub Operations right after the Dashboard, and no longer under Operations', () => {
+    const hub = NAVIGATION.find((n) => n.id === 'hub-operations')!.children!.map((c) => c.id);
+    expect(hub.indexOf('quick-booking')).toBe(hub.indexOf('hub-dashboard') + 1);
+    expect(hub.indexOf('consignment-booking')).toBe(hub.indexOf('quick-booking') + 1);
+    expect(NAVIGATION.find((n) => n.id === 'operations')!.children!.some((c) => c.id === 'quick-booking')).toBe(false);
+    const node = leaf('quick-booking');
+    expect(node.route).toBe('/shipments/quick');
+    expect(node.roles).toEqual(expect.arrayContaining([AppRole.COMPANY_ADMIN, AppRole.HUB_MANAGER, AppRole.BOOKING_OPERATOR]));
   });
 });

@@ -426,7 +426,7 @@ export class QuickBooking implements OnInit {
   }
 
   ngOnInit(): void {
-    this.breadcrumb.set([{ label: 'Operations' }, { label: 'Instant Booking' }]);
+    this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Instant Booking' }]);
 
     this.businessCustomers.businessCustomers().subscribe({
       next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))),
