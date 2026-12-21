@@ -8,18 +8,30 @@ interface Draft extends EwayBillConfigRequest {
   id: string | null;
   apiPasswordConfigured: boolean;
   clientSecretConfigured: boolean;
+  blockedReason: string | null;
+  /** As last read from the server, to know whether anything is unsaved. */
+  savedAs: string | null;
+  test: { ok: boolean; message: string } | null;
+}
+
+/** What the card sends, as text. */
+function content(d: EwayBillConfigRequest): string {
+  return JSON.stringify([d.gstin, d.enabled, d.mode, d.gspProvider, d.transporterId, d.apiUsername, d.apiPassword, d.clientId, d.clientSecret]);
 }
 
 function blankDraft(): Draft {
-  return { id: null, gstin: '', enabled: false, mode: 'SANDBOX', gspProvider: '', transporterId: '', apiUsername: '',
-    apiPassword: '', clientId: '', clientSecret: '', remarks: '', apiPasswordConfigured: false, clientSecretConfigured: false };
+  return { id: null, gstin: '', enabled: false, mode: 'PRODUCTION', gspProvider: '', transporterId: '', apiUsername: '',
+    apiPassword: '', clientId: '', clientSecret: '', remarks: '', apiPasswordConfigured: false, clientSecretConfigured: false,
+    blockedReason: null, savedAs: null, test: null };
 }
 
 function toDraft(r: EwayBillConfigResponse): Draft {
-  return { id: r.id, gstin: r.gstin, enabled: r.enabled, mode: r.mode, gspProvider: r.gspProvider ?? '',
+  const d: Draft = { id: r.id, gstin: r.gstin, enabled: r.enabled, mode: r.mode, gspProvider: r.gspProvider ?? '',
     transporterId: r.transporterId ?? '', apiUsername: r.apiUsername ?? '', apiPassword: '', clientId: r.clientId ?? '',
     clientSecret: '', remarks: r.remarks ?? '', apiPasswordConfigured: r.apiPasswordConfigured,
-    clientSecretConfigured: r.clientSecretConfigured };
+    clientSecretConfigured: r.clientSecretConfigured, blockedReason: r.blockedAt ? r.blockedReason || 'no reason given' : null,
+    savedAs: null, test: null };
+  return { ...d, savedAs: content(d) };
 }
 
 /**
@@ -42,6 +54,9 @@ function toDraft(r: EwayBillConfigResponse): Draft {
       }
       @for (d of drafts(); track $index; let i = $index) {
         <div class="gsp__card">
+          @if (d.blockedReason) {
+            <p class="gsp__blocked" role="alert">The GSP refused this login ({{ d.blockedReason }}). No E-Way Bills are made until it is corrected.</p>
+          }
           <div class="gsp__grid">
             <label>GSTIN<input class="gsp__i" maxlength="15" [value]="d.gstin" (input)="set(i, 'gstin', val($event))" placeholder="27AAPFU0939F1ZV" />
               @if (gstinErr(d.gstin); as e) { <span class="gsp__err">{{ e }}</span> }</label>
@@ -63,9 +78,14 @@ function toDraft(r: EwayBillConfigResponse): Draft {
             <span>Enabled (needs username and password)</span></label>
           <div class="gsp__foot">
             <span class="text-caption">Password {{ d.apiPasswordConfigured ? 'saved' : 'not saved' }} · Client secret {{ d.clientSecretConfigured ? 'saved' : 'not saved' }}</span>
+            <span class="gsp__btns">
+            <button type="button" class="gsp__add" [disabled]="testing() !== null || unsaved(d)" [title]="unsaved(d) ? 'Save first' : ''" (click)="test(i)">
+              {{ testing() === i ? 'Testing…' : 'Test connection' }}</button>
             <button type="button" class="dcw__save" [disabled]="saving() === i || !!gstinErr(d.gstin) || !d.gstin.trim()" (click)="save(i)">
               {{ saving() === i ? 'Saving…' : 'Save' }}</button>
+            </span>
           </div>
+          @if (d.test; as t) { <span [class.gsp__ok]="t.ok" [class.gsp__err]="!t.ok">{{ t.message }}</span> }
         </div>
       }
     </div>
@@ -79,6 +99,10 @@ function toDraft(r: EwayBillConfigResponse): Draft {
     .gsp__grid label{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--content-muted)}
     .gsp__i{height:34px;padding:0 8px;border:1px solid var(--surface-border);border-radius:8px;background:var(--surface);color:var(--content-fg)}
     .gsp__err{color:var(--danger);font-size:12px}
+    .gsp__add:disabled{opacity:.5;cursor:not-allowed}
+    .gsp__ok{color:var(--success-700, #146c3c);font-size:14px}
+    .gsp__blocked{margin:0;padding:8px 12px;border-radius:8px;background:var(--danger-bg);color:var(--danger)}
+    .gsp__btns{display:flex;gap:8px;align-items:center}
     .gsp__check{display:flex;gap:8px;align-items:center}
     .gsp__foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
     .dcw__save{height:34px;padding:0 14px;border-radius:8px;border:0;background:var(--brand-600);color:#fff;cursor:pointer}
@@ -91,6 +115,7 @@ export class EwayBillGspConfig implements OnInit {
 
   protected readonly drafts = signal<Draft[]>([]);
   protected readonly saving = signal<number | null>(null);
+  protected readonly testing = signal<number | null>(null);
 
   ngOnInit(): void {
     this.service.list().subscribe({
@@ -111,6 +136,22 @@ export class EwayBillGspConfig implements OnInit {
   protected setEnabled(i: number, e: Event): void {
     const on = (e.target as HTMLInputElement).checked;
     this.drafts.update((ds) => ds.map((d, j) => (j === i ? { ...d, enabled: on } : d)));
+  }
+
+  protected unsaved(d: Draft): boolean { return !d.id || content(d) !== d.savedAs; }
+
+  protected test(i: number): void {
+    const id = this.drafts()[i].id;
+    if (!id) return;
+    const show = (test: { ok: boolean; message: string }) => {
+      this.testing.set(null);
+      this.drafts.update((ds) => ds.map((x) => (x.id === id ? { ...x, test, blockedReason: test.ok ? null : x.blockedReason } : x)));
+    };
+    this.testing.set(i);
+    this.service.test(id).subscribe({
+      next: show,
+      error: (err: HttpErrorResponse) => show({ ok: false, message: err.error?.message ?? 'Could not test the connection.' })
+    });
   }
 
   protected save(i: number): void {

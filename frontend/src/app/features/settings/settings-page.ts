@@ -9,6 +9,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SettingsService } from './settings.service';
 import { EwayBillGspConfig } from './components/ewaybill-gsp-config';
+import { EwayBillConsignors } from './components/ewaybill-consignors';
 import { RazorpayConfigService, RazorpayConfigResponse, RazorpayMode } from './razorpay-config.service';
 import { SettingsSectionDialog, SectionField } from './components/settings-section-dialog';
 
@@ -75,7 +76,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
   selector: 'app-settings-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, UiCard, UiLoader, UiSelectValue, EwayBillGspConfig],
+  imports: [MatIconModule, UiCard, UiLoader, UiSelectValue, EwayBillGspConfig, EwayBillConsignors],
   template: `
     <div class="page">
       <header><h1 class="text-h1">Company Settings</h1><p class="text-caption">Configure how the platform behaves for your company.</p></header>
@@ -142,6 +143,7 @@ const SECTION_FIELDS: Record<string, SectionField[]> = {
                   </div>
                 </div>
                 <app-ewaybill-gsp-config />
+                <app-ewaybill-consignors />
                 <div class="dcw">
                   <label class="rzp__check">
                     <input type="checkbox" [checked]="manualStatusOverrideInput()" [disabled]="savingManualOverride()"

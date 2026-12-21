@@ -97,6 +97,8 @@ export const API = {
   companyRazorpayConfig: '/company-razorpay-config',
   /** Per-GSTIN E-Way Bill GSP accounts, COMPANY_ADMIN only. Secrets are write-only. */
   companyEwayBillConfig: '/company-ewaybill-config',
+  /** Customers whose E-Way Bills may be made automatically, COMPANY_ADMIN only. */
+  ewayBillConsignors: '/eway-bill-consignors',
   subscriptionPlans: '/subscription-plans',
   /** The platform console: platform dashboard and platform-operator accounts. */
   superAdmin: '/super-admin',

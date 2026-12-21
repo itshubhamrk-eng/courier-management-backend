@@ -17,6 +17,9 @@ export interface EwayBillConfigResponse {
   clientId: string | null;
   clientSecretConfigured: boolean;
   remarks: string | null;
+  /** Set when the GSP refused the login. No calls are made until the account is saved or tested again. */
+  blockedAt?: string | null;
+  blockedReason?: string | null;
 }
 
 /** A blank `apiPassword` / `clientSecret` keeps the stored one. */
@@ -39,6 +42,8 @@ export class EwayBillConfigService {
 
   list() { return this.api.get<EwayBillConfigResponse[]>(API.companyEwayBillConfig); }
   create(body: EwayBillConfigRequest) { return this.api.post<EwayBillConfigResponse>(API.companyEwayBillConfig, body); }
+  /** Logs in with the saved account; makes no E-Way Bill. */
+  test(id: string) { return this.api.post<{ ok: boolean; message: string }>(`${API.companyEwayBillConfig}/${id}/test`, {}); }
   update(id: string, body: EwayBillConfigRequest) {
     return this.api.put<EwayBillConfigResponse>(`${API.companyEwayBillConfig}/${id}`, body);
   }
