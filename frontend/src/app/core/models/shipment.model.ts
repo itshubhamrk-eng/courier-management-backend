@@ -289,17 +289,85 @@ export const EWAY_BILL_CANCEL_REASONS: ReadonlyArray<{ value: EwayBillCancelReas
 /** One provider call — mirrors backend `EwayBillEventResponse`. Payloads are masked JSON. */
 export interface EwayBillEvent {
   id: string;
-  operation: 'PART_A' | 'PART_B' | 'CANCEL' | 'LOOKUP';
+  operation: 'PART_A' | 'PART_B' | 'CANCEL' | 'LOOKUP' | 'EXTEND' | 'STATUS';
   requestId: string;
   providerName?: string | null;
   gstin?: string | null;
-  outcome: 'SUCCESS' | 'REJECTED' | 'UNKNOWN' | 'ERROR';
+  outcome: 'SUCCESS' | 'REJECTED' | 'UNKNOWN' | 'UNAVAILABLE' | 'ACCOUNT' | 'ERROR';
   message?: string | null;
   requestPayload?: string | null;
   responsePayload?: string | null;
   durationMs?: number | null;
   attemptedAt: string;
 }
+
+/** Why a bill's validity is extended — mirrors backend `EwayBillExtendReason`. */
+export type EwayBillExtendReason = 'NATURAL_CALAMITY' | 'LAW_AND_ORDER' | 'TRANSSHIPMENT' | 'ACCIDENT' | 'OTHERS';
+
+export const EWAY_BILL_EXTEND_REASONS: ReadonlyArray<{ value: EwayBillExtendReason; label: string }> = [
+  { value: 'TRANSSHIPMENT', label: 'Transshipment' }, { value: 'ACCIDENT', label: 'Accident' },
+  { value: 'NATURAL_CALAMITY', label: 'Natural calamity' }, { value: 'LAW_AND_ORDER', label: 'Law and order' },
+  { value: 'OTHERS', label: 'Others (say why)' },
+];
+
+export interface ExtendEwayBillRequest {
+  reason: EwayBillExtendReason;
+  remarks: string;
+  place: string;
+  pincode: string;
+  remainingKm: number;
+}
+
+export interface EwayBillDetailParty {
+  gstin?: string | null;
+  name?: string | null;
+  address?: string | null;
+  place?: string | null;
+  pincode?: string | null;
+  stateCode?: string | null;
+}
+
+export interface EwayBillDetailLine {
+  productName?: string | null;
+  hsnCode?: string | null;
+  quantity?: number | null;
+  quantityUnit?: string | null;
+  taxableValue?: number | null;
+  cgstRate?: number | null;
+  sgstRate?: number | null;
+  igstRate?: number | null;
+  cessRate?: number | null;
+}
+
+/** A bill's Part-A data and what is wrong with it — mirrors backend `EwayBillDetailResponse`. */
+export interface EwayBillDetail {
+  id: string;
+  shipmentId: string;
+  version: number;
+  status: EwayBillStatus;
+  ewayBillNumber?: string | null;
+  lastError?: string | null;
+  lastAttemptOutcome?: string | null;
+  documentType?: string | null;
+  documentNumber?: string | null;
+  documentDate?: string | null;
+  invoiceValue?: number | null;
+  distance?: number | null;
+  taxableValue?: number | null;
+  cgstAmount?: number | null;
+  sgstAmount?: number | null;
+  igstAmount?: number | null;
+  cessAmount?: number | null;
+  consignor: EwayBillDetailParty;
+  consignee: EwayBillDetailParty;
+  lines: EwayBillDetailLine[];
+  errors: { field: string; message: string }[];
+  warnings: { field: string; message: string }[];
+}
+
+/** Body of `PUT /eway-bills/{id}/part-a`. */
+export type CorrectEwayBillRequest = Pick<EwayBillDetail, 'version' | 'documentType' | 'documentNumber' | 'documentDate'
+  | 'invoiceValue' | 'distance' | 'consignor' | 'consignee' | 'lines'>;
 
 /** Full standalone E-Way Bill record — mirrors backend `EwayBillResponse`, the
  *  `/eway-bills` CRUD/lifecycle endpoints used from Shipment Details post-booking. */

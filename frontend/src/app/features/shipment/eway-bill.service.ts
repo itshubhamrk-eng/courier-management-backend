@@ -1,7 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
-import { EwayBill, CreateEwayBillRequest, UpdateEwayBillRequest, EwayBillCancelReason, EwayBillEvent } from '@core/models/shipment.model';
+import { PageQuery } from '@core/models/page.model';
+import {
+  EwayBill, CreateEwayBillRequest, UpdateEwayBillRequest, EwayBillCancelReason, EwayBillEvent,
+  EwayBillDetail, CorrectEwayBillRequest, ExtendEwayBillRequest
+} from '@core/models/shipment.model';
+import { EwayBillMonitorRow, MonitorView } from '@features/reports/eway-bill-monitor.util';
 
 /**
  * E-Way Bill Management — talks to /api/v1/eway-bills, mirroring `EwayBillController`
@@ -24,7 +29,24 @@ export class EwayBillService {
 
   /** Re-attempts whichever stage last failed — Part-A when no number was ever issued,
    *  Part-B otherwise (or a fresh Part-A when EXPIRED). Only legal from FAILED/EXPIRED. */
-  retry(id: string) { return this.api.post<EwayBill>(`${API.ewayBills}/${id}/retry`, {}); }
+  retry(id: string, checkedOnPortal = false) {
+    return this.api.post<EwayBill>(`${API.ewayBills}/${id}/retry`, {}, checkedOnPortal ? { checkedOnPortal } : undefined);
+  }
+
+  /** Part-A data, goods lines and what the checks say about them. */
+  detail(id: string) { return this.api.get<EwayBillDetail>(`${API.ewayBills}/${id}/detail`); }
+
+  /** Saves the correction and sends the bill again; the answer says whether it went through. */
+  correct(id: string, body: CorrectEwayBillRequest) { return this.api.put<EwayBillDetail>(`${API.ewayBills}/${id}/part-a`, body); }
+
+  extend(id: string, body: ExtendEwayBillRequest) { return this.api.post<EwayBill>(`${API.ewayBills}/${id}/extend`, body); }
+
+  monitor(query: PageQuery) { return this.api.page<EwayBillMonitorRow>(`${API.ewayBills}/monitor`, query); }
+
+  monitorCounts(branchId?: string) {
+    return this.api.get<{ counts: Partial<Record<MonitorView, number>>; accountBlockedReason?: string | null }>(
+      `${API.ewayBills}/monitor/counts`, { branchId });
+  }
 
   /** PDF, JPG or PNG only. */
   upload(id: string, file: File) {

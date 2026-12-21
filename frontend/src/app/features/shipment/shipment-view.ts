@@ -26,6 +26,8 @@ import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
+import { EwayBillActionsService } from './eway-bill-actions.service';
+import { EwayBillAction, actionsFor } from '@features/reports/eway-bill-monitor.util';
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
@@ -402,8 +404,8 @@ const TIMELINE_ICONS: Record<string, string> = {
               </dl>
               @if (can().update && shipment()!.ewayBill; as eb) {
                 <div class="eway-actions">
-                  @if (canRetryEwayBill(eb)) {
-                    <app-button variant="stroked" [loading]="ewayBillBusy()" (pressed)="retryEwayBill(eb.id)">Retry</app-button>
+                  @for (a of ewayBillActions(eb); track a) {
+                    <app-button variant="stroked" [loading]="ewayBillBusy()" (pressed)="runEwayBill(a, eb.id)">{{ a === 'CORRECT' ? 'Correct' : a === 'EXTEND' ? 'Extend' : 'Retry' }}</app-button>
                   }
                   @if (eb.status !== 'CANCELLED') {
                     <app-button variant="stroked" (pressed)="ewayBillFile.click()">Upload Document</app-button>
@@ -517,6 +519,7 @@ const TIMELINE_ICONS: Record<string, string> = {
 export class ShipmentView implements OnInit {
   private readonly service = inject(ShipmentService);
   private readonly ewayBillService = inject(EwayBillService);
+  private readonly ewayBillFlows = inject(EwayBillActionsService);
   private readonly ticketService = inject(TicketService);
   private readonly followUpService = inject(FollowUpService);
   private readonly manifestService = inject(ManifestService);
@@ -881,15 +884,18 @@ export class ShipmentView implements OnInit {
     return 'Awaiting vehicle assignment';
   }
 
-  protected canRetryEwayBill(eb: ShipmentEwayBillInfo): boolean {
-    return eb.status === 'FAILED' || eb.status === 'EXPIRED';
+  /** Cancel has its own control beside these, with its reason. */
+  protected ewayBillActions(eb: ShipmentEwayBillInfo): EwayBillAction[] {
+    return actionsFor({ ...eb, shipmentStatus: this.shipment()!.status }).filter((a) => a !== 'CANCEL');
   }
 
-  retryEwayBill(id: string): void {
+  protected runEwayBill(action: EwayBillAction, id: string): void {
+    const flow = action === 'CORRECT' ? this.ewayBillFlows.correct(id) : action === 'EXTEND' ? this.ewayBillFlows.extend(id) : this.ewayBillFlows.retry(id);
     this.ewayBillBusy.set(true);
-    this.ewayBillService.retry(id).subscribe({
-      next: () => { this.ewayBillBusy.set(false); this.notify.success('E-Way Bill retried.'); this.load(); },
-      error: (e) => { this.ewayBillBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not retry the E-Way Bill.'); }
+    flow.subscribe({
+      next: (changed) => { if (changed) this.load(); },
+      complete: () => this.ewayBillBusy.set(false),
+      error: () => this.ewayBillBusy.set(false)
     });
   }
 

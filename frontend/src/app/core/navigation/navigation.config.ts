@@ -377,6 +377,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'exception-report', title: 'Shipment Exceptions', icon: 'report_problem', route: '/reports/exceptions', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'cancelled-orders-report', title: 'Cancelled Orders', icon: 'cancel', route: '/reports/cancelled-orders', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'short-shipment-report', title: 'Short Shipments', icon: 'production_quantity_limits', route: '/reports/short-shipments', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
+      { id: 'eway-bill-monitor', title: 'E-Way Bill Monitor', icon: 'receipt_long', route: '/reports/eway-bills', permission: 'REPORT_READ', roles: SHIPMENT_READERS },
       { id: 'bulk-tracking-report', title: 'Bulk Shipment Tracking', icon: 'checklist', route: '/reports/bulk-tracking', permission: 'REPORT_READ', roles: SHIPMENT_READERS }
     ]
   },
