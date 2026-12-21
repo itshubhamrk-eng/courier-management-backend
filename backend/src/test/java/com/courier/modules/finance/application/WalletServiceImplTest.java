@@ -253,6 +253,40 @@ class WalletServiceImplTest {
     }
 
     @Test
+    @DisplayName("a Finance User with no branch reads any branch's wallet by naming it")
+    void financeUserReadsAnyBranch() {
+        UUID accounts = UUID.randomUUID();
+        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+
+        assertThat(service.getForBranch(BRANCH)).isSameAs(wallet);
+    }
+
+    @Test
+    @DisplayName("a Finance User with no branch must name one, like an admin")
+    void financeUserMustNameBranch() {
+        UUID accounts = UUID.randomUUID();
+        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getForBranch(null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Name a branch");
+    }
+
+    @Test
+    @DisplayName("a Finance User still cannot move money on a branch's wallet")
+    void financeUserCannotTransact() {
+        UUID accounts = UUID.randomUUID();
+        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.openRecharge(
+                new RechargeCommand(BRANCH, new BigDecimal("100"), null, null, null, null)))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
     @DisplayName("a user with no branch at all is told so, rather than shown someone else's")
     void unplacedUser() {
         UUID nomad = UUID.randomUUID();

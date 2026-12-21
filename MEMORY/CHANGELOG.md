@@ -6,6 +6,23 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-21 — Finance User can view any branch's wallet (read-only)
+
+- A Finance User with no branch of their own (e.g. the accounts desk) was refused on Branch
+  Wallet and Wallet Transactions ("You are not assigned to a branch"): only a Company Admin
+  could name a branch. `WalletServiceImpl.resolveBranchForRead` now lets a Finance User name any
+  branch of the company, exactly like an admin. Writes (`resolveBranchForWrite`: recharge,
+  credit, debit) are unchanged and stay admin / own-branch only.
+- Web: the Branch Wallet page shows its branch picker to a Finance User too
+  (`wallet-scope.util.ts`, `canPickWalletBranch`); Credit, Debit and the Top-up Requests
+  button stay admin-only. Wallet Transactions opens from the picked branch as before.
+- Found on prod: Nikita Gaikwad (Finance User) and Sameer Welkar (Ops Mng) had the four Finance
+  pages unticked personally on User Permissions, which hid the Finance menu; Sameer was then
+  made Company Admin.
+- Tests: 3 new `WalletServiceImplTest` cases (two failed first; the "cannot transact" one pins
+  existing behaviour) and `wallet-scope.util.spec.ts`. Backend suite green; frontend 94 files /
+  579 tests; `ng build` OK. Not checked in a browser.
+
 ## 2026-12-19 — Parent customer for business customers
 
 - V183 `customers.parent_customer_id`: a business customer can belong to one parent business

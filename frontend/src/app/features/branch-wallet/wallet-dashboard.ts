@@ -28,6 +28,7 @@ import { DebitDialog } from './components/debit-dialog';
 import { RequestTopupDialog } from './components/request-topup-dialog';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
+import { canPickWalletBranch } from './wallet-scope.util';
 import { branchOption } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -61,7 +62,7 @@ const ADMINS = [AppRole.COMPANY_ADMIN];
         <div><h1 class="text-h1">Branch Wallet</h1><p class="text-caption">Prepaid balance, ledger and top-up.</p></div>
       </header>
 
-      @if (isAdmin()) {
+      @if (canPickBranch()) {
         <app-card>
           <app-autocomplete [control]="branchControl" label="Branch" [options]="branchOptions()"
                       placeholder="Search branch to view its wallet…" />
@@ -176,6 +177,8 @@ export class WalletDashboard implements OnInit {
   readonly today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
   readonly isAdmin = computed(() => this.perms.hasAnyRole(ADMINS));
+  /** Admin or Finance User: picks any branch's wallet (Finance User reads only). */
+  readonly canPickBranch = computed(() => canPickWalletBranch(this.auth.roles()));
   readonly branchControl = new FormControl<string | null>(null);
 
   private readonly branchIdParam = toSignal(
@@ -200,7 +203,7 @@ export class WalletDashboard implements OnInit {
     effect(() => {
       const branchId = this.branchIdParam();
       this.branchControl.setValue(branchId, { emitEvent: false });
-      if (this.isAdmin() && !branchId) {
+      if (this.canPickBranch() && !branchId) {
         this.needsBranchPick.set(true);
         this.loading.set(false);
         return;
@@ -215,7 +218,7 @@ export class WalletDashboard implements OnInit {
       this.router.navigate(['/unauthorized']); return;
     }
     this.breadcrumb.set([{ label: 'Finance' }, { label: 'Branch Wallet' }]);
-    if (this.isAdmin()) this.loadBranches();
+    if (this.canPickBranch()) this.loadBranches();
 
     this.branchControl.valueChanges.subscribe((branchId) => {
       // The autocomplete writes every typed keystroke into the control; only a picked option

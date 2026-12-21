@@ -1243,13 +1243,14 @@ public class WalletServiceImpl implements WalletService {
     /**
      * Which branch's wallet the caller is asking to read.
      *
-     * <p>An admin may name any branch of their company. Anyone else gets their own — the
+     * <p>An admin, or a Finance User (company-wide financial reach, read-only), may name any
+     * branch of their company. Anyone else gets their own — the
      * branch they are placed at, or the one they manage — and naming another branch answers
      * 404, because "that branch exists but is not yours" is information they should not have.
      */
     private UUID resolveBranchForRead(UUID requested, UUID companyId) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (isAdmin(caller)) {
+        if (isAdmin(caller) || isFinanceUser(caller)) {
             UUID branchId = requested != null ? requested : ownBranch(caller, companyId).orElse(null);
             if (branchId == null) {
                 throw new BusinessRuleException(
@@ -1305,6 +1306,11 @@ public class WalletServiceImpl implements WalletService {
 
     private boolean isAdmin(AuthenticatedUser caller) {
         return caller.hasRole(Roles.COMPANY_ADMIN) || caller.isSuperAdmin();
+    }
+
+    /** Reads every branch's wallet, like an admin; never moves money (writes stay admin-only). */
+    private static boolean isFinanceUser(AuthenticatedUser caller) {
+        return caller.hasRole(com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
     }
 
     // ------------------------------------------------------------------ helpers
