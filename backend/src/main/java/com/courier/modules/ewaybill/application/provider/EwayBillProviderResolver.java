@@ -61,6 +61,17 @@ public class EwayBillProviderResolver {
         }
     }
 
+    /**
+     * True when nothing could ever answer a call for this company: no enabled GSP account and
+     * no deployment provider. An account that is enabled but unusable is not this case; its
+     * calls are refused with the reason, so someone fixes it.
+     */
+    public boolean hasNoProvider(UUID companyId) {
+        return deploymentProvider instanceof UnconfiguredEwayBillProvider
+                && configRepository.findAllWithinCompany(companyId).stream()
+                        .noneMatch(CompanyEwayBillConfig::isEnabled);
+    }
+
     public Resolved resolve(UUID companyId, String consignorGstin, String consigneeGstin) {
         List<CompanyEwayBillConfig> enabled = configRepository.findAllWithinCompany(companyId).stream()
                 .filter(CompanyEwayBillConfig::isEnabled).toList();

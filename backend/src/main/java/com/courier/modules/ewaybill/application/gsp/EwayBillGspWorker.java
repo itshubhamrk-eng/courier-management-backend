@@ -14,6 +14,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,6 +62,7 @@ public class EwayBillGspWorker {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    @Autowired
     public EwayBillGspWorker(EwayBillRepository repository, EwayBillItemRepository itemRepository,
                              EwayBillProviderResolver resolver, EwayBillEventRecorder recorder,
                              AuditService auditService, PlatformTransactionManager transactionManager) {

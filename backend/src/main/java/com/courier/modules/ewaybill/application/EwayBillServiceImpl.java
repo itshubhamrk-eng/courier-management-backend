@@ -69,6 +69,7 @@ public class EwayBillServiceImpl implements EwayBillService {
     private final com.courier.modules.ewaybill.domain.EwayBillEventRepository eventRepository;
     private final com.courier.modules.ewaybill.application.gsp.EwayBillCallScheduler callScheduler;
     private final com.courier.modules.ewaybill.application.gsp.EwayBillGspWorker worker;
+    private final com.courier.modules.ewaybill.application.provider.EwayBillProviderResolver providerResolver;
     private final CompanySettingsService companySettingsService;
     private final FileStoragePort fileStoragePort;
     private final AuditService auditService;
@@ -137,10 +138,22 @@ public class EwayBillServiceImpl implements EwayBillService {
             bill = EwayBill.builder().shipmentId(shipmentId).status(EwayBillStatus.PART_A_PENDING).build();
         }
 
+        String previousNumber = bill.getEwayBillNumber();
         applyData(bill, data);
         applyContext(bill, ctx);
         bill.applyInvariants();
-        applyStatus(bill, EwayBillStatus.PART_A_PENDING);
+        settleStatus(bill, previousNumber);
+        if (bill.partAGenerated()) {
+            // The desk typed the number of a bill already raised on the portal. Calling the
+            // provider would raise a second one and replace the typed number.
+            EwayBill typed = repository.save(bill);
+            replaceLines(typed, companyId, ctx);
+            log.info("E-Way Bill {} typed at booking for shipment {} in company {} -> {}", typed.getId(),
+                    shipmentId, companyId, typed.getStatus());
+            auditService.record(AuditAction.EWAY_BILL_CREATED, ENTITY, typed.getId(),
+                    Map.of("shipmentId", shipmentId.toString(), "status", typed.getStatus().name()));
+            return typed;
+        }
         // A fresh preparation is a fresh start: an earlier timed-out attempt was for other data.
         bill.setLastAttemptOutcome(null);
         // The bill row must exist before its lines (fk_eway_bill_items_bill).
@@ -169,6 +182,10 @@ public class EwayBillServiceImpl implements EwayBillService {
         UUID companyId = requireCompany();
         String mode = isBlank(transportMode) ? DEFAULT_TRANSPORT_MODE : transportMode;
 
+        // Without a GSP a GENERATED bill was made by hand on the portal, and its vehicle is
+        // updated there too. Sending Part-B could only turn a valid bill FAILED.
+        boolean noProvider = providerResolver.hasNoProvider(companyId);
+
         List<EwayBill> current = repository.findAllByShipmentIdInWithinCompany(shipmentIds, companyId).stream()
                 .filter(b -> b.getStatus() != EwayBillStatus.CANCELLED)
                 .collect(Collectors.groupingBy(EwayBill::getShipmentId,
@@ -178,7 +195,8 @@ public class EwayBillServiceImpl implements EwayBillService {
                 .values().stream()
                 // The first leg (PART_A_GENERATED) and every later leg (GENERATED, new vehicle).
                 .filter(b -> b.getStatus() == EwayBillStatus.PART_A_GENERATED
-                        || (b.getStatus() == EwayBillStatus.GENERATED && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
+                        || (!noProvider && b.getStatus() == EwayBillStatus.GENERATED
+                                && !Objects.equals(b.getVehicleNumber(), vehicleNumber)))
                 .filter(b -> b.getValidUntil() == null || b.getValidUntil().isAfter(Instant.now()))
                 .toList();
 
@@ -212,9 +230,10 @@ public class EwayBillServiceImpl implements EwayBillService {
         if (bill == null) {
             bill = EwayBill.builder().shipmentId(shipmentId).status(EwayBillStatus.PART_A_PENDING).build();
         }
+        String previousNumber = bill.getEwayBillNumber();
         applyData(bill, data);
         bill.applyInvariants();
-        applyStatus(bill, isBlank(bill.getEwayBillNumber()) ? EwayBillStatus.PART_A_PENDING : EwayBillStatus.GENERATED);
+        settleStatus(bill, previousNumber);
 
         EwayBill saved = repository.save(bill);
         log.info("E-Way Bill {} ({}) for shipment {} in company {} -> {}", saved.getEwayBillNumber(),
@@ -269,7 +288,7 @@ public class EwayBillServiceImpl implements EwayBillService {
                 .status(EwayBillStatus.PART_A_PENDING).build();
         applyData(bill, command.data());
         bill.applyInvariants();
-        applyStatus(bill, isBlank(bill.getEwayBillNumber()) ? EwayBillStatus.PART_A_PENDING : EwayBillStatus.GENERATED);
+        settleStatus(bill, null);
         EwayBill saved;
         try {
             saved = repository.save(bill);
@@ -423,9 +442,8 @@ public class EwayBillServiceImpl implements EwayBillService {
 
     private void applyData(EwayBill bill, EwayBillDataCommand data) {
         // ewayBillNumber/transporterId/vehicleNumber/distance/validFrom/validUntil are
-        // only ever meaningful on the manual-attach path (create/update/upsertForShipment)
-        // — the auto-generation path (generatePartAForShipment) never reads them back off
-        // the command, only what the provider itself returns.
+        // only meaningful when a person typed them in. A bill the provider generates gets
+        // its number and validity from the provider's answer instead.
         bill.setEwayBillNumber(data.ewayBillNumber());
         bill.setInvoiceNumber(data.invoiceNumber());
         bill.setInvoiceDate(data.invoiceDate());
@@ -580,6 +598,16 @@ public class EwayBillServiceImpl implements EwayBillService {
     /** Only calls {@link EwayBill#transitionTo} when the status is actually changing —
      *  re-processing a row already at the target status must not throw just because
      *  {@code EwayBillStatus.canTransitionTo} refuses a self-loop. */
+    /** Where a bill stands once its data is set: no number, still to be generated; a typed
+     *  number, done. A provider-issued number merely sent back leaves the bill where it is. */
+    private void settleStatus(EwayBill bill, String previousNumber) {
+        if (!bill.partAGenerated()) {
+            applyStatus(bill, EwayBillStatus.PART_A_PENDING);
+        } else if (bill.getPartAGeneratedAt() == null || !bill.getEwayBillNumber().equals(previousNumber)) {
+            bill.acceptTypedNumber();
+        }
+    }
+
     private void applyStatus(EwayBill bill, EwayBillStatus next) {
         if (bill.getStatus() != next) {
             bill.transitionTo(next);
