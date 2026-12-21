@@ -246,6 +246,9 @@ public class WalletServiceImpl implements WalletService {
     @PreAuthorize(FINANCE_READERS + " or hasAuthority('REPORT_READ')")
     public List<WalletSummary> companySummary() {
         UUID companyId = requireCompany();
+        if (!reachesAllBranches(SecurityUtils.requireCurrentUser(), companyId)) {
+            throw new ForbiddenException("Only staff without a branch of their own can see every branch.");
+        }
         return branchDirectory.listBranches(companyId).stream()
                 .map(b -> summariseResolved(b.branchId(), companyId))
                 .toList();
@@ -324,8 +327,7 @@ public class WalletServiceImpl implements WalletService {
                                                       String search, Pageable pageable) {
         UUID companyId = requireCompany();
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        boolean companyWide = isAdmin(caller) || caller.hasRole(
-                com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        boolean companyWide = reachesAllBranches(caller, companyId);
         UUID scopedBranch = companyWide ? branchId
                 : ownBranch(caller, companyId).orElseThrow(() -> new BusinessRuleException(
                         "You are not assigned to a branch, so there is no wallet to report on."));
@@ -550,8 +552,7 @@ public class WalletServiceImpl implements WalletService {
         RechargeOrder order = rechargeOrderRepository.findById(rechargeOrderId)
                 .filter(o -> companyId.equals(o.getCompanyId()))
                 .orElseThrow(() -> new ResourceNotFoundException(ENTITY, rechargeOrderId));
-        boolean companyWide = isAdmin(caller) || caller.hasRole(
-                com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        boolean companyWide = reachesAllBranches(caller, companyId);
         if (!companyWide && !ownBranch(caller, companyId).filter(order.getBranchId()::equals).isPresent()) {
             throw new ResourceNotFoundException(ENTITY, rechargeOrderId);
         }
@@ -1243,14 +1244,14 @@ public class WalletServiceImpl implements WalletService {
     /**
      * Which branch's wallet the caller is asking to read.
      *
-     * <p>An admin, or a Finance User (company-wide financial reach, read-only), may name any
-     * branch of their company. Anyone else gets their own — the
+     * <p>Someone who reaches every branch (an admin, or a user with no branch of their own) may
+     * name any branch of their company. Anyone else gets their own — the
      * branch they are placed at, or the one they manage — and naming another branch answers
      * 404, because "that branch exists but is not yours" is information they should not have.
      */
     private UUID resolveBranchForRead(UUID requested, UUID companyId) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (isAdmin(caller) || isFinanceUser(caller)) {
+        if (reachesAllBranches(caller, companyId)) {
             UUID branchId = requested != null ? requested : ownBranch(caller, companyId).orElse(null);
             if (branchId == null) {
                 throw new BusinessRuleException(
@@ -1277,7 +1278,7 @@ public class WalletServiceImpl implements WalletService {
      */
     private UUID resolveBranchForWrite(UUID requested, UUID companyId) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (isAdmin(caller)) {
+        if (reachesAllBranches(caller, companyId)) {
             UUID branchId = requested != null ? requested : ownBranch(caller, companyId).orElse(null);
             if (branchId == null) {
                 throw new BusinessRuleException(
@@ -1308,9 +1309,12 @@ public class WalletServiceImpl implements WalletService {
         return caller.hasRole(Roles.COMPANY_ADMIN) || caller.isSuperAdmin();
     }
 
-    /** Reads every branch's wallet, like an admin; never moves money (writes stay admin-only). */
-    private static boolean isFinanceUser(AuthenticatedUser caller) {
-        return caller.hasRole(com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+    /**
+     * Every branch of the company, or only one's own: an admin reaches all, and so does a
+     * company-level user with no branch of their own (no placement, manages none).
+     */
+    private boolean reachesAllBranches(AuthenticatedUser caller, UUID companyId) {
+        return isAdmin(caller) || ownBranch(caller, companyId).isEmpty();
     }
 
     // ------------------------------------------------------------------ helpers

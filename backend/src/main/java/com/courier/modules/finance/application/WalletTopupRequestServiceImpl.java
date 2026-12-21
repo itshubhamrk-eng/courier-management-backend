@@ -120,7 +120,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
         WalletTopupRequestCriteria safe =
                 (criteria == null ? WalletTopupRequestCriteria.none() : criteria).scopedTo(companyId);
 
-        if (!isAdmin(caller)) {
+        if (!reachesAllBranches(caller, companyId)) {
             // A branch caller only ever sees their own branch's requests, regardless of
             // what (if anything) they asked to filter by.
             UUID own = ownBranch(caller, companyId).orElseThrow(() -> new BusinessRuleException(
@@ -217,7 +217,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     private UUID resolveBranchForWrite(UUID requested, UUID companyId) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (isAdmin(caller)) {
+        if (reachesAllBranches(caller, companyId)) {
             UUID branchId = requested != null ? requested : ownBranch(caller, companyId).orElse(null);
             if (branchId == null) {
                 throw new BusinessRuleException("Name the branch this request is for.");
@@ -236,7 +236,7 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     private void requireReadable(WalletTopupRequest request, UUID companyId) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (isAdmin(caller)) {
+        if (reachesAllBranches(caller, companyId)) {
             return;
         }
         UUID own = ownBranch(caller, companyId).orElseThrow(() -> new BusinessRuleException(
@@ -256,6 +256,11 @@ public class WalletTopupRequestServiceImpl implements WalletTopupRequestService 
 
     private boolean isAdmin(AuthenticatedUser caller) {
         return caller.hasRole(Roles.COMPANY_ADMIN) || caller.isSuperAdmin();
+    }
+
+    /** An admin, or a company-level user with no branch of their own: every branch. */
+    private boolean reachesAllBranches(AuthenticatedUser caller, UUID companyId) {
+        return isAdmin(caller) || ownBranch(caller, companyId).isEmpty();
     }
 
     private void requireBranchExists(UUID branchId, UUID companyId) {

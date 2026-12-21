@@ -30,13 +30,17 @@ public class MyTicksController {
 
     private final TickLookupPort ticks;
     private final SwitchedMenus switchedMenus;
+    private final com.courier.modules.company.application.BranchReach branchReach;
 
     /**
      * @param admin         an admin: every box on every unlocked menu
      * @param switchedMenus menu codes decided by ticks; any other menu follows the older rules
      * @param ticks         per switched menu, the actions the caller may do; a menu with none is absent
+     * @param allBranches   the caller reaches every branch of the company (an admin, or no branch
+     *                      of their own) and picks one where a page needs one
      */
-    public record MyTicksResponse(boolean admin, List<String> switchedMenus, Map<String, List<String>> ticks) { }
+    public record MyTicksResponse(boolean admin, List<String> switchedMenus, Map<String, List<String>> ticks,
+                                  boolean allBranches) { }
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
@@ -57,7 +61,8 @@ public class MyTicksController {
                 byMenu.put(menu, actions);
             }
         }
-        return ApiResponse.success(new MyTicksResponse(effective.platform() || effective.admin(),
-                List.copyOf(switchedMenus.all()), byMenu));
+        boolean admin = effective.platform() || effective.admin();
+        boolean allBranches = admin || !branchReach.hasOwnBranch(user.userId(), user.companyId());
+        return ApiResponse.success(new MyTicksResponse(admin, List.copyOf(switchedMenus.all()), byMenu, allBranches));
     }
 }

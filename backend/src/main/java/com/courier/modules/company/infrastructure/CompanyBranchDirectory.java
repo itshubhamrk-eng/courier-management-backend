@@ -32,7 +32,8 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CompanyBranchDirectory implements BranchDirectoryPort {
+public class CompanyBranchDirectory implements BranchDirectoryPort,
+        com.courier.modules.company.application.BranchReach {
 
     private final BranchRepository branchRepository;
     private final CompanyUserRepository userRepository;
@@ -74,6 +75,12 @@ public class CompanyBranchDirectory implements BranchDirectoryPort {
             return Optional.empty();
         }
         return userRepository.findByIdWithinCompany(userId, companyId).map(User::getBranchId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOwnBranch(UUID userId, UUID companyId) {
+        return branchOfUser(userId, companyId).isPresent() || branchManagedBy(userId, companyId).isPresent();
     }
 
     @Override

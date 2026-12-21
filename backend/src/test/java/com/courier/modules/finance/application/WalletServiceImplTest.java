@@ -253,21 +253,23 @@ class WalletServiceImplTest {
     }
 
     @Test
-    @DisplayName("a Finance User with no branch reads any branch's wallet by naming it")
-    void financeUserReadsAnyBranch() {
-        UUID accounts = UUID.randomUUID();
-        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
-        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+    @DisplayName("a user with no branch of their own reads any branch's wallet by naming it")
+    void unplacedUserReadsAnyBranch() {
+        UUID ops = UUID.randomUUID();
+        planted(ops, "OPS_MNGR");
+        when(branchDirectory.branchOfUser(ops, TENANT)).thenReturn(Optional.empty());
+        when(branchDirectory.branchManagedBy(ops, TENANT)).thenReturn(Optional.empty());
 
         assertThat(service.getForBranch(BRANCH)).isSameAs(wallet);
     }
 
     @Test
-    @DisplayName("a Finance User with no branch must name one, like an admin")
-    void financeUserMustNameBranch() {
-        UUID accounts = UUID.randomUUID();
-        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
-        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+    @DisplayName("a user with no branch must name one, like an admin")
+    void unplacedUserMustNameBranch() {
+        UUID ops = UUID.randomUUID();
+        planted(ops, "OPS_MNGR");
+        when(branchDirectory.branchOfUser(ops, TENANT)).thenReturn(Optional.empty());
+        when(branchDirectory.branchManagedBy(ops, TENANT)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getForBranch(null))
                 .isInstanceOf(BusinessRuleException.class)
@@ -275,28 +277,51 @@ class WalletServiceImplTest {
     }
 
     @Test
-    @DisplayName("a Finance User still cannot move money on a branch's wallet")
-    void financeUserCannotTransact() {
-        UUID accounts = UUID.randomUUID();
-        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
-        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.empty());
+    @DisplayName("a user with no branch acts on the branch they name")
+    void unplacedUserTransactsOnAnyBranch() {
+        UUID ops = UUID.randomUUID();
+        planted(ops, "OPS_MNGR");
+        when(branchDirectory.branchOfUser(ops, TENANT)).thenReturn(Optional.empty());
+        when(branchDirectory.branchManagedBy(ops, TENANT)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.openRecharge(
-                new RechargeCommand(BRANCH, new BigDecimal("100"), null, null, null, null)))
-                .isInstanceOf(BusinessRuleException.class);
+        WalletTransaction entry = service.credit(new CreditCommand(BRANCH,
+                new BigDecimal("10.00"), SubTransactionType.MCR, ReferenceType.MANUAL, "REF-9", "fix"));
+
+        assertThat(entry.getAmount()).isEqualByComparingTo("10.00");
     }
 
     @Test
-    @DisplayName("a user with no branch at all is told so, rather than shown someone else's")
-    void unplacedUser() {
-        UUID nomad = UUID.randomUUID();
-        planted(nomad, Roles.VIEWER);
-        when(branchDirectory.branchOfUser(nomad, TENANT)).thenReturn(Optional.empty());
-        when(branchDirectory.branchManagedBy(nomad, TENANT)).thenReturn(Optional.empty());
+    @DisplayName("a Finance User placed at a branch sees only that branch")
+    void financeUserWithBranchSeesOnlyOwn() {
+        UUID accounts = UUID.randomUUID();
+        planted(accounts, com.courier.modules.company.domain.DefaultRoleCatalog.FINANCE_USER);
+        when(branchDirectory.branchOfUser(accounts, TENANT)).thenReturn(Optional.of(BRANCH));
 
-        assertThatThrownBy(() -> service.getForBranch(null))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("not assigned to a branch");
+        assertThatThrownBy(() -> service.getForBranch(OTHER_BRANCH))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("a manager of a branch, not placed anywhere, reaches only the branch they manage")
+    void managerWithManagedBranchIsNotCompanyWide() {
+        UUID manager = UUID.randomUUID();
+        planted(manager, Roles.BRANCH_MANAGER);
+        when(branchDirectory.branchOfUser(manager, TENANT)).thenReturn(Optional.empty());
+        when(branchDirectory.branchManagedBy(manager, TENANT)).thenReturn(Optional.of(BRANCH));
+
+        assertThatThrownBy(() -> service.getForBranch(OTHER_BRANCH))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("every branch's summary is refused to someone with a branch of their own")
+    void companySummaryNeedsAllBranchReach() {
+        UUID operator = UUID.randomUUID();
+        planted(operator, Roles.OPERATOR);
+        when(branchDirectory.branchOfUser(operator, TENANT)).thenReturn(Optional.of(BRANCH));
+
+        assertThatThrownBy(() -> service.companySummary())
+                .isInstanceOf(ForbiddenException.class);
     }
 
     @Test

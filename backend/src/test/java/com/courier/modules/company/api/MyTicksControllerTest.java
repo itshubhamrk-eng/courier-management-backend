@@ -37,8 +37,11 @@ class MyTicksControllerTest {
         }
     };
 
+    private boolean hasOwnBranch = true;
+
     private final MyTicksController controller =
-            new MyTicksController(lookup, new SwitchedMenus(Set.of("booking", "shipment-search")));
+            new MyTicksController(lookup, new SwitchedMenus(Set.of("booking", "shipment-search")),
+                    (userId, companyId) -> hasOwnBranch);
 
     @AfterEach
     void signOut() {
@@ -86,5 +89,23 @@ class MyTicksControllerTest {
                 Set.of(role), Set.of(), "token");
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(user, null, user.authorities()));
+    }
+
+    @Test
+    void allBranchesTrueWithoutBranch() {
+        signIn(Roles.OPERATOR);
+        stored = new EffectiveTicks(false, false, Map.of(), Set.of());
+        hasOwnBranch = false;
+
+        assertThat(controller.mine().data().allBranches()).isTrue();
+    }
+
+    @Test
+    void allBranchesFalseForPlacedUser() {
+        signIn(Roles.OPERATOR);
+        stored = new EffectiveTicks(false, false, Map.of(), Set.of());
+        hasOwnBranch = true;
+
+        assertThat(controller.mine().data().allBranches()).isFalse();
     }
 }
