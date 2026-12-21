@@ -18,11 +18,10 @@ import java.time.LocalDate;
  * {@code invoiceValue} is not repeated here — the shipment's own {@code invoiceValue}
  * carries it, and {@code ShipmentServiceImpl} copies it across when creating the row.
  *
- * <p>{@code ewayBillNumber}/{@code transporterId}/{@code vehicleNumber}/{@code distance}/
- * {@code validFrom}/{@code validUntil} are ignored on the mandatory auto-generation path
- * — the E-Way Bill number is provider-issued, and transport details are filled in at
- * Manifest dispatch, not typed at booking. They remain accepted here only so a
- * non-mandatory, optional attach can still record one the operator already holds.
+ * <p>A typed {@code ewayBillNumber} means the bill was already raised on the portal: it is
+ * kept as {@code GENERATED} and no provider is called, above the threshold or below it.
+ * Left blank above the threshold, the bill is generated after booking and its number and
+ * validity come from the provider.
  */
 @Schema(name = "EwayBillBookingRequest", description = "E-Way Bill data supplied inline with a booking")
 public record EwayBillBookingRequest(

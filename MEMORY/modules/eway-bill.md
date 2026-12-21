@@ -128,6 +128,8 @@ enforced in `ShipmentController`, not here.
   default "unsupported" means raise it again).
 - **Part-B per leg.** `part_b_count` counts the legs sent. A new vehicle on a GENERATED bill
   sends Part-B again.
+- **Typed numbers.** A number typed at booking, on an edit or through the API is kept and the bill
+  is GENERATED at once, with no provider call. With no GSP at all, dispatch leaves such a bill alone.
 - **Still open:**
   - The real GSP adapter and its field and code mapping, including the cancel reason codes
     and the Part-B "from place / state / reason" fields, which are not sent yet.

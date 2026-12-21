@@ -300,6 +300,26 @@ public class EwayBill extends CompanyOwnedEntity {
         this.status = next;
     }
 
+    /**
+     * The number on this row was typed by a person who already raised the bill on the portal,
+     * so it is complete and nothing is left to ask a provider. Not a {@link #transitionTo}:
+     * those are the steps of a bill this system generates. Any call still running for the row
+     * is disowned, so its late answer cannot overwrite the typed number.
+     */
+    public void acceptTypedNumber() {
+        if (status == EwayBillStatus.CANCELLED) {
+            throw new BusinessRuleException("A cancelled E-Way Bill cannot be given a number.");
+        }
+        this.status = EwayBillStatus.GENERATED;
+        this.lastError = null;
+        this.lastRequestId = null;
+        this.lastAttemptOutcome = null;
+        this.providerName = null;
+        this.providerReference = null;
+        this.partAGeneratedAt = null;
+        this.partBGeneratedAt = null;
+    }
+
     public void applyInvariants() {
         this.ewayBillNumber = blankToNull(ewayBillNumber);
         this.invoiceNumber = blankToNull(invoiceNumber);
