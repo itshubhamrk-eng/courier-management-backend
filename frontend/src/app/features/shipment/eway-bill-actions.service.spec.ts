@@ -10,14 +10,16 @@ import { EwayBillService } from './eway-bill.service';
 describe('EwayBillActionsService', () => {
   const retry = vi.fn();
   const cancel = vi.fn();
+  const vehicleOnPortal = vi.fn();
   const confirm = vi.fn();
+  const open = vi.fn();
   const notify = { success: vi.fn(), error: vi.fn() };
   const unknown = throwError(() => ({ error: { message: 'Part-A retry failed: x. Check the E-Way Bill portal before retrying.' } }));
 
   function create() {
     TestBed.configureTestingModule({ providers: [
-      { provide: EwayBillService, useValue: { retry, cancel } }, { provide: DialogService, useValue: { confirm } },
-      { provide: NotificationService, useValue: notify }, { provide: MatDialog, useValue: {} }] });
+      { provide: EwayBillService, useValue: { retry, cancel, vehicleOnPortal } }, { provide: DialogService, useValue: { confirm } },
+      { provide: NotificationService, useValue: notify }, { provide: MatDialog, useValue: { open } }] });
     return TestBed.inject(EwayBillActionsService);
   }
 
@@ -54,6 +56,38 @@ describe('EwayBillActionsService', () => {
     confirm.mockReturnValue(of(true));
     cancel.mockReturnValue(of({}));
     create().cancelForCancelledShipment('b1').subscribe();
-    expect(cancel).toHaveBeenCalledWith('b1', 'Shipment cancelled', 'ORDER_CANCELLED');
+    expect(cancel).toHaveBeenCalledWith('b1', 'Shipment cancelled', 'ORDER_CANCELLED', false);
+  });
+
+  it('asks about the vehicle when that is what is not known', () => {
+    retry.mockReturnValueOnce(throwError(() => ({ error: { message: 'could not say whether the vehicle is on the bill (x). Check the E-Way Bill portal before retrying.' } })));
+    confirm.mockReturnValue(of(false));
+    create().run('RETRY', 'b1').subscribe();
+    expect(confirm.mock.calls[0][0].message).toContain('is this vehicle not on the bill?');
+  });
+
+  it('marks the vehicle as updated on the portal only after a question', () => {
+    confirm.mockReturnValueOnce(of(false)).mockReturnValueOnce(of(true));
+    vehicleOnPortal.mockReturnValue(of({}));
+    const service = create();
+    service.run('VEHICLE_ON_PORTAL', 'b1').subscribe();
+    expect(vehicleOnPortal).not.toHaveBeenCalled();
+    service.run('VEHICLE_ON_PORTAL', 'b1').subscribe();
+    expect(vehicleOnPortal).toHaveBeenCalledWith('b1');
+  });
+
+  it('entering a number reloads once it is saved', () => {
+    open.mockReturnValue({ afterClosed: () => of(true) });
+    const done = vi.fn();
+    create().run('ENTER_NUMBER', 'b1').subscribe(done);
+    expect(open.mock.calls[0][1].data).toEqual({ id: 'b1' });
+    expect(done).toHaveBeenCalledWith(true);
+  });
+
+  it('cancels an unanswered bill only after the person looked on the portal', () => {
+    cancel.mockReturnValueOnce(throwError(() => ({ error: { message: 'whether that bill exists (x). Check the E-Way Bill portal before retrying.' } }))).mockReturnValueOnce(of({}));
+    confirm.mockReturnValue(of(true));
+    create().cancel('b1', 'booked twice', null).subscribe();
+    expect(cancel.mock.calls).toEqual([['b1', 'booked twice', null, false], ['b1', 'booked twice', null, true]]);
   });
 });

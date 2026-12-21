@@ -56,7 +56,8 @@ public enum EwayBillStatus {
             // Retryable from either stage: no ewayBillNumber yet means Part-A never
             // succeeded (-> PART_A_PENDING); one already issued means only Part-B was
             // outstanding (-> PART_B_PENDING). See EwayBillServiceImpl.retry.
-            case FAILED -> next == PART_A_PENDING || next == PART_B_PENDING || next == CANCELLED;
+            // EXPIRED: Part-B failed on an issued bill and its validity then ended.
+            case FAILED -> next == PART_A_PENDING || next == PART_B_PENDING || next == EXPIRED || next == CANCELLED;
             case EXPIRED -> next == PART_A_PENDING || next == CANCELLED;
             case CANCELLED -> false;
         };

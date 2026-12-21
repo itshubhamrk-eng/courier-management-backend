@@ -39,6 +39,14 @@ export class EwayBillService {
   /** Saves the correction and sends the bill again; the answer says whether it went through. */
   correct(id: string, body: CorrectEwayBillRequest) { return this.api.put<EwayBillDetail>(`${API.ewayBills}/${id}/part-a`, body); }
 
+  /** The number of a bill made on the portal, onto a bill that has none. */
+  enterNumber(id: string, ewayBillNumber: string, validUntil: string | null) {
+    return this.api.post<EwayBill>(`${API.ewayBills}/${id}/number`, { ewayBillNumber, validUntil });
+  }
+
+  /** Part-B failed here, and a person put the vehicle on the bill on the portal. */
+  vehicleOnPortal(id: string) { return this.api.post<EwayBill>(`${API.ewayBills}/${id}/vehicle-on-portal`, {}); }
+
   extend(id: string, body: ExtendEwayBillRequest) { return this.api.post<EwayBill>(`${API.ewayBills}/${id}/extend`, body); }
 
   monitor(query: PageQuery) { return this.api.page<EwayBillMonitorRow>(`${API.ewayBills}/monitor`, query); }
@@ -56,10 +64,11 @@ export class EwayBillService {
   }
 
   /** A bill with an E-Way Bill number needs `reasonCode`; OTHERS also needs remarks. */
-  cancel(id: string, remarks?: string, reasonCode?: EwayBillCancelReason | null) {
+  cancel(id: string, remarks?: string, reasonCode?: EwayBillCancelReason | null, checkedOnPortal = false) {
     const params = new URLSearchParams();
     if (reasonCode) params.set('reasonCode', reasonCode);
     if (remarks) params.set('remarks', remarks);
+    if (checkedOnPortal) params.set('checkedOnPortal', 'true');
     const query = params.toString() ? `?${params.toString()}` : '';
     return this.api.post<EwayBill>(`${API.ewayBills}/${id}/cancel${query}`, {});
   }

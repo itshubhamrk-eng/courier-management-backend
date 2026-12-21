@@ -60,6 +60,7 @@ class EwayBillStatusTest {
         assertThat(EwayBillStatus.FAILED.canTransitionTo(EwayBillStatus.PART_A_PENDING)).isTrue();
         assertThat(EwayBillStatus.FAILED.canTransitionTo(EwayBillStatus.PART_B_PENDING)).isTrue();
         assertThat(EwayBillStatus.FAILED.canTransitionTo(EwayBillStatus.CANCELLED)).isTrue();
+        assertThat(EwayBillStatus.FAILED.canTransitionTo(EwayBillStatus.EXPIRED)).as("Part-B failed, validity over").isTrue();
         assertThat(EwayBillStatus.FAILED.canTransitionTo(EwayBillStatus.GENERATED)).isFalse();
     }
 

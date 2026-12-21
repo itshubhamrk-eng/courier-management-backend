@@ -160,6 +160,18 @@ role that holds Short Shipments).
   valid bill (`GET /manifests/{id}/eway-bill-warnings`).
 - **Screens.** Reports > E-Way Bill Monitor; Correct / Extend / Retry there and on Shipment Details
   (`EwayBillActionsService` holds the shared flows); Settings cards for customers and accounts.
+- **Shipment edited.** The Edit page has no E-Way Bill fields. `refreshForShipment` puts what changed
+  (sender, receiver, goods) on a bill without a number and sends it again; a value lowered below the
+  limit cancels it. The edit is refused while a call runs or has no answer, because a bill with the
+  old data may exist. A bill with a number is never changed by an edit.
+- **Settled by a person.** `POST /{id}/number` puts a portal-made number on a bill without one;
+  `POST /{id}/vehicle-on-portal` returns a failed Part-B to GENERATED. Both booking pages also take a
+  number. A number already on another shipment's bill is refused, also when a lookup returns it.
+- **Cancel without an answer.** A bill without a number is looked up first; an unanswered cancel reads
+  the government status before the next one.
+- **Failed Part-B with a number** can still be extended, shows under Expiring and expires.
+- **Recovery** runs on `ewayBillExecutor`, at most 50 calls a run, and leaves a company alone for the
+  rest of the run once its GSP does not answer.
 - **Remaining:** the chosen GSP's transport and factory (needs its API document), sandbox tests, a
   one-customer pilot, one bill per invoice.
 

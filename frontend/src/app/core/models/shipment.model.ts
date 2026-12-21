@@ -233,11 +233,9 @@ export type EwayBillStatus =
  *  edits a shipment — mirrors backend `EwayBillBookingRequest`. Its own `invoiceValue`
  *  is not repeated here; the shipment's own `invoiceValue` carries it.
  *
- *  `ewayBillNumber`/`transporterId`/`vehicleNumber`/`distance`/`validFrom`/`validUntil`
- *  are ignored on the mandatory auto-generation path — the number is provider-issued,
- *  and transport details are filled in at Manifest dispatch. They stay on the wire only
- *  for a non-mandatory manual attach (an operator already holding a number obtained
- *  outside this application). */
+ *  `ewayBillNumber` is sent only when the bill was already made outside this application;
+ *  the bill is then complete and nothing is generated. Transport details are otherwise
+ *  filled in at Manifest dispatch. */
 export interface EwayBillBookingRequest {
   ewayBillNumber?: string | null;
   invoiceNumber: string;

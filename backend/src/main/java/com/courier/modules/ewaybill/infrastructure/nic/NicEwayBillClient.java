@@ -77,7 +77,7 @@ public class NicEwayBillClient implements EwayBillProvider {
             Object status = bill.get("status");
             return status == null ? StatusResult.notFound() : new StatusResult(true, status.toString().trim(), null);
         } catch (NicTransportException e) {
-            return new StatusResult(false, null, e.reason());
+            return StatusResult.failure(e.kind(), e.reason());
         }
     }
 
@@ -118,7 +118,7 @@ public class NicEwayBillClient implements EwayBillProvider {
             return LookupResult.found(number, time(reply, "ewayBillDate"), time(reply, "validUpto"));
         } catch (NicTransportException e) {
             return e.kind() == FailureKind.REJECTED && NicCodes.NOT_FOUND.contains(e.errorCode())
-                    ? LookupResult.notFound() : LookupResult.failure(e.reason());
+                    ? LookupResult.notFound() : LookupResult.failure(e.kind(), e.reason());
         }
     }
 
@@ -134,7 +134,7 @@ public class NicEwayBillClient implements EwayBillProvider {
                                     .equals(VehicleNumber.normalize(vehicleNumber)));
             return found ? VehicleLookupResult.found(time(bill, "validUpto")) : VehicleLookupResult.notFound();
         } catch (NicTransportException e) {
-            return VehicleLookupResult.failure(e.reason());
+            return VehicleLookupResult.failure(e.kind(), e.reason());
         }
     }
 

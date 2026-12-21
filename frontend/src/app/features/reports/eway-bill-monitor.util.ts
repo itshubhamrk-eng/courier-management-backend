@@ -28,7 +28,12 @@ export interface EwayBillMonitorRow {
   testBill: boolean;
 }
 
-export type EwayBillAction = 'CORRECT' | 'RETRY' | 'EXTEND' | 'CANCEL';
+export type EwayBillAction = 'CORRECT' | 'RETRY' | 'ENTER_NUMBER' | 'VEHICLE_ON_PORTAL' | 'EXTEND' | 'CANCEL';
+
+export const EWAY_BILL_ACTION_LABELS: Record<EwayBillAction, string> = {
+  CORRECT: 'Correct', RETRY: 'Retry', ENTER_NUMBER: 'Enter number', VEHICLE_ON_PORTAL: 'Vehicle updated on portal',
+  EXTEND: 'Extend', CANCEL: 'Cancel bill'
+};
 
 const EXTENSION_WINDOW_MS = 8 * 3_600_000;
 
@@ -40,13 +45,16 @@ export function actionsFor(
   if (bill.shipmentStatus === 'CANCELLED') {
     return bill.ewayBillNumber && bill.status !== 'CANCELLED' && bill.status !== 'EXPIRED' ? ['CANCEL'] : [];
   }
+  const extend: EwayBillAction[] = bill.validUntil
+    && Math.abs(new Date(bill.validUntil).getTime() - now.getTime()) <= EXTENSION_WINDOW_MS ? ['EXTEND'] : [];
   if (bill.status === 'FAILED') {
+    if (bill.ewayBillNumber) return ['RETRY', 'VEHICLE_ON_PORTAL', ...extend];
     // Unknown whether the last attempt went through: Retry looks it up, a correction would be refused.
-    return bill.ewayBillNumber || bill.lastAttemptOutcome === 'UNKNOWN' ? ['RETRY'] : ['CORRECT', 'RETRY'];
+    return bill.lastAttemptOutcome === 'UNKNOWN' ? ['RETRY', 'ENTER_NUMBER'] : ['CORRECT', 'RETRY', 'ENTER_NUMBER'];
   }
+  if (bill.status === 'PART_A_PENDING') return ['ENTER_NUMBER'];
   if (bill.status === 'EXPIRED') return ['RETRY'];
-  if (bill.status === 'GENERATED' && bill.validUntil
-    && Math.abs(new Date(bill.validUntil).getTime() - now.getTime()) <= EXTENSION_WINDOW_MS) return ['EXTEND'];
+  if (bill.status === 'GENERATED') return extend;
   return [];
 }
 
@@ -69,7 +77,19 @@ export function validityText(bill: Pick<EwayBillMonitorRow, 'ewayBillNumber' | '
   return `${until < now ? 'Ended' : 'Until'} ${dayAndTime(until)}`;
 }
 
-/** The server could not find out whether an unanswered attempt made a bill; a person must look. */
-export function needsPortalCheck(message: string | null | undefined): boolean {
-  return /check the e-way bill portal/i.test(message ?? '');
+/** The server could not find out how an unanswered attempt ended: what a person must have looked for
+ *  on the portal before it is sent again. Null for any other refusal. */
+export function portalQuestion(message: string | null | undefined): string | null {
+  const text = message ?? '';
+  if (!/check the e-way bill portal/i.test(text)) return null;
+  if (/whether the vehicle is on the bill/i.test(text)) {
+    return 'The last attempt got no answer, so the vehicle may already be on the bill. '
+      + 'Have you checked the portal, and is this vehicle not on the bill?';
+  }
+  if (/still stands could not be read/i.test(text)) {
+    return 'A new bill can be made only when the expired one no longer stands. '
+      + 'Have you checked the portal, and does the old bill no longer stand?';
+  }
+  return 'The last attempt got no answer, so the bill may already exist. '
+    + 'Have you checked the portal, and is there no bill for this invoice?';
 }

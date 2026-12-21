@@ -227,7 +227,8 @@ public class EwayBillGspProvider implements EwayBillProvider {
                     response.get("detail") == null ? null : String.valueOf(response.get("detail")));
         } catch (Exception e) {
             log.warn("E-Way Bill GSP status check failed for {}: {}", ewayBillNumber, e.getClass().getSimpleName());
-            return StatusResult.notFound();
+            FailureKind kind = kindOf(e);
+            return StatusResult.failure(kind, reasonFor(kind, "The E-Way Bill provider did not answer in time."));
         }
     }
 

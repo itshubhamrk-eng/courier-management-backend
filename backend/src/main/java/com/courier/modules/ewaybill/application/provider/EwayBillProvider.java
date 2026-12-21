@@ -241,21 +241,26 @@ public interface EwayBillProvider {
     }
 
     /** @param supported false when the adapter cannot read a bill back */
-    record VehicleLookupResult(boolean supported, boolean found, Instant validUntil, String failureReason) {
+    record VehicleLookupResult(boolean supported, boolean found, Instant validUntil, String failureReason,
+                               FailureKind failureKind) {
         public static VehicleLookupResult unsupported() {
-            return new VehicleLookupResult(false, false, null, null);
+            return new VehicleLookupResult(false, false, null, null, null);
         }
 
         public static VehicleLookupResult notFound() {
-            return new VehicleLookupResult(true, false, null, null);
+            return new VehicleLookupResult(true, false, null, null, null);
         }
 
         public static VehicleLookupResult found(Instant validUntil) {
-            return new VehicleLookupResult(true, true, validUntil, null);
+            return new VehicleLookupResult(true, true, validUntil, null, null);
         }
 
         public static VehicleLookupResult failure(String reason) {
-            return new VehicleLookupResult(true, false, null, reason);
+            return failure(FailureKind.UNKNOWN, reason);
+        }
+
+        public static VehicleLookupResult failure(FailureKind kind, String reason) {
+            return new VehicleLookupResult(true, false, null, reason, kind);
         }
     }
 
@@ -282,7 +287,16 @@ public interface EwayBillProvider {
 
     // ------------------------------------------------------------------------ status / cancel
 
-    record StatusResult(boolean found, String remoteStatus, String detail) {
+    /** @param failureKind why the state could not be read; null when it was, or no such bill exists */
+    record StatusResult(boolean found, String remoteStatus, String detail, FailureKind failureKind) {
+        public StatusResult(boolean found, String remoteStatus, String detail) {
+            this(found, remoteStatus, detail, null);
+        }
+
+        public static StatusResult failure(FailureKind kind, String reason) {
+            return new StatusResult(false, null, reason, kind);
+        }
+
         public static StatusResult notFound() {
             return new StatusResult(false, null, null);
         }
@@ -304,21 +318,25 @@ public interface EwayBillProvider {
      * @param supported false when the adapter has no lookup call
      */
     record LookupResult(boolean supported, boolean found, String ewayBillNumber, Instant validFrom,
-                        Instant validUntil, String failureReason) {
+                        Instant validUntil, String failureReason, FailureKind failureKind) {
         public static LookupResult unsupported() {
-            return new LookupResult(false, false, null, null, null, null);
+            return new LookupResult(false, false, null, null, null, null, null);
         }
 
         public static LookupResult notFound() {
-            return new LookupResult(true, false, null, null, null, null);
+            return new LookupResult(true, false, null, null, null, null, null);
         }
 
         public static LookupResult found(String ewayBillNumber, Instant validFrom, Instant validUntil) {
-            return new LookupResult(true, true, ewayBillNumber, validFrom, validUntil, null);
+            return new LookupResult(true, true, ewayBillNumber, validFrom, validUntil, null, null);
         }
 
         public static LookupResult failure(String reason) {
-            return new LookupResult(true, false, null, null, null, reason);
+            return failure(FailureKind.UNKNOWN, reason);
+        }
+
+        public static LookupResult failure(FailureKind kind, String reason) {
+            return new LookupResult(true, false, null, null, null, reason, kind);
         }
     }
 

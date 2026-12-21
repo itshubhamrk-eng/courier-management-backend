@@ -51,11 +51,19 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
     /** Across companies with a GSP account enabled: bills whose validity ended before {@code before}. */
     @Query("select new com.courier.modules.ewaybill.domain.EwayBillRepository$BillRef(e.companyId, e.id) "
             + "from EwayBill e where e.validUntil < :before "
-            + "and e.status in (com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED, "
+            + "and (e.status in (com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED, "
             + "com.courier.modules.ewaybill.domain.EwayBillStatus.PART_A_GENERATED) "
+            + "or (e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED "
+            + "and e.ewayBillNumber is not null)) "
             + "and exists (select c.id from CompanyEwayBillConfig c where c.companyId = e.companyId "
             + "and c.enabled = true) order by e.validUntil asc")
     List<BillRef> findPastValidity(@Param("before") Instant before, Pageable page);
+
+    /** Shipments whose bill, cancelled ones too, already holds this number; {@code exceptId} left out. */
+    @Query("select s.shipmentNumber from EwayBill e join Shipment s on s.id = e.shipmentId "
+            + "where e.companyId = :companyId and e.ewayBillNumber = :number and e.id <> :exceptId")
+    List<String> findShipmentNumbersHolding(@Param("number") String number, @Param("exceptId") UUID exceptId,
+                                            @Param("companyId") UUID companyId);
 
     /** Invoices on the bill's shipment; only a shipment with one gets an automatic bill. */
     @Query("select count(i) from ShipmentInvoice i where i.shipmentId = :shipmentId and i.companyId = :companyId")
@@ -77,8 +85,9 @@ public interface EwayBillRepository extends JpaRepository<EwayBill, UUID> {
             + "                       com.courier.modules.shipment.domain.ShipmentStatus.RETURNED) and ("
             + "         (:view = 'EXPIRING'"
             + "             and (e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.EXPIRED"
-            + "               or (e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED"
-            + "                   and e.validUntil <= :soon)))"
+            + "               or (e.validUntil <= :soon and e.ewayBillNumber is not null"
+            + "                   and e.status in (com.courier.modules.ewaybill.domain.EwayBillStatus.GENERATED,"
+            + "                                    com.courier.modules.ewaybill.domain.EwayBillStatus.FAILED))))"
             + "      or (:view = 'NO_VEHICLE'"
             + "             and e.status = com.courier.modules.ewaybill.domain.EwayBillStatus.PART_A_GENERATED"
             + "             and (e.partAGeneratedAt < :oldPartA or s.status in ("

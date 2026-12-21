@@ -96,7 +96,7 @@ class EwayBillMonitorIT {
     }
 
     @Test
-    void eachBillAppearsOnlyInItsView() {
+    void eachBillAppearsOnlyWhereItBelongs() {
         Map<EwayBillMonitorView, Set<UUID>> expected = new EnumMap<>(EwayBillMonitorView.class);
         for (EwayBillMonitorView v : EwayBillMonitorView.values()) expected.put(v, new HashSet<>());
         java.util.function.BiConsumer<EwayBillMonitorView, EwayBill> put = (v, b) -> {
@@ -128,6 +128,10 @@ class EwayBillMonitorIT {
                     EwayBillStatus.GENERATED, "100000000008", b -> b.setValidUntil(now)));
             add.accept(null, bill(c, ShipmentStatus.CANCELLED, EwayBillStatus.FAILED, null, b -> { }));
             bill(c, ShipmentStatus.CANCELLED, EwayBillStatus.CANCELLED, "100000000009", b -> { });
+            EwayBill partBFailed = bill(c, ShipmentStatus.DISPATCHED, EwayBillStatus.FAILED, "100000000010",
+                    b -> b.setValidUntil(now.plus(Duration.ofHours(23))));
+            add.accept(EwayBillMonitorView.NEEDS_CORRECTION, partBFailed);
+            add.accept(EwayBillMonitorView.EXPIRING, partBFailed);
         }
 
         for (EwayBillMonitorView v : EwayBillMonitorView.values()) {
@@ -151,6 +155,10 @@ class EwayBillMonitorIT {
 
         EwayBill past = bill(company, ShipmentStatus.DISPATCHED, EwayBillStatus.GENERATED, "100000000011",
                 b -> b.setValidUntil(now.minusSeconds(60)));
+        EwayBill pastFailed = bill(company, ShipmentStatus.DISPATCHED, EwayBillStatus.FAILED, "100000000013",
+                b -> b.setValidUntil(now.minusSeconds(50)));
+        assertThat(bills.findShipmentNumbersHolding("100000000013", past.getId(), company)).hasSize(1);
+        assertThat(bills.findShipmentNumbersHolding("100000000013", pastFailed.getId(), company)).isEmpty();
         assertThat(bills.findPastValidity(now, PAGE)).as("no GSP account")
                 .noneMatch(r -> r.companyId().equals(company));
         CompanyEwayBillConfig config = new CompanyEwayBillConfig();
@@ -159,7 +167,7 @@ class EwayBillMonitorIT {
         config.setEnabled(true);
         configs.saveAndFlush(config);
         assertThat(bills.findPastValidity(now, PAGE)).filteredOn(r -> r.companyId().equals(company))
-                .extracting(BillRef::billId).containsExactly(past.getId());
+                .extracting(BillRef::billId).containsExactly(past.getId(), pastFailed.getId());
 
         EwayBill refused = bill(company, ShipmentStatus.BOOKED, EwayBillStatus.FAILED, null,
                 b -> b.setLastAttemptOutcome(EwayBillAttemptOutcome.ACCOUNT));

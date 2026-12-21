@@ -131,6 +131,9 @@ class NicEwayBillClientTest {
 
         assertThat(client.findByDocument(lookup(SENDER)).failureReason()).isNotBlank();
         assertThat(client.findVehicle("331000000001", "MH12AB1234").failureReason()).isNotBlank();
+        assertThat(client.findByDocument(lookup(SENDER)).failureKind()).isNotNull().isNotEqualTo(FailureKind.UNKNOWN);
+        assertThat(client.findVehicle("331000000001", "MH12AB1234").failureKind()).isNotEqualTo(FailureKind.UNKNOWN);
+        assertThat(client.getStatus("331000000001").failureKind()).isNotNull();
     }
 
     @Test

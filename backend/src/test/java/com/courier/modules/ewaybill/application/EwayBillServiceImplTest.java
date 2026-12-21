@@ -1648,6 +1648,329 @@ class EwayBillServiceImplTest {
                 .isEqualTo(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNKNOWN);
     }
 
+    // ------------------------------------------------------------- shipment edited without E-Way Bill fields
+
+    private ShipmentEwayBillContext contextTo(String consigneePincode, String consigneeName) {
+        ShipmentEwayBillContext c = validContext();
+        return new ShipmentEwayBillContext(c.consignorName(), c.consignorAddress(), c.consignorPincode(),
+                consigneeName, c.consigneeAddress(), consigneePincode, c.productDescription(), c.consignorGst(),
+                c.consigneeGst(), null, c.lines());
+    }
+
+    private EwayBill current(EwayBill bill) {
+        when(repository.findAllByShipmentIdWithinCompany(SHIPMENT, COMPANY)).thenReturn(List.of(bill));
+        return bill;
+    }
+
+    private EwayBillProvider.PartARequest lastPartA() {
+        org.mockito.ArgumentCaptor<EwayBillProvider.PartARequest> sent =
+                org.mockito.ArgumentCaptor.forClass(EwayBillProvider.PartARequest.class);
+        verify(provider, org.mockito.Mockito.atLeastOnce()).generatePartA(sent.capture());
+        return sent.getValue();
+    }
+
+    @Test
+    @DisplayName("an edited pincode reaches the waiting bill, and a correction made on the bill stays")
+    void shipmentEditReachesWaitingBill() {
+        EwayBill bill = current(refused());
+        bill.setConsignorName("Corrected Sender");
+
+        service.refreshForShipment(SHIPMENT, contextTo("560001", "Receiver Co"), contextTo("560002", "Receiver Co"));
+
+        assertThat(lastPartA().consigneePincode()).isEqualTo("560002");
+        assertThat(lastPartA().consignorName()).isEqualTo("Corrected Sender");
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        verify(itemRepository, never()).deleteAllByEwayBillIdAndCompanyId(any(), any());
+    }
+
+    @Test
+    void editThatChangesNothingOnTheBillSendsNothing() {
+        EwayBill bill = current(refused());
+
+        service.refreshForShipment(SHIPMENT, validContext(), validContext());
+
+        verify(provider, never()).generatePartA(any());
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+    }
+
+    @Test
+    void issuedBillIsNotTouchedByAnEdit() {
+        EwayBill bill = current(issued("MH12AB1234", 1));
+
+        service.refreshForShipment(SHIPMENT, contextTo("560001", "a"), contextTo("560002", "b"));
+        service.noLongerRequired(SHIPMENT);
+
+        assertThat(bill.getConsigneePincode()).isNull();
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    @DisplayName("an edit is refused while a bill with the old data may be made")
+    void editRefusedWhileOldDataMayBecomeABill() {
+        EwayBill running = current(pending());
+        running.setLastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT);
+        running.setLastAttemptAt(Instant.now());
+        assertThatThrownBy(() -> service.refreshForShipment(SHIPMENT, contextTo("560001", "a"),
+                contextTo("560002", "a"))).isInstanceOf(BusinessRuleException.class).hasMessageContaining("running");
+        assertThatThrownBy(() -> service.generatePartAForShipment(SHIPMENT, sampleData(), validContext()))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("running");
+
+        EwayBill unknown = current(unanswered());
+        assertThatThrownBy(() -> service.refreshForShipment(SHIPMENT, contextTo("560001", "a"),
+                contextTo("560002", "a"))).isInstanceOf(BusinessRuleException.class).hasMessageContaining("may exist");
+        assertThatThrownBy(() -> service.noLongerRequired(SHIPMENT)).hasMessageContaining("may exist");
+        assertThatThrownBy(() -> service.generatePartAForShipment(SHIPMENT, sampleData(), validContext()))
+                .hasMessageContaining("may exist");
+        assertThat(unknown.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+
+        // A person who found the bill on the portal may still type its number.
+        assertThat(service.generatePartAForShipment(SHIPMENT, typedData("331000123456"), validContext()).getStatus())
+                .isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    @Test
+    void billNoLongerRequiredIsCancelledHere() {
+        EwayBill bill = current(refused());
+        bill.setNextRetryAt(Instant.now());
+
+        service.noLongerRequired(SHIPMENT);
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("preparing again never drops an issued number or a dispatched vehicle")
+    void preparingAgainKeepsNumberAndVehicle() {
+        EwayBill failedPartB = current(issued("MH12AB1234", 0));
+        failedPartB.setStatus(EwayBillStatus.FAILED);
+        service.generatePartAForShipment(SHIPMENT, sampleData(), validContext());
+        service.upsertForShipment(SHIPMENT, sampleData());
+        assertThat(failedPartB.getEwayBillNumber()).isEqualTo("123456789012");
+        assertThat(failedPartB.getVehicleNumber()).isEqualTo("MH12AB1234");
+        verify(provider, never()).generatePartA(any());
+
+        EwayBill waiting = current(refused());
+        waiting.setVehicleNumber("KA01CD5678");
+        waiting.setPartBWanted(true);
+        waiting.setDispatchBranchId(BRANCH);
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref"));
+        service.generatePartAForShipment(SHIPMENT, sampleData(), validContext());
+        assertThat(waiting.getVehicleNumber()).isEqualTo("KA01CD5678");
+        assertThat(waiting.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+    }
+
+    // ------------------------------------------------------------- cancelling when the answer is not known
+
+    @Test
+    void cancelRefusedWhilePartARuns() {
+        EwayBill bill = pending();
+        bill.setLastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT);
+        bill.setLastAttemptAt(Instant.now());
+
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "x")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("running");
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.PART_A_PENDING);
+    }
+
+    @Test
+    @DisplayName("cancelling an unanswered bill looks it up: found keeps it, not found cancels it")
+    void cancelLooksUpAnUnansweredBill() {
+        EwayBill made = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.found("331000000001", null, null));
+        assertThatThrownBy(() -> service.cancel(made.getId(), "x")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("331000000001");
+        assertThat(made.getEwayBillNumber()).isEqualTo("331000000001");
+        assertThat(made.getStatus()).isEqualTo(EwayBillStatus.PART_A_GENERATED);
+        assertThat(made.raisedByAmbox()).isTrue();
+
+        EwayBill notMade = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.notFound());
+        assertThat(service.cancel(notMade.getId(), "x").getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelOfAnUnansweredBillThatCannotBeLookedUpNeedsAPerson() {
+        EwayBill bill = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.unsupported());
+
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "x")).isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("Check the E-Way Bill portal");
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+
+        assertThat(service.cancel(bill.getId(), null, "x", true).getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("a cancel with no answer says so, and the next one reads the state first")
+    void unansweredCancelIsNotARefusal() {
+        EwayBill bill = issued("MH12AB1234", 1);
+        when(provider.cancel(any())).thenReturn(EwayBillProvider.CancelResult.of(
+                EwayBillProvider.FailureKind.UNKNOWN, "timed out", null));
+        assertThatThrownBy(() -> service.cancel(bill.getId(), "DUPLICATE", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("may have been cancelled");
+        assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+
+        // Even when the 24 hours have passed since.
+        bill.setPartAGeneratedAt(Instant.now().minus(java.time.Duration.ofHours(25)));
+        when(provider.getStatus("123456789012")).thenReturn(new EwayBillProvider.StatusResult(true, "CNL", null));
+        assertThat(service.cancel(bill.getId(), "DUPLICATE", null).getStatus()).isEqualTo(EwayBillStatus.CANCELLED);
+        verify(provider, times(1)).cancel(any());
+    }
+
+    // ------------------------------------------------------------- a number that is already in use
+
+    @Test
+    void foundNumberOfAnotherShipmentIsNotTaken() {
+        EwayBill bill = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.found("331000000001", null, null));
+        when(repository.findShipmentNumbersHolding("331000000001", bill.getId(), COMPANY))
+                .thenReturn(List.of("AMB-7"));
+
+        worker.recover(COMPANY, bill.getId());
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getEwayBillNumber()).isNull();
+        assertThat(bill.getLastError()).contains("331000000001 already belongs to shipment AMB-7");
+        assertThat(bill.getNextRetryAt()).isNull();
+    }
+
+    // ------------------------------------------------------------- a number made outside, entered afterwards
+
+    @Test
+    void enteredNumberSettlesTheBill() {
+        EwayBill bill = refused();
+        Instant until = Instant.now().plusSeconds(86400);
+
+        EwayBill saved = service.enterNumber(bill.getId(), " 3310 0012 3456 ", until);
+
+        assertThat(saved.getEwayBillNumber()).isEqualTo("331000123456");
+        assertThat(saved.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(saved.getValidUntil()).isEqualTo(until);
+        assertThat(saved.getLastError()).isNull();
+        assertThat(saved.raisedByAmbox()).isFalse();
+        assertThat(service.enterNumber(unanswered().getId(), "33100012345678", null).getStatus())
+                .as("found on the portal after no answer").isEqualTo(EwayBillStatus.GENERATED);
+        verify(provider, times(1)).generatePartA(any());
+    }
+
+    @Test
+    void enteredNumberIsChecked() {
+        EwayBill bill = refused();
+        assertThatThrownBy(() -> service.enterNumber(bill.getId(), "12345", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("12 or 14 digits");
+        when(repository.findShipmentNumbersHolding("331000123456", bill.getId(), COMPANY))
+                .thenReturn(List.of("AMB-7"));
+        assertThatThrownBy(() -> service.enterNumber(bill.getId(), "331000123456", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("AMB-7");
+        assertThatThrownBy(() -> service.enterNumber(issued("MH12AB1234", 1).getId(), "331000123457", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("already has a number");
+        EwayBill running = pending();
+        running.setLastAttemptOutcome(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.IN_FLIGHT);
+        running.setLastAttemptAt(Instant.now());
+        assertThatThrownBy(() -> service.enterNumber(running.getId(), "331000123457", null))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("running");
+    }
+
+    // ------------------------------------------------------------- Part-B failed on a valid bill
+
+    private EwayBill failedPartB(java.time.Duration left) {
+        EwayBill bill = endingIn(left);
+        bill.setStatus(EwayBillStatus.FAILED);
+        bill.setPartBWanted(true);
+        bill.setLastError("vehicle not registered");
+        return bill;
+    }
+
+    @Test
+    void vehicleUpdatedOnPortalSettlesTheBill() {
+        EwayBill bill = failedPartB(java.time.Duration.ofHours(20));
+
+        service.vehicleUpdatedOnPortal(bill.getId());
+
+        assertThat(bill.getStatus()).isEqualTo(EwayBillStatus.GENERATED);
+        assertThat(bill.isPartBWanted()).isFalse();
+        assertThat(bill.getLastError()).isNull();
+        assertThat(bill.getPartBCount()).isEqualTo(2);
+        verify(provider, never()).updatePartB(any());
+        assertThatThrownBy(() -> service.vehicleUpdatedOnPortal(refused().getId()))
+                .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Test
+    @DisplayName("a bill whose Part-B failed is still extended, and still expires")
+    void failedPartBExtendsAndExpires() {
+        EwayBill bill = failedPartB(java.time.Duration.ofHours(1));
+        bill.setLastAttemptOutcome(UNKNOWN);
+        Instant longer = Instant.now().plusSeconds(99999);
+        when(provider.extend(any())).thenReturn(EwayBillProvider.ExtendResult.ok(longer));
+        service.extend(bill.getId(), extension(100, "breakdown"));
+        assertThat(bill.getValidUntil()).isEqualTo(longer);
+        assertThat(bill.getStatus()).as("its vehicle still needs a person").isEqualTo(EwayBillStatus.FAILED);
+        assertThat(bill.getLastAttemptOutcome()).as("Part-B is still unanswered").isEqualTo(UNKNOWN);
+
+        EwayBill old = failedPartB(java.time.Duration.ofHours(-9));
+        old.setPartBCount(0);
+        worker.expire(COMPANY, old.getId());
+        assertThat(old.getStatus()).isEqualTo(EwayBillStatus.EXPIRED);
+        when(provider.getStatus(any())).thenReturn(new EwayBillProvider.StatusResult(true, "DIS", null));
+        assertThat(worker.releaseExpired(COMPANY, old.getId(), false).isPartBWanted())
+                .as("the vehicle never got on the old bill").isTrue();
+    }
+
+    // ------------------------------------------------------------- login refused while looking
+
+    @Test
+    void loginRefusedWhileLookingStopsTheAccount() {
+        useAccount();
+        EwayBill bill = unanswered();
+        when(provider.findByDocument(any())).thenReturn(EwayBillProvider.LookupResult.failure(
+                EwayBillProvider.FailureKind.ACCOUNT, "Invalid Password (102)"));
+        worker.recover(COMPANY, bill.getId());
+        verify(resolver, times(1)).block(any(), org.mockito.ArgumentMatchers.contains("Invalid Password"));
+        assertThat(bill.getLastAttemptOutcome()).isEqualTo(UNKNOWN);
+
+        EwayBill vehicle = dispatchedWith(issued("MH12AB1234", 1), EwayBillProvider.PartBResult.unknown("timed out"));
+        when(provider.findVehicle(any(), any())).thenReturn(EwayBillProvider.VehicleLookupResult.failure(
+                EwayBillProvider.FailureKind.ACCOUNT, "Invalid Password (102)"));
+        worker.recover(COMPANY, vehicle.getId());
+        verify(resolver, times(2)).block(any(), any());
+
+        EwayBill expired = issued("MH12AB1234", 1);
+        expired.setStatus(EwayBillStatus.EXPIRED);
+        when(provider.getStatus(any())).thenReturn(EwayBillProvider.StatusResult.failure(
+                EwayBillProvider.FailureKind.ACCOUNT, "Invalid Password (102)"));
+        assertThatThrownBy(() -> service.retry(expired.getId())).isInstanceOf(BusinessRuleException.class);
+        verify(resolver, times(3)).block(any(), any());
+    }
+
+    // ------------------------------------------------------------- what to check on the portal
+
+    @Test
+    @DisplayName("each unanswered case says what to look for on the portal, and a person's look counts")
+    void portalQuestionsDiffer() {
+        assertThatThrownBy(() -> service.retry(unanswered().getId())).hasMessageContaining("whether that bill exists");
+
+        EwayBill vehicle = dispatchedWith(issued("MH12AB1234", 1), EwayBillProvider.PartBResult.unknown("timed out"));
+        assertThatThrownBy(() -> service.retry(vehicle.getId())).hasMessageContaining("whether the vehicle is on the bill");
+
+        EwayBill expired = issued("MH12AB1234", 1);
+        expired.setStatus(EwayBillStatus.EXPIRED);
+        when(provider.getStatus(any())).thenReturn(EwayBillProvider.StatusResult.notFound());
+        assertThatThrownBy(() -> service.retry(expired.getId())).hasMessageContaining("still stands could not be read");
+        when(provider.generatePartA(any())).thenReturn(EwayBillProvider.PartAResult.success("123456789099", null,
+                null, "GSP", null));
+        when(provider.updatePartB(any())).thenReturn(EwayBillProvider.PartBResult.success("ref"));
+        service.retry(expired.getId(), true);
+        assertThat(expired.getEwayBillNumber()).isEqualTo("123456789099");
+
+        EwayBill standing = issued("MH12AB1234", 1);
+        standing.setStatus(EwayBillStatus.EXPIRED);
+        when(provider.getStatus(any())).thenReturn(new EwayBillProvider.StatusResult(true, "ACT", null));
+        assertThatThrownBy(() -> service.retry(standing.getId(), true)).hasMessageContaining("still stands in the");
+    }
+
     private EwayBillDataCommand sampleData() {
         return new EwayBillDataCommand(null, "INV-001", LocalDate.now(), new BigDecimal("60000"),
                 "INVOICE", null, null, null, null, null, null, null, null, null, "27AAPFU0939F1ZV", "29AAGCB7383J1Z4");

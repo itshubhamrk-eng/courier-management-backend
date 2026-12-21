@@ -1123,6 +1123,39 @@ class ShipmentServiceImplTest {
         verify(ewayBillService).requireBookingData(new BigDecimal("30000"), null);
     }
 
+    @Test
+    @DisplayName("an edit without E-Way Bill fields hands the old and new data to the waiting bill")
+    void updateRefreshesTheWaitingEwayBill() {
+        Shipment existing = highValueBookedShipment();
+        PricingResult priced = pricingResult(new BigDecimal("200.00"));
+        when(pricingEngine.calculate(any())).thenReturn(priced);
+        String oldName = existing.getReceiverName();
+
+        service.update(existing.getId(), updateCommand(0L, new BigDecimal("60000"), null));
+
+        var before = ArgumentCaptor.forClass(
+                com.courier.modules.ewaybill.application.EwayBillService.ShipmentEwayBillContext.class);
+        var after = ArgumentCaptor.forClass(
+                com.courier.modules.ewaybill.application.EwayBillService.ShipmentEwayBillContext.class);
+        verify(ewayBillService).refreshForShipment(org.mockito.ArgumentMatchers.eq(existing.getId()),
+                before.capture(), after.capture());
+        assertThat(before.getValue().consigneeName()).isEqualTo(oldName);
+        assertThat(after.getValue().consigneeName()).isEqualTo("Rahul Verma (updated)");
+        verify(ewayBillService, never()).noLongerRequired(any());
+    }
+
+    @Test
+    void valueLoweredReleasesTheEwayBill() {
+        Shipment existing = highValueBookedShipment();
+        PricingResult priced = pricingResult(new BigDecimal("200.00"));
+        when(pricingEngine.calculate(any())).thenReturn(priced);
+
+        service.update(existing.getId(), updateCommand(0L, new BigDecimal("30000"), new BigDecimal("30000")));
+
+        verify(ewayBillService).noLongerRequired(existing.getId());
+        verify(ewayBillService, never()).refreshForShipment(any(), any(), any());
+    }
+
     // ------------------------------------------------- edit at any status, money re-posted
 
     private static final UUID PAID_MODE = UUID.randomUUID();

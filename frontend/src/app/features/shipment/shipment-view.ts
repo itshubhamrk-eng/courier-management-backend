@@ -6,7 +6,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
-import { forkJoin, of } from 'rxjs';
+import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { AuthService } from '@core/auth/auth.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -27,7 +27,7 @@ import { ShipmentCommunicationCard } from '@features/communication/components/sh
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { EwayBillActionsService } from './eway-bill-actions.service';
-import { EwayBillAction, actionsFor } from '@features/reports/eway-bill-monitor.util';
+import { EWAY_BILL_ACTION_LABELS, EwayBillAction, actionsFor } from '@features/reports/eway-bill-monitor.util';
 import { companyAddressLine, ConsignmentPrintData } from './consignment-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
@@ -405,7 +405,7 @@ const TIMELINE_ICONS: Record<string, string> = {
               @if (can().update && shipment()!.ewayBill; as eb) {
                 <div class="eway-actions">
                   @for (a of ewayBillActions(eb); track a) {
-                    <app-button variant="stroked" [loading]="ewayBillBusy()" (pressed)="runEwayBill(a, eb.id)">{{ a === 'CORRECT' ? 'Correct' : a === 'EXTEND' ? 'Extend' : 'Retry' }}</app-button>
+                    <app-button variant="stroked" [loading]="ewayBillBusy()" (pressed)="runEwayBill(a, eb.id)">{{ ewayBillActionLabels[a] }}</app-button>
                   }
                   @if (eb.status !== 'CANCELLED') {
                     <app-button variant="stroked" (pressed)="ewayBillFile.click()">Upload Document</app-button>
@@ -545,6 +545,7 @@ export class ShipmentView implements OnInit {
   private readonly historyCard = viewChild(ShipmentHistoryCard);
   readonly charge = signal<ShipmentCharge | null>(null);
   readonly ewayBillBusy = signal(false);
+  protected readonly ewayBillActionLabels = EWAY_BILL_ACTION_LABELS;
   /** Picked before cancelling a bill that has an E-Way Bill number. */
   protected readonly ewayCancelReason = signal<EwayBillCancelReason | null>(null);
   protected readonly ewayCancelReasons = EWAY_BILL_CANCEL_REASONS;
@@ -890,7 +891,10 @@ export class ShipmentView implements OnInit {
   }
 
   protected runEwayBill(action: EwayBillAction, id: string): void {
-    const flow = action === 'CORRECT' ? this.ewayBillFlows.correct(id) : action === 'EXTEND' ? this.ewayBillFlows.extend(id) : this.ewayBillFlows.retry(id);
+    this.follow(this.ewayBillFlows.run(action, id));
+  }
+
+  private follow(flow: Observable<boolean>): void {
     this.ewayBillBusy.set(true);
     flow.subscribe({
       next: (changed) => { if (changed) this.load(); },
@@ -924,11 +928,7 @@ export class ShipmentView implements OnInit {
     }).subscribe((reason) => {
       if (reason === undefined) return;
       if (needsRemarks && !reason) { this.notify.error('Say why when the cancel reason is Others.'); return; }
-      this.ewayBillBusy.set(true);
-      this.ewayBillService.cancel(id, reason, reasonCode).subscribe({
-        next: () => { this.ewayBillBusy.set(false); this.notify.success('E-Way Bill cancelled.'); this.load(); },
-        error: (e) => { this.ewayBillBusy.set(false); this.notify.error(e?.error?.message ?? 'Could not cancel the E-Way Bill.'); }
-      });
+      this.follow(this.ewayBillFlows.cancel(id, reason, reasonCode));
     });
   }
 

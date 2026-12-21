@@ -1,5 +1,6 @@
 package com.courier.modules.ewaybill.api;
 
+import com.courier.modules.ewaybill.api.dto.EnterEwayBillNumberRequest;
 import com.courier.modules.ewaybill.api.dto.CreateEwayBillRequest;
 import com.courier.modules.ewaybill.api.dto.EwayBillResponse;
 import com.courier.modules.ewaybill.api.dto.EwayBillUploadResponse;
@@ -122,6 +123,22 @@ public class EwayBillController {
         return ApiResponse.success(mapper.toResponse(service.detail(id)));
     }
 
+    @PostMapping("/{id}/number")
+    @Operation(summary = "Enter the number of a bill made on the portal",
+            description = "For a bill that has no number yet. Refused when another shipment has the number.")
+    public ApiResponse<EwayBillResponse> enterNumber(@PathVariable UUID id,
+                                                     @Valid @RequestBody EnterEwayBillNumberRequest request) {
+        return ApiResponse.success(mapper.toResponse(
+                service.enterNumber(id, request.ewayBillNumber(), request.validUntil())), "E-Way Bill number saved");
+    }
+
+    @PostMapping("/{id}/vehicle-on-portal")
+    @Operation(summary = "Say that the vehicle was put on the bill on the portal",
+            description = "For a bill whose Part-B failed here. Nothing is sent.")
+    public ApiResponse<EwayBillResponse> vehicleOnPortal(@PathVariable UUID id) {
+        return ApiResponse.success(mapper.toResponse(service.vehicleUpdatedOnPortal(id)), "E-Way Bill updated");
+    }
+
     @PostMapping("/{id}/extend")
     @Operation(summary = "Extend an E-Way Bill's validity",
             description = "Allowed from 8 hours before to 8 hours after the validity ends.")
@@ -151,11 +168,14 @@ public class EwayBillController {
     @Operation(summary = "Cancel an E-Way Bill", description = "Terminal — a cancelled row "
             + "may not be edited, validated or documented again. A bill that has an E-Way Bill number is "
             + "cancelled with the provider first and needs `reasonCode` (DUPLICATE, ORDER_CANCELLED, "
-            + "DATA_ENTRY_MISTAKE, OTHERS; OTHERS needs remarks).")
+            + "DATA_ENTRY_MISTAKE, OTHERS; OTHERS needs remarks). After an unanswered attempt the bill is looked "
+            + "up first; `checkedOnPortal=true` says a person has looked and it does not exist.")
     public ApiResponse<EwayBillResponse> cancel(@PathVariable UUID id,
                                                 @RequestParam(required = false) String reasonCode,
-                                                @RequestParam(required = false) String remarks) {
-        return ApiResponse.success(mapper.toResponse(service.cancel(id, reasonCode, remarks)), "E-Way Bill cancelled");
+                                                @RequestParam(required = false) String remarks,
+                                                @RequestParam(defaultValue = "false") boolean checkedOnPortal) {
+        return ApiResponse.success(mapper.toResponse(service.cancel(id, reasonCode, remarks, checkedOnPortal)),
+                "E-Way Bill cancelled");
     }
 
     @GetMapping("/{id}/events")

@@ -44,7 +44,8 @@ import { FreightCalculationService } from './freight-calculation.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { parseVoiceBooking } from './voice-booking.util';
-import { gstinError, missingHsnReason, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
+import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillReason } from './booking-eway-bill.util';
+import { gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
@@ -355,9 +356,11 @@ type FreightOutcome =
               <div class="spacer"></div>
               <p class="hint">The E-Way Bill number and validity are issued automatically once the shipment is
                 booked (Part-A); vehicle/transport details (Part-B) are filled in when the shipment is dispatched
-                on a manifest. Only the invoice details below are needed now.</p>
+                on a manifest. Only the invoice details below are needed now. If the sender already made the bill, enter its number.</p>
               <div class="spacer"></div>
               <div class="grid3">
+                <label class="fld"><span class="fld__l">E-Way Bill Number <span class="hint">(only if already made on the portal)</span></span>
+                  <input class="fld__i" [formControl]="c('ewayBillNumber')" placeholder="Leave blank to make it here" maxlength="14" inputmode="numeric" /></label>
                 <label class="fld"><span class="fld__l">Invoice Number</span>
                   <input class="fld__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
                 <label class="fld"><span class="fld__l">Invoice Date</span>
@@ -958,6 +961,7 @@ export class ShipmentCreate implements OnInit {
     insuranceApplicable: [false],
     deliveryType: ['DOOR' as DeliveryType],
     invoiceValue: [null as number | null],
+    ewayBillNumber: ['', Validators.maxLength(14)],
     ewayBillInvoiceNumber: ['', Validators.maxLength(50)],
     ewayBillInvoiceDate: [today()],
     ewayBillConsignorGstin: ['', Validators.maxLength(15)],
@@ -1684,19 +1688,10 @@ export class ShipmentCreate implements OnInit {
   /** Null once nothing blocks booking; otherwise the reason shown next to the Book
    *  button. Mirrors `EwayBillServiceImpl.requireBookingData`'s own minimum-data check
    *  for instant feedback — the backend re-runs the real check server-side regardless,
-   *  since this is UX only. The E-Way Bill number itself is no longer typed here: it is
-   *  issued automatically by the provider once the shipment books. */
+   *  since this is UX only. The E-Way Bill number is typed only when the bill was already
+   *  made on the portal; otherwise it is issued once the shipment books. */
   protected ewayBillReason(): string | null {
-    if (!this.ewayBillMandatory()) return null;
-    if (!this.ewayBillOpen()) {
-      return 'E-Way Bill is mandatory because invoice value exceeds the configured threshold — add one below.';
-    }
-    const invoiceNumber = (this.c('ewayBillInvoiceNumber').value ?? '').trim();
-    if (!invoiceNumber) return 'An E-Way Bill invoice number is required.';
-    if (!this.c('ewayBillInvoiceDate').value) return 'An E-Way Bill invoice date is required.';
-    const gstin = gstinError(this.c('ewayBillConsignorGstin').value) ?? gstinError(this.c('ewayBillConsigneeGstin').value);
-    if (gstin) return gstin;
-    return missingHsnReason(this.items());
+    return bookingEwayBillReason(this.form.getRawValue() as BookingEwayBillForm, this.ewayBillOpen(), this.ewayBillMandatory(), this.items());
   }
 
   /** Null once nothing blocks booking; otherwise the reason shown next to the Book button —
@@ -1714,6 +1709,7 @@ export class ShipmentCreate implements OnInit {
 
   protected removeEwayBill(): void {
     this.ewayBillOpen.set(false);
+    this.c('ewayBillNumber').setValue('');
     this.c('ewayBillInvoiceNumber').setValue('');
     this.c('ewayBillInvoiceDate').setValue(today());
     this.c('ewayBillConsignorGstin').setValue('');
@@ -1970,17 +1966,7 @@ export class ShipmentCreate implements OnInit {
       deliveryType: v.deliveryType,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (this.doorDeliveryCharge() || null) : null,
       ...(this.isMsrtc ? { flowType: 'MSRTC' as const, deliveryBranchId: this.msrtcDeliveryBranchId() } : {}),
-      ewayBill: this.ewayBillOpen() && v.ewayBillInvoiceNumber?.trim() ? {
-        invoiceNumber: v.ewayBillInvoiceNumber?.trim() || '',
-        invoiceDate: v.ewayBillInvoiceDate || today(),
-        documentType: 'INVOICE',
-        consignorGstin: v.ewayBillConsignorGstin?.trim() || null,
-        consigneeGstin: v.ewayBillConsigneeGstin?.trim() || null,
-        supplyType: (v.ewayBillSupplyType || null) as SupplyType | null,
-        subSupplyType: (v.ewayBillSubSupplyType || null) as SubSupplyType | null,
-        transactionType: (v.ewayBillTransactionType || null) as TransactionType | null,
-        remarks: v.ewayBillRemarks?.trim() || null
-      } : null
+      ewayBill: bookingEwayBill(v as BookingEwayBillForm, this.ewayBillOpen(), today())
     };
 
     this.submitting.set(true);

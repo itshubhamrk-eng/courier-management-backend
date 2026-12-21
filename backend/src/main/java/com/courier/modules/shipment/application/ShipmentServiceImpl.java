@@ -619,6 +619,11 @@ public class ShipmentServiceImpl implements ShipmentService {
             }
         }
 
+        boolean ewayBillWasRequired = shipment.isEwayBillRequired();
+        EwayBillService.ShipmentEwayBillContext ewayBillBefore = ewayBillWasRequired && command.ewayBill() == null
+                ? ewayBillContext(shipment, itemRepository.findAllByShipmentIdWithinCompany(id, companyId),
+                        invoiceRepository.findAllByShipmentIdWithinCompany(id, companyId), null) : null;
+
         List<ShipmentItem> items = buildItems(command.items(), command.actualWeight(),
                 command.length(), command.width(), command.height());
         WeightSummary weight = summariseWeight(items, shipment.getBusinessCustomerId());
@@ -717,11 +722,17 @@ public class ShipmentServiceImpl implements ShipmentService {
                 invoiceValue);
         linkItemsToInvoices(items, command.items(), invoices);
 
-        if (ewayBillRequired) {
+        if (ewayBillRequired && ewayBillBefore != null) {
+            // The Edit Shipment page has no E-Way Bill fields: a waiting bill takes over what changed.
+            ewayBillService.refreshForShipment(saved.getId(), ewayBillBefore,
+                    ewayBillContext(saved, items, invoices, null));
+        } else if (ewayBillRequired) {
             ewayBillService.generatePartAForShipment(saved.getId(), command.ewayBill(),
                     ewayBillContext(saved, items, invoices, command.ewayBill()));
         } else if (command.ewayBill() != null) {
             ewayBillService.upsertForShipment(saved.getId(), command.ewayBill());
+        } else if (ewayBillWasRequired) {
+            ewayBillService.noLongerRequired(saved.getId());
         }
 
         BigDecimal otherCharges = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();

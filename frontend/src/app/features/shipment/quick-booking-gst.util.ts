@@ -1,5 +1,5 @@
 import { EwayBillBookingRequest, ShipmentGstRequest } from '@core/models/shipment.model';
-import { gstinError } from './gst.util';
+import { ewayBillNumberError, gstinError } from './gst.util';
 import { InvoiceLine } from './invoice-lines.util';
 
 /** What Quick Booking's E-Way Bill block holds. */
@@ -30,7 +30,7 @@ export function quickGstReason(required: boolean, invoices: InvoiceLine[], decla
   if (!required) return null;
   if (e.ewayBillNumber.trim()) {
     // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
-    return /^(\d{12}|\d{14})$/.test(e.ewayBillNumber.trim()) ? null : 'An E-Way Bill number is 12 or 14 digits.';
+    return ewayBillNumberError(e.ewayBillNumber);
   }
   if (!filled.length) return 'E-Way Bill needed: enter the invoice number.';
   if (!e.invoiceDate) return 'E-Way Bill needed: enter the invoice date.';

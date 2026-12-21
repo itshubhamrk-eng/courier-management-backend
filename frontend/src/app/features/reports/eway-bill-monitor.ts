@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Observable, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -14,9 +14,7 @@ import { EwayBillActionsService } from '@features/shipment/eway-bill-actions.ser
 import { EwayBillService } from '@features/shipment/eway-bill.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
-import { EwayBillAction, EwayBillMonitorRow, MONITOR_VIEWS, MonitorView, actionsFor, nextTryText, validityText } from './eway-bill-monitor.util';
-
-const ACTION_LABELS: Record<EwayBillAction, string> = { CORRECT: 'Correct', RETRY: 'Retry', EXTEND: 'Extend', CANCEL: 'Cancel bill' };
+import { EWAY_BILL_ACTION_LABELS, EwayBillAction, EwayBillMonitorRow, MONITOR_VIEWS, MonitorView, actionsFor, nextTryText, validityText } from './eway-bill-monitor.util';
 
 /**
  * E-Way Bill Monitor: bills that need a person, grouped by what is wrong. A branch user sees
@@ -118,7 +116,7 @@ export class EwayBillMonitor implements OnInit {
     || this.auth.permissions().includes('EWAY_BILL_UPDATE');
 
   protected readonly views = MONITOR_VIEWS;
-  protected readonly actionLabels = ACTION_LABELS;
+  protected readonly actionLabels = EWAY_BILL_ACTION_LABELS;
   protected readonly view = signal<MonitorView>('NEEDS_CORRECTION');
   protected readonly counts = signal<Partial<Record<MonitorView, number>>>({});
   protected readonly blockedReason = signal<string | null>(null);
@@ -185,12 +183,8 @@ export class EwayBillMonitor implements OnInit {
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
   protected run(action: EwayBillAction, r: EwayBillMonitorRow): void {
-    const flows: Record<EwayBillAction, () => Observable<boolean>> = {
-      CORRECT: () => this.doing.correct(r.billId), RETRY: () => this.doing.retry(r.billId),
-      EXTEND: () => this.doing.extend(r.billId), CANCEL: () => this.doing.cancelForCancelledShipment(r.billId)
-    };
     this.busyId.set(r.billId);
-    flows[action]().subscribe({
+    this.doing.run(action, r.billId).subscribe({
       next: (changed) => { if (changed) this.reload(); },
       complete: () => this.busyId.set(null),
       error: () => this.busyId.set(null)

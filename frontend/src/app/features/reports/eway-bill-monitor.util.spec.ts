@@ -1,4 +1,4 @@
-import { EwayBillMonitorRow, actionsFor, needsPortalCheck, nextTryText, validityText } from './eway-bill-monitor.util';
+import { EwayBillMonitorRow, actionsFor, portalQuestion, nextTryText, validityText } from './eway-bill-monitor.util';
 
 const now = new Date(2026, 11, 21, 12, 0);
 const hours = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
@@ -10,15 +10,20 @@ const row = (over: Partial<EwayBillMonitorRow>): EwayBillMonitorRow => ({
 
 describe('actionsFor', () => {
   it('failed without a number: correct and retry', () => {
-    expect(actionsFor(row({}), now)).toEqual(['CORRECT', 'RETRY']);
+    expect(actionsFor(row({}), now)).toEqual(['CORRECT', 'RETRY', 'ENTER_NUMBER']);
   });
 
-  it('failed without a number but the last result is unknown: only retry, which looks it up', () => {
-    expect(actionsFor(row({ lastAttemptOutcome: 'UNKNOWN' }), now)).toEqual(['RETRY']);
+  it('failed without a number but the last result is unknown: retry, which looks it up, or the number found on the portal', () => {
+    expect(actionsFor(row({ lastAttemptOutcome: 'UNKNOWN' }), now)).toEqual(['RETRY', 'ENTER_NUMBER']);
   });
 
-  it('failed with a number: retry', () => {
-    expect(actionsFor(row({ ewayBillNumber: '123456789012' }), now)).toEqual(['RETRY']);
+  it('failed with a number: retry, or the vehicle was updated on the portal, and extend in time', () => {
+    expect(actionsFor(row({ ewayBillNumber: '123456789012' }), now)).toEqual(['RETRY', 'VEHICLE_ON_PORTAL']);
+    expect(actionsFor(row({ ewayBillNumber: '123456789012', validUntil: hours(2) }), now)).toEqual(['RETRY', 'VEHICLE_ON_PORTAL', 'EXTEND']);
+  });
+
+  it('still waiting for a number: it can be entered', () => {
+    expect(actionsFor(row({ status: 'PART_A_PENDING' }), now)).toEqual(['ENTER_NUMBER']);
   });
 
   it('validity within 8 hours either side: extend', () => {
@@ -50,9 +55,14 @@ describe('texts', () => {
     expect(validityText(row({ ewayBillNumber: '1', validUntil: new Date(2026, 11, 20, 23, 59).toISOString() }), now)).toBe('Ended 20 Dec, 11:59 pm');
   });
 
-  it('knows a refusal that asks for a look at the portal', () => {
-    expect(needsPortalCheck('E-Way Bill Part-A retry failed: … (x). Check the E-Way Bill portal before retrying.')).toBe(true);
-    expect(needsPortalCheck('pincode is wrong')).toBe(false);
-    expect(needsPortalCheck(undefined)).toBe(false);
+  it('asks what the person must have looked for on the portal', () => {
+    expect(portalQuestion('An earlier attempt got no answer and the provider could not be asked whether that bill exists (x). Check the E-Way Bill portal before retrying.'))
+      .toContain('is there no bill for this invoice?');
+    expect(portalQuestion('An earlier attempt got no answer and the provider could not say whether the vehicle is on the bill (x). Check the E-Way Bill portal before retrying.'))
+      .toContain('is this vehicle not on the bill?');
+    expect(portalQuestion('Whether E-Way Bill 1 still stands could not be read (x). Check the E-Way Bill portal before retrying.'))
+      .toContain('does the old bill no longer stand?');
+    expect(portalQuestion('pincode is wrong')).toBeNull();
+    expect(portalQuestion(undefined)).toBeNull();
   });
 });

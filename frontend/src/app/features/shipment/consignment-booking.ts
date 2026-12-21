@@ -352,6 +352,8 @@ const FOV_LINE = 'FOV';
             </div>
             @if (ewayBillOpen()) {
               <div class="row row--3 gap-top">
+                <label class="f"><span class="f__l">E-Way Bill No. (only if already made on the portal):</span>
+                  <input class="f__i" [formControl]="c('ewayBillNumber')" placeholder="Leave blank to make it here" maxlength="14" inputmode="numeric" /></label>
                 <label class="f"><span class="f__l">Invoice Date:</span>
                   <input class="f__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
                 <div class="f f--btn"><app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button></div>
@@ -363,7 +365,7 @@ const FOV_LINE = 'FOV';
                 <app-select [control]="c('ewayBillSubSupplyType')" label="Sub Supply Type:" [options]="subSupplyTypes" />
                 <app-select [control]="c('ewayBillTransactionType')" label="Transaction Type:" [options]="transactionTypes" />
               </div>
-              <p class="hint gap-top">The E-Way Bill number is issued automatically after booking. Fill HSN, unit and tax rates on each item above.</p>
+              <p class="hint gap-top">Without a number above, the E-Way Bill is made automatically after booking. Fill HSN, unit and tax rates on each item above.</p>
             }
             @if (ewayBillReason(); as reason) { <p class="err gap-top">{{ reason }}</p> }
             <div class="row row--3 gap-top">

@@ -26,7 +26,7 @@ public class BlockedEwayBillProvider implements EwayBillProvider {
 
     @Override
     public StatusResult getStatus(String ewayBillNumber) {
-        return new StatusResult(false, null, message);
+        return StatusResult.failure(FailureKind.ACCOUNT, message);
     }
 
     @Override
@@ -36,12 +36,12 @@ public class BlockedEwayBillProvider implements EwayBillProvider {
 
     @Override
     public LookupResult findByDocument(LookupRequest request) {
-        return LookupResult.failure(message);
+        return LookupResult.failure(FailureKind.ACCOUNT, message);
     }
 
     @Override
     public VehicleLookupResult findVehicle(String ewayBillNumber, String vehicleNumber) {
-        return VehicleLookupResult.failure(message);
+        return VehicleLookupResult.failure(FailureKind.ACCOUNT, message);
     }
 
     @Override

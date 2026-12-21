@@ -55,6 +55,8 @@ public class EwayBillServiceImpl implements EwayBillService {
     private static final String WRITERS = "hasAnyRole('" + Roles.COMPANY_ADMIN + "', '"
             + Roles.BRANCH_MANAGER + "', '" + Roles.OPERATOR + "')";
     private static final String READERS = "isAuthenticated()";
+    /** Whoever may edit a shipment keeps its waiting bill in step with it. */
+    private static final String SHIPMENT_EDITORS = WRITERS + " or @ticks.can('shipment-search', 'UPDATE')";
 
     private static final Set<String> DOCUMENT_EXTENSIONS = Set.of("pdf", "jpg", "jpeg", "png");
     /** A pending call older than this with no live attempt can be retried by hand. */
@@ -129,7 +131,7 @@ public class EwayBillServiceImpl implements EwayBillService {
                 .filter(b -> Objects.equals(b.getInvoiceNumber(), invoiceNumber))
                 .findFirst().orElse(null);
 
-        if (bill != null && PART_A_DONE.contains(bill.getStatus())) {
+        if (bill != null && (PART_A_DONE.contains(bill.getStatus()) || keepsIssued(bill, data))) {
             log.info("E-Way Bill Part-A already generated for shipment {} invoice {} in company {} — skipping",
                     shipmentId, invoiceNumber, companyId);
             return bill;
@@ -139,6 +141,9 @@ public class EwayBillServiceImpl implements EwayBillService {
             bill = EwayBill.builder().shipmentId(shipmentId).status(EwayBillStatus.PART_A_PENDING).build();
         }
 
+        if (!newBill && isBlank(data.ewayBillNumber())) {
+            worker.requireAnswered(bill);
+        }
         String previousNumber = bill.getEwayBillNumber();
         applyData(bill, data);
         applyContext(bill, ctx);
@@ -155,14 +160,26 @@ public class EwayBillServiceImpl implements EwayBillService {
                     Map.of("shipmentId", shipmentId.toString(), "status", typed.getStatus().name()));
             return typed;
         }
+        return prepare(bill, companyId, ctx, ctx == null ? 1 : ctx.invoiceCount(), newBill);
+    }
+
+    /**
+     * Checks the bill and schedules its Part-A after commit.
+     *
+     * @param ctx holds the goods lines to store; null leaves the stored ones
+     */
+    private EwayBill prepare(EwayBill bill, UUID companyId, ShipmentEwayBillContext ctx, int invoiceCount,
+                             boolean newBill) {
+        UUID shipmentId = bill.getShipmentId();
         Optional<String> refusal = automationGate.refusal(companyId, bill, linesFor(bill, companyId, ctx),
-                ctx == null ? 1 : ctx.invoiceCount());
+                invoiceCount);
         if (refusal.isPresent() && newBill) {
             // Rolls the booking back: the desk either corrects it or types the number.
             throw new BusinessRuleException(refusal.get());
         }
-        // A fresh preparation is a fresh start: an earlier timed-out attempt was for other data.
+        // A fresh preparation is a fresh start.
         bill.setLastAttemptOutcome(null);
+        bill.setLastError(null);
         bill.clearRetry();
         if (refusal.isEmpty()) {
             // Should the server stop before the call, the recovery job picks it up.
@@ -215,6 +232,10 @@ public class EwayBillServiceImpl implements EwayBillService {
                 .findFirst().orElse(null);
         if (bill == null) {
             bill = EwayBill.builder().shipmentId(shipmentId).status(EwayBillStatus.PART_A_PENDING).build();
+        } else if (keepsIssued(bill, data)) {
+            return bill;
+        } else if (isBlank(data.ewayBillNumber())) {
+            worker.requireAnswered(bill);
         }
         String previousNumber = bill.getEwayBillNumber();
         applyData(bill, data);
@@ -226,6 +247,105 @@ public class EwayBillServiceImpl implements EwayBillService {
                 saved.getId(), shipmentId, companyId, saved.getStatus());
         auditService.record(AuditAction.EWAY_BILL_CREATED, ENTITY, saved.getId(),
                 Map.of("shipmentId", shipmentId.toString(), "status", saved.getStatus().name()));
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(SHIPMENT_EDITORS)
+    public void refreshForShipment(UUID shipmentId, ShipmentEwayBillContext before, ShipmentEwayBillContext after) {
+        UUID companyId = requireCompany();
+        EwayBill bill = waitingBill(shipmentId, companyId);
+        if (bill == null) {
+            return;
+        }
+        // Only what the edit changed: a correction made on the bill itself stays.
+        boolean from = !before.sameConsignor(after);
+        boolean to = !before.sameConsignee(after);
+        boolean goods = !before.sameGoods(after);
+        if (!from && !to && !goods && before.invoiceCount() == after.invoiceCount()) {
+            return;
+        }
+        worker.requireAnswered(bill);
+        if (!Objects.equals(before.consignorPincode(), after.consignorPincode())
+                || !Objects.equals(before.consigneePincode(), after.consigneePincode())) {
+            bill.setDistance(null);
+        }
+        if (from) {
+            bill.setConsignorName(after.consignorName());
+            bill.setConsignorAddress(after.consignorAddress());
+            bill.setConsignorPincode(after.consignorPincode());
+            bill.setConsignorGstin(null);
+            applyParty(after.consignorGst(), true, bill);
+        }
+        if (to) {
+            bill.setConsigneeName(after.consigneeName());
+            bill.setConsigneeAddress(after.consigneeAddress());
+            bill.setConsigneePincode(after.consigneePincode());
+            bill.setConsigneeGstin(null);
+            applyParty(after.consigneeGst(), false, bill);
+        }
+        if (goods) {
+            bill.setProductDescription(after.productDescription());
+            applyTotals(bill, after.lines());
+        }
+        bill.applyInvariants();
+        applyStatus(bill, EwayBillStatus.PART_A_PENDING);
+        prepare(bill, companyId, goods ? after : null, after.invoiceCount(), false);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(SHIPMENT_EDITORS)
+    public void noLongerRequired(UUID shipmentId) {
+        EwayBill bill = waitingBill(shipmentId, requireCompany());
+        if (bill == null) {
+            return;
+        }
+        worker.requireAnswered(bill);
+        bill.transitionTo(EwayBillStatus.CANCELLED);
+        bill.clearRetry();
+        bill.setRemarks("Not needed any more: the shipment's value was lowered.");
+        repository.save(bill);
+        auditService.record(AuditAction.EWAY_BILL_CANCELLED, ENTITY, bill.getId(),
+                Map.of("reason", "value lowered"));
+    }
+
+    /** The shipment's current bill when it has no number yet, else null. */
+    private EwayBill waitingBill(UUID shipmentId, UUID companyId) {
+        return repository.findAllByShipmentIdWithinCompany(shipmentId, companyId).stream()
+                .filter(b -> b.getStatus() != EwayBillStatus.CANCELLED)
+                .findFirst().filter(b -> !b.partAGenerated()).orElse(null);
+    }
+
+    /** The bill has a number and the data brings no other one: nothing on it may be replaced. */
+    private static boolean keepsIssued(EwayBill bill, EwayBillDataCommand data) {
+        return bill.partAGenerated()
+                && (isBlank(data.ewayBillNumber()) || data.ewayBillNumber().trim().equals(bill.getEwayBillNumber()));
+    }
+
+    @Override
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
+    public EwayBill enterNumber(UUID id, String ewayBillNumber, Instant validUntil) {
+        UUID companyId = requireCompany();
+        EwayBill saved;
+        try {
+            saved = worker.enterNumber(companyId, id, ewayBillNumber, validUntil);
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessRuleException("This E-Way Bill number is already used by another shipment.");
+        }
+        log.info("E-Way Bill {} entered by hand for bill {} in company {} by {}", saved.getEwayBillNumber(), id,
+                companyId, currentActor());
+        return saved;
+    }
+
+    @Override
+    @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
+    public EwayBill vehicleUpdatedOnPortal(UUID id) {
+        UUID companyId = requireCompany();
+        EwayBill saved = worker.vehicleUpdatedOnPortal(companyId, id);
+        log.info("Vehicle of E-Way Bill {} marked as updated on the portal in company {} by {}",
+                saved.getEwayBillNumber(), companyId, currentActor());
         return saved;
     }
 
@@ -338,7 +458,7 @@ public class EwayBillServiceImpl implements EwayBillService {
 
         if (bill.getStatus() == EwayBillStatus.EXPIRED && !providerResolver.hasNoProvider(companyId)) {
             // The government system refuses a second bill for a document whose first one still stands.
-            bill = worker.releaseExpired(companyId, id);
+            bill = worker.releaseExpired(companyId, id, checkedOnPortal);
         }
         boolean retryPartB = bill.partAGenerated() && bill.getStatus() != EwayBillStatus.EXPIRED;
         if (bill.getStatus() == EwayBillStatus.FAILED || bill.getStatus() == EwayBillStatus.EXPIRED) {
@@ -412,7 +532,8 @@ public class EwayBillServiceImpl implements EwayBillService {
     public EwayBill extend(UUID id, ExtendCommand command) {
         UUID companyId = requireCompany();
         EwayBill bill = loadOrThrow(id, companyId);
-        if (bill.getStatus() != EwayBillStatus.GENERATED) {
+        if (bill.getStatus() != EwayBillStatus.GENERATED
+                && !(bill.getStatus() == EwayBillStatus.FAILED && bill.partAGenerated())) {
             throw new BusinessRuleException("Only an E-Way Bill with its vehicle on it can be extended.");
         }
         if (providerResolver.hasNoProvider(companyId)) {
@@ -485,7 +606,7 @@ public class EwayBillServiceImpl implements EwayBillService {
 
     @Override
     @PreAuthorize(WRITERS + " or hasAuthority('EWAY_BILL_UPDATE')")
-    public EwayBill cancel(UUID id, String reasonCode, String remarks) {
+    public EwayBill cancel(UUID id, String reasonCode, String remarks, boolean checkedOnPortal) {
         UUID companyId = requireCompany();
         EwayBill bill = loadOrThrow(id, companyId);
         if (bill.getStatus() == EwayBillStatus.CANCELLED) {
@@ -501,7 +622,7 @@ public class EwayBillServiceImpl implements EwayBillService {
         if (reason == com.courier.modules.ewaybill.domain.EwayBillCancelReason.OTHERS && isBlank(remarks)) {
             throw new BusinessRuleException("Say why in the remarks when the cancel reason is OTHERS.");
         }
-        EwayBill saved = worker.cancel(companyId, id, reason, remarks);
+        EwayBill saved = worker.cancel(companyId, id, reason, remarks, checkedOnPortal);
         log.info("E-Way Bill {} ({}) cancelled ({}) in company {} by {}", saved.getEwayBillNumber(),
                 saved.getId(), reason, companyId, currentActor());
         return saved;
@@ -530,7 +651,9 @@ public class EwayBillServiceImpl implements EwayBillService {
         bill.setDocumentNumber(data.documentNumber());
         bill.setDocumentDate(data.documentDate());
         bill.setTransporterId(data.transporterId());
-        bill.setVehicleNumber(data.vehicleNumber());
+        if (!bill.isPartBWanted() || !isBlank(data.vehicleNumber())) {
+            bill.setVehicleNumber(data.vehicleNumber()); // a dispatched vehicle not yet sent stays
+        }
         bill.setDistance(data.distance());
         bill.setValidFrom(data.validFrom());
         bill.setValidUntil(data.validUntil());

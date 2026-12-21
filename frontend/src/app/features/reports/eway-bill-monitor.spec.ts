@@ -23,7 +23,7 @@ const page = (content: EwayBillMonitorRow[]) => ({ content, page: 0, size: 20, t
 describe('EwayBillMonitor', () => {
   const monitor = vi.fn();
   const counts = vi.fn();
-  const actions = { retry: vi.fn(), correct: vi.fn(), extend: vi.fn(), cancelForCancelledShipment: vi.fn() };
+  const run = vi.fn();
 
   function create(roles: string[] = ['COMPANY_ADMIN']) {
     TestBed.configureTestingModule({
@@ -33,7 +33,7 @@ describe('EwayBillMonitor', () => {
         { provide: NotificationService, useValue: { info: vi.fn(), error: vi.fn(), success: vi.fn() } },
         { provide: MasterDataService, useValue: { options: () => of([{ value: 'br1', label: 'Pune' }]) } },
         { provide: EwayBillService, useValue: { monitor, monitorCounts: counts } },
-        { provide: EwayBillActionsService, useValue: actions }
+        { provide: EwayBillActionsService, useValue: { run } }
       ]
     });
     const f = TestBed.createComponent(EwayBillMonitor);
@@ -77,11 +77,10 @@ describe('EwayBillMonitor', () => {
   });
 
   it('runs the action of a row and reloads when something changed', () => {
-    actions.correct.mockReturnValue(of(true));
-    actions.retry.mockReturnValue(of(false));
+    run.mockReturnValueOnce(of(false)).mockReturnValueOnce(of(true));
     const { button } = create();
     button('Retry').click();
-    expect(actions.retry).toHaveBeenCalledWith('b1');
+    expect(run).toHaveBeenCalledWith('RETRY', 'b1');
     expect(monitor).toHaveBeenCalledTimes(1);
     button('Correct').click();
     expect(monitor).toHaveBeenCalledTimes(2);

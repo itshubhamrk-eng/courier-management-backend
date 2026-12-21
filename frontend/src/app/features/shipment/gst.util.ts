@@ -28,6 +28,10 @@ export function gstinError(raw: string | null | undefined): string | null {
   return null;
 }
 
+export function ewayBillNumberError(raw: string): string | null {
+  return /^(\d{12}|\d{14})$/.test(raw.trim()) ? null : 'An E-Way Bill number is 12 or 14 digits.';
+}
+
 /** An E-Way Bill this system makes needs an HSN code on every line; not when the
  *  consignor's E-Way Bill number is typed instead. Mirrors `ShipmentServiceImpl.requireHsnForEwayBill`. */
 export function missingHsnReason(items: ShipmentItemRequest[], ewayBillNumber?: string | null): string | null {

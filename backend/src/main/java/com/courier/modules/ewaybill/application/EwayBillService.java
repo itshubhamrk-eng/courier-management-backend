@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -87,6 +88,18 @@ public interface EwayBillService {
      * fresh one — never appends a second live row for the same booking call.
      */
     EwayBill upsertForShipment(UUID shipmentId, EwayBillDataCommand ewayBill);
+
+    /**
+     * The shipment was edited on a screen without E-Way Bill fields. A bill that has no number
+     * yet takes over what changed and is sent again; an issued bill stays as it is.
+     *
+     * @throws com.courier.shared.exception.BusinessRuleException a call for the bill is running or
+     *         got no answer, so a bill with the old data may exist
+     */
+    void refreshForShipment(UUID shipmentId, ShipmentEwayBillContext before, ShipmentEwayBillContext after);
+
+    /** The shipment's value no longer needs a bill: one without a number is cancelled here. */
+    void noLongerRequired(UUID shipmentId);
 
     /** The shipment's current E-Way Bill (newest non-cancelled row, or simply the newest
      *  if every row is cancelled), for Shipment Booking's own detail response. Empty when
@@ -187,7 +200,18 @@ public interface EwayBillService {
      * @throws com.courier.shared.exception.BusinessRuleException already cancelled, or
      *         the provider refuses/cannot be reached for the remote cancellation
      */
-    EwayBill cancel(UUID id, String reasonCode, String remarks);
+    EwayBill cancel(UUID id, String reasonCode, String remarks, boolean checkedOnPortal);
+
+    /** Without having checked the portal. */
+    default EwayBill cancel(UUID id, String reasonCode, String remarks) {
+        return cancel(id, reasonCode, remarks, false);
+    }
+
+    /** Puts the number of a bill made on the portal onto a bill that has none. */
+    EwayBill enterNumber(UUID id, String ewayBillNumber, Instant validUntil);
+
+    /** A person put the vehicle on the bill on the portal after Part-B failed here. */
+    EwayBill vehicleUpdatedOnPortal(UUID id);
 
     /** Without a reason: only for a bill that has no E-Way Bill number yet. */
     default EwayBill cancel(UUID id, String remarks) {
@@ -221,6 +245,27 @@ public interface EwayBillService {
             lines = lines == null ? List.of() : List.copyOf(lines);
         }
 
+        public boolean sameConsignor(ShipmentEwayBillContext o) {
+            return Objects.equals(consignorName, o.consignorName) && Objects.equals(consignorAddress, o.consignorAddress)
+                    && Objects.equals(consignorPincode, o.consignorPincode)
+                    && Objects.equals(consignorGst, o.consignorGst);
+        }
+
+        public boolean sameConsignee(ShipmentEwayBillContext o) {
+            return Objects.equals(consigneeName, o.consigneeName) && Objects.equals(consigneeAddress, o.consigneeAddress)
+                    && Objects.equals(consigneePincode, o.consigneePincode)
+                    && Objects.equals(consigneeGst, o.consigneeGst);
+        }
+
+        public boolean sameGoods(ShipmentEwayBillContext o) {
+            return comparable(lines).equals(comparable(o.lines));
+        }
+
+        /** In any order: lines stored in the same instant come back in no fixed order. */
+        private static List<String> comparable(List<GoodsLine> lines) {
+            return lines.stream().map(l -> l.plain().toString()).sorted().toList();
+        }
+
         /** A shipment with one invoice. */
         public ShipmentEwayBillContext(String consignorName, String consignorAddress, String consignorPincode,
                                        String consigneeName, String consigneeAddress, String consigneePincode,
@@ -247,6 +292,16 @@ public interface EwayBillService {
     record GoodsLine(String productName, String hsnCode, BigDecimal quantity, String quantityUnit,
                      BigDecimal taxableValue, BigDecimal cgstRate, BigDecimal sgstRate,
                      BigDecimal igstRate, BigDecimal cessRate) {
+
+        /** With numbers in one form: a stored 18.0000 is the 18 that was typed. */
+        GoodsLine plain() {
+            return new GoodsLine(productName, hsnCode, plain(quantity), quantityUnit, plain(taxableValue),
+                    plain(cgstRate), plain(sgstRate), plain(igstRate), plain(cessRate));
+        }
+
+        private static BigDecimal plain(BigDecimal value) {
+            return value == null ? null : value.stripTrailingZeros();
+        }
     }
 
     /** Read-only projection Shipment Booking's own response embeds — deliberately not the

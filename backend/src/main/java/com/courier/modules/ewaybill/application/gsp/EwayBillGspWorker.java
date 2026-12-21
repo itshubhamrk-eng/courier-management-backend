@@ -71,6 +71,10 @@ public class EwayBillGspWorker {
     /** The government system's words for a bill that no longer stands. */
     private static final Set<String> GONE = Set.of("DIS", "CNL");
     private static final String CHECK_PORTAL = "). Check the E-Way Bill portal before retrying.";
+    private static final String RUNNING =
+            "A call for this E-Way Bill is running right now. Try again in a minute.";
+    private static final String TOO_LATE = "This E-Way Bill was made more than 24 hours ago, and the government "
+            + "system does not cancel it after that.";
     private static final String ENTITY = "EwayBill";
 
     private final EwayBillRepository repository;
@@ -194,30 +198,49 @@ public class EwayBillGspWorker {
                                 r.failureReason(), r.failureKind()));
                     });
         }
-        Outcome finalOutcome = outcome;
+        Outcome finalOutcome = unlessTaken(companyId, billId, outcome);
         return finish(companyId, billId, claim.requestId(), EwayBillStatus.PART_A_PENDING, b -> {
             if (finalOutcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
-                b.setEwayBillNumber(finalOutcome.ewayBillNumber());
-                b.setValidFrom(finalOutcome.validFrom());
-                b.setValidUntil(finalOutcome.validUntil());
-                b.setProviderName(finalOutcome.providerName());
-                b.setProviderReference(finalOutcome.providerReference());
-                if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
-                b.setPartAGeneratedAt(Instant.now(clock));
-                b.setTestBill(resolved.account() != null && !resolved.account().production());
-                b.setLastError(null);
-                b.clearRetry();
-                if (b.isPartBWanted()) b.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
-                b.transitionTo(EwayBillStatus.PART_A_GENERATED);
-                if (b.isPartBWanted()) b.transitionTo(EwayBillStatus.PART_B_PENDING);
-                auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, b.getId(),
-                        Map.of("shipmentId", String.valueOf(b.getShipmentId()),
-                                "ewayBillNumber", nullToEmpty(b.getEwayBillNumber())));
+                issue(b, finalOutcome, transporterId, resolved);
             } else {
                 fail(b, "PART_A", finalOutcome);
             }
             b.setLastAttemptOutcome(finalOutcome.kind());
         });
+    }
+
+    private void issue(EwayBill b, Outcome issued, String transporterId, EwayBillProviderResolver.Resolved resolved) {
+        b.setEwayBillNumber(issued.ewayBillNumber());
+        b.setValidFrom(issued.validFrom());
+        b.setValidUntil(issued.validUntil());
+        b.setProviderName(issued.providerName());
+        b.setProviderReference(issued.providerReference());
+        if (isBlank(b.getTransporterId())) b.setTransporterId(transporterId);
+        b.setPartAGeneratedAt(Instant.now(clock));
+        b.setTestBill(resolved.account() != null && !resolved.account().production());
+        b.setLastError(null);
+        b.clearRetry();
+        if (b.isPartBWanted()) b.setNextRetryAt(Instant.now(clock).plus(RECOVER_AFTER));
+        if (b.getStatus() != EwayBillStatus.PART_A_PENDING) b.transitionTo(EwayBillStatus.PART_A_PENDING);
+        b.transitionTo(EwayBillStatus.PART_A_GENERATED);
+        if (b.isPartBWanted()) b.transitionTo(EwayBillStatus.PART_B_PENDING);
+        auditService.record(AuditAction.EWAY_BILL_PART_A_GENERATED, ENTITY, b.getId(),
+                Map.of("shipmentId", String.valueOf(b.getShipmentId()),
+                        "ewayBillNumber", nullToEmpty(b.getEwayBillNumber())));
+    }
+
+    /** A number is held by one bill only. One that another shipment already has cannot be stored here. */
+    private Outcome unlessTaken(UUID companyId, UUID billId, Outcome outcome) {
+        if (outcome.kind() != EwayBillAttemptOutcome.SUCCESS || isBlank(outcome.ewayBillNumber())) {
+            return outcome;
+        }
+        return takenBy(companyId, billId, outcome.ewayBillNumber())
+                .map(why -> Outcome.rejected(outcome.response(), outcome.providerName(), why)).orElse(outcome);
+    }
+
+    private java.util.Optional<String> takenBy(UUID companyId, UUID billId, String number) {
+        return repository.findShipmentNumbersHolding(number, billId, companyId).stream().findFirst()
+                .map(shipment -> "E-Way Bill " + number + " already belongs to shipment " + shipment + ".");
     }
 
     /** The government refused because the sender issues e-invoices: remember it, and say what to do. */
@@ -250,7 +273,7 @@ public class EwayBillGspWorker {
                 return Outcome.success(r, null, r.ewayBillNumber(), r.validFrom(), r.validUntil(), null);
             }
             return r.failureReason() == null ? Outcome.rejected(r, null, "No bill for this document yet.")
-                    : Outcome.unknown(r, null, r.failureReason());
+                    : Outcome.notRead(r, r.failureReason(), r.failureKind());
         });
         if (looked.kind() == EwayBillAttemptOutcome.SUCCESS) {
             log.info("E-Way Bill {} found by lookup for bill {} after an unanswered Part-A", looked.ewayBillNumber(),
@@ -346,7 +369,7 @@ public class EwayBillGspWorker {
             if (r == null || !r.supported()) return Outcome.error(r, "The provider cannot read bills back.");
             if (r.found()) return Outcome.success(r, null, null, null, r.validUntil(), null);
             return r.failureReason() == null ? Outcome.rejected(r, null, "This vehicle is not on the bill yet.")
-                    : Outcome.unknown(r, null, r.failureReason());
+                    : Outcome.notRead(r, r.failureReason(), r.failureKind());
         });
         return switch (looked.kind()) {
             case SUCCESS -> looked;
@@ -397,15 +420,7 @@ public class EwayBillGspWorker {
                 throw new BusinessRuleException("This E-Way Bill already has a number, so its details cannot change. "
                         + "Cancel it and make a new one.");
             }
-            if (running(bill)) {
-                throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a "
-                        + "minute.");
-            }
-            if (bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.UNKNOWN
-                    || bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT) {
-                throw new BusinessRuleException("The last attempt got no answer, so this E-Way Bill may exist. Retry "
-                        + "it first, so that it is looked up.");
-            }
+            requireAnswered(bill);
             change.accept(bill);
             bill.applyInvariants();
             bill.setLastError(null);
@@ -423,36 +438,119 @@ public class EwayBillGspWorker {
         });
     }
 
+    /** @throws BusinessRuleException a call is running or got no answer, so a bill with today's data may exist */
+    public void requireAnswered(EwayBill bill) {
+        requireNotRunning(bill);
+        if (unanswered(bill)) {
+            throw new BusinessRuleException("The last E-Way Bill attempt got no answer, so the bill may exist. Retry "
+                    + "it first, so that it is looked up.");
+        }
+    }
+
+    private void requireNotRunning(EwayBill bill) {
+        if (running(bill)) {
+            throw new BusinessRuleException(RUNNING);
+        }
+    }
+
+    private static boolean unanswered(EwayBill bill) {
+        return bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.UNKNOWN
+                || bill.getLastAttemptOutcome() == EwayBillAttemptOutcome.IN_FLIGHT;
+    }
+
+    // ------------------------------------------------------------------ settled by a person
+
+    /** Puts a number a person made on the portal onto a bill that has none. */
+    public EwayBill enterNumber(UUID companyId, UUID billId, String typed, Instant validUntil) {
+        String number = typed == null ? "" : typed.replaceAll("\\s", "");
+        if (!number.matches("\\d{12}|\\d{14}")) {
+            throw new BusinessRuleException("An E-Way Bill number is 12 or 14 digits.");
+        }
+        takenBy(companyId, billId, number).ifPresent(why -> {
+            throw new BusinessRuleException(why);
+        });
+        return tx.execute(status -> {
+            EwayBill bill = load(companyId, billId);
+            if (bill.partAGenerated()) {
+                throw new BusinessRuleException("This E-Way Bill already has a number.");
+            }
+            requireNotRunning(bill);
+            bill.setEwayBillNumber(number);
+            bill.setValidFrom(null);
+            bill.setValidUntil(validUntil);
+            bill.acceptTypedNumber();
+            auditService.record(AuditAction.EWAY_BILL_UPDATED, ENTITY, billId, Map.of("enteredNumber", number));
+            return repository.save(bill);
+        });
+    }
+
+    /** Part-B failed here and a person put the vehicle on the bill on the portal. */
+    public EwayBill vehicleUpdatedOnPortal(UUID companyId, UUID billId) {
+        return tx.execute(status -> {
+            EwayBill bill = load(companyId, billId);
+            if (bill.getStatus() != EwayBillStatus.FAILED || !bill.partAGenerated()) {
+                throw new BusinessRuleException("Only an E-Way Bill whose vehicle could not be sent is settled this "
+                        + "way.");
+            }
+            requireNotRunning(bill);
+            bill.transitionTo(EwayBillStatus.PART_B_PENDING);
+            bill.transitionTo(EwayBillStatus.GENERATED);
+            bill.setPartBWanted(false);
+            bill.setPartBGeneratedAt(Instant.now(clock));
+            bill.setPartBCount(bill.getPartBCount() + 1);
+            bill.setLastError(null);
+            bill.setLastAttemptOutcome(null);
+            bill.clearRetry();
+            auditService.record(AuditAction.EWAY_BILL_PART_B_GENERATED, ENTITY, billId,
+                    Map.of("shipmentId", String.valueOf(bill.getShipmentId()),
+                            "vehicleNumber", nullToEmpty(bill.getVehicleNumber()), "onPortal", true));
+            return repository.save(bill);
+        });
+    }
+
     // ------------------------------------------------------------------ cancel
 
     /**
      * Cancels an issued bill with the provider, then marks it {@code CANCELLED}. A bill with
      * no number yet, or with a number a person typed, is only marked.
      *
+     * @param checkedOnPortal a person looked and an earlier, unanswered Part-A made no bill
      * @throws BusinessRuleException the provider refused or could not be reached; the bill
      *         stays as it was and the attempt is on the call log
      */
-    public EwayBill cancel(UUID companyId, UUID billId, EwayBillCancelReason reason, String remarks) {
+    public EwayBill cancel(UUID companyId, UUID billId, EwayBillCancelReason reason, String remarks,
+                           boolean checkedOnPortal) {
         EwayBill current = load(companyId, billId);
         if (current.getStatus() == EwayBillStatus.CANCELLED) {
             throw new BusinessRuleException("E-Way Bill %s is already cancelled.".formatted(billId));
         }
         if (!current.partAGenerated()) {
-            return finishCancel(companyId, billId, null, reason, remarks);
+            return cancelWithoutNumber(companyId, current, reason, remarks, checkedOnPortal);
         }
         if (!current.raisedByAmbox()) {
             // Only whoever made a bill can cancel it. A typed number is just taken off the shipment.
             return finishCancel(companyId, billId, null, reason, withNote(remarks));
         }
-        if (current.getPartAGeneratedAt().plus(CANCEL_WITHIN).isBefore(Instant.now(clock))) {
-            throw new BusinessRuleException("This E-Way Bill was made more than 24 hours ago, and the government "
-                    + "system does not cancel it after that.");
+        boolean tooLate = current.getPartAGeneratedAt().plus(CANCEL_WITHIN).isBefore(Instant.now(clock));
+        if (tooLate && !unanswered(current)) {
+            throw new BusinessRuleException(TOO_LATE);
         }
         Claim claim = claim(companyId, billId, current.getStatus());
         if (claim == null) {
-            throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a minute.");
+            throw new BusinessRuleException(RUNNING);
         }
         EwayBillProviderResolver.Resolved resolved = resolve(companyId, claim.bill());
+        if (claim.previousUnknown()) {
+            // The unanswered call may have been a cancellation that went through.
+            if (cancelledRemotely(companyId, claim, resolved)) {
+                return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
+            }
+            if (tooLate) {
+                finish(companyId, billId, claim.requestId(), null,
+                        b -> b.setLastAttemptOutcome(EwayBillAttemptOutcome.UNKNOWN));
+                throw new BusinessRuleException(TOO_LATE);
+            }
+        }
         EwayBillProvider.CancelRequest request = new EwayBillProvider.CancelRequest(claim.bill().getEwayBillNumber(),
                 reason == null ? null : reason.name(), remarks, claim.requestId().toString());
         Outcome outcome = timed(companyId, billId, EwayBillOperation.CANCEL, claim.requestId(), resolved, request, () -> {
@@ -464,8 +562,59 @@ public class EwayBillGspWorker {
         if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
             return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
         }
-        finish(companyId, billId, claim.requestId(), null, b -> b.setLastAttemptOutcome(outcome.kind()));
+        finish(companyId, billId, claim.requestId(), null, b -> b.setLastAttemptOutcome(
+                claim.previousUnknown() ? EwayBillAttemptOutcome.UNKNOWN : outcome.kind()));
+        if (outcome.kind() == EwayBillAttemptOutcome.UNKNOWN) {
+            throw new BusinessRuleException("No answer came back, so the E-Way Bill may have been cancelled. Cancel it "
+                    + "again in a few minutes: its state is read first.");
+        }
         throw new BusinessRuleException("E-Way Bill cancellation was refused: " + outcome.message());
+    }
+
+    private EwayBill cancelWithoutNumber(UUID companyId, EwayBill current, EwayBillCancelReason reason, String remarks,
+                                         boolean checkedOnPortal) {
+        UUID billId = current.getId();
+        Claim claim = claim(companyId, billId, current.getStatus());
+        if (claim == null) {
+            throw new BusinessRuleException(RUNNING);
+        }
+        if (!claim.previousUnknown() || checkedOnPortal || resolver.hasNoProvider(companyId)) {
+            return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
+        }
+        EwayBillProviderResolver.Resolved resolved = resolve(companyId, claim.bill());
+        Outcome looked = lookUp(companyId, claim.bill(), claim.requestId(), resolved);
+        if (looked == null) {
+            return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
+        }
+        Outcome found = unlessTaken(companyId, billId, looked);
+        if (found.kind() == EwayBillAttemptOutcome.REJECTED) {
+            // The number the government has for this document is another shipment's bill, not this one.
+            return finishCancel(companyId, billId, claim.requestId(), reason, remarks);
+        }
+        finish(companyId, billId, claim.requestId(), null, b -> {
+            if (found.kind() == EwayBillAttemptOutcome.SUCCESS) {
+                issue(b, found, firstNonBlank(b.getTransporterId(), resolved.transporterId()), resolved);
+            }
+            b.setLastAttemptOutcome(found.kind());
+        });
+        throw new BusinessRuleException(found.kind() == EwayBillAttemptOutcome.SUCCESS
+                ? "The earlier attempt did make E-Way Bill " + found.ewayBillNumber() + ". It is on the shipment now: "
+                        + "pick a reason and cancel it again."
+                : found.message());
+    }
+
+    private boolean cancelledRemotely(UUID companyId, Claim claim, EwayBillProviderResolver.Resolved resolved) {
+        String number = claim.bill().getEwayBillNumber();
+        return timed(companyId, claim.bill().getId(), EwayBillOperation.STATUS, claim.requestId(), resolved,
+                Map.of("ewayBillNumber", number), () -> {
+                    EwayBillProvider.StatusResult r = resolved.provider().getStatus(number);
+                    if (r == null || !r.found()) {
+                        return Outcome.notRead(r, r == null || r.detail() == null ? "no answer" : r.detail(),
+                                r == null ? null : r.failureKind());
+                    }
+                    return "CNL".equalsIgnoreCase(r.remoteStatus()) ? Outcome.success(r, null, null, null, null, null)
+                            : Outcome.rejected(r, null, "it is " + r.remoteStatus());
+                }).kind() == EwayBillAttemptOutcome.SUCCESS;
     }
 
     private static String withNote(String remarks) {
@@ -479,6 +628,7 @@ public class EwayBillGspWorker {
                                   String remarks) {
         return finish(companyId, billId, requestId, null, b -> {
             b.transitionTo(EwayBillStatus.CANCELLED);
+            b.clearRetry();
             b.setCancelReasonCode(reason);
             if (remarks != null && !remarks.isBlank()) b.setRemarks(remarks.trim());
             if (requestId != null) b.setLastAttemptOutcome(EwayBillAttemptOutcome.SUCCESS);
@@ -494,10 +644,12 @@ public class EwayBillGspWorker {
         tx.executeWithoutResult(status -> {
             EwayBill bill = load(companyId, billId);
             boolean issued = bill.getStatus() == EwayBillStatus.GENERATED
-                    || bill.getStatus() == EwayBillStatus.PART_A_GENERATED;
+                    || bill.getStatus() == EwayBillStatus.PART_A_GENERATED
+                    || (bill.getStatus() == EwayBillStatus.FAILED && bill.partAGenerated() && !running(bill));
             if (issued && bill.getValidUntil() != null
                     && bill.getValidUntil().plus(EXTENSION_WINDOW).isBefore(Instant.now(clock))) {
                 bill.transitionTo(EwayBillStatus.EXPIRED);
+                bill.clearRetry();
                 repository.save(bill);
             }
         });
@@ -507,9 +659,11 @@ public class EwayBillGspWorker {
      * Before raising a new bill for an expired one: the old one must no longer stand in the
      * government system. Clears the old number, and asks for the vehicle to go on the new bill.
      *
+     * @param checkedOnPortal a person looked and the old bill no longer stands; counts only when
+     *                        the state cannot be read
      * @throws BusinessRuleException it still stands, or its state could not be read
      */
-    public EwayBill releaseExpired(UUID companyId, UUID billId) {
+    public EwayBill releaseExpired(UUID companyId, UUID billId, boolean checkedOnPortal) {
         EwayBill bill = load(companyId, billId);
         if (!bill.partAGenerated()) {
             return bill;
@@ -519,7 +673,8 @@ public class EwayBillGspWorker {
         Outcome read = timed(companyId, billId, EwayBillOperation.STATUS, UUID.randomUUID(), resolved, request, () -> {
             EwayBillProvider.StatusResult r = resolved.provider().getStatus(bill.getEwayBillNumber());
             if (r == null || !r.found()) {
-                return Outcome.unknown(r, null, r == null || r.detail() == null ? "no answer" : r.detail());
+                return Outcome.notRead(r, r == null || r.detail() == null ? "no answer" : r.detail(),
+                        r == null ? null : r.failureKind());
             }
             return GONE.contains(nullToEmpty(r.remoteStatus()).toUpperCase(java.util.Locale.ROOT))
                     ? Outcome.success(r, null, null, null, null, null)
@@ -529,12 +684,12 @@ public class EwayBillGspWorker {
             throw new BusinessRuleException("E-Way Bill " + bill.getEwayBillNumber() + " still stands in the "
                     + "government system: extend it or cancel it on the portal.");
         }
-        if (read.kind() != EwayBillAttemptOutcome.SUCCESS) {
-            throw new BusinessRuleException("The state of E-Way Bill " + bill.getEwayBillNumber()
-                    + " could not be read (" + read.message() + "). Check the E-Way Bill portal.");
+        if (read.kind() != EwayBillAttemptOutcome.SUCCESS && !checkedOnPortal) {
+            throw new BusinessRuleException("Whether E-Way Bill " + bill.getEwayBillNumber()
+                    + " still stands could not be read (" + read.message() + CHECK_PORTAL);
         }
         return finish(companyId, billId, null, EwayBillStatus.EXPIRED, b -> {
-            b.setPartBWanted(b.getPartBCount() > 0 && !isBlank(b.getVehicleNumber()));
+            b.setPartBWanted((b.isPartBWanted() || b.getPartBCount() > 0) && !isBlank(b.getVehicleNumber()));
             b.setPartBCount(0);
             b.setEwayBillNumber(null);
             b.setPartAGeneratedAt(null);
@@ -549,9 +704,11 @@ public class EwayBillGspWorker {
     public EwayBill extend(UUID companyId, UUID billId, EwayBillService.ExtendCommand command) {
         String state = gstStates.gstStateCodeForPincode(command.pincode().trim()).orElseThrow(() ->
                 new BusinessRuleException("The state of pincode " + command.pincode() + " is not known. Check it."));
-        Claim claim = claim(companyId, billId, EwayBillStatus.GENERATED);
+        EwayBill current = load(companyId, billId);
+        boolean partBFailed = current.getStatus() == EwayBillStatus.FAILED && current.partAGenerated();
+        Claim claim = claim(companyId, billId, partBFailed ? EwayBillStatus.FAILED : EwayBillStatus.GENERATED);
         if (claim == null) {
-            throw new BusinessRuleException("A call for this E-Way Bill is running right now. Try again in a minute.");
+            throw new BusinessRuleException(RUNNING);
         }
         EwayBill bill = claim.bill();
         EwayBillProviderResolver.Resolved resolved = resolve(companyId, bill);
@@ -568,7 +725,9 @@ public class EwayBillGspWorker {
                             : Outcome.failed(r, null, r.failureReason(), r.failureKind());
                 });
         EwayBill saved = finish(companyId, billId, claim.requestId(), null, b -> {
-            b.setLastAttemptOutcome(outcome.kind());
+            // An unanswered Part-B stays unanswered, so its retry still looks first.
+            b.setLastAttemptOutcome(partBFailed && claim.previousUnknown() ? EwayBillAttemptOutcome.UNKNOWN
+                    : outcome.kind());
             if (outcome.kind() == EwayBillAttemptOutcome.SUCCESS) {
                 if (outcome.validUntil() != null) b.setValidUntil(outcome.validUntil());
                 auditService.record(AuditAction.EWAY_BILL_EXTENDED, ENTITY, b.getId(),
@@ -737,6 +896,12 @@ public class EwayBillGspWorker {
 
         static Outcome unknown(Object response, String providerName, String message) {
             return new Outcome(EwayBillAttemptOutcome.UNKNOWN, response, providerName, message, null, null, null, null, false);
+        }
+
+        /** A question that got no usable answer. A refusal to answer is not a "no". */
+        static Outcome notRead(Object response, String message, EwayBillProvider.FailureKind kind) {
+            return kind == null || kind == EwayBillProvider.FailureKind.REJECTED ? unknown(response, null, message)
+                    : failed(response, null, message, kind);
         }
 
         static Outcome failed(Object response, String providerName, String message,

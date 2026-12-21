@@ -34,12 +34,56 @@ class EwayBillRecoveryJobTest {
             return null;
         });
 
-        new EwayBillRecoveryJob(repository, worker).recover();
+        new EwayBillRecoveryJob(repository, worker, Runnable::run).recover();
 
         assertThat(bound).containsExactly(first.companyId(), second.companyId());
         assertThat(CompanyContext.isSet()).isFalse();
         ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
         verify(repository).findDueForRecovery(any(), page.capture());
-        assertThat(page.getValue().getPageSize()).isEqualTo(50);
+        assertThat(page.getValue().getPageSize()).isGreaterThan(50);
+    }
+
+    private static com.courier.modules.ewaybill.domain.EwayBill ended(
+            com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome outcome) {
+        var bill = new com.courier.modules.ewaybill.domain.EwayBill();
+        bill.setLastAttemptOutcome(outcome);
+        if (outcome != com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.SUCCESS) {
+            bill.setNextRetryAt(java.time.Instant.now().plusSeconds(60));
+        }
+        return bill;
+    }
+
+    @Test
+    void aCompanyWhoseGspIsDownIsLeftForTheNextRun() {
+        UUID down = UUID.randomUUID();
+        UUID up = UUID.randomUUID();
+        List<BillRef> due = new ArrayList<>();
+        for (int i = 0; i < 60; i++) due.add(new BillRef(down, UUID.randomUUID()));
+        for (int i = 0; i < 60; i++) due.add(new BillRef(up, UUID.randomUUID()));
+        when(repository.findDueForRecovery(any(), any())).thenReturn(due);
+        when(worker.recover(org.mockito.ArgumentMatchers.eq(down), any())).thenReturn(
+                ended(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.UNAVAILABLE));
+        when(worker.recover(org.mockito.ArgumentMatchers.eq(up), any())).thenReturn(
+                ended(com.courier.modules.ewaybill.domain.EwayBillAttemptOutcome.SUCCESS));
+
+        new EwayBillRecoveryJob(repository, worker, Runnable::run).recover();
+
+        verify(worker, org.mockito.Mockito.times(1)).recover(org.mockito.ArgumentMatchers.eq(down), any());
+        verify(worker, org.mockito.Mockito.times(49)).recover(org.mockito.ArgumentMatchers.eq(up), any());
+    }
+
+    @Test
+    void callsRunOffTheSchedulerThreadAndNeverTwiceAtOnce() {
+        List<Runnable> queued = new ArrayList<>();
+        EwayBillRecoveryJob job = new EwayBillRecoveryJob(repository, worker, queued::add);
+
+        job.recover();
+        job.recover();
+        assertThat(queued).as("the first run has not ended").hasSize(1);
+        org.mockito.Mockito.verifyNoInteractions(repository);
+
+        queued.get(0).run();
+        job.recover();
+        assertThat(queued).hasSize(2);
     }
 }
