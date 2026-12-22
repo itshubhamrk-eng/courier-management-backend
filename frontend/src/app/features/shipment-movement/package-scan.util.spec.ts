@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordPackageScan, scannedLabels, receivedSplit } from './package-scan.util';
+import { markShipmentReceived, recordPackageScan, scannedLabels, receivedSplit } from './package-scan.util';
 
 const ships = [
   { trackingNumber: 'AWB1', shipmentNumber: 'SHP-1', numberOfPackages: 3 },
@@ -42,5 +42,30 @@ describe('scannedLabels and receivedSplit', () => {
     for (const raw of ['AWB1-001', 'AWB1-002', 'AWB2']) m = recordPackageScan(ships, m, raw).scanned;
     expect(scannedLabels(m)).toEqual(['AWB1-001', 'AWB1-002', 'AWB2-001']);
     expect(receivedSplit(ships, m)).toEqual({ complete: ['AWB2'], short: ['AWB1'] });
+  });
+});
+
+describe('markShipmentReceived', () => {
+  const two = { trackingNumber: 'AWB1', shipmentNumber: 'SHP-1', numberOfPackages: 2 };
+  const one = { trackingNumber: 'AWB2', shipmentNumber: 'SHP-2', numberOfPackages: 1 };
+
+  it('marks every package of a shipment as scanned with one click', () => {
+    const m = markShipmentReceived(new Map(), two, true);
+    expect([...m.get('AWB1')!]).toEqual([1, 2]);
+    expect(scannedLabels(m)).toEqual(['AWB1-001', 'AWB1-002']);
+    expect(receivedSplit([two, one], m)).toEqual({ complete: ['AWB1'], short: ['AWB2'] });
+  });
+
+  it('fills in the rest when some packages were already scanned', () => {
+    const m = markShipmentReceived(new Map([['AWB1', new Set([2])]]), two, true);
+    expect([...m.get('AWB1')!].sort()).toEqual([1, 2]);
+  });
+
+  it('clears a shipment on a second click, leaving the others and the input alone', () => {
+    const start = new Map([['AWB1', new Set([1, 2])], ['AWB2', new Set([1])]]);
+    const m = markShipmentReceived(start, two, false);
+    expect(m.has('AWB1')).toBe(false);
+    expect([...m.get('AWB2')!]).toEqual([1]);
+    expect([...start.get('AWB1')!]).toEqual([1, 2]);
   });
 });

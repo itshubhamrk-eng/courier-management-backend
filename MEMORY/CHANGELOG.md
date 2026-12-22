@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-22 — Manifest In Scan: tick a shipment instead of scanning
+
+- Each shipment row on the manifest In Scan has a tick box (or click the row) that marks all its
+  packages scanned; a header tick box does every shipment; a second click clears. It sends the same
+  `<AWB>-NNN` labels a barcode scan would, so the server, shortage ticket and Finish button work
+  unchanged. Barcode scanning still works alongside.
+- `markShipmentReceived` in `package-scan.util.ts` (tests in its spec). Frontend only.
+- Checked: unit tests, full frontend tests and build. Not clicked through on a real manifest.
+
 ## 2026-12-22 — Instant Booking moved to Hub Operations
 
 - Sidebar: Instant Booking now sits under Hub Operations, right after the hub Dashboard and before

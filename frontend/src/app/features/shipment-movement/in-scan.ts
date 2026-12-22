@@ -20,7 +20,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { matchesScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
-import { packageCount, receivedSplit, recordPackageScan, scannedLabels } from './package-scan.util';
+import { markShipmentReceived, packageCount, receivedSplit, recordPackageScan, scannedLabels } from './package-scan.util';
 import { ManifestCard } from './components/manifest-card';
 import { ScannerIllustration } from '@shared/components/illustrations/scanner-illustration';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
@@ -82,7 +82,7 @@ import { ALL_ROWS } from '@core/models/page.model';
           </div>
         </app-card>
 
-        <app-card title="Scan packages" subtitle="Scan the barcode on each package label; a one-package shipment also takes its shipment no.">
+        <app-card title="Scan packages" subtitle="Scan the barcode on each package label, or tick a shipment below to receive all its packages.">
           <div class="row">
             <app-input [control]="packageScanControl" label="Package sticker" placeholder="Scan label barcode" (keydown.enter)="onPackageScan()" />
             <app-button icon="qr_code_scanner" (pressed)="onPackageScan()">Scan</app-button>
@@ -99,12 +99,14 @@ import { ALL_ROWS } from '@core/models/page.model';
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
-                  <tr><th>Packages</th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
+                  <tr><th><label class="pick"><input type="checkbox" aria-label="Receive every shipment" [checked]="allReceived()" (change)="toggleAll()" /> Packages</label></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   @for (s of receivingRows(); track s.id; let i = $index) {
-                    <tr>
-                      <td><strong>{{ scannedOf(s) }} / {{ countOf(s) }}</strong></td>
+                    <tr class="tr--pick" [class.tr--done]="scannedOf(s) === countOf(s)" (click)="toggleShipment(s)">
+                      <td><label class="pick" (click)="$event.stopPropagation()">
+                        <input type="checkbox" [attr.aria-label]="'Receive ' + s.shipmentNumber" [checked]="scannedOf(s) === countOf(s)" (change)="toggleShipment(s)" />
+                        <strong>{{ scannedOf(s) }} / {{ countOf(s) }}</strong></label></td>
                       <td>{{ i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
                       <td>{{ s.senderName }} → {{ s.receiverName }}</td>
@@ -201,6 +203,11 @@ import { ALL_ROWS } from '@core/models/page.model';
     .tbl { width:100%; border-collapse:collapse; font:400 16px var(--font-sans); }
     .tbl th { text-align:left; padding:10px 14px; background:var(--surface-muted); color:var(--content-muted); font:600 14px var(--font-sans); text-transform:uppercase; letter-spacing:.03em; white-space:nowrap; }
     .tbl td { padding:10px 14px; border-top:1px solid var(--surface-border); white-space:nowrap; }
+    .tr--pick { cursor:pointer; }
+    .tr--pick:hover td { background:var(--surface-muted); }
+    .tr--done td { background:var(--brand-50); }
+    .pick { display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+    .pick input { width:18px; height:18px; accent-color:var(--brand-600); cursor:pointer; }
     .tbl--right { text-align:right; }
     .df__bar { display:flex; justify-content:flex-end; margin-top:16px; }
   `]
@@ -391,6 +398,25 @@ export class InScan implements OnInit {
 
   protected countOf(s: Shipment): number { return packageCount(s); }
   protected scannedOf(s: Shipment): number { return this.scannedPackages().get(s.trackingNumber)?.size ?? 0; }
+
+  /** Every shipment on the manifest has all its packages ticked or scanned. */
+  protected readonly allReceived = computed(() => {
+    const ships = this.receivingManifestShipments();
+    return ships.length > 0 && receivedSplit(ships, this.scannedPackages()).short.length === 0;
+  });
+
+  /** Click instead of scanning: ticks all of a shipment's packages, or clears them when all are ticked. */
+  protected toggleShipment(s: Shipment): void {
+    const full = this.scannedOf(s) === this.countOf(s);
+    this.scannedPackages.set(markShipmentReceived(this.scannedPackages(), s, !full));
+  }
+
+  /** Ticks every shipment on the manifest, or clears them all when every one is already ticked. */
+  protected toggleAll(): void {
+    const on = !this.allReceived();
+    this.scannedPackages.set(this.receivingManifestShipments()
+      .reduce((m, s) => markShipmentReceived(m, s, on), new Map(this.scannedPackages())));
+  }
 
   protected onPackageScan(): void {
     const raw = (this.packageScanControl.value ?? '').trim();

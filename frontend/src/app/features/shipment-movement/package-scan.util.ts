@@ -72,3 +72,18 @@ export function receivedSplit(shipments: readonly PackageScanShipment[],
   }
   return { complete, short };
 }
+
+/**
+ * Click instead of scanning: `received` marks every package of the shipment as scanned (the
+ * same `<AWB>-NNN` labels a scan would send); otherwise clears it. The input is never changed.
+ */
+export function markShipmentReceived(scanned: ScannedPackages, shipment: PackageScanShipment,
+                                     received: boolean): Map<string, Set<number>> {
+  const next = new Map([...scanned].map(([k, v]) => [k, new Set(v)]));
+  if (received) {
+    next.set(shipment.trackingNumber, new Set(Array.from({ length: packageCount(shipment) }, (_, i) => i + 1)));
+  } else {
+    next.delete(shipment.trackingNumber);
+  }
+  return next;
+}
