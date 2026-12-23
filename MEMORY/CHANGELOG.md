@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Bulk POD upload: barcode read from the photo, big batches
+
+- `PodQrDecoder` now reads with ZXing `TRY_HARDER` and tries once more with the image turned 90°.
+  Before, it checked only a few rows near the image centre, so a receipt barcode in a phone photo
+  was almost never found — and with `pod.ai.provider=heuristic` (prod) the barcode is the only way
+  bulk upload matches a shipment, so every photo came back NO_MATCH. Test: `PodQrDecoderTest`.
+- Bulk POD Upload sends photos in groups under 20 MB (`pod-upload-batches.util.ts`), one after
+  another, and joins the results. Before, the whole batch went as one request and anything over
+  the 25 MB server limit (about 6 phone photos) failed with "Could not upload this batch".
+- Server note: host nginx needs `client_max_body_size 25m` (default is 1 MB). Added on the new
+  prod server as `/etc/nginx/conf.d/upload-size.conf`.
+
 ## 2026-12-23 — Bigger logo on the shipment receipt
 
 - `shipment-copy-print.util.ts` (the 3-per-A4 receipt every booking prints): header row 17mm to 22mm,

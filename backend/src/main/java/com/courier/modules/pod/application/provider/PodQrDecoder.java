@@ -1,6 +1,7 @@
 package com.courier.modules.pod.application.provider;
 
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.NotFoundException;
 import com.google.zxing.RGBLuminanceSource;
@@ -10,6 +11,8 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.EnumMap;
+import java.util.Map;
 
 /**
  * Server-side fallback for the QR cross-check: if the delivery app didn't scan the label's QR
@@ -37,13 +40,35 @@ public final class PodQrDecoder {
             int width = image.getWidth();
             int height = image.getHeight();
             int[] pixels = image.getRGB(0, 0, width, height, null, 0, width);
-            RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
-            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
-            return new MultiFormatReader().decode(bitmap).getText();
-        } catch (NotFoundException e) {
-            return null;
+            String text = read(pixels, width, height);
+            // A photo taken sideways puts a printed barcode on its side; TRY_HARDER cannot turn
+            // an RGB source, so try once more with the pixels turned a quarter.
+            return text != null ? text : read(rotate90(pixels, width, height), height, width);
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    /** TRY_HARDER: without it the reader checks only a few rows around the image centre, and in
+     *  a phone photo of a receipt the barcode is almost never there. */
+    private static final Map<DecodeHintType, Object> HINTS = new EnumMap<>(Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE));
+
+    private static String read(int[] pixels, int width, int height) {
+        BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(width, height, pixels)));
+        try {
+            return new MultiFormatReader().decode(bitmap, HINTS).getText();
+        } catch (NotFoundException e) {
+            return null;
+        }
+    }
+
+    private static int[] rotate90(int[] pixels, int width, int height) {
+        int[] out = new int[pixels.length];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                out[x * height + (height - 1 - y)] = pixels[y * width + x];
+            }
+        }
+        return out;
     }
 }

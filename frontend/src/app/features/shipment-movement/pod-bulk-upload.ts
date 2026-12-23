@@ -9,6 +9,9 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
+import { from } from 'rxjs';
+import { concatMap, reduce } from 'rxjs/operators';
+import { POD_UPLOAD_BATCH_BYTES, podUploadBatches } from './pod-upload-batches.util';
 
 /**
  * Bulk POD Upload — COMPANY_ADMIN only. Drop in a batch of scanned/collected POD photos with
@@ -185,7 +188,10 @@ export class PodBulkUpload {
   upload(): void {
     if (!this.files().length) return;
     this.uploading.set(true);
-    this.podService.bulkUpload(this.files()).subscribe({
+    from(podUploadBatches(this.files(), POD_UPLOAD_BATCH_BYTES)).pipe(
+      concatMap((batch) => this.podService.bulkUpload(batch)),
+      reduce((all, rows) => [...all, ...rows], [] as BulkPodUploadRow[])
+    ).subscribe({
       next: (rows) => {
         this.uploading.set(false);
         this.results.set(rows);
