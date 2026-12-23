@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Theme in Ambox logo colours (maroon and gold)
+
+- `theme/_tokens.scss`: brand scale is now the logo maroon (700 `#7A0F1C`, 600 `#8B1222` for buttons)
+  instead of crimson; new `--gold` `#B8822F`, `--gold-light`, `--gold-bg` from the logo gold. Dark theme
+  gets lighter maroon steps. Sidebar (`sidebar.ts`): maroon gradient, gold focus ring, and a gold edge on
+  the active page pill. Login page follows via the same tokens.
+- Checked in a browser on the local login page and a token mock of the sidebar and buttons. Material's
+  built-in red palette (checkbox ticks etc.) is unchanged.
+
 ## 2026-12-23 — Hub logins: Receive, Create by scanning every label, Dispatch
 
 - Hub logins (staff at a HUB branch) now get Instant Booking, Consignment Booking, then Hub Operations ›

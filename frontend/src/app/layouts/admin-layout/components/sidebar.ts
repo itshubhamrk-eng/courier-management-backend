@@ -93,16 +93,16 @@ import { environment } from '@env/environment';
     </nav>
   `,
   styles: [`
-    /* Floating crimson panel: 16px off the top/left/bottom, scrolls inside itself. */
+    /* Floating maroon panel (Ambox logo colours): 16px off the top/left/bottom, scrolls inside itself. */
     .sb { width:calc(var(--sidebar-w) + (var(--sb-fs, 17px) - 17px) * 10); height:calc(100vh - 32px); margin:16px 0 16px 16px; position:sticky; top:16px;
       align-self:flex-start; overflow:hidden; display:flex; flex-direction:column; flex-shrink:0;
       padding:20px 14px; border-radius:28px; color:#fff;
-      background:linear-gradient(170deg, #e02550 0%, #b3123a 55%, #7a0e33 100%);
-      box-shadow:0 10px 40px rgb(67 56 202 / 12%); transition:width .2s ease; }
+      background:linear-gradient(170deg, #9a1626 0%, #7a0f1c 55%, #4f0a12 100%);
+      box-shadow:0 10px 40px rgb(122 15 28 / 18%); transition:width .2s ease; }
     .sb--collapsed { width:var(--sidebar-w-collapsed); }
     .sb__brand { display:flex; align-items:center; gap:12px; padding:0 4px; margin-bottom:16px; min-height:38px; }
     .sb--collapsed .sb__brand { justify-content:center; padding:0; }
-    .sb__logo { width:38px; height:38px; border-radius:50%; background:#fff; color:#b3123a;
+    .sb__logo { width:38px; height:38px; border-radius:50%; background:#fff; color:var(--brand-700);
       display:grid; place-items:center; font:700 15px var(--font-display); flex-shrink:0; overflow:hidden; }
     .sb__logo--img { border-radius:10px; }
     .sb__logo--img img { width:100%; height:100%; object-fit:contain; }
@@ -116,8 +116,8 @@ import { environment } from '@env/environment';
       text-decoration:none; font:600 var(--sb-fs, 17px) 'Outfit', var(--font-sans); transition:background .12s, color .12s, box-shadow .12s; }
     .sb--collapsed .sb__item { justify-content:center; padding:0; }
     .sb__item:hover { background:rgb(255 255 255 / 14%); color:#fff; }
-    .sb__item:focus-visible { outline:2px solid #4338ca; outline-offset:2px; }
-    .sb__item--active, .sb__item--active:hover { background:#fff; color:var(--brand-700); box-shadow:0 4px 14px rgb(0 0 0 / 18%); }
+    .sb__item:focus-visible { outline:2px solid var(--gold-light, #d9a95a); outline-offset:2px; }
+    .sb__item--active, .sb__item--active:hover { background:#fff; color:var(--brand-700); box-shadow:inset 4px 0 0 var(--gold, #b8822f), 0 4px 14px rgb(0 0 0 / 18%); }
     /* A group that only contains the active page stays subtle, so one pill is ever solid white. */
     .sb__item--group.sb__item--active { background:rgb(255 255 255 / 14%); color:#fff; box-shadow:none; }
     .sb__icon { font-size:calc(var(--sb-fs, 17px) + 5px); width:calc(var(--sb-fs, 17px) + 5px); height:calc(var(--sb-fs, 17px) + 5px); flex-shrink:0; }

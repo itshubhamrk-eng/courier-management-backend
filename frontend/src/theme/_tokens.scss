@@ -12,18 +12,20 @@
 // =============================================================================
 
 :root {
-  // Brand — Crimson #D61F45 / strong #B3123A anchor the 600/700 steps; text on primary #fff.
-  --brand-50:#fff1f4; --brand-100:#ffe0e7; --brand-200:#ffc2cf; --brand-300:#fb93a9;
-  --brand-400:#ee5878; --brand-500:#e23459; --brand-600:#d61f45; --brand-700:#b3123a;
-  --brand-800:#8c0f2f; --brand-900:#6a0c24;
-  --accent:#4338ca; --link:#b3123a; --on-brand:#ffffff; --glass:rgb(255 255 255 / 72%);
+  // Brand — Ambox logo maroon #7A0F1C (700) with a slightly brighter #8B1222 (600) for buttons;
+  // logo gold #B8822F is the accent (--gold*). Text on primary #fff.
+  --brand-50:#fdf2f3; --brand-100:#fbe3e5; --brand-200:#f5c3c8; --brand-300:#e8919a;
+  --brand-400:#c9505e; --brand-500:#a82535; --brand-600:#8b1222; --brand-700:#7a0f1c;
+  --brand-800:#5f0c16; --brand-900:#450910;
+  --gold:#b8822f; --gold-light:#d9a95a; --gold-bg:#f7ecd9;
+  --accent:#4338ca; --link:#7a0f1c; --on-brand:#ffffff; --glass:rgb(255 255 255 / 72%);
   --page-bg:#edeff3;
 
   // Sidebar — fixed dark-navy surface, same in both light and dark app themes (standard
   // enterprise admin pattern: sidebar doesn't follow the content theme toggle).
-  --sidebar-bg:#d61f45; --sidebar-hover:#b3123a; --sidebar-active:rgba(0,0,0,.22);
-  --sidebar-fg:#ffe0e7; --sidebar-fg-strong:#ffffff; --sidebar-section:#ffc2cf;
-  --sidebar-border:#b3123a;
+  --sidebar-bg:#7a0f1c; --sidebar-hover:#5f0c16; --sidebar-active:rgba(0,0,0,.22);
+  --sidebar-fg:#fbe3e5; --sidebar-fg-strong:#ffffff; --sidebar-section:#d9a95a;
+  --sidebar-border:#5f0c16;
 
   // Light content area.
   --surface:#ffffff; --surface-muted:#eef0f5; --surface-border:#e0e3ec;
@@ -60,8 +62,9 @@
 }
 
 :root[data-theme="dark"] {
-  --brand-500:#ee5878; --brand-600:#e8456a; --brand-700:#d61f45;
-  --accent:#8c86ff; --link:#ff7d9a; --glass:rgb(28 28 46 / 72%);
+  --brand-500:#d0566a; --brand-600:#c23b51; --brand-700:#a82535;
+  --gold:#d9a95a; --gold-bg:#3a2c14;
+  --accent:#8c86ff; --link:#e8919a; --glass:rgb(28 28 46 / 72%);
   --page-bg:#12121f;
   --surface:#1c1c2e; --surface-muted:#25253b; --surface-border:#2e2e48;
   --content-fg:#ececf7; --content-muted:#a3a4c4;
