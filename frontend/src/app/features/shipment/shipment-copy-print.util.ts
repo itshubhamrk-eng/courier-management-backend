@@ -127,13 +127,13 @@ export function renderShipmentCopiesHtml(list: ConsignmentPrintData[]): string {
   html,body{margin:0}
   body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:7.4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   @page{size:A4 portrait;margin:6mm}
-  .slot{height:94mm;padding:1.5mm 0;border-bottom:1px dashed #000;page-break-inside:avoid;overflow:hidden}
+  .slot{height:94mm;padding:.5mm 0;border-bottom:1px dashed #000;page-break-inside:avoid;overflow:hidden}
   .slot:nth-child(3n){page-break-after:always;border-bottom:none}
   .slot:last-child{page-break-after:auto}
   .lr{width:198mm;margin:0 auto;border:1px solid #000;height:100%;display:flex;flex-direction:column}
-  .top{display:flex;height:17mm;border-bottom:2px solid #000}
-  .logo{width:24%;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;padding:1mm}
-  .logo img{max-width:100%;max-height:100%}
+  .top{display:flex;height:22mm;border-bottom:2px solid #000}
+  .logo{width:24%;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;padding:.5mm}
+  .logo img{width:100%;height:100%;object-fit:contain}
   .addr{width:30%;padding:1mm 1.5mm;font-size:7.6px;line-height:1.3;border-right:2px solid #000}
   .meta{flex:1;display:flex;flex-direction:column}
   .mr{display:flex;flex:1;border-bottom:1px solid #000;align-items:stretch}
@@ -162,8 +162,8 @@ export function renderShipmentCopiesHtml(list: ConsignmentPrintData[]): string {
   .wt>div:last-child,.wt2>div:last-child{border-right:none}
   .c{text-align:center;font-weight:700;font-size:12px;padding:1mm;border-bottom:1px solid #000}
   .c.s{font-weight:400;font-size:8px;padding:.6mm}
-  .risk{padding:.8mm 1mm;line-height:1.35;border-bottom:1px solid #000;font-size:7.4px}
-  .terms{padding:1mm;line-height:1.25;font-size:7.4px}
+  .risk{padding:.6mm 1mm;line-height:1.2;border-bottom:1px solid #000;font-size:7.4px}
+  .terms{padding:.6mm 1mm;line-height:1.15;font-size:7.4px}
   .sg{padding:.4mm 1mm;font-size:7.4px}
   .sg.sp{display:flex;justify-content:space-between;padding-right:4mm}
   .ln{display:inline-block;border-bottom:1px solid #000;height:7px;vertical-align:bottom}

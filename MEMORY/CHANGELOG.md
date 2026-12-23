@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Bigger logo on the shipment receipt
+
+- `shipment-copy-print.util.ts` (the 3-per-A4 receipt every booking prints): header row 17mm to 22mm,
+  logo stretched to fill its box (`width/height:100%; object-fit:contain`) so a small image still
+  prints large. Space taken back from the gap between copies (1.5mm to 0.5mm) and tighter line
+  spacing in the risk and terms text, so the bottom-left lines still fit.
+- A wide logo (about 2:1) fills the box best; a square one is limited by the 22mm height.
+- Checked: new `shipment-copy-print.util.spec.ts`; full frontend tests and build; rendered copy
+  measured in a browser with no clipped column.
+
 ## 2026-12-22 — Manifest In Scan: tick a shipment instead of scanning
 
 - Each shipment row on the manifest In Scan has a tick box (or click the row) that marks all its
