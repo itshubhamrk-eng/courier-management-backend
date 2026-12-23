@@ -1,25 +1,22 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { PermissionService } from '@core/auth/permission.service';
-import { AppRole } from '@core/models/role.model';
 import { ALL_ROWS } from '@core/models/page.model';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ManifestService } from '@features/manifest/manifest.service';
-import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
-import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
+import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { ScannedPackages, markShipmentReceived, packageCount, recordPackageScan } from '@features/shipment-movement/package-scan.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 
@@ -27,7 +24,9 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH: 'Branch', PICKUP_DELIVERY_PARTNER: 'Vendor' };
 
 /** Hub Manifest Creation, laid out like Generate DRS: the hub's stock with a scan box on the left,
- *  the manifest being built on the right (Send To hub, branch or vendor; driver; vehicle).
+ *  the manifest being built on the right (Send To hub, branch or vendor). Every package label is
+ *  scanned: a shipment joins only once all its parcels are. Driver and vehicle are filled on
+ *  Manifest Dispatch, not here.
  *  **Create** only makes the manifest; it then waits on Manifest Dispatch (`HubManifestDispatch`)
  *  until it leaves. Manifest Dispatch's **Edit shipments** opens one here (`?edit=<id>`): it loads
  *  back into the same list and panel, and saving sends its whole new state and returns there.
@@ -36,13 +35,13 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
   selector: 'app-hub-manifest',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiInput, UiLoader, UiSelect],
+  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiLoader],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
           <h1 class="text-h1">Manifest Creation</h1>
-          <p class="text-caption">Scan shipments, choose where they go, add driver and vehicle, create.</p>
+          <p class="text-caption">Scan every package label, choose where they go, create. Add driver and vehicle on Manifest Dispatch.</p>
         </div>
         <div class="head-actions">
           <app-act-as-branch />
@@ -57,7 +56,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
       <div class="desk" #desk>
         <section class="app-card list" aria-label="Shipments at this hub">
           <div class="scanbar">
-            <input class="scan" type="text" aria-label="Scan or type shipment number" placeholder="Scan or type shipment no., then Enter" autocomplete="off"
+            <input class="scan" type="text" aria-label="Scan package label" placeholder="Scan each package label, then Enter" autocomplete="off"
                    [formControl]="scanControl" (keydown.enter)="$event.preventDefault(); onScanEnter()"
                    (keydown.arrowdown)="$event.preventDefault(); moveActive(1)" (keydown.arrowup)="$event.preventDefault(); moveActive(-1)"
                    (keydown.escape)="scanControl.reset('')" />
@@ -77,19 +76,19 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
                   <table class="tbl">
                     <thead>
                       <tr>
-                        <th class="tbl__check"><input type="checkbox" aria-label="Select all shipments" [checked]="allSelected()" (change)="toggleAll($event)" /></th>
+                        <th class="tbl__check"><span class="sr-only">On manifest</span></th>
                         <th>Shipment</th><th>Receiver</th><th>To city</th>
-                        <th class="tbl--right">Qty</th><th class="tbl--right">Actual wt.</th>
+                        <th class="tbl--right">Scanned</th><th class="tbl--right">Actual wt.</th>
                       </tr>
                     </thead>
                     <tbody>
                       @for (s of visible(); track s.id; let i = $index) {
                         <tr [class.on]="selectedIds().has(s.id)" [class.active]="i === activeIdx()" (click)="toggleOne(s)">
-                          <td class="tbl__check"><input type="checkbox" [attr.aria-label]="'Select ' + s.shipmentNumber" [checked]="selectedIds().has(s.id)" (click)="$event.stopPropagation()" (change)="toggleOne(s)" /></td>
+                          <td class="tbl__check"><input type="checkbox" [attr.aria-label]="(selectedIds().has(s.id) ? 'Take off ' : 'Scan labels to add ') + s.shipmentNumber" [checked]="selectedIds().has(s.id)" (click)="$event.preventDefault(); $event.stopPropagation(); toggleOne(s)" /></td>
                           <td><strong class="nowrap">{{ s.shipmentNumber }}</strong>@if (fixedStop(s); as stop) { <span class="sub">Next stop: {{ name(stop) }}</span> }</td>
                           <td>{{ s.receiverName }}<span class="sub">{{ s.receiverContact }}</span></td>
                           <td>{{ s.toCity || '—' }}</td>
-                          <td class="tbl--right">{{ s.numberOfPackages ?? '—' }}</td>
+                          <td class="tbl--right nowrap">{{ progress(s) }}</td>
                           <td class="tbl--right nowrap">{{ s.actualWeight != null ? s.actualWeight + ' kg' : '—' }}</td>
                         </tr>
                       }
@@ -115,25 +114,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
             @if (wrongLane().length) {
               <p class="warn warn--panel" role="alert">{{ wrongLane().length }} selected shipment(s) already have another next stop: {{ wrongLaneText() }}. Untick them or change the destination.</p>
             }
-            <app-input [control]="c('driverName')" label="Driver name" [required]="true" placeholder="Enter driver name" [maxLength]="120" />
-            <app-input [control]="c('driverMobile')" type="tel" [mobile]="true" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" />
-            <app-select [control]="c('vehicleId')" label="Vehicle *" [options]="vehicleOptions()" placeholder="Select vehicle" />
-            @if (needVehicle()) { <p class="text-caption bad" role="alert">Choose a vehicle.</p> }
-            @if (addingVehicle()) {
-              <div class="newveh" role="group" aria-label="Hired Vehicle" (keydown.enter)="$event.preventDefault(); saveNewVehicle()">
-                <app-input [control]="newVehicleNumber" label="Vehicle no." [required]="true" placeholder="e.g. MH12AB1234" [maxLength]="30" />
-                <app-input [control]="newVehicleCharge" type="number" [min]="0" label="Charge (optional)" placeholder="0.00" />
-                <app-input [control]="newVehicleNote" label="Description (optional)" placeholder="e.g. owner or vehicle type" [maxLength]="500" />
-                <div class="newveh__bar">
-                  <app-button variant="stroked" (pressed)="cancelAddVehicle()">Cancel</app-button>
-                  <app-button [loading]="savingVehicle()" (pressed)="saveNewVehicle()">Add Hired Vehicle</app-button>
-                </div>
-              </div>
-            } @else {
-              @if (hiredSelected()) { <app-input [control]="c('hireCharge')" type="number" [min]="0" label="Vehicle charge (optional)" placeholder="0.00" /> }
-              @if (canAddVehicle) { <button type="button" class="link" (click)="addingVehicle.set(true)">Hired Vehicle</button> }
-            }
-            <app-button class="wide" type="submit" [loading]="saving()" [disabled]="!selectedIds().size || addingVehicle() || !!wrongLane().length">{{ submitLabel() }}</app-button>
+            <app-button class="wide" type="submit" [loading]="saving()" [disabled]="!selectedIds().size || !!wrongLane().length">{{ submitLabel() }}</app-button>
             @if (editing()) { <app-button class="wide" variant="stroked" [disabled]="saving()" (pressed)="cancelEdit()">Cancel edit</app-button> }
           </form>
         </aside>
@@ -189,11 +170,9 @@ export class HubManifest implements OnInit {
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly permissions = inject(PermissionService);
   private readonly masterData = inject(MasterDataService);
   private readonly shipmentService = inject(ShipmentService);
   private readonly manifestService = inject(ManifestService);
-  private readonly vehicleService = inject(VehicleService);
   private readonly acting = inject(ActingBranchService);
   private readonly desk = viewChild<ElementRef<HTMLElement>>('desk');
 
@@ -221,7 +200,8 @@ export class HubManifest implements OnInit {
   });
   readonly selectedIds = signal<Set<string>>(new Set());
   private readonly selected = computed(() => this.shipments().filter((s) => this.selectedIds().has(s.id)));
-  readonly allSelected = computed(() => this.visible().length > 0 && this.visible().every((s) => this.selectedIds().has(s.id)));
+  /** Scanned package numbers per tracking number; a shipment is selected once all are in. */
+  readonly scanned = signal<ScannedPackages>(new Map());
   readonly totalWeight = computed(() => {
     const weights = this.selected().map((s) => s.actualWeight);
     if (weights.some((w) => w == null)) return '—';
@@ -250,26 +230,8 @@ export class HubManifest implements OnInit {
     return numbers.slice(0, 3).join(', ') + (numbers.length > 3 ? ` and ${numbers.length - 3} more` : '');
   });
 
-  readonly vehicleOptions = signal<SelectOption[]>([]);
-  private readonly hiredVehicleIds = signal<Set<string>>(new Set());
-  private readonly vehicleId = signal<string | null>(null);
-  readonly needVehicle = computed(() => this.submitTried() && !this.vehicleId());
-  readonly hiredSelected = computed(() => this.hiredVehicleIds().has(this.vehicleId() ?? ''));
-  readonly addingVehicle = signal(false);
-  readonly savingVehicle = signal(false);
-  readonly newVehicleNumber = new FormControl('', [Validators.required, Validators.maxLength(30)]);
-  readonly newVehicleCharge = new FormControl<number | null>(null, Validators.min(0));
-  readonly newVehicleNote = new FormControl('', Validators.maxLength(500));
-  /** Same rule the backend applies to adding a vehicle. */
-  protected readonly canAddVehicle = this.permissions.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER])
-    || this.permissions.hasPermission('VEHICLE_CREATE');
-
   readonly form: FormGroup = this.fb.group({
-    branchId: [null as string | null],
-    driverName: ['', [Validators.required, Validators.maxLength(120), Validators.pattern(/\S/)]],
-    driverMobile: ['', [Validators.required, Validators.pattern(/^[0-9+\- ]{7,20}$/)]],
-    vehicleId: [null as string | null, Validators.required],
-    hireCharge: [null as number | null, Validators.min(0)]
+    branchId: [null as string | null]
   });
 
   constructor() {
@@ -283,8 +245,6 @@ export class HubManifest implements OnInit {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Manifest Creation' }]);
     this.scanControl.valueChanges.subscribe((v) => { this.scanText.set(v ?? ''); this.activeIdx.set(-1); });
     this.c('branchId').valueChanges.subscribe((v) => this.destination.set(v || null));
-    // A charge is agreed for one vehicle; it must not carry over to the next one picked.
-    this.c('vehicleId').valueChanges.subscribe((v) => { this.vehicleId.set(v); this.c('hireCharge').reset(null); });
     this.masterData.branchDirectory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.branches.set(list.map((b) => ({ id: b.id, type: b.branchType ?? '', label: `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}` }))
@@ -293,20 +253,11 @@ export class HubManifest implements OnInit {
       },
       error: () => this.branchesLoaded.set(true)
     });
-    this.vehicleService.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => {
-      this.hiredVehicleIds.set(new Set(v.filter((x) => x.hired).map((x) => x.id)));
-      this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber })));
-    });
     this.destroyRef.onDestroy(() => this.loadSub?.unsubscribe());
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
   protected name(id: string | null | undefined): string { return this.branches().find((b) => b.id === id)?.label ?? '—'; }
-  protected vehicleName(id: string | null | undefined): string {
-    if (!id) return 'Not added';
-    return this.vehicleOptions().find((o) => o.value === id)?.label ?? 'Inactive vehicle';
-  }
-
   /** Where a shipment in stock must go next (a crossing hop), or null when the hub decides. The
    *  edited manifest's own shipments carry the stop that manifest gave them, so they are free. */
   protected fixedStop(s: Shipment): string | null {
@@ -334,6 +285,7 @@ export class HubManifest implements OnInit {
     this.loadFailed.set(false);
     this.ownIds.set(new Set(own.map((s) => s.id)));
     this.selectedIds.set(new Set(own.map((s) => s.id)));
+    this.scanned.set(own.reduce<ScannedPackages>((m, s) => markShipmentReceived(m, s, true), new Map()));
     this.scanControl.reset('');
     // Dropping the previous load keeps a slow reply for another hub from replacing this list.
     this.loadSub?.unsubscribe();
@@ -346,19 +298,20 @@ export class HubManifest implements OnInit {
     });
   }
 
-  // ── picking shipments, as on Generate DRS ─────────────────────────────────
-  toggleOne(s: Shipment): void {
-    if (this.scanText().trim() && !this.selectedIds().has(s.id)) { this.pick(s); return; }
-    const next = new Set(this.selectedIds());
-    if (next.has(s.id)) next.delete(s.id); else next.add(s.id);
-    this.selectedIds.set(next);
+  // ── picking shipments: every package label is scanned ───────────────────
+  /** Parcels scanned of the shipment's total, e.g. "2/3". */
+  progress(s: Shipment): string {
+    return `${this.scanned().get(s.trackingNumber)?.size ?? 0}/${packageCount(s)}`;
   }
 
-  toggleAll(event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
-    const next = new Set(this.selectedIds());
-    this.visible().forEach((s) => checked ? next.add(s.id) : next.delete(s.id));
-    this.selectedIds.set(next);
+  /** A click only takes a shipment off; adding one needs its labels scanned. */
+  toggleOne(s: Shipment): void {
+    if (!this.selectedIds().has(s.id)) {
+      this.notify.info(`Scan the package label${packageCount(s) > 1 ? 's' : ''} of ${s.shipmentNumber} to add it.`);
+      return;
+    }
+    this.selectedIds.update((set) => { const next = new Set(set); next.delete(s.id); return next; });
+    this.scanned.set(markShipmentReceived(this.scanned(), s, false));
   }
 
   moveActive(delta: number): void {
@@ -367,64 +320,54 @@ export class HubManifest implements OnInit {
     this.activeIdx.set(this.activeIdx() < 0 ? (delta > 0 ? 0 : n - 1) : (this.activeIdx() + delta + n) % n);
   }
 
-  /** A scanned shipment is ticked and moved to the top, so the latest scan is always in view. */
-  pick(s: Shipment): void {
+  /** Every parcel is in: tick the shipment and move it to the top, so the latest is in view. */
+  private pick(s: Shipment): void {
     if (this.selectedIds().has(s.id)) this.notify.info(`${s.shipmentNumber} is already on this manifest.`);
     else this.notify.success(`${s.shipmentNumber} added to manifest.`);
+    this.scanned.set(markShipmentReceived(this.scanned(), s, true));
     this.selectedIds.update((set) => new Set([...set, s.id]));
-    this.shipments.update((rows) => [s, ...rows.filter((r) => r.id !== s.id)]);
-    this.scanControl.reset('');
+    this.toTop(s);
   }
 
-  /** Enter: the highlighted row; else an exact number; else a lone partial match; else say why not. */
+  private toTop(s: Shipment): void {
+    this.shipments.update((rows) => [s, ...rows.filter((r) => r.id !== s.id)]);
+  }
+
+  /** Enter: a package label (or a one-parcel shipment's number); else the highlighted or lone
+   *  matching row; else say why not. */
   onScanEnter(): void {
     const n = (this.scanControl.value ?? '').trim();
     if (!n || this.loading()) return;
-    const q = n.toLowerCase();
+    const r = recordPackageScan(this.shipments(), this.scanned(), n);
+    const s = this.shipments().find((x) => x.trackingNumber === r.trackingNumber);
+    switch (r.outcome) {
+      case 'added': {
+        this.scanned.set(r.scanned);
+        const got = r.scanned.get(s!.trackingNumber)?.size ?? 0;
+        if (got === packageCount(s!)) this.pick(s!);
+        else { this.notify.info(`${s!.shipmentNumber}: ${got} of ${packageCount(s!)} parcels scanned.`); this.toTop(s!); }
+        break;
+      }
+      case 'duplicate': this.notify.info(`Parcel ${r.packageNo} of ${s!.shipmentNumber} is already scanned.`); break;
+      case 'out-of-range': this.notify.error(`${s!.shipmentNumber} has only ${packageCount(s!)} parcel(s).`); break;
+      case 'scan-package-label': this.notify.error(`${s!.shipmentNumber} has ${packageCount(s!)} parcels — scan each package label.`); break;
+      default: { this.pickTyped(n); return; }
+    }
+    this.scanControl.reset('');
+  }
+
+  /** Not a label of a shipment in stock: the highlighted or lone matching row, else why not. */
+  private pickTyped(n: string): void {
     const rows = this.visible();
-    const hit = rows[this.activeIdx()]
-      ?? rows.find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q)
-      ?? (rows.length === 1 ? rows[0] : undefined);
-    if (hit) { this.pick(hit); return; }
+    const hit = rows[this.activeIdx()] ?? (rows.length === 1 ? rows[0] : undefined);
+    if (hit && packageCount(hit) > 1) { this.notify.error(`${hit.shipmentNumber} has ${packageCount(hit)} parcels — scan each package label.`); this.scanControl.reset(''); return; }
+    if (hit) { this.pick(hit); this.scanControl.reset(''); return; }
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}". Pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
       next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} and not waiting at this hub.`),
       error: () => this.notify.error(`No shipment found for "${n}".`)
     });
     this.scanControl.reset('');
-  }
-
-  // ── vehicle ───────────────────────────────────────────────────────────────
-  cancelAddVehicle(): void {
-    this.addingVehicle.set(false);
-    this.newVehicleNumber.reset('');
-    this.newVehicleCharge.reset(null);
-    this.newVehicleNote.reset('');
-  }
-
-  saveNewVehicle(): void {
-    if (this.savingVehicle()) return;
-    const number = (this.newVehicleNumber.value ?? '').toUpperCase().replace(/\s+/g, '');
-    if (!number) this.newVehicleNumber.setValue('');
-    if (this.newVehicleNumber.invalid || this.newVehicleCharge.invalid || this.newVehicleNote.invalid) {
-      this.newVehicleNumber.markAsTouched();
-      this.newVehicleCharge.markAsTouched();
-      return;
-    }
-    const charge = this.newVehicleCharge.value;
-    this.savingVehicle.set(true);
-    this.vehicleService.createHired(number, 'OTHER', this.newVehicleNote.value?.trim() || null).subscribe({
-      next: (v) => {
-        this.savingVehicle.set(false);
-        this.hiredVehicleIds.update((s) => new Set([...s, v.id]));
-        this.vehicleOptions.update((o) => [...o, { value: v.id, label: `${v.vehicleNumber} — Hired` }]);
-        this.c('vehicleId').setValue(v.id);
-        this.c('hireCharge').setValue(charge);
-        this.cancelAddVehicle();
-        this.notify.success(`Vehicle ${v.vehicleNumber} added and selected.`);
-      },
-      error: (e: HttpErrorResponse) => { this.savingVehicle.set(false); this.notify.error(e.error?.message ?? 'Could not add vehicle.'); }
-    });
   }
 
   // ── create / edit / dispatch ──────────────────────────────────────────────
@@ -434,19 +377,15 @@ export class HubManifest implements OnInit {
     this.submitTried.set(true);
     if (this.form.invalid || !to) this.form.markAllAsTouched();
     if (this.form.invalid || !to || !hub || this.saving() || !this.selectedIds().size || this.wrongLane().length) return;
-    const v = this.form.getRawValue();
-    const body = {
-      deliveryBranchId: to,
-      shipmentIds: [...this.selectedIds()],
-      driverName: String(v.driverName).trim(),
-      driverMobile: String(v.driverMobile).trim(),
-      vehicleId: v.vehicleId as string,
-      hireCharge: this.hiredSelected() ? v.hireCharge : null
-    };
+    const body = { deliveryBranchId: to, shipmentIds: [...this.selectedIds()] };
     const editing = this.editing();
     this.saving.set(true);
     (editing
-      ? this.manifestService.update(editing.id, { ...body, version: editing.version })
+      // Driver and vehicle belong to Manifest Dispatch; an edit keeps what the manifest has.
+      ? this.manifestService.update(editing.id, {
+          ...body, driverName: editing.driverName ?? null, driverMobile: editing.driverMobile ?? null,
+          vehicleId: editing.vehicleId ?? null, hireCharge: editing.hireCharge ?? null, version: editing.version
+        })
       : this.manifestService.create({
           ...body, bookingBranchId: hub, deliveryMode: 'BRANCH_DELIVERY', destinationCity: null,
           hubTransfer: this.branches().some((b) => b.id === to && b.type === 'HUB')
@@ -473,10 +412,6 @@ export class HubManifest implements OnInit {
         this.clearForm();
         this.editing.set(m);
         this.c('branchId').setValue(m.deliveryBranchId);
-        // A vehicle made inactive since is not in the list, so it has to be chosen again.
-        const vehicle = this.vehicleOptions().some((o) => o.value === m.vehicleId) ? m.vehicleId : null;
-        this.c('vehicleId').setValue(vehicle);
-        this.form.patchValue({ driverName: m.driverName ?? '', driverMobile: m.driverMobile ?? '', hireCharge: vehicle ? m.hireCharge ?? null : null });
         this.loadStock(rows.filter((s) => s.status === 'MANIFEST_CREATED'));
         this.desk()?.nativeElement.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       },
@@ -499,6 +434,6 @@ export class HubManifest implements OnInit {
     this.editing.set(null);
     this.form.reset();
     this.submitTried.set(false);
-    this.cancelAddVehicle();
+    this.scanned.set(new Map());
   }
 }

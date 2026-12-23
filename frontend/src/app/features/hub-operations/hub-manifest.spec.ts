@@ -34,7 +34,7 @@ describe('HubManifest', () => {
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: { snapshot: { get queryParamMap() { return convertToParamMap(query); } } } },
         { provide: VehicleService, useValue: { list: () => of([{ id: 'own', vehicleNumber: 'MH12OWN' }, { id: 'hired', vehicleNumber: 'MH12HIR', hired: true }]) } },
-        { provide: ShipmentService, useValue: { list: () => of({ content: [row('A1'), row('A2'), row('X1', { nextLocationId: 'b1' })] }), getByTrackingNumber: () => throwError(() => ({})) } },
+        { provide: ShipmentService, useValue: { list: () => of({ content: [row('A1'), row('A2'), row('X1', { nextLocationId: 'b1' }), row('P3', { numberOfPackages: 3 })] }), getByTrackingNumber: () => throwError(() => ({})) } },
         { provide: ManifestService, useValue: manifests },
         { provide: MasterDataService, useValue: { branchDirectory: () => of([
           { id: 'h1', branchName: 'Pune Hub', branchCode: 'H1', branchType: 'HUB' }, { id: 'h2', branchName: 'Mumbai Hub', branchCode: 'H2', branchType: 'HUB' },
@@ -47,7 +47,6 @@ describe('HubManifest', () => {
   }
   type Page = ReturnType<typeof create>['componentInstance'];
   const scan = (p: Page, text: string) => { p.scanControl.setValue(text); p.onScanEnter(); };
-  const trip = { driverName: 'Ravi', driverMobile: '9876543210', vehicleId: 'own' };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -68,11 +67,39 @@ describe('HubManifest', () => {
     expect([...p.selectedIds()]).toEqual(['A2']);
   });
 
+  it('adds a shipment of several parcels only once every package label is scanned', () => {
+    const p = create().componentInstance;
+    scan(p, 'T-P3-001');
+    scan(p, 'T-P3-003');
+    expect(p.selectedIds().has('P3')).toBe(false);
+    expect(p.progress(p.shipments().find((s) => s.id === 'P3')!)).toBe('2/3');
+    scan(p, 'T-P3-002');
+    expect([...p.selectedIds()]).toEqual(['P3']);
+    expect(p.shipments()[0].id).toBe('P3');
+  });
+
+  it('asks for the package labels when a parcel shipment number is scanned', () => {
+    const p = create().componentInstance;
+    scan(p, 'P3');
+    expect(p.selectedIds().size).toBe(0);
+    expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('package label'));
+  });
+
+  it('does not add a shipment by clicking, but a click takes one off again', () => {
+    const p = create().componentInstance;
+    const p3 = () => p.shipments().find((s) => s.id === 'P3')!;
+    p.toggleOne(p3());
+    expect(p.selectedIds().size).toBe(0);
+    ['001', '002', '003'].forEach((n) => scan(p, `T-P3-${n}`));
+    p.toggleOne(p3());
+    expect(p.selectedIds().size).toBe(0);
+    expect(p.progress(p3())).toBe('0/3');
+  });
+
   it('needs a branch or a vendor, and keeps only the last one chosen', () => {
     const f = create();
     const p = f.componentInstance;
     scan(p, 'A1');
-    p.form.patchValue(trip);
     p.save();
     expect(manifests.create).not.toHaveBeenCalled();
     expect(p.needDestination()).toBe(true);
@@ -81,35 +108,37 @@ describe('HubManifest', () => {
     // One Send To list holds hubs, CPs, branches and vendors, each tagged.
     expect(p.destinationOptions().map((o) => o.label)).toEqual(expect.arrayContaining([expect.stringMatching(/· Vendor$/), expect.stringMatching(/· Branch$/)]));
     p.save();
-    expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ bookingBranchId: 'h1', deliveryBranchId: 'v1', shipmentIds: ['A1'], hubTransfer: false, ...trip }));
+    expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ bookingBranchId: 'h1', deliveryBranchId: 'v1', shipmentIds: ['A1'], hubTransfer: false }));
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('needs driver and vehicle, and sends to another hub as a hub transfer', () => {
-    const p = create().componentInstance;
+  it('creates without driver or vehicle — those are filled on Manifest Dispatch', () => {
+    const f = create();
+    const p = f.componentInstance;
     scan(p, 'A1');
     p.form.get('branchId')!.setValue('h2');
     p.save();
-    expect(manifests.create).not.toHaveBeenCalled();
-    expect(p.needVehicle()).toBe(true);
-    p.form.patchValue(trip);
-    p.save();
-    expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ deliveryBranchId: 'h2', hubTransfer: true }));
+    const body = manifests.create.mock.calls[0][0];
+    expect(body).toEqual(expect.objectContaining({ deliveryBranchId: 'h2', hubTransfer: true }));
+    expect(body.driverName).toBeUndefined();
+    expect(body.vehicleId).toBeUndefined();
+    f.detectChanges();
+    expect(f.nativeElement.textContent).not.toContain('Driver name');
   });
 
   it('stops a shipment whose next stop is elsewhere', () => {
     const p = create().componentInstance;
     scan(p, 'X1');
-    p.form.patchValue({ ...trip, branchId: 'v1' });
+    p.form.patchValue({ branchId: 'v1' });
     p.save();
     expect(p.wrongLaneText()).toBe('X1');
     expect(manifests.create).not.toHaveBeenCalled();
   });
 
-  it('edits a card in the same panel and saves the whole manifest', () => {
+  it('edits a card in the same panel and keeps its driver and vehicle', () => {
     const p = create().componentInstance;
     p.edit(open);
-    expect(p.form.value).toEqual({ branchId: 'v1', driverName: 'Ravi', driverMobile: '9876543210', vehicleId: 'hired', hireCharge: 500 });
+    expect(p.form.value).toEqual({ branchId: 'v1' });
     expect([...p.selectedIds()]).toEqual(['M1']);
     p.form.get('branchId')!.setValue('b1');
     expect(p.wrongLane()).toEqual([]);

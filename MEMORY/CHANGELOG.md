@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Hub logins: Receive, Create by scanning every label, Dispatch
+
+- Hub logins (staff at a HUB branch) now get Instant Booking, Consignment Booking, then Hub Operations ›
+  Manifest Receive, Manifest Creation, Manifest Dispatch — no longer the Operations manifest screens
+  (Manifest Creation / Finalization / In Scan), and not Out Scan or Dispatch (`HUB_MENU` in
+  `navigation.service.ts`). CP and other logins unchanged; admins still see the whole Hub Operations group.
+- Hub Manifest Creation: every package label is scanned (`<AWB>-NNN`); a shipment joins the manifest
+  only once all its parcels are in, the table shows "Scanned 2/3". A one-parcel shipment may be scanned
+  by its number. Clicking a row no longer adds it (only takes it off). Driver, vehicle and hire charge
+  left this screen: they are filled on Manifest Dispatch, which already requires them to dispatch.
+  Editing a manifest keeps the driver and vehicle it had.
+- Checked on the prod copy: all 4 hub users hold HUB_MANAGER, which these screens need.
+
 ## 2026-12-23 — Hub Operations: "Manifest Receive", no Sorting
 
 - Hub Operations "In Scan" is now "Manifest Receive" (menu, page title, heading, breadcrumb). The page
