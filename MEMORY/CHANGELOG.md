@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Manifest Dispatch: only the Dispatch button
+
+- Hub Operations › Manifest Dispatch cards show one action, **Dispatch** (driver, vehicle, charge, then
+  confirm). Edit, Print and Delete were removed on request, with their code. `hub-manifest-print.util.ts`
+  is no longer used by any screen (kept with its spec).
+
 ## 2026-12-23 — Theme in Ambox logo colours (maroon and gold)
 
 - `theme/_tokens.scss`: brand scale is now the logo maroon (700 `#7A0F1C`, 600 `#8B1222` for buttons)

@@ -3,11 +3,9 @@ import { DatePipe } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
-import { MatIconModule } from '@angular/material/icon';
+import { ActivatedRoute } from '@angular/router';
 import { Observable, Subscription, of } from 'rxjs';
 import { filter, map, switchMap } from 'rxjs/operators';
-import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -18,7 +16,6 @@ import { NotificationService } from '@core/services/notification.service';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
-import { PrintLogService } from '@features/print-log/print-log.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -30,7 +27,6 @@ import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { packageId } from '@features/shipment/shipment-label-print.util';
 import { HubOperationsService } from './hub-operations.service';
-import { renderHubManifestHtml } from './hub-manifest-print.util';
 
 /** Send To tag shown after each destination's name. */
 const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH: 'Branch', PICKUP_DELIVERY_PARTNER: 'Vendor' };
@@ -39,17 +35,15 @@ export type Readiness = 'READY' | 'NEEDS_DETAILS' | 'EMPTY';
 type Filter = 'ALL' | Readiness;
 
 /** Hub Manifest Dispatch: one card per created manifest at this hub, each with its route,
- *  vehicle / driver, totals and the shipments on it, plus Edit, Dispatch, Print and Delete.
- *  **Dispatch** opens the driver / vehicle form inside the card; confirming saves a changed
- *  driver or vehicle first, out-scans every shipment (a hub's manifest may only leave once each
- *  is out-scanned), then dispatches. **Edit** changes shipments or destination on Manifest
- *  Creation (`?edit=<id>`), which comes back here (`?select=<id>`). **Delete** cancels a manifest
- *  still created and puts its shipments back in stock. */
+ *  vehicle / driver, totals and the shipments on it, and one action: **Dispatch**. It opens the
+ *  driver / vehicle form inside the card; confirming saves a changed driver or vehicle first,
+ *  out-scans every shipment (a hub's manifest may only leave once each is out-scanned), then
+ *  dispatches. Edit, Print and Delete were taken off on request. `?select=<id>` outlines a card. */
 @Component({
   selector: 'app-hub-manifest-dispatch',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, MatIconModule, ActAsBranch, UiButton, UiInput, UiLoader, UiSelect],
+  imports: [ReactiveFormsModule, DatePipe, ActAsBranch, UiButton, UiInput, UiLoader, UiSelect],
   template: `
     <div class="page">
       <header class="page__head">
@@ -100,11 +94,7 @@ type Filter = 'ALL' | Readiness;
                       }
                     </div>
                     <div class="mc__actions">
-                      <app-button variant="stroked" icon="edit" [disabled]="busy()" (pressed)="editShipments(m)">Edit</app-button>
                       <app-button icon="local_shipping" [disabled]="!m.shipmentCount || busy()" (pressed)="openDispatch(m)">Dispatch</app-button>
-                      <app-button variant="stroked" icon="print" [disabled]="rowsLoading(m.id)" (pressed)="print(m)">Print</app-button>
-                      <button type="button" class="icon-btn" [attr.aria-label]="'Delete ' + m.manifestNumber" title="Delete manifest"
-                              [disabled]="busy()" (click)="remove(m)"><mat-icon>delete</mat-icon></button>
                     </div>
                   </header>
 
@@ -210,9 +200,6 @@ type Filter = 'ALL' | Readiness;
     .mc__title { display:flex; align-items:center; gap:12px; }
     .mc__no { font:700 22px var(--font-mono, ui-monospace, monospace); color:var(--brand-600); letter-spacing:.01em; }
     .mc__actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-    .icon-btn { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border:1px solid var(--surface-border); border-radius:999px; background:var(--surface); color:var(--danger); cursor:pointer; }
-    .icon-btn:hover:not(:disabled) { background:var(--danger-bg, #fdecec); }
-    .icon-btn:disabled { opacity:.5; cursor:default; }
     .tag { display:inline-block; white-space:nowrap; padding:3px 12px; border-radius:999px; background:var(--surface-muted); color:var(--content-fg); font:600 14px var(--font-sans); }
     .tag--ok { background:var(--success-bg, #e7f6ec); color:var(--success, #1e7a3a); }
     .tag--warn { background:var(--warning-bg); color:var(--warning-fg, #9a5b00); }
@@ -240,9 +227,7 @@ type Filter = 'ALL' | Readiness;
 export class HubManifestDispatch implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  private readonly auth = inject(AuthService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly confirm = inject(DialogService);
@@ -252,7 +237,6 @@ export class HubManifestDispatch implements OnInit {
   private readonly vehicleService = inject(VehicleService);
   private readonly movementService = inject(ShipmentMovementService);
   private readonly hubOperations = inject(HubOperationsService);
-  private readonly printLog = inject(PrintLogService);
   private readonly acting = inject(ActingBranchService);
 
   private readonly branches = signal<{ id: string; type: string; label: string }[]>([]);
@@ -292,8 +276,7 @@ export class HubManifestDispatch implements OnInit {
 
   readonly dispatching = signal(false);
   readonly saving = signal(false);
-  readonly deleting = signal(false);
-  readonly busy = computed(() => this.dispatching() || this.saving() || this.deleting());
+  readonly busy = computed(() => this.dispatching() || this.saving());
   private readonly submitTried = signal(false);
 
   readonly vehicleOptions = signal<SelectOption[]>([]);
@@ -441,45 +424,6 @@ export class HubManifestDispatch implements OnInit {
     this.openId.set(null);
     this.form.reset();
     this.cancelAddVehicle();
-  }
-
-  editShipments(m: Manifest): void {
-    this.router.navigate(['/hub-operations/load-sheet'], { queryParams: { edit: m.id } });
-  }
-
-  print(m: Manifest): void {
-    const win = window.open('', '_blank');
-    if (!win) { this.notify.error('Pop-up blocked — allow pop-ups to print the manifest.'); return; }
-    const html = renderHubManifestHtml(m, this.rowsById()[m.id] ?? [], {
-      companyName: this.auth.companyName() ?? 'Manifest',
-      companyLogo: this.auth.companyLogo(),
-      from: this.short(m.bookingBranchId),
-      to: this.short(m.deliveryBranchId),
-      vehicle: m.vehicleId ? this.vehicleName(m.vehicleId) : '—',
-      paymentMode: (s) => this.paymentMode(s),
-      destination: (s) => this.destination(s)
-    });
-    this.printLog.printWindow(win, html, 'LOADING_SHEET', m.id, m.manifestNumber);
-  }
-
-  remove(m: Manifest): void {
-    if (this.busy()) return;
-    this.confirm.confirm({
-      title: `Delete ${m.manifestNumber}?`,
-      message: `The manifest is cancelled and its ${m.shipmentCount} shipment(s) go back to stock at this hub, ready for another manifest.`,
-      confirmLabel: 'Delete', danger: true
-    }).pipe(
-      filter(Boolean),
-      switchMap(() => { this.deleting.set(true); return this.manifestService.delete(m.id); })
-    ).subscribe({
-      next: () => {
-        this.deleting.set(false);
-        if (this.openId() === m.id) this.closeDispatch();
-        this.manifests.update((list) => list.filter((x) => x.id !== m.id));
-        this.notify.success(`Manifest ${m.manifestNumber} deleted.`);
-      },
-      error: (e: HttpErrorResponse) => { this.deleting.set(false); this.notify.error(e.error?.message ?? 'Could not delete the manifest.'); }
-    });
   }
 
   private hireCharge(v: { vehicleId?: string | null; hireCharge?: number | null }): number | null {

@@ -167,22 +167,16 @@ describe('HubManifestDispatch', () => {
     expect(cards[0].textContent).toContain('Pune');
   });
 
-  it('deletes a manifest after confirming', () => {
-    const p = create().componentInstance;
-    p.remove(bare);
-    expect(manifests.delete).toHaveBeenCalledWith('m2');
-    expect(p.manifests().map((m) => m.id)).toEqual(['m1', 'm3']);
-    confirm.mockReturnValue(of(false));
-    p.remove(ready);
-    expect(manifests.delete).toHaveBeenCalledTimes(1);
+  it('offers only Dispatch on each card: no Edit, Print or Delete', () => {
+    const f = create();
+    const actions = f.nativeElement.querySelector('article.mc .mc__actions') as HTMLElement;
+    expect(Array.from(actions.querySelectorAll('button'), (b) => b.textContent!.trim())).toEqual([expect.stringContaining('Dispatch')]);
   });
 
-  it('sends shipment changes to Manifest Creation, and outlines the manifest it comes back with', () => {
+  it('outlines the manifest named in ?select=', () => {
     query = { select: 'm2' };
     const p = create().componentInstance;
     expect(p.highlightId()).toBe('m2');
-    p.editShipments(bare);
-    expect(navigate).toHaveBeenCalledWith(['/hub-operations/load-sheet'], { queryParams: { edit: 'm2' } });
   });
 
   it('shows nothing when the branch is not a hub', () => {
