@@ -297,9 +297,8 @@ export const NAVIGATION: NavNode[] = [
       // Booking in the old one-page layout (moved from Operations on request). A hub manager books
       // from their own hub; an admin picks the Branch inline.
       { id: 'consignment-booking', title: 'Consignment Booking', icon: 'post_add', route: '/shipments/consignment', permission: 'SHIPMENT_CREATE', roles: HUB_OPS },
-      { id: 'hub-in-scan', title: 'In Scan', icon: 'move_to_inbox', route: '/hub-operations/in-scan', permission: 'HUB_IN_SCAN', roles: HUB_OPS },
+      { id: 'hub-in-scan', title: 'Manifest Receive', icon: 'move_to_inbox', route: '/hub-operations/in-scan', permission: 'HUB_IN_SCAN', roles: HUB_OPS },
       { id: 'hub-shipments', title: 'Shipments At Hub', icon: 'inventory_2', route: '/hub-operations/shipments', permission: 'HUB_READ', roles: HUB_OPS },
-      { id: 'hub-sorting', title: 'Sorting', icon: 'sort', route: '/hub-operations/sorting', permission: 'HUB_SORT', roles: HUB_OPS },
       // Hub logins only, on request: an admin does not see it in the menu.
       { id: 'hub-load-sheet', title: 'Manifest Creation', icon: 'qr_code_scanner', route: '/hub-operations/load-sheet', permission: 'MANIFEST_CREATE', roles: [AppRole.HUB_MANAGER] },
       // Created manifests wait here until they leave (moved off Manifest Creation on request).

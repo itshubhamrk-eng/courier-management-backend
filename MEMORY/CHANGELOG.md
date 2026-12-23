@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-23 — Hub Operations: "Manifest Receive", no Sorting
+
+- Hub Operations "In Scan" is now "Manifest Receive" (menu, page title, heading, breadcrumb). The page
+  is shared with Operations' "Manifest In Scan", which keeps its name; the hub route passes
+  `data.heading`. Sorting menu and route removed (not used). `V199__hub_manifest_receive_and_no_sorting.sql`
+  renames the menu row and switches `hub-sorting` off; dry-run on a prod copy changed exactly those two rows.
+
 ## 2026-12-23 — Bulk POD upload: barcode read from the photo, big batches
 
 - `PodQrDecoder` now reads with ZXing `TRY_HARDER` and tries once more with the image turned 90°.

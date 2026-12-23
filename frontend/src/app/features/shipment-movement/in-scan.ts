@@ -51,7 +51,7 @@ import { ALL_ROWS } from '@core/models/page.model';
       <header class="page__head" data-tour="in-scan-head">
         <div class="page__head-row">
           <app-scanner-illustration class="page__head-ill" [size]="52" />
-          <div><h1 class="text-h1">{{ isMsrtc ? 'In Scan Manifest' : 'Manifest In Scan' }}</h1>
+          <div><h1 class="text-h1">{{ heading }}</h1>
           <p class="text-caption">Receive shipments dispatched to {{ myBranchLabel() }}.</p></div>
         </div>
         <app-act-as-branch />
@@ -219,6 +219,9 @@ export class InScan implements OnInit {
   /** MSRTC's In Scan Manifest reuses this screen; the route says which flow's manifests it lists. */
   protected readonly flowType: FlowType = inject(ActivatedRoute).snapshot.data['flowType'] === 'MSRTC' ? 'MSRTC' : 'STANDARD';
   protected readonly isMsrtc = this.flowType === 'MSRTC';
+  /** Hub Operations opens this screen as "Manifest Receive"; the route carries the name. */
+  private readonly hubHeading: string | null = inject(ActivatedRoute).snapshot.data['heading'] ?? null;
+  protected readonly heading = this.isMsrtc ? 'In Scan Manifest' : this.hubHeading ?? 'Manifest In Scan';
   private readonly auth = inject(AuthService);
   private readonly movementService = inject(ShipmentMovementService);
   private readonly manifestService = inject(ManifestService);
@@ -299,7 +302,9 @@ export class InScan implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set(this.isMsrtc
       ? [{ label: 'MSRTC' }, { label: 'In Scan Manifest' }]
-      : [{ label: 'Operations' }, { label: 'Manifest In Scan' }]);
+      : this.hubHeading
+        ? [{ label: 'Hub Operations' }, { label: this.hubHeading }]
+        : [{ label: 'Operations' }, { label: 'Manifest In Scan' }]);
     this.masterData.branchDirectory().subscribe((list) => {
       this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
       this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));

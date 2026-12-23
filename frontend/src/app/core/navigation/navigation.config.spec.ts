@@ -164,3 +164,15 @@ describe('NAVIGATION — Instant Booking', () => {
     expect(node.roles).toEqual(expect.arrayContaining([AppRole.COMPANY_ADMIN, AppRole.HUB_MANAGER, AppRole.BOOKING_OPERATOR]));
   });
 });
+
+describe('NAVIGATION — Hub Operations receiving', () => {
+  const hub = NAVIGATION.find((n) => n.id === 'hub-operations')!;
+
+  it('calls hub In Scan "Manifest Receive"', () => {
+    expect(hub.children!.find((c) => c.id === 'hub-in-scan')!.title).toBe('Manifest Receive');
+  });
+
+  it('has no Sorting entry', () => {
+    expect(hub.children!.some((c) => c.id === 'hub-sorting')).toBe(false);
+  });
+});

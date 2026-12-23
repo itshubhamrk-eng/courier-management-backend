@@ -760,16 +760,12 @@ export const routes: Routes = [
         loadComponent: () => import('@features/hub-operations/hub-dashboard').then((m) => m.HubDashboard)
       },
       {
-        path: 'hub-operations/in-scan', title: 'Hub In Scan', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
+        path: 'hub-operations/in-scan', title: 'Manifest Receive', canActivate: [roleGuard], data: { roles: HUB_WRITERS, heading: 'Manifest Receive' },
         loadComponent: () => import('@features/shipment-movement/in-scan').then((m) => m.InScan)
       },
       {
         path: 'hub-operations/shipments', title: 'Shipments At Hub', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
         loadComponent: () => import('@features/hub-operations/shipments-at-hub').then((m) => m.ShipmentsAtHub)
-      },
-      {
-        path: 'hub-operations/sorting', title: 'Sorting', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
-        loadComponent: () => import('@features/shipment-movement/loading-sheet').then((m) => m.LoadingSheet)
       },
       {
         path: 'hub-operations/load-sheet', title: 'Hub Manifest Creation', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
