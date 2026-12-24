@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Hub tracking: no "permission" toast on shipment details
+
+- Tracking a shipment as a hub manager opened the shipment but showed "You do not have permission to perform this action." The Communication card asked for the shipment's message log, which the server lets only Company Admin, Branch Manager or `NOTIFICATION_READ` read. The card is now neither shown nor loaded for anyone else. Who may read the log is unchanged.
+- File: `features/communication/components/shipment-communication-card.ts` (+ new spec).
+
+## 2026-12-24 — Manifest Dispatch: To branch filter, shipment search, 20 per page
+
+- Hub Manifest Dispatch gets the same tools as Manifest Receive: a To branch dropdown (every manifest here is made at this hub, so destination is the useful branch), the search box also matches shipment and AWB numbers on each manifest, and cards show 20 at a time with 20 more on scroll (Show more button too). Filter changes start again from 20; a `?select=` manifest past 20 is still shown.
+- File: `features/hub-operations/hub-manifest-dispatch.ts` (+ spec).
+
 ## 2026-12-24 — Manifest Receive: 20 per page, more on scroll
 
 - Pending Manifests shows 20 cards, then 20 more each time the list is scrolled to its end (a "Show more" button and "Showing X of Y" back it up). Changing the From branch or the typed number starts again from the first 20.

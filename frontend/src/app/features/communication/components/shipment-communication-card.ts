@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnChanges, inject, input, signal } from '@angular/core';
 import { UiCard } from '@shared/components/ui-card/ui-card';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 import { CommunicationLog } from '@core/models/communication.model';
 import { CommunicationService } from '../communication.service';
 
@@ -26,6 +28,7 @@ interface EventRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [UiCard],
   template: `
+    @if (allowed) {
     <app-card title="Communication" subtitle="WhatsApp/SMS/Email notifications sent for this shipment.">
       @if (loading()) {
         <p class="text-caption">Loading…</p>
@@ -51,6 +54,7 @@ interface EventRow {
         </div>
       }
     </app-card>
+    }
   `,
   styles: [`
     .sc { display:flex; flex-direction:column; gap:10px; }
@@ -64,6 +68,11 @@ interface EventRow {
 })
 export class ShipmentCommunicationCard implements OnChanges {
   private readonly service = inject(CommunicationService);
+  private readonly perms = inject(PermissionService);
+  /** The server lets only these read a shipment's message log; anyone else (a hub manager, say)
+   *  would get a 403 and a "no permission" toast, so the card is not shown or loaded for them. */
+  protected readonly allowed = this.perms.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER])
+    || this.perms.hasPermission('NOTIFICATION_READ');
 
   readonly shipmentId = input.required<string>();
 
@@ -71,7 +80,7 @@ export class ShipmentCommunicationCard implements OnChanges {
   readonly rows = signal<EventRow[]>([]);
 
   ngOnChanges(): void {
-    if (!this.shipmentId()) return;
+    if (!this.shipmentId() || !this.allowed) return;
     this.loading.set(true);
     this.service.logsForShipment(this.shipmentId()).subscribe({
       next: (logs) => { this.rows.set(this.group(logs)); this.loading.set(false); },
