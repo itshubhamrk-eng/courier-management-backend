@@ -26,6 +26,9 @@ import { ScannerIllustration } from '@shared/components/illustrations/scanner-il
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { filterPendingManifests, fromBranchOptions } from './pending-manifest-filter.util';
 
 /** In Scan — Scan (by Manifest No. / Shipment No. / AWB(tracking) No., top of page — the
  *  operator's primary action) then the Pending Manifests worklist (DISPATCHED manifests
@@ -45,7 +48,7 @@ import { ALL_ROWS } from '@core/models/page.model';
   selector: 'app-in-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, ManifestCard, ScannerIllustration, StatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, UiSelect, ManifestCard, ScannerIllustration, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="in-scan-head">
@@ -168,13 +171,21 @@ import { ALL_ROWS } from '@core/models/page.model';
           </app-card>
         }
 
-        <h2 class="text-h2 section-title">Pending Manifests</h2>
+        <div class="pm__head">
+          <h2 class="text-h2 section-title">Pending Manifests</h2>
+          @if (fromOptions().length > 1) {
+            <app-select class="pm__from" [control]="fromBranchControl" [options]="fromOptions()" label="From branch"
+                        [allowEmpty]="true" emptyLabel="All branches" placeholder="All branches" />
+          }
+        </div>
         @if (loadingManifests()) {
           <app-loader [minHeight]="120" caption="Loading…" />
         } @else if (!visibleManifests().length) {
           <app-card><p class="empty">No manifest is pending receipt at your branch.</p></app-card>
+        } @else if (!shownManifests().length) {
+          <app-card><p class="empty">No pending manifest matches {{ (filterText() ?? '').trim() || 'this branch' }}.</p></app-card>
         } @else {
-          @for (m of visibleManifests(); track m.id) {
+          @for (m of shownManifests(); track m.id) {
             <app-manifest-card [manifest]="m" [branchNames]="branchNames()"
               [showInScanAction]="true" [inScanLoading]="receivingId() === m.id"
               (inScan)="receiveManifest($event)" (pendingLoaded)="onPendingLoaded($event)" />
@@ -186,6 +197,8 @@ import { ALL_ROWS } from '@core/models/page.model';
   styles: [`
     .page__head { display:flex; justify-content:space-between; align-items:flex-start; }
     .section-title { margin:8px 0 0; }
+    .pm__head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+    .pm__from { min-width:260px; }
     .next { display:flex; flex-direction:column; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid var(--surface-border); }
     .next__btns { display:flex; gap:10px; flex-wrap:wrap; }
     .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
@@ -253,9 +266,16 @@ export class InScan implements OnInit {
     const done = this.fullyReceived();
     return this.pendingManifests().filter((m) => !done.has(m.id) && (!this.atHub() || m.shipmentCount > 0));
   });
-  protected onPendingLoaded(e: { manifestId: string; pending: number }): void {
+  protected onPendingLoaded(e: { manifestId: string; pending: number; numbers: string[] }): void {
     if (e.pending === 0) this.fullyReceived.update((s) => new Set(s).add(e.manifestId));
+    this.manifestNumbers.update((m) => new Map(m).set(e.manifestId, e.numbers));
   }
+  /** Shipment and AWB numbers on each listed manifest, as each card loads them. */
+  private readonly manifestNumbers = signal<Map<string, string[]>>(new Map());
+  /** Narrows Pending Manifests to one sending branch. */
+  readonly fromBranchControl = new FormControl<string | null>(null);
+  private readonly fromBranchId = toSignal(this.fromBranchControl.valueChanges, { initialValue: null });
+  protected readonly fromOptions = computed(() => fromBranchOptions(this.visibleManifests(), this.branchNames()));
   readonly loadingManifests = signal(true);
   readonly branchNames = signal<Map<string, string>>(new Map());
   /** Set only while that manifest's shipment list is being fetched for the checklist. */
@@ -284,6 +304,11 @@ export class InScan implements OnInit {
   });
 
   readonly scanControl = new FormControl('');
+  /** What is typed in the Scan box narrows Pending Manifests as it is typed; Enter still scans it. */
+  protected readonly filterText = toSignal(this.scanControl.valueChanges, { initialValue: '' });
+  protected readonly shownManifests = computed(() => filterPendingManifests(this.visibleManifests(), {
+    fromBranchId: this.fromBranchId() || null, text: this.filterText() ?? '', numbers: this.manifestNumbers()
+  }));
   /** Shared by both scanOne() and confirmReceive() — one remark/photo per receive action,
    *  attached to every shipment that action actually receives. */
   readonly remarkControl = new FormControl('');

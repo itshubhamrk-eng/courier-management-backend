@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Manifest Receive: filter Pending Manifests
+
+- Typing in the Manifest / Shipment No. box now narrows Pending Manifests as you type: it matches part of a manifest number, or any shipment or AWB number on a manifest. Enter still scans as before, and clears the box.
+- New "From branch" dropdown (shown when manifests come from more than one branch) keeps only manifests sent from that branch.
+- Files: `frontend/src/app/features/shipment-movement/in-scan.ts`, new `pending-manifest-filter.util.ts` (+ spec); `components/manifest-card.ts` now reports its shipment/AWB numbers with `pendingLoaded`.
+
 ## 2026-12-24 — Hub login shows Track Shipment
 
 - A hub login's sidebar now has Track Shipment (under Operations). It had been left out of the hub's fixed menu list, so hub users could not track a shipment by number. The /track page was already open to every role.

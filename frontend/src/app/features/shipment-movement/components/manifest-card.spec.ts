@@ -33,13 +33,18 @@ describe('ManifestCard', () => {
 
   it('counts only DISPATCHED shipments as awaiting receipt', () => {
     const { f, loaded } = create(['DISPATCHED', 'IN_SCAN', 'DELIVERED', 'OUT_FOR_DELIVERY']);
-    expect(loaded).toHaveBeenCalledWith({ manifestId: 'm1', pending: 1 });
+    expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ manifestId: 'm1', pending: 1 }));
     expect(f.nativeElement.textContent).toContain('Receive 1 parcel');
     expect(f.nativeElement.textContent).toContain('3 of 4 received');
   });
 
   it('reports 0 once every shipment was received, even if since delivered', () => {
     const { loaded } = create(['IN_SCAN', 'DELIVERED']);
-    expect(loaded).toHaveBeenCalledWith({ manifestId: 'm1', pending: 0 });
+    expect(loaded).toHaveBeenCalledWith(expect.objectContaining({ manifestId: 'm1', pending: 0 }));
+  });
+
+  it('reports the shipment and AWB numbers it carries, for the worklist search', () => {
+    const { loaded } = create(['DISPATCHED', 'IN_SCAN']);
+    expect(loaded.mock.calls[0][0].numbers).toEqual(['S0', 'T-S0', 'S1', 'T-S1']);
   });
 });

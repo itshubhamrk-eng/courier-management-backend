@@ -251,8 +251,9 @@ export class ManifestCard implements OnInit {
   readonly removed = output<Manifest>();
   readonly print = output<Manifest>();
   readonly printHistory = output<Manifest>();
-  /** Once the shipments are loaded: how many still await receipt (In Scan hides cards at 0). */
-  readonly pendingLoaded = output<{ manifestId: string; pending: number }>();
+  /** Once the shipments are loaded: how many still await receipt (In Scan hides cards at 0), and
+   *  every shipment and AWB number on the manifest (In Scan's worklist search matches them). */
+  readonly pendingLoaded = output<{ manifestId: string; pending: number; numbers: string[] }>();
 
   readonly shipments = signal<Shipment[]>([]);
   readonly loading = signal(true);
@@ -308,7 +309,10 @@ export class ManifestCard implements OnInit {
     this.manifestService.shipments(this.manifest().id).subscribe({
       next: (s) => {
         this.shipments.set(s); this.loading.set(false);
-        this.pendingLoaded.emit({ manifestId: this.manifest().id, pending: this.pendingCount() });
+        this.pendingLoaded.emit({
+          manifestId: this.manifest().id, pending: this.pendingCount(),
+          numbers: s.flatMap((x) => [x.shipmentNumber, x.trackingNumber].filter((n): n is string => !!n))
+        });
       },
       error: () => { this.shipments.set([]); this.loading.set(false); }
     });
