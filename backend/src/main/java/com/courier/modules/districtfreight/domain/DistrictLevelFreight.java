@@ -136,70 +136,18 @@ public class DistrictLevelFreight extends CompanyOwnedEntity {
      * <p>Not called from anywhere yet — see the class javadoc.
      */
     public Optional<BigDecimal> ratePerKgFor(BigDecimal completeWeightKg) {
-        if (completeWeightKg == null) {
-            return Optional.empty();
-        }
-        if (between(completeWeightKg, 1, 15)) {
-            return Optional.of(rate1To15);
-        }
-        if (above(completeWeightKg, 15, 50)) {
-            return Optional.of(rate16To50);
-        }
-        if (above(completeWeightKg, 50, 100)) {
-            return Optional.of(rate51To100);
-        }
-        if (above(completeWeightKg, 100, 1000)) {
-            return Optional.of(rate101To1000);
-        }
-        if (above(completeWeightKg, 1000, 1500)) {
-            return Optional.of(rate1001To1500);
-        }
-        if (above(completeWeightKg, 1500, 2000)) {
-            return Optional.of(rate1501To2000);
-        }
-        return Optional.empty();
-    }
-
-    /** Slabs after the first start just past the previous slab's upper bound, so a
-     *  fractional weight such as 15.002 lands in the next slab instead of in a gap. */
-    private static boolean above(BigDecimal value, int loExclusive, int hi) {
-        return value.compareTo(BigDecimal.valueOf(loExclusive)) > 0 && value.compareTo(BigDecimal.valueOf(hi)) <= 0;
-    }
-
-    private static boolean between(BigDecimal value, int lo, int hi) {
-        return value.compareTo(BigDecimal.valueOf(lo)) >= 0 && value.compareTo(BigDecimal.valueOf(hi)) <= 0;
+        return matchWeightSlab(completeWeightKg).map(SlabMatch::ratePerKg);
     }
 
     /** The slab label + rate together, for a caller (Shipment Booking's own freight
-     *  calculation) that needs to show which slab matched, not just its rate. Same
-     *  boundaries as {@link #ratePerKgFor} — kept in sync by construction, not by
-     *  duplicating the boundary checks a second time. */
+     *  calculation) that needs to show which slab matched, not just its rate. The
+     *  boundaries live in {@link WeightSlabs}. */
     public record SlabMatch(String label, BigDecimal ratePerKg) {
     }
 
     public Optional<SlabMatch> matchWeightSlab(BigDecimal completeWeightKg) {
-        if (completeWeightKg == null) {
-            return Optional.empty();
-        }
-        if (between(completeWeightKg, 1, 15)) {
-            return Optional.of(new SlabMatch("1-15 KG", rate1To15));
-        }
-        if (above(completeWeightKg, 15, 50)) {
-            return Optional.of(new SlabMatch("16-50 KG", rate16To50));
-        }
-        if (above(completeWeightKg, 50, 100)) {
-            return Optional.of(new SlabMatch("51-100 KG", rate51To100));
-        }
-        if (above(completeWeightKg, 100, 1000)) {
-            return Optional.of(new SlabMatch("101-1000 KG", rate101To1000));
-        }
-        if (above(completeWeightKg, 1000, 1500)) {
-            return Optional.of(new SlabMatch("1001-1500 KG", rate1001To1500));
-        }
-        if (above(completeWeightKg, 1500, 2000)) {
-            return Optional.of(new SlabMatch("1501-2000 KG", rate1501To2000));
-        }
-        return Optional.empty();
+        return WeightSlabs.match(completeWeightKg, rate1To15, rate16To50, rate51To100,
+                rate101To1000, rate1001To1500, rate1501To2000);
     }
 
     public void applyInvariants() {

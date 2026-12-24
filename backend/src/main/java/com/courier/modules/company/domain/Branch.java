@@ -258,6 +258,19 @@ public class Branch extends CompanyOwnedEntity {
     @Builder.Default
     private boolean directTransferAllowed = false;
 
+    /** {@code DISTRICT} lets a CP branch fall back to district-to-district rates from
+     *  {@link #homeDistrictId} when it has no rate of its own. Other branch types are SELF. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "rate_level", nullable = false, length = 20)
+    @Builder.Default
+    private BranchRateLevel rateLevel = BranchRateLevel.SELF;
+
+    /** District master id; only used when {@link #rateLevel} is {@code DISTRICT}. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "home_district_id", columnDefinition = "BINARY(16)")
+    private UUID homeDistrictId;
+
     // ---------------------------------------------------------------- behaviour
 
     public static String normaliseCode(String code) {
