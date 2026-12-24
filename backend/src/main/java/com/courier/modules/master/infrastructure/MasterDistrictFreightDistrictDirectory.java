@@ -126,6 +126,24 @@ public class MasterDistrictFreightDistrictDirectory implements DistrictLookupPor
                         .map(this::toStateRef));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> searchDistrictIds(String text) {
+        return CompanyContext.runAs(GlobalMasters.PLATFORM_COMPANY_ID, () ->
+                districtRepository.findAll(MasterDataSpecifications.matching(
+                                MasterDataCriteria.of(GlobalMasters.PLATFORM_COMPANY_ID, null, text)))
+                        .stream().map(District::getId).collect(java.util.stream.Collectors.toSet()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> searchStateIds(String text) {
+        return CompanyContext.runAs(GlobalMasters.PLATFORM_COMPANY_ID, () ->
+                stateRepository.findAll(MasterDataSpecifications.matching(
+                                MasterDataCriteria.of(GlobalMasters.PLATFORM_COMPANY_ID, null, text)))
+                        .stream().map(State::getId).collect(java.util.stream.Collectors.toSet()));
+    }
+
     private StateRef toStateRef(State state) {
         return new StateRef(state.getId(), state.getCode(), state.getName(), state.isActive());
     }

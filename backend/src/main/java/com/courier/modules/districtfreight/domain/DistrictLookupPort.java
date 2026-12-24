@@ -3,6 +3,7 @@ package com.courier.modules.districtfreight.domain;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -27,6 +28,9 @@ public interface DistrictLookupPort {
      *  the sheet does not name a state to disambiguate by. */
     Optional<DistrictRef> findDistrictByName(String name);
 
+    /** Districts whose code, name or description contains {@code text}, case-insensitively. */
+    Set<UUID> searchDistrictIds(String text);
+
     /** The (global) State master, for State-level rate rows. */
     record StateRef(UUID stateId, String code, String name, boolean active) {
     }
@@ -37,4 +41,7 @@ public interface DistrictLookupPort {
 
     /** Resolves a "State" cell from an Excel import by name, case-insensitively. */
     Optional<StateRef> findStateByName(String name);
+
+    /** States whose code, name or description contains {@code text}, case-insensitively. */
+    Set<UUID> searchStateIds(String text);
 }
