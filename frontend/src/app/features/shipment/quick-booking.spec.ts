@@ -102,3 +102,51 @@ describe('QuickBooking consignor GSTIN', () => {
     expect(gstin()).toBe(GSTIN_B);
   });
 });
+
+describe('QuickBooking weight', () => {
+  function create() {
+    TestBed.configureTestingModule({
+      imports: [QuickBooking],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: {} } } },
+        { provide: PermissionService, useValue: { can: () => true } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: BusinessCustomerService, useValue: { businessCustomers: () => of({ content: [] }) } },
+        { provide: CustomerService, useValue: {} },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
+        { provide: SettingsService, useValue: { get: () => of({}) } },
+        { provide: ShipmentService, useValue: {} },
+        { provide: FreightCalculationService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+      ],
+    }).overrideComponent(QuickBooking, { remove: { imports: [ActAsBranch] }, add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+    const fixture = TestBed.createComponent(QuickBooking);
+    fixture.detectChanges();
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[aria-label="Weight (kg)"]')!;
+    const type = (text: string) => { box.value = text; box.dispatchEvent(new Event('input')); fixture.detectChanges(); };
+    const kg = () => (fixture.componentInstance as unknown as { weightKg(): number }).weightKg();
+    return { box, type, kg };
+  }
+
+  it('is typed in kg and used as typed', () => {
+    const { box, type, kg } = create();
+    for (const [text, expected] of [['12.5', 12.5], ['12.', 12], ['.25', 0.25], ['0.250', 0.25], ['3', 3], ['', 0], ['.', 0]] as const) {
+      type(text);
+      expect(box.value).toBe(text);
+      expect(kg()).toBe(expected);
+    }
+  });
+
+  it('keeps the last good weight when the text is not a weight to the gram', () => {
+    const { box, type, kg } = create();
+    type('12.5');
+    for (const bad of ['12.5.1', '1.2345', '123456', '12,5', '-1', 'abc']) {
+      type(bad);
+      expect(box.value).toBe('12.5');
+      expect(kg()).toBe(12.5);
+    }
+  });
+});

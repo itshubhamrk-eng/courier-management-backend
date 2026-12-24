@@ -159,9 +159,9 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
               </div>
             </div>
             <div class="fld">
-              <label class="fld__l">Weight (g) <b>*</b></label>
+              <label class="fld__l">Weight (kg) <b>*</b></label>
               <div class="row">
-                <input class="in grow" data-qb aria-label="Weight (g)" inputmode="decimal" [value]="weight()" (input)="weight.set(num($event))" />
+                <input class="in grow" data-qb aria-label="Weight (kg)" inputmode="decimal" [value]="weight()" (input)="onWeight($event)" />
               </div>
             </div>
           </div>
@@ -413,8 +413,8 @@ export class QuickBooking implements OnInit {
     return (q && !this.clientId() ? all.filter((o) => o.label.toLowerCase().includes(q)) : all).slice(0, 10);
   });
 
-  /** Weight is typed in grams; the engine works in kg. */
-  private weightKg(): number { return (Number(this.weight()) || 0) / 1000; }
+  /** Typed in kg, as the engine works. */
+  private weightKg(): number { return Number(this.weight()) || 0; }
   private chargeableKg(): number {
     const w = this.weightKg();
     return this.minWeightKg == null ? w : Math.max(w, this.minWeightKg);
@@ -516,6 +516,14 @@ export class QuickBooking implements OnInit {
     if (v !== el.value) el.value = v;
     this.scheduleRates();
     return v;
+  }
+
+  /** Kilograms to the gram: up to 5 digits and 3 decimals. Anything else leaves the box as it was. */
+  protected onWeight(e: Event): void {
+    const el = e.target as HTMLInputElement;
+    if (/^\d{0,5}(\.\d{0,3})?$/.test(el.value)) this.weight.set(el.value);
+    else el.value = this.weight();
+    this.scheduleRates();
   }
 
   protected onReceiverPincode(e: Event): void {
