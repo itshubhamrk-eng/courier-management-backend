@@ -2,6 +2,7 @@ package com.courier.modules.districtfreight.api.dto;
 
 import com.courier.modules.districtfreight.application.FreightCalculationResult;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -35,6 +36,11 @@ public record FreightCalculationResponse(
         @Schema(description = "Destination state name") String stateName,
         @Schema(description = "customerExtraCharges line by line (docket, mathadi, pack, fuel, FOV); "
                 + "null when District Level Freight priced the booking")
-        FreightCalculationResult.CustomerChargeBreakup customerCharges
+        FreightCalculationResult.CustomerChargeBreakup customerCharges,
+        @Schema(description = "Which rate table priced this booking: the branch's own (STATION_*), its "
+                + "home district's District to District rate (DISTRICT_*), a customer zone, or a typed rate")
+        FreightRateSource rateSource,
+        @Schema(description = "The CP's home district name — set only when rateSource is DISTRICT_*")
+        String fromDistrictName
 ) {
 }

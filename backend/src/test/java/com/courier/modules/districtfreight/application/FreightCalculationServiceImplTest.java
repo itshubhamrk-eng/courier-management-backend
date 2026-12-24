@@ -9,6 +9,9 @@ import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
+import com.courier.modules.districtfreight.domain.DistrictToDistrictFreight;
+import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
@@ -39,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Mirrors {@code DistrictLevelFreightServiceImplTest}'s own fixture shape — same
@@ -59,6 +63,7 @@ class FreightCalculationServiceImplTest {
     @Mock private PincodeCoverageLookupPort coverageLookup;
     @Mock private PricingZoneService zoneService;
     @Mock private ZoneRateService zoneRateService;
+    @Mock private DistrictToDistrictFreightRepository d2dRepository;
 
     private FreightCalculationServiceImpl service;
 
@@ -75,7 +80,7 @@ class FreightCalculationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new FreightCalculationServiceImpl(repository, branchLookup, coverageLookup,
-                zoneService, zoneRateService);
+                zoneService, zoneRateService, d2dRepository);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -544,5 +549,218 @@ class FreightCalculationServiceImplTest {
         assertThat(result.odaApplicable()).isTrue();
         assertThat(result.odaCharge()).isEqualByComparingTo("250.00");
         assertThat(result.totalFreight()).isEqualByComparingTo("350.00");
+    }
+
+    // ------------------------------------------------------------ district to district fallback
+
+    private static final UUID HOME_DISTRICT = UUID.randomUUID();
+
+    private void bookFrom(String branchType, BranchRateLevel rateLevel, UUID homeDistrictId) {
+        when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY))).thenReturn(Optional.of(
+                new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true,
+                        branchType, rateLevel, homeDistrictId)));
+    }
+
+    private void bookFromDistrictCp() {
+        bookFrom("CP", BranchRateLevel.DISTRICT, HOME_DISTRICT);
+    }
+
+    /** A district-to-district row whose 16-50 KG rate (7.00) differs from the own rows'. */
+    private DistrictToDistrictFreight d2dRow() {
+        DistrictToDistrictFreight f = new DistrictToDistrictFreight();
+        f.setId(UUID.randomUUID());
+        f.setFromDistrictId(HOME_DISTRICT);
+        f.setToDistrictId(DISTRICT);
+        f.setRate1To15(new BigDecimal("9.00"));
+        f.setRate16To50(new BigDecimal("7.00"));
+        f.setRate51To100(new BigDecimal("6.50"));
+        f.setRate101To1000(new BigDecimal("6.00"));
+        f.setRate1001To1500(new BigDecimal("5.50"));
+        f.setRate1501To2000(new BigDecimal("5.50"));
+        f.setOdaApplicable(true);
+        f.setOdaCharge(new BigDecimal("250.00"));
+        f.setStatus(DistrictFreightStatus.ACTIVE);
+        return f;
+    }
+
+    private DistrictToDistrictFreight d2dStateRow() {
+        DistrictToDistrictFreight f = d2dRow();
+        f.setToDistrictId(null);
+        f.setToStateId(STATE);
+        f.setRate16To50(new BigDecimal("4.00"));
+        return f;
+    }
+
+    private void stubD2dDistrict(DistrictToDistrictFreight f) {
+        when(d2dRepository.findByCompanyIdAndFromDistrictIdAndToDistrictId(COMPANY, HOME_DISTRICT, DISTRICT))
+                .thenReturn(Optional.of(f));
+    }
+
+    private void stubD2dState(DistrictToDistrictFreight f) {
+        when(d2dRepository.findByCompanyIdAndFromDistrictIdAndToStateId(COMPANY, HOME_DISTRICT, STATE))
+                .thenReturn(Optional.of(f));
+    }
+
+    private FreightCalculationResult book20Kg() {
+        return service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"));
+    }
+
+    private void destination(boolean oda) {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(inState(oda)));
+    }
+
+    private static final String NO_RATE_MESSAGE = "No District Level Freight configuration exists for "
+            + "ICHALKARANJI -> Pune or its state Maharashtra. "
+            + "Set one up under District Level Freight before booking this lane.";
+
+    @Test
+    void selfCpIgnoresDistrictRates() {
+        bookFrom("CP", BranchRateLevel.SELF, HOME_DISTRICT);
+        destination(false);
+        stubD2dDistrict(d2dRow());
+
+        assertThatThrownBy(this::book20Kg).isInstanceOf(BusinessRuleException.class).hasMessage(NO_RATE_MESSAGE);
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void districtCpUsesOwnDistrictRateFirst() {
+        bookFromDistrictCp();
+        destination(false);
+        DistrictLevelFreight own = row();
+        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
+                .thenReturn(Optional.of(own));
+        stubD2dDistrict(d2dRow());
+
+        FreightCalculationResult r = book20Kg();
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.STATION_DISTRICT);
+        assertThat(r.matchedFreightId()).isEqualTo(own.getId());
+        assertThat(r.ratePerKg()).isEqualByComparingTo("8.50");
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void districtCpOwnStateBeatsDistrictStateRate() {
+        bookFromDistrictCp();
+        destination(false);
+        when(repository.findByCompanyIdAndBranchIdAndStateId(COMPANY, BRANCH, STATE))
+                .thenReturn(Optional.of(stateRow()));
+        stubD2dDistrict(d2dRow());
+        stubD2dState(d2dStateRow());
+
+        FreightCalculationResult r = book20Kg();
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.STATION_STATE);
+        assertThat(r.ratePerKg()).isEqualByComparingTo("5.00");
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void districtCpFallsBackToDistrictDistrictRate() {
+        bookFromDistrictCp();
+        destination(true);
+        DistrictToDistrictFreight d2d = d2dRow();
+        stubD2dDistrict(d2d);
+        stubD2dState(d2dStateRow());
+
+        FreightCalculationResult r = book20Kg();
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.DISTRICT_DISTRICT);
+        assertThat(r.rateLevel()).isEqualTo(DistrictFreightLevel.DISTRICT);
+        assertThat(r.matchedFreightId()).isEqualTo(d2d.getId());
+        assertThat(r.weightSlabLabel()).isEqualTo("16-50 KG");
+        assertThat(r.ratePerKg()).isEqualByComparingTo("7.00");
+        assertThat(r.baseFreight()).isEqualByComparingTo("140.00");
+        assertThat(r.odaCharge()).isEqualByComparingTo("250.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("390.00");
+    }
+
+    @Test
+    void districtCpFallsBackToDistrictStateRate() {
+        bookFromDistrictCp();
+        destination(false);
+        DistrictToDistrictFreight d2d = d2dStateRow();
+        stubD2dState(d2d);
+
+        FreightCalculationResult r = book20Kg();
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.DISTRICT_STATE);
+        assertThat(r.rateLevel()).isEqualTo(DistrictFreightLevel.STATE);
+        assertThat(r.matchedFreightId()).isEqualTo(d2d.getId());
+        assertThat(r.totalFreight()).isEqualByComparingTo("80.00");
+    }
+
+    @Test
+    void inactiveDistrictRateSkipped() {
+        bookFromDistrictCp();
+        destination(false);
+        DistrictToDistrictFreight inactive = d2dRow();
+        inactive.setStatus(DistrictFreightStatus.INACTIVE);
+        stubD2dDistrict(inactive);
+        stubD2dState(d2dStateRow());
+
+        assertThat(book20Kg().rateSource()).isEqualTo(FreightRateSource.DISTRICT_STATE);
+
+        DistrictToDistrictFreight inactiveState = d2dStateRow();
+        inactiveState.setStatus(DistrictFreightStatus.INACTIVE);
+        stubD2dState(inactiveState);
+
+        assertThatThrownBy(this::book20Kg).isInstanceOf(BusinessRuleException.class).hasMessage(NO_RATE_MESSAGE);
+    }
+
+    @Test
+    void districtCpWithoutHomeDistrictPricesAsSelf() {
+        bookFrom("CP", BranchRateLevel.DISTRICT, null);
+        destination(false);
+
+        assertThatThrownBy(this::book20Kg).isInstanceOf(BusinessRuleException.class).hasMessage(NO_RATE_MESSAGE);
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void nonCpBranchMarkedDistrictPricesAsSelf() {
+        bookFrom("BRANCH", BranchRateLevel.DISTRICT, HOME_DISTRICT);
+        destination(false);
+        stubD2dDistrict(d2dRow());
+
+        assertThatThrownBy(this::book20Kg).isInstanceOf(BusinessRuleException.class).hasMessage(NO_RATE_MESSAGE);
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void customerZoneStillWins() {
+        bookFromDistrictCp();
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(withCity()));
+        stubD2dDistrict(d2dRow());
+        when(zoneService.resolve(CUSTOMER, DISTRICT, CITY)).thenReturn(Optional.of(
+                new PricingZoneView(null, "Acme", java.util.List.of(), true)));
+        BigDecimal zero = BigDecimal.ZERO;
+        when(zoneRateService.calculate(any())).thenReturn(new ZoneRateService.Quote(UUID.randomUUID(), "Zone A",
+                new BigDecimal("20"), new BigDecimal("20"), new BigDecimal("6.00"), new BigDecimal("120.00"),
+                zero, zero, zero, zero, zero, zero, new BigDecimal("120.00")));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
+                CUSTOMER, null);
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CUSTOMER_ZONE);
+        assertThat(r.ratePerKg()).isEqualByComparingTo("6.00");
+        verifyNoInteractions(d2dRepository);
+    }
+
+    @Test
+    void manualRateTakesOdaFromDistrictRateWhenNoOwnLane() {
+        bookFromDistrictCp();
+        destination(true);
+        stubD2dDistrict(d2dRow());
+
+        FreightCalculationResult r = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("20"), new BigDecimal("5"));
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.MANUAL);
+        assertThat(r.matchedFreightId()).isNull();
+        assertThat(r.ratePerKg()).isEqualByComparingTo("5.00");
+        assertThat(r.odaCharge()).isEqualByComparingTo("250.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("350.00");
     }
 }

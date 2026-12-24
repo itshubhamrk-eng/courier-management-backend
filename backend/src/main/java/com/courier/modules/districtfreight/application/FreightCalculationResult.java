@@ -1,6 +1,7 @@
 package com.courier.modules.districtfreight.application;
 
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -41,12 +42,33 @@ public record FreightCalculationResult(
         /** The destination's state name — set for every District Level Freight pricing. */
         String stateName,
         /** {@link #customerExtraCharges} line by line — null when District Level Freight priced it. */
-        CustomerChargeBreakup customerCharges
+        CustomerChargeBreakup customerCharges,
+        /** Which rate table priced this booking. */
+        FreightRateSource rateSource
 ) {
     /** The zone rate card's non-freight lines, each on its own (their sum is
      *  {@link #customerExtraCharges}), so a booking screen can show them as separate rows. */
     public record CustomerChargeBreakup(BigDecimal docketCharge, BigDecimal mathadiCharge, BigDecimal packCharge,
                                         BigDecimal fuelSurcharge, BigDecimal fovCharge) {
+    }
+
+    /** Shape before the rate source — derived: a zone name means zone-priced, else the
+     *  branch's own District Level Freight at {@code rateLevel}. */
+    public FreightCalculationResult(UUID matchedFreightId, UUID bookingBranchId, String bookingBranchCode,
+                                    String bookingBranchName, UUID districtId, String districtCode,
+                                    String districtName, UUID destinationPincodeId, String destinationPincode,
+                                    String destinationCityName, BigDecimal chargeableWeight, String weightSlabLabel,
+                                    BigDecimal ratePerKg, BigDecimal baseFreight, boolean odaApplicable,
+                                    BigDecimal odaCharge, BigDecimal totalFreight, String customerZoneName,
+                                    BigDecimal customerExtraCharges, DistrictFreightLevel rateLevel,
+                                    String stateName, CustomerChargeBreakup customerCharges) {
+        this(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName, districtId, districtCode,
+                districtName, destinationPincodeId, destinationPincode, destinationCityName, chargeableWeight,
+                weightSlabLabel, ratePerKg, baseFreight, odaApplicable, odaCharge, totalFreight, customerZoneName,
+                customerExtraCharges, rateLevel, stateName, customerCharges,
+                customerZoneName != null ? FreightRateSource.CUSTOMER_ZONE
+                        : rateLevel == DistrictFreightLevel.STATE ? FreightRateSource.STATION_STATE
+                        : FreightRateSource.STATION_DISTRICT);
     }
 
     /** Shape before the per-line breakup — no breakup. */
@@ -61,7 +83,7 @@ public record FreightCalculationResult(
         this(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName, districtId, districtCode,
                 districtName, destinationPincodeId, destinationPincode, destinationCityName, chargeableWeight,
                 weightSlabLabel, ratePerKg, baseFreight, odaApplicable, odaCharge, totalFreight, customerZoneName,
-                customerExtraCharges, rateLevel, stateName, null);
+                customerExtraCharges, rateLevel, stateName, (CustomerChargeBreakup) null);
     }
 
     /** Pre-state shape (customer zone included) — district level, state unknown. */

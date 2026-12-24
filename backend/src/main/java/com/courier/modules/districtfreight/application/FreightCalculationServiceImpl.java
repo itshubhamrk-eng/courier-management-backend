@@ -1,5 +1,6 @@
 package com.courier.modules.districtfreight.application;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
@@ -8,6 +9,8 @@ import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
+import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
@@ -20,6 +23,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Freight calculation for Shipment Booking, backed entirely by District Level Freight's
@@ -32,7 +36,8 @@ import java.util.UUID;
  * Destination District -&gt; From Station ({@link BranchLookupPort}) -&gt; {@link
  * DistrictLevelFreightRepository#findByCompanyIdAndBranchIdAndDistrictId} -&gt; {@link
  * DistrictLevelFreight#matchWeightSlab} -&gt; Base Freight -&gt; ODA check -&gt; Total
- * Freight. Every failure throws {@link BusinessRuleException} with a message fit to show
+ * Freight. A CP on the District rate level with no rate of its own falls back to its home
+ * district's District to District rate ({@link #findRate}). Every failure throws {@link BusinessRuleException} with a message fit to show
  * the booking clerk directly — never a silent fallback to some other freight source.
  */
 @Service
@@ -47,6 +52,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private final PincodeCoverageLookupPort coverageLookup;
     private final PricingZoneService zoneService;
     private final ZoneRateService zoneRateService;
+    private final DistrictToDistrictFreightRepository d2dRepository;
 
     @Override
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
@@ -101,14 +107,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                     + "and make sure that zone has a rate.").formatted(coverage.districtName()));
         }
 
-        // District first; a missing or deactivated district row falls through to the state row.
-        DistrictLevelFreight freight = repository
-                .findByCompanyIdAndBranchIdAndDistrictId(companyId, branch.branchId(), coverage.districtId())
-                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE)
-                .or(() -> coverage.stateId() == null ? Optional.empty()
-                        : repository.findByCompanyIdAndBranchIdAndStateId(companyId, branch.branchId(),
-                                        coverage.stateId())
-                                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE))
+        PricedRow freight = findRate(companyId, branch, coverage)
                 .orElseThrow(() -> new BusinessRuleException(
                         "No District Level Freight configuration exists for %s -> %s%s. "
                                 .formatted(branch.branchCode(), coverage.districtName(),
@@ -116,7 +115,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                                                 : " or its state " + coverage.stateName())
                                 + "Set one up under District Level Freight before booking this lane."));
 
-        DistrictLevelFreight.SlabMatch slab = freight.matchWeightSlab(chargeableWeight)
+        DistrictLevelFreight.SlabMatch slab = freight.slabs().apply(chargeableWeight)
                 .orElseThrow(() -> new BusinessRuleException(
                         "Weight %s KG is outside the configured 1-2000 KG range for %s -> %s."
                                 .formatted(chargeableWeight.toPlainString(), branch.branchCode(),
@@ -124,17 +123,17 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
 
         BigDecimal baseFreight = chargeableWeight.multiply(slab.ratePerKg())
                 .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        boolean odaApplies = freight.isOdaApplicable() && coverage.odaApplicable();
+        boolean odaApplies = freight.odaApplicable() && coverage.odaApplicable();
         BigDecimal odaCharge = odaApplies
-                ? freight.getOdaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                ? freight.odaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         BigDecimal totalFreight = baseFreight.add(odaCharge);
 
-        return new FreightCalculationResult(freight.getId(), branch.branchId(), branch.branchCode(),
+        return new FreightCalculationResult(freight.id(), branch.branchId(), branch.branchCode(),
                 branch.branchName(), coverage.districtId(), coverage.districtCode(), coverage.districtName(),
                 coverage.pincodeId(), coverage.pincodeCode(), coverage.cityName(), chargeableWeight, slab.label(),
                 slab.ratePerKg(), baseFreight, odaApplies, odaCharge, totalFreight, null, BigDecimal.ZERO,
-                freight.level(), coverage.stateName());
+                freight.level(), coverage.stateName(), null, freight.source());
     }
 
     @Override
@@ -170,16 +169,11 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
         if (!coverage.serviceable()) {
             throw new BusinessRuleException("Pincode %s is not serviceable.".formatted(coverage.pincodeCode()));
         }
-        // The lane's own ODA charge still applies when the lane is set up; its rate does not.
-        Optional<DistrictLevelFreight> lane = repository
-                .findByCompanyIdAndBranchIdAndDistrictId(companyId, branch.branchId(), coverage.districtId())
-                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE)
-                .or(() -> coverage.stateId() == null ? Optional.empty()
-                        : repository.findByCompanyIdAndBranchIdAndStateId(companyId, branch.branchId(), coverage.stateId())
-                                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE));
-        boolean odaApplies = lane.map(DistrictLevelFreight::isOdaApplicable).orElse(false) && coverage.odaApplicable();
+        // The lane's ODA charge still applies when the lane is set up; its rate does not.
+        Optional<PricedRow> lane = findRate(companyId, branch, coverage);
+        boolean odaApplies = lane.map(PricedRow::odaApplicable).orElse(false) && coverage.odaApplicable();
         BigDecimal odaCharge = odaApplies
-                ? lane.get().getOdaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                ? lane.get().odaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         BigDecimal rate = ratePerKg.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         BigDecimal baseFreight = chargeableWeight.multiply(rate).setScale(MONEY_SCALE, RoundingMode.HALF_UP);
@@ -187,7 +181,51 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
                 coverage.pincodeCode(), coverage.cityName(), chargeableWeight, "Manual rate", rate, baseFreight,
                 odaApplies, odaCharge, baseFreight.add(odaCharge), null, BigDecimal.ZERO,
-                lane.map(DistrictLevelFreight::level).orElse(null), coverage.stateName());
+                lane.map(PricedRow::level).orElse(null), coverage.stateName(), null, FreightRateSource.MANUAL);
+    }
+
+    /** A matched rate row, from either table. */
+    private record PricedRow(UUID id, DistrictFreightLevel level, FreightRateSource source,
+                             Function<BigDecimal, Optional<DistrictLevelFreight.SlabMatch>> slabs,
+                             boolean odaApplicable, BigDecimal odaCharge) {
+    }
+
+    /**
+     * The booking branch's own District Level Freight (district, then state) always wins. Only
+     * when it has neither, a CP on the District rate level with a home district is priced from
+     * that district's District to District rate (district, then state). A missing or
+     * deactivated row falls through to the next step.
+     */
+    private Optional<PricedRow> findRate(UUID companyId, BranchLookupPort.BranchRef branch,
+                                         PincodeCoverageLookupPort.CoverageRef coverage) {
+        Optional<PricedRow> own = repository
+                .findByCompanyIdAndBranchIdAndDistrictId(companyId, branch.branchId(), coverage.districtId())
+                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE)
+                .or(() -> coverage.stateId() == null ? Optional.empty()
+                        : repository.findByCompanyIdAndBranchIdAndStateId(companyId, branch.branchId(),
+                                        coverage.stateId())
+                                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE))
+                .map(row -> new PricedRow(row.getId(), row.level(),
+                        row.level() == DistrictFreightLevel.STATE
+                                ? FreightRateSource.STATION_STATE : FreightRateSource.STATION_DISTRICT,
+                        row::matchWeightSlab, row.isOdaApplicable(), row.getOdaCharge()));
+
+        UUID homeDistrictId = branch.homeDistrictId();
+        if (own.isPresent() || !"CP".equals(branch.branchType())
+                || branch.rateLevel() != BranchRateLevel.DISTRICT || homeDistrictId == null) {
+            return own;
+        }
+        return d2dRepository
+                .findByCompanyIdAndFromDistrictIdAndToDistrictId(companyId, homeDistrictId, coverage.districtId())
+                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE)
+                .or(() -> coverage.stateId() == null ? Optional.empty()
+                        : d2dRepository.findByCompanyIdAndFromDistrictIdAndToStateId(companyId, homeDistrictId,
+                                        coverage.stateId())
+                                .filter(row -> row.getStatus() == DistrictFreightStatus.ACTIVE))
+                .map(row -> new PricedRow(row.getId(), row.level(),
+                        row.level() == DistrictFreightLevel.STATE
+                                ? FreightRateSource.DISTRICT_STATE : FreightRateSource.DISTRICT_DISTRICT,
+                        row::matchWeightSlab, row.isOdaApplicable(), row.getOdaCharge()));
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of
@@ -214,7 +252,8 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 coverage.pincodeCode(), coverage.cityName(), quote.chargeableWeight(),
                 "Zone " + quote.zoneName(), quote.ratePerKg(), quote.freight(), coverage.odaApplicable()
                 && oda.signum() > 0, oda, quote.freight().add(oda), quote.zoneName(), extras,
-                DistrictFreightLevel.DISTRICT, null, lines);
+                DistrictFreightLevel.DISTRICT, null, lines,
+                FreightRateSource.CUSTOMER_ZONE);
     }
 
     private static BigDecimal money(BigDecimal v) {

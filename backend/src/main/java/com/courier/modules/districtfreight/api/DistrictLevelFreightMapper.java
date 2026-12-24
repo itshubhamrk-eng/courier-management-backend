@@ -14,6 +14,7 @@ import com.courier.modules.districtfreight.domain.BranchLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightCriteria;
 import com.courier.modules.districtfreight.domain.DistrictLookupPort;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.shared.api.PageResponse;
 import com.courier.shared.company.CompanyContext;
 import lombok.RequiredArgsConstructor;
@@ -115,6 +116,21 @@ public class DistrictLevelFreightMapper {
                 r.destinationCityName(),
                 r.chargeableWeight(), r.weightSlabLabel(), r.ratePerKg(), r.baseFreight(),
                 r.odaApplicable(), r.odaCharge(), r.totalFreight(),
-                r.customerZoneName(), r.customerExtraCharges(), r.rateLevel(), r.stateName(), r.customerCharges());
+                r.customerZoneName(), r.customerExtraCharges(), r.rateLevel(), r.stateName(), r.customerCharges(),
+                r.rateSource(), fromDistrictName(r));
+    }
+
+    /** The home district that priced a District to District booking; null for any other source. */
+    private String fromDistrictName(FreightCalculationResult r) {
+        if (r.rateSource() != FreightRateSource.DISTRICT_DISTRICT
+                && r.rateSource() != FreightRateSource.DISTRICT_STATE) {
+            return null;
+        }
+        return CompanyContext.getCompanyId()
+                .flatMap(companyId -> branchLookup.findBranch(r.bookingBranchId(), companyId))
+                .map(BranchLookupPort.BranchRef::homeDistrictId)
+                .flatMap(districtLookup::findDistrict)
+                .map(DistrictLookupPort.DistrictRef::name)
+                .orElse(null);
     }
 }
