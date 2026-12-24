@@ -275,3 +275,23 @@ describe('NavigationService booking menus', () => {
     expect(leaves(nav)).toEqual(['booking', 'track', 'hub-in-scan']);
   });
 });
+
+describe('NavigationService — District to District Freight', () => {
+  const PAIR = ['district-level-freight', 'district-to-district-freight'];
+
+  it('is filtered exactly like District Level Freight: CP, hub and menu ticks', () => {
+    const cases: [Partial<Setup>, boolean][] = [
+      [{}, true], [{ cp: true }, true], [{ hub: true }, false]
+    ];
+    for (const [extra, shown] of cases) {
+      TestBed.resetTestingModule();
+      const nav = build({ drives: false, roles: ['COMPANY_ADMIN'], ...extra });
+      nav.resetMenu();
+      expect(PAIR.map((id) => leaves(nav).includes(id))).toEqual([shown, shown]);
+    }
+    TestBed.resetTestingModule();
+    const ticked = build({ drives: false, roles: ['COMPANY_ADMIN'], switched: ['district-to-district-freight'] });
+    ticked.resetMenu();
+    expect(leaves(ticked)).not.toContain('district-to-district-freight');
+  });
+});

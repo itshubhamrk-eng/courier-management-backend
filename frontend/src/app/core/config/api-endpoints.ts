@@ -111,6 +111,9 @@ export const API = {
   /** District Level Freight — rate setup by From Station + District + weight slab, and
    *  Shipment Booking's own live freight-preview call (`.../calculate`) — the same
    *  calculation the backend re-verifies authoritatively at Confirm Booking. */
+  districtToDistrictFreight: '/district-to-district-freight',
+  districtToDistrictFreightImportPreview: '/district-to-district-freight/import/preview',
+  districtToDistrictFreightImport: '/district-to-district-freight/import',
   districtLevelFreight: '/district-level-freight',
   districtLevelFreightImportPreview: '/district-level-freight/import/preview',
   districtLevelFreightImport: '/district-level-freight/import',

@@ -172,7 +172,9 @@ export const NAVIGATION: NavNode[] = [
       // District Level Freight — rate setup by From Station + District + weight slab,
       // grouped here alongside the other rate-setup leaves. No `permission` key: this
       // module has no permission-catalogue rows yet, same as Freight Factor above.
-      { id: 'district-level-freight', title: 'District Level Freight', icon: 'map', route: '/district-level-freight', roles: COMPANY_AND_BRANCH }
+      { id: 'district-level-freight', title: 'District Level Freight', icon: 'map', route: '/district-level-freight', roles: COMPANY_AND_BRANCH },
+      // Rates from a District to a District or State; id matches the V200 menu row's code.
+      { id: 'district-to-district-freight', title: 'District to District Freight', icon: 'alt_route', route: '/district-to-district-freight', roles: COMPANY_AND_BRANCH }
     ]
   },
 

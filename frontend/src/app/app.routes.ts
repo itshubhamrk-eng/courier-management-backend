@@ -441,6 +441,19 @@ export const routes: Routes = [
         path: 'district-level-freight/:id/edit', title: 'Edit District Level Freight Rate', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/district-level-freight/district-freight-edit').then((m) => m.DistrictFreightEdit)
       },
+      // District to District Freight — no view page: a company admin's row click opens edit.
+      {
+        path: 'district-to-district-freight', title: 'District to District Freight', canActivate: [roleGuard], data: { roles: RATE_READERS },
+        loadComponent: () => import('@features/district-to-district-freight/d2d-freight-list').then((m) => m.D2dFreightList)
+      },
+      {
+        path: 'district-to-district-freight/new', title: 'New District to District Freight Rate', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/district-to-district-freight/d2d-freight-create').then((m) => m.D2dFreightCreate)
+      },
+      {
+        path: 'district-to-district-freight/:id/edit', title: 'Edit District to District Freight Rate', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
+        loadComponent: () => import('@features/district-to-district-freight/d2d-freight-edit').then((m) => m.D2dFreightEdit)
+      },
       // Vehicles (fleet) — bespoke module, not one of the generic master-data lists;
       // COMPANY_ADMIN/BRANCH_MANAGER, matching VehicleServiceImpl's own gate. Routed
       // create/edit pages, not a dialog — seventeen fields read poorly in a modal

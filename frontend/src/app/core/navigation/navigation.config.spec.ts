@@ -176,3 +176,12 @@ describe('NAVIGATION — Hub Operations receiving', () => {
     expect(hub.children!.some((c) => c.id === 'hub-sorting')).toBe(false);
   });
 });
+
+describe('NAVIGATION — District to District Freight', () => {
+  it('sits right after district-level-freight in Rate Master, for the same roles', () => {
+    const ids = NAVIGATION.find((n) => n.id === 'rate-master')!.children!.map((c) => c.id);
+    expect(ids.indexOf('district-to-district-freight')).toBe(ids.indexOf('district-level-freight') + 1);
+    expect(leaf('district-to-district-freight').route).toBe('/district-to-district-freight');
+    expect(leaf('district-to-district-freight').roles).toEqual(leaf('district-level-freight').roles);
+  });
+});
