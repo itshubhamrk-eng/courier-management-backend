@@ -30,9 +30,12 @@ const PARTNER_OPERATIONS = new Set([
 const HUB_HIDDEN = new Set(['branch-wallet', 'wallet-transactions', 'topup-requests', 'wallet-recharge-report']);
 
 /** A hub login works only the hub desk: book, track a shipment, receive manifests (scanning every
- *  label), build a manifest by scanning every label, then dispatch it with driver and vehicle. These
- *  leaves and nothing else: not Out Scan or Dispatch, and not the Operations manifest screens CP logins use. */
-const HUB_MENU = new Set(['quick-booking', 'consignment-booking', 'track', 'hub-in-scan', 'hub-load-sheet', 'hub-manifest-dispatch']);
+ *  label), see the shipments at the hub, build a manifest by scanning every label, then dispatch it
+ *  with driver and vehicle. These leaves and nothing else: not Out Scan or Dispatch, and not the
+ *  Operations manifest screens CP logins use. */
+const HUB_MENU = new Set([
+  'quick-booking', 'consignment-booking', 'track', 'hub-in-scan', 'hub-shipments', 'hub-load-sheet', 'hub-manifest-dispatch'
+]);
 /** ...with Instant Booking, then Consignment Booking, at the very top of its menu. */
 const HUB_TOP = ['quick-booking', 'consignment-booking'];
 

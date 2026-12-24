@@ -199,6 +199,7 @@ describe('NavigationService hub login', () => {
     id: 'hub-operations', title: 'Hub Operations', icon: 'h', order: 5.5,
     children: [
       { id: 'hub-in-scan', title: 'Manifest Receive', icon: 'i', route: '/hub-operations/in-scan' },
+      { id: 'hub-shipments', title: 'Shipments At Hub', icon: 's', route: '/hub-operations/shipments' },
       { id: 'hub-load-sheet', title: 'Manifest Creation', icon: 'l', route: '/hub-operations/load-sheet' },
       { id: 'hub-manifest-dispatch', title: 'Manifest Dispatch', icon: 'md', route: '/hub-operations/manifest-dispatch' },
       { id: 'hub-out-scan', title: 'Out Scan', icon: 'os', route: '/hub-operations/out-scan' },
@@ -214,11 +215,11 @@ describe('NavigationService hub login', () => {
   };
   const dash: NavNode = { id: 'dashboard', title: 'Dashboard', icon: 'd', route: '/dashboard', order: 1 };
 
-  it('shows Quick Booking on top, then the hub receive, create and dispatch screens', () => {
+  it('shows Quick Booking on top, then the hub receive, shipments-at-hub, create and dispatch screens', () => {
     const nav = build({ drives: false, hub: true });
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
     expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations', 'hub-operations']);
-    expect(nav.menu()[2].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-load-sheet', 'hub-manifest-dispatch']);
+    expect(nav.menu()[2].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-shipments', 'hub-load-sheet', 'hub-manifest-dispatch']);
   });
 
   it('keeps the full menu for other logins', () => {

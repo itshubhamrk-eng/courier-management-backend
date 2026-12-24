@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Hub login shows Shipments At Hub
+
+- A hub login's Hub Operations menu now has Shipments At Hub (after Manifest Receive): every shipment at, or headed to, the hub. The page already existed and was open to hub managers; only the hub's fixed menu list left it out.
+- File: `frontend/src/app/core/navigation/navigation.service.ts` (`HUB_MENU`), test in `navigation.service.spec.ts`.
+
 ## 2026-12-24 — Hub tracking: no "permission" toast on shipment details
 
 - Tracking a shipment as a hub manager opened the shipment but showed "You do not have permission to perform this action." The Communication card asked for the shipment's message log, which the server lets only Company Admin, Branch Manager or `NOTIFICATION_READ` read. The card is now neither shown nor loaded for anyone else. Who may read the log is unchanged.
