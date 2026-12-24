@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Compact page headers on every page
+
+- Every page header is about half as tall: less padding, no browser margins around the title and caption, a 20px title, the page illustrations dropped (the title icon stays), and a little less gap between page sections. One global change in `frontend/src/styles.scss` (`.page`, `.page__head`, `.page__head-ill`).
+
 ## 2026-12-24 — Hub Manifest Creation: From branch filter, 20 more on scroll
 
 - The waiting-shipments table gets a From branch dropdown (booking branches of the waiting shipments) and shows 20 rows at a time, adding 20 more as the table is scrolled to its end (Show more button too). The scan box still filters by shipment/AWB number as typed; a new search or branch starts again from 20, and the arrow keys still reach rows past the ones shown.

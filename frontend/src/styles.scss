@@ -82,7 +82,7 @@ body {
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
 }
 :root { --th-bg: var(--brand-50); --th-fg: var(--brand-700); }
@@ -91,16 +91,20 @@ body {
 table thead th { background: var(--th-bg); color: var(--th-fg); }
 .page__head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   flex-wrap: wrap;
-  padding: 16px 20px;
+  padding: 10px 16px;
   background: linear-gradient(135deg, var(--brand-50), var(--surface));
   border: 1px solid var(--surface-border);
-  border-radius: 18px;
+  border-radius: 14px;
   box-shadow: var(--shadow-clay-sm);
 }
+// A compact header: one tight title line and its caption, no browser margins between them.
+.page__head h1, .page__head .text-h1 { margin: 0; font-size: 20px; line-height: 26px; }
+.page__head p { margin: 2px 0 0; }
+.page__head .page-title-icon { margin-right: 8px; }
 :root[data-theme='dark'] .page__head { background: linear-gradient(135deg, var(--brand-900), var(--surface)); }
 .filters {
   padding: 14px 16px;
@@ -119,7 +123,8 @@ table thead th { background: var(--th-bg); color: var(--th-fg); }
 }
 .page__head-row { display: flex; align-items: center; gap: 14px; }
 .page__head-ill { flex-shrink: 0; }
-@media (max-width: 560px) { .page__head-ill { display: none; } }
+// Illustrations made page headers tall; the title icon is enough.
+.page__head-ill { display: none; }
 
 // Table cells declared via the `#row` template are content-projected, so app-table's
 // own (encapsulated) td styles don't reach them. This global rule keeps projected cells
