@@ -109,6 +109,7 @@ class DistrictToDistrictFreightExcelImportServiceTest {
         existing.setOdaApplicable(false);
         existing.setOdaCharge(new java.math.BigDecimal("100"));
         existing.setStatus(DistrictFreightStatus.INACTIVE);
+        existing.setVersion(4L);
         when(repository.findByCompanyIdAndFromDistrictIdAndToDistrictId(COMPANY, PUNE, SATARA))
                 .thenReturn(Optional.of(existing));
 
@@ -121,6 +122,7 @@ class DistrictToDistrictFreightExcelImportServiceTest {
         assertThat(captor.getValue().odaApplicable()).isFalse();
         assertThat(captor.getValue().odaCharge()).isEqualByComparingTo("100");
         assertThat(captor.getValue().status()).isEqualTo(DistrictFreightStatus.INACTIVE);
+        assertThat(captor.getValue().version()).isEqualTo(4L);
         verify(service, never()).create(any());
     }
 
@@ -170,6 +172,29 @@ class DistrictToDistrictFreightExcelImportServiceTest {
         assertThat(importService.commit(sheet(row("PUNE", "SATARA"))).rows())
                 .extracting("outcome").containsExactly("ERROR");
         verify(service, never()).create(any());
+    }
+
+    @Test
+    void badRateIsRowErrorNotSilentlySkipped() throws IOException {
+        ImportSummaryResponse result = importService.commit(sheet(
+                new Object[]{"PUNE", "SATARA", 10, null, 7.5, 6, 5.5, 5},
+                new Object[]{"PUNE", "GOA", 10, 8, "abc", 6, 5.5, 5},
+                new Object[]{"PUNE", "SATARA", 10, 8, 7.5, -6, 5.5, 5},
+                new Object[]{"PUNE", "SATARA"},
+                new Object[]{"From District", "To District", "1KG TO 15 KG", "16 KG TO 50KG"},
+                row("SATARA", "PUNE")));
+
+        assertThat(result.rows()).extracting("outcome")
+                .containsExactly("ERROR", "ERROR", "ERROR", "ERROR", "CREATED");
+        assertThat(result.rows()).extracting("message").containsExactly(
+                "Rate for 16-50 KG is missing or not a valid number.",
+                "Rate for 51-100 KG is missing or not a valid number.",
+                "Rate for 101-1000 KG is missing or not a valid number.",
+                "Rate for 1-15 KG is missing or not a valid number.",
+                null);
+        assertThat(result.totalDataRows()).isEqualTo(5);
+        assertThat(result.failed()).isEqualTo(4);
+        verify(service, times(1)).create(any());
     }
 
     @Test

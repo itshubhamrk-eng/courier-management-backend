@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -64,9 +65,14 @@ class DistrictToDistrictFreightServiceImplTest {
 
     private SaveDistrictToDistrictFreightRequest request(UUID toDistrictId, UUID toStateId,
                                                          DistrictFreightStatus status) {
+        return request(toDistrictId, toStateId, status, 3L);
+    }
+
+    private SaveDistrictToDistrictFreightRequest request(UUID toDistrictId, UUID toStateId,
+                                                         DistrictFreightStatus status, Long version) {
         BigDecimal ten = new BigDecimal("10");
         return new SaveDistrictToDistrictFreightRequest(PUNE, toDistrictId, toStateId,
-                ten, ten, ten, ten, ten, ten, null, null, status);
+                ten, ten, ten, ten, ten, ten, null, null, status, version);
     }
 
     @Test
@@ -121,6 +127,7 @@ class DistrictToDistrictFreightServiceImplTest {
     private DistrictToDistrictFreight existing() {
         DistrictToDistrictFreight row = new DistrictToDistrictFreight();
         row.setId(UUID.randomUUID());
+        row.setVersion(3L);
         row.setCompanyId(COMPANY);
         row.setFromDistrictId(PUNE);
         row.setToStateId(MH);
@@ -147,6 +154,25 @@ class DistrictToDistrictFreightServiceImplTest {
 
         assertThat(saved.getStatus()).isEqualTo(DistrictFreightStatus.INACTIVE);
         verify(repository).isStatePairTaken(COMPANY, PUNE, MH, row.getId());
+    }
+
+    @Test
+    void updateRejectsStaleVersion() {
+        DistrictToDistrictFreight row = existing();
+
+        assertThatThrownBy(() -> service.update(row.getId(), request(SATARA, null, null, 2L)))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void updateRequiresVersion() {
+        DistrictToDistrictFreight row = existing();
+
+        assertThatThrownBy(() -> service.update(row.getId(), request(SATARA, null, null, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("version");
+        verify(repository, never()).save(any());
     }
 
     @Test

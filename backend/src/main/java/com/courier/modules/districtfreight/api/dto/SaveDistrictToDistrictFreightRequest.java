@@ -4,6 +4,7 @@ import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -29,6 +30,9 @@ public record SaveDistrictToDistrictFreightRequest(
         @Schema(description = "Defaults 250.00 when omitted.") BigDecimal odaCharge,
 
         @Schema(description = "Defaults ACTIVE on create; unchanged on update when omitted.")
-        DistrictFreightStatus status
+        DistrictFreightStatus status,
+
+        @PositiveOrZero
+        @Schema(description = "Required on update (a stale value returns 409); ignored on create.") Long version
 ) {
 }

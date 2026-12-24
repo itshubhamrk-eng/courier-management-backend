@@ -11,6 +11,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
+import com.courier.shared.exception.ErrorCode;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -75,6 +78,7 @@ public class DistrictToDistrictFreightServiceImpl implements DistrictToDistrictF
     public DistrictToDistrictFreight update(UUID id, SaveDistrictToDistrictFreightRequest request) {
         UUID companyId = requireCompany();
         DistrictToDistrictFreight freight = loadOrThrow(id, companyId);
+        requireCurrentVersion(freight, request.version());
         applyPair(freight, request, companyId, id);
         applyRates(freight, request);
         if (request.status() != null) {
@@ -227,6 +231,15 @@ public class DistrictToDistrictFreightServiceImpl implements DistrictToDistrictF
                 "odaApplicable", f.isOdaApplicable(),
                 "odaCharge", String.valueOf(f.getOdaCharge()),
                 "status", String.valueOf(f.getStatus()));
+    }
+
+    private void requireCurrentVersion(DistrictToDistrictFreight freight, Long expectedVersion) {
+        if (expectedVersion == null) {
+            throw new BusinessRuleException(ErrorCode.VALIDATION_FAILED, "version is required to update a rate.");
+        }
+        if (!Objects.equals(freight.getVersion(), expectedVersion)) {
+            throw new ObjectOptimisticLockingFailureException(DistrictToDistrictFreight.class, freight.getId());
+        }
     }
 
     private UUID requireCompany() {

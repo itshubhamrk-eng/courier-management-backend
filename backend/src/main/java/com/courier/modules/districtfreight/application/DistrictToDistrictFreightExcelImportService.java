@@ -23,6 +23,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import static com.courier.modules.districtfreight.application.FreightSheetParsing.cellText;
+import static com.courier.modules.districtfreight.application.FreightSheetParsing.tryParseDecimal;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -33,8 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Bulk District to District Freight setup from a spreadsheet, following
@@ -42,8 +43,8 @@ import java.util.regex.Pattern;
  * second the To District (or State); the six rate columns and the optional ODA column are found
  * by their headers.
  *
- * <p>A row counts as data only with a From District and six numeric rates; anything else (blank
- * spacer, ODA note) is ignored. An existing pair is updated in place; a pair repeated within the
+ * <p>A blank spacer or note row is ignored; a row with From and To but a blank, non-numeric or
+ * negative slab rate is a row error. An existing pair is updated in place; a pair repeated within the
  * file is an error on the repeat. Each row commits in its own transaction.
  *
  * <p>In the result rows {@code fromStation} carries the From District, {@code district} the To
@@ -56,19 +57,12 @@ public class DistrictToDistrictFreightExcelImportService {
 
     private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
 
-    /** The six slabs, as the (low, high) KG pair a header cell must contain, in either order. */
-    private static final Map<List<Integer>, String> SLAB_BOUNDARIES = Map.of(
-            List.of(1, 15), "rate1To15",
-            List.of(16, 50), "rate16To50",
-            List.of(51, 100), "rate51To100",
-            List.of(101, 1000), "rate101To1000",
-            List.of(1001, 1500), "rate1001To1500",
-            List.of(1501, 2000), "rate1501To2000");
-
-    private static final Pattern NUMBER = Pattern.compile("\\d+");
-
     private static final List<String> RATE_COLUMNS = List.of(
             "rate1To15", "rate16To50", "rate51To100", "rate101To1000", "rate1001To1500", "rate1501To2000");
+
+    /** In {@link #RATE_COLUMNS} order. */
+    private static final List<String> SLAB_LABELS = List.of(
+            "1-15 KG", "16-50 KG", "51-100 KG", "101-1000 KG", "1001-1500 KG", "1501-2000 KG");
 
     private final DistrictToDistrictFreightRepository repository;
     private final DistrictToDistrictFreightService service;
@@ -100,6 +94,7 @@ public class DistrictToDistrictFreightExcelImportService {
         for (ParsedRow row : parsed) {
             String stateCell = null;
             try {
+                requireRates(row);
                 DistrictLookupPort.DistrictRef from = districtLookup.findDistrictByName(row.fromLabel)
                         .orElseThrow(() -> new BusinessRuleException(
                                 "No district matches \"" + row.fromLabel + "\"."));
@@ -166,6 +161,16 @@ public class DistrictToDistrictFreightExcelImportService {
         return new ImportSummaryResponse(dryRun, parsed.size(), succeeded, failed, results);
     }
 
+    private static void requireRates(ParsedRow row) {
+        List<BigDecimal> rates = row.rates();
+        for (int i = 0; i < rates.size(); i++) {
+            if (rates.get(i) == null) {
+                throw new BusinessRuleException(
+                        "Rate for " + SLAB_LABELS.get(i) + " is missing or not a valid number.");
+            }
+        }
+    }
+
     private static void requireActive(boolean active, String kind, String name) {
         if (!active) {
             throw new BusinessRuleException(kind + " \"" + name + "\" is inactive.");
@@ -177,29 +182,30 @@ public class DistrictToDistrictFreightExcelImportService {
         if (existing == null) {
             if (!dryRun) {
                 service.create(new SaveDistrictToDistrictFreightRequest(
-                        fromDistrictId, toDistrictId, toStateId, row.rate1To15, row.rate16To50, row.rate51To100,
-                        row.rate101To1000, row.rate1001To1500, row.rate1501To2000,
-                        true, row.odaCharge, null));
+                        fromDistrictId, toDistrictId, toStateId, row.rate(0), row.rate(1), row.rate(2),
+                        row.rate(3), row.rate(4), row.rate(5),
+                        true, row.odaCharge, null, null));
             }
             return dryRun ? "WOULD_CREATE" : "CREATED";
         }
         if (!dryRun) {
             service.update(existing.getId(), new SaveDistrictToDistrictFreightRequest(
-                    fromDistrictId, toDistrictId, toStateId, row.rate1To15, row.rate16To50, row.rate51To100,
-                    row.rate101To1000, row.rate1001To1500, row.rate1501To2000,
+                    fromDistrictId, toDistrictId, toStateId, row.rate(0), row.rate(1), row.rate(2),
+                    row.rate(3), row.rate(4), row.rate(5),
                     existing.isOdaApplicable(), row.odaCharge == null ? existing.getOdaCharge() : row.odaCharge,
-                    existing.getStatus()));
+                    existing.getStatus(), existing.getVersion()));
         }
         return dryRun ? "WOULD_UPDATE" : "UPDATED";
     }
 
     // --------------------------------------------------------------------- parsing
 
-    private record ParsedRow(
-            int rowNumber, String fromLabel, String toLabel,
-            BigDecimal rate1To15, BigDecimal rate16To50, BigDecimal rate51To100,
-            BigDecimal rate101To1000, BigDecimal rate1001To1500, BigDecimal rate1501To2000,
-            BigDecimal odaCharge) {
+    /** {@code rates} holds the six slabs in order; a blank or invalid cell is {@code null}. */
+    private record ParsedRow(int rowNumber, String fromLabel, String toLabel, List<BigDecimal> rates,
+                             BigDecimal odaCharge) {
+        BigDecimal rate(int slab) {
+            return rates.get(slab);
+        }
     }
 
     private List<ParsedRow> parse(MultipartFile file) {
@@ -225,11 +231,11 @@ public class DistrictToDistrictFreightExcelImportService {
                 columns.forEach((colIndex, purpose) -> cells.put(purpose, cellText(excelRow.getCell(colIndex), formatter)));
 
                 List<BigDecimal> rates = RATE_COLUMNS.stream().map(c -> tryParseDecimal(cells.get(c))).toList();
-                if (rates.contains(null)) {
-                    continue; // the ODA note row
+                String toLabel = cellText(excelRow.getCell(1), formatter);
+                if (rates.contains(null) && (toLabel.isBlank() || isNoteRow(fromLabel, rates))) {
+                    continue;
                 }
-                rows.add(new ParsedRow(r + 1, fromLabel, cellText(excelRow.getCell(1), formatter),
-                        rates.get(0), rates.get(1), rates.get(2), rates.get(3), rates.get(4), rates.get(5),
+                rows.add(new ParsedRow(r + 1, fromLabel, toLabel, rates,
                         tryParseDecimal(cells.get("odaCharge"))));
             }
             if (rows.isEmpty()) {
@@ -240,6 +246,12 @@ public class DistrictToDistrictFreightExcelImportService {
         } catch (IOException e) {
             throw new BusinessRuleException("Could not read the Excel file: " + e.getMessage());
         }
+    }
+
+    /** A note or repeated header: not one usable rate, and column A names no district. */
+    private boolean isNoteRow(String fromLabel, List<BigDecimal> rates) {
+        return rates.stream().allMatch(java.util.Objects::isNull)
+                && districtLookup.findDistrictByName(fromLabel).isEmpty();
     }
 
     /** Rate and ODA columns by header; the first two columns are From and To by position. */
@@ -269,41 +281,6 @@ public class DistrictToDistrictFreightExcelImportService {
         if (raw.toUpperCase().contains("ODA")) {
             return "odaCharge";
         }
-        List<Integer> numbers = extractNumbers(raw);
-        if (numbers.size() == 2) {
-            int lo = Math.min(numbers.get(0), numbers.get(1));
-            int hi = Math.max(numbers.get(0), numbers.get(1));
-            return SLAB_BOUNDARIES.get(List.of(lo, hi));
-        }
-        return null;
-    }
-
-    private static List<Integer> extractNumbers(String raw) {
-        if (raw == null) {
-            return List.of();
-        }
-        List<Integer> numbers = new ArrayList<>();
-        Matcher matcher = NUMBER.matcher(raw);
-        while (matcher.find()) {
-            numbers.add(Integer.parseInt(matcher.group()));
-        }
-        return numbers;
-    }
-
-    private static String cellText(Cell cell, DataFormatter formatter) {
-        return cell == null ? "" : formatter.formatCellValue(cell).trim();
-    }
-
-    private static BigDecimal tryParseDecimal(String text) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        try {
-            String cleaned = text.replace(",", "").replace("₹", "").trim();
-            BigDecimal value = new BigDecimal(cleaned);
-            return value.signum() < 0 ? null : value;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return FreightSheetParsing.slabColumn(raw);
     }
 }
