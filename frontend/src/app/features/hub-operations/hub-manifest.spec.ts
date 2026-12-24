@@ -24,6 +24,9 @@ describe('HubManifest', () => {
   const manifests = { get: vi.fn(), create: vi.fn(), update: vi.fn(), shipments: vi.fn() };
   const navigate = vi.fn();
   let query: Record<string, string> = {};
+  const defaultStock = () => [row('A1', { bookingBranchId: 'b1' }), row('A2', { bookingBranchId: 'v1' }),
+    row('X1', { nextLocationId: 'b1', bookingBranchId: 'b1' }), row('P3', { numberOfPackages: 3, bookingBranchId: 'b1' })];
+  let stock: ReturnType<typeof row>[] = defaultStock();
 
   function create() {
     TestBed.configureTestingModule({
@@ -34,7 +37,7 @@ describe('HubManifest', () => {
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: { snapshot: { get queryParamMap() { return convertToParamMap(query); } } } },
         { provide: VehicleService, useValue: { list: () => of([{ id: 'own', vehicleNumber: 'MH12OWN' }, { id: 'hired', vehicleNumber: 'MH12HIR', hired: true }]) } },
-        { provide: ShipmentService, useValue: { list: () => of({ content: [row('A1'), row('A2'), row('X1', { nextLocationId: 'b1' }), row('P3', { numberOfPackages: 3 })] }), getByTrackingNumber: () => throwError(() => ({})) } },
+        { provide: ShipmentService, useValue: { list: () => of({ content: stock }), getByTrackingNumber: () => throwError(() => ({})) } },
         { provide: ManifestService, useValue: manifests },
         { provide: MasterDataService, useValue: { branchDirectory: () => of([
           { id: 'h1', branchName: 'Pune Hub', branchCode: 'H1', branchType: 'HUB' }, { id: 'h2', branchName: 'Mumbai Hub', branchCode: 'H2', branchType: 'HUB' },
@@ -52,6 +55,7 @@ describe('HubManifest', () => {
     vi.clearAllMocks();
     branch.set('h1');
     query = {};
+    stock = defaultStock();
     manifests.get.mockReturnValue(of(open));
     manifests.create.mockReturnValue(of(open));
     manifests.update.mockReturnValue(of(open));
@@ -168,5 +172,38 @@ describe('HubManifest', () => {
   it('is in the menu for hub logins only', () => {
     const leaf = NAVIGATION.find((n) => n.id === 'hub-operations')!.children!.find((c) => c.id === 'hub-load-sheet')!;
     expect(leaf.roles).toEqual(['HUB_MANAGER']);
+  });
+
+  it('filters the waiting shipments by the branch they were booked at', () => {
+    const p = create().componentInstance;
+    expect(p.fromOptions().map((o) => o.value)).toEqual(['b1', 'v1']);
+    p.fromBranchControl.setValue('v1');
+    expect(p.visible().map((s) => s.id)).toEqual(['A2']);
+    p.fromBranchControl.setValue(null);
+    expect(p.visible().length).toBe(4);
+  });
+
+  it('shows 20 rows, then 20 more on Show more, and starts over when the search changes', () => {
+    stock = Array.from({ length: 45 }, (_, i) => row(`S${i}`, { bookingBranchId: 'b1' }));
+    const f = create();
+    const rows = () => f.nativeElement.querySelectorAll('tbody tr').length;
+    expect(rows()).toBe(20);
+    expect(f.nativeElement.textContent).toContain('Showing 20 of 45');
+    f.componentInstance.showMore();
+    f.detectChanges();
+    expect(rows()).toBe(40);
+    f.componentInstance.scanControl.setValue('S');
+    f.detectChanges();
+    expect(rows()).toBe(20);
+  });
+
+  it('shows the row the arrow keys move to, even past the first 20', () => {
+    stock = Array.from({ length: 45 }, (_, i) => row(`S${i}`, { bookingBranchId: 'b1' }));
+    const f = create();
+    f.componentInstance.scanControl.setValue('S');
+    f.componentInstance.moveActive(-1);
+    f.detectChanges();
+    expect(f.nativeElement.querySelectorAll('tbody tr').length).toBe(45);
+    expect(f.nativeElement.querySelector('tbody tr.active').textContent).toContain('S44');
   });
 });

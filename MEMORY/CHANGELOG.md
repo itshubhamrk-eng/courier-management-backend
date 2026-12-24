@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Hub Manifest Creation: From branch filter, 20 more on scroll
+
+- The waiting-shipments table gets a From branch dropdown (booking branches of the waiting shipments) and shows 20 rows at a time, adding 20 more as the table is scrolled to its end (Show more button too). The scan box still filters by shipment/AWB number as typed; a new search or branch starts again from 20, and the arrow keys still reach rows past the ones shown.
+- File: `features/hub-operations/hub-manifest.ts` (+ spec).
+
 ## 2026-12-24 — Out Scan: To branch filter, search, 20 more on scroll
 
 - The Out Scan manifest list gets a search box (manifest number or destination as typed; a shipment/AWB number of 3+ characters is looked up on the server), a To branch dropdown, each row's destination, and 20 rows at a time with 20 more on scroll (Show more button too).

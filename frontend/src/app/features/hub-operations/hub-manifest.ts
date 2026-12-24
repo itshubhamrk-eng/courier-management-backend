@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
+import { PENDING_PAGE_SIZE, nextShownCount } from '@features/shipment-movement/pending-manifest-filter.util';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,7 +17,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
-import { SelectOption } from '@shared/components/ui-select/ui-select';
+import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { ScannedPackages, markShipmentReceived, packageCount, recordPackageScan } from '@features/shipment-movement/package-scan.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
@@ -35,7 +37,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
   selector: 'app-hub-manifest',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiLoader],
+  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiLoader, UiSelect, ScrollEndDirective],
   template: `
     <div class="page">
       <header class="page__head">
@@ -62,6 +64,12 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
                    (keydown.escape)="scanControl.reset('')" />
             <button type="button" class="scan-add" (click)="onScanEnter()">Add</button>
           </div>
+          @if (fromOptions().length > 1) {
+            <div class="frombar">
+              <app-select [control]="fromBranchControl" [options]="fromOptions()" label="From branch"
+                          [allowEmpty]="true" emptyLabel="All branches" placeholder="All branches" />
+            </div>
+          }
 
           @if (loading()) {
             <app-loader [minHeight]="160" caption="Loading…" />
@@ -70,8 +78,8 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
             @if (!shipments().length) {
               @if (!loadFailed()) { <p class="empty">Nothing waiting. Every shipment at this hub is already on a manifest or DRS.</p> }
             } @else {
-              <p class="waiting" role="status">{{ scanText().trim() ? visible().length + ' of ' + shipments().length + ' match' : shipments().length + (editing() ? ' shipments' : ' waiting') }}</p>
-              @if (!visible().length) { <p class="empty">No waiting shipment matches "{{ scanText().trim() }}". Press Enter to check its status.</p> } @else {
+              <p class="waiting" role="status">{{ (scanText().trim() || fromBranchId()) ? visible().length + ' of ' + shipments().length + ' match' : shipments().length + (editing() ? ' shipments' : ' waiting') }}</p>
+              @if (!visible().length) { <p class="empty">{{ scanText().trim() ? 'No waiting shipment matches "' + scanText().trim() + '". Press Enter to check its status.' : 'No waiting shipment from this branch.' }}</p> } @else {
                 <div class="tbl__wrap">
                   <table class="tbl">
                     <thead>
@@ -82,7 +90,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
                       </tr>
                     </thead>
                     <tbody>
-                      @for (s of visible(); track s.id; let i = $index) {
+                      @for (s of paged(); track s.id; let i = $index) {
                         <tr [class.on]="selectedIds().has(s.id)" [class.active]="i === activeIdx()" (click)="toggleOne(s)">
                           <td class="tbl__check"><input type="checkbox" [attr.aria-label]="(selectedIds().has(s.id) ? 'Take off ' : 'Scan labels to add ') + s.shipmentNumber" [checked]="selectedIds().has(s.id)" (click)="$event.preventDefault(); $event.stopPropagation(); toggleOne(s)" /></td>
                           <td><strong class="nowrap">{{ s.shipmentNumber }}</strong>@if (fixedStop(s); as stop) { <span class="sub">Next stop: {{ name(stop) }}</span> }</td>
@@ -94,6 +102,14 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
                       }
                     </tbody>
                   </table>
+                  @if (paged().length < visible().length) {
+                    <!-- Re-created after each page so it fires again if it is still in view. -->
+                    @for (k of [shownCount()]; track k) { <div class="end" (appScrollEnd)="showMore()"></div> }
+                    <div class="more">
+                      <span class="text-caption">Showing {{ paged().length }} of {{ visible().length }}</span>
+                      <app-button variant="stroked" icon="expand_more" (pressed)="showMore()">Show more</app-button>
+                    </div>
+                  }
                 </div>
               }
             }
@@ -133,6 +149,9 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
     .scan::placeholder { color:var(--content-muted); }
     .scan:focus { outline:0; border-color:var(--brand-600); box-shadow:0 0 0 3px var(--brand-100); }
     .scan-add { height:50px; padding:0 22px; border:0; border-radius:var(--r-field); background:var(--content-fg); color:var(--surface); font:600 17px var(--font-sans); cursor:pointer; }
+    .frombar { padding:0 16px 12px; max-width:340px; }
+    .end { height:1px; }
+    .more { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 0; }
     .sub { display:block; font:400 14px var(--font-sans); color:var(--content-muted); }
     .waiting { margin:0; padding:0 16px 12px; font:400 15px var(--font-sans); color:var(--content-muted); }
     .warn { margin:0 16px 12px; padding:10px 14px; border-radius:var(--r-field); background:var(--warning-bg); color:var(--content-fg); font:500 15px var(--font-sans); }
@@ -193,11 +212,27 @@ export class HubManifest implements OnInit {
   readonly scanControl = new FormControl('');
   readonly scanText = signal('');
   readonly activeIdx = signal(-1);
+  /** Narrows the waiting shipments to those booked at one branch. */
+  readonly fromBranchControl = new FormControl<string | null>(null);
+  readonly fromBranchId = toSignal(this.fromBranchControl.valueChanges, { initialValue: null });
+  /** One option per booking branch of a waiting shipment, in list order. */
+  readonly fromOptions = computed((): SelectOption[] => {
+    const seen = new Set<string>();
+    return this.shipments().map((s) => s.bookingBranchId)
+      .filter((id): id is string => !!id && !seen.has(id) && !!seen.add(id))
+      .map((id) => ({ value: id, label: this.name(id).split(' · ')[0] }));
+  });
   readonly visible = computed(() => {
     const q = this.scanText().trim().toLowerCase();
-    if (!q) return this.shipments();
-    return this.shipments().filter((s) => s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q));
+    const from = this.fromBranchId();
+    return this.shipments().filter((s) => (!from || s.bookingBranchId === from)
+      && (!q || s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q)));
   });
+  /** Rows shown so far: 20, then 20 more each time the table is scrolled to its end. */
+  readonly shownCount = signal(PENDING_PAGE_SIZE);
+  readonly paged = computed(() => this.visible().slice(0, this.shownCount()));
+  showMore(): void { this.shownCount.update((n) => nextShownCount(n, this.visible().length)); }
+
   readonly selectedIds = signal<Set<string>>(new Set());
   private readonly selected = computed(() => this.shipments().filter((s) => this.selectedIds().has(s.id)));
   /** Scanned package numbers per tracking number; a shipment is selected once all are in. */
@@ -243,7 +278,9 @@ export class HubManifest implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Manifest Creation' }]);
-    this.scanControl.valueChanges.subscribe((v) => { this.scanText.set(v ?? ''); this.activeIdx.set(-1); });
+    // A new search or From branch starts the list from its first 20 again.
+    this.scanControl.valueChanges.subscribe((v) => { this.scanText.set(v ?? ''); this.activeIdx.set(-1); this.shownCount.set(PENDING_PAGE_SIZE); });
+    this.fromBranchControl.valueChanges.subscribe(() => { this.activeIdx.set(-1); this.shownCount.set(PENDING_PAGE_SIZE); });
     this.c('branchId').valueChanges.subscribe((v) => this.destination.set(v || null));
     this.masterData.branchDirectory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
@@ -318,6 +355,8 @@ export class HubManifest implements OnInit {
     const n = this.visible().length;
     if (!n || !this.scanText().trim()) return;
     this.activeIdx.set(this.activeIdx() < 0 ? (delta > 0 ? 0 : n - 1) : (this.activeIdx() + delta + n) % n);
+    // Keep the highlighted row on screen even when it is past the rows shown so far.
+    if (this.activeIdx() >= this.shownCount()) this.shownCount.set(this.activeIdx() + 1);
   }
 
   /** Every parcel is in: tick the shipment and move it to the top, so the latest is in view. */
