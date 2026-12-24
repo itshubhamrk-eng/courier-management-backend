@@ -831,4 +831,30 @@ class BranchServiceImplTest {
         assertThatCode(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.SELF, null)))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("a branch manager cannot retype a District CP, since that would change its rate level")
+    void nonAdminCannotRetypeDistrictCp() {
+        Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        assertThatThrownBy(() -> service.update(b.getId(), rateUpdate(BranchType.BRANCH, null, null)))
+                .isInstanceOf(ForbiddenException.class);
+
+        assertThat(b.getBranchType()).isEqualTo(BranchType.CP);
+        assertThat(b.getRateLevel()).isEqualTo(BranchRateLevel.DISTRICT);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a branch manager may still retype a SELF CP")
+    void nonAdminCanRetypeSelfCp() {
+        Branch b = stored(BranchType.CP, BranchRateLevel.SELF, null);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        Branch saved = service.update(b.getId(), rateUpdate(BranchType.BRANCH, null, null));
+
+        assertThat(saved.getBranchType()).isEqualTo(BranchType.BRANCH);
+        assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.SELF);
+    }
 }

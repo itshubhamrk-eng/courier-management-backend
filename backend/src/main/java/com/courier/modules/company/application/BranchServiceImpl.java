@@ -409,13 +409,16 @@ public class BranchServiceImpl implements BranchService {
     /**
      * The rate level and home district to store. A null request value keeps the current one.
      * Only a company admin may change either. Only a CP can be DISTRICT: asking for it on
-     * another type is refused, while a District CP moving to another type drops to SELF.
+     * another type is refused, while an admin moving a District CP to another type drops it
+     * to SELF.
      */
     private RateSetup resolveRateSetup(BranchRateLevel currentLevel, UUID currentHome, BranchType type,
                                        BranchRateLevel requestedLevel, UUID requestedHome) {
         boolean levelChanges = requestedLevel != null && requestedLevel != currentLevel;
         boolean homeChanges = requestedHome != null && !requestedHome.equals(currentHome);
-        if ((levelChanges || homeChanges)
+        // Retyping a District CP drops it to SELF, which is a rate level change too.
+        boolean dropsToSelf = type != BranchType.CP && currentLevel == BranchRateLevel.DISTRICT;
+        if ((levelChanges || homeChanges || dropsToSelf)
                 && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
             throw new ForbiddenException(
                     "Only a company admin may change the rate level or home district.");
