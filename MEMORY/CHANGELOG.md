@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Shipments At Hub: From branch filter, 20 more on scroll
+
+- New "From branch" dropdown (every branch but the hub) filters the list on the server by booking branch.
+- The page buttons are replaced by scroll loading: the first 20 rows, then the next 20 are added each time the list is scrolled to its end ("Showing X of Y" and a Show more button too). Any filter, search or sort change starts again from the first 20.
+- The search box hint now says "Shipment / AWB no." (the server already matched both).
+- File: `features/hub-operations/shipments-at-hub.ts` (+ new spec).
+
 ## 2026-12-24 — Hub login shows Shipments At Hub
 
 - A hub login's Hub Operations menu now has Shipments At Hub (after Manifest Receive): every shipment at, or headed to, the hub. The page already existed and was open to hub managers; only the hub's fixed menu list left it out.

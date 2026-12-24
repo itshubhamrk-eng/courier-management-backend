@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -8,7 +8,7 @@ import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { Shipment, ShipmentStatus } from '@core/models/shipment.model';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
-import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
@@ -35,7 +35,7 @@ const STATUS_OPTIONS: SelectOption[] = [
   selector: 'app-shipments-at-hub',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, DatePipe, UiTable, UiPagination, UiSearch, UiButton, UiSelect, ShipmentStatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, DatePipe, UiTable, ScrollEndDirective, UiSearch, UiButton, UiSelect, ShipmentStatusBadge],
   template: `
     <div class="page">
       <header class="page__head">
@@ -48,13 +48,15 @@ const STATUS_OPTIONS: SelectOption[] = [
       </header>
 
       <div class="filters">
-        <app-search placeholder="Shipment no.…" (changed)="onSearch($event)" />
+        <app-search placeholder="Shipment / AWB no.…" (changed)="onSearch($event)" />
+        <app-select class="from" [control]="fromBranchControl" label="From branch" [options]="fromOptions()"
+                    placeholder="All branches" [allowEmpty]="true" emptyLabel="All branches" />
         <app-select [control]="statusControl" label="Status" [options]="statusOptions" placeholder="Any status…" [allowEmpty]="true" emptyLabel="Any status" />
         <label class="dfld">Date <input type="date" [value]="date()" (change)="onDate($event)" /></label>
       </div>
 
-      <app-table [columns]="columns" [rows]="page().content" [loading]="loading()" [sort]="sort()"
-                 [startIndex]="page().page * page().size"
+      <app-table [columns]="columns" [rows]="rows()" [loading]="loading()" [sort]="sort()"
+                 [startIndex]="0"
                  [emptyTitle]="myBranchId ? 'Nothing here' : 'No hub selected'"
                  [emptyHint]="myBranchId ? 'No shipment matches these filters.' : acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.'" (sortChange)="onSort($event)" idKey="id">
         <ng-template #row let-s>
@@ -76,7 +78,14 @@ const STATUS_OPTIONS: SelectOption[] = [
           </td>
         </ng-template>
       </app-table>
-      <app-pagination [page]="page()" (pageChange)="onPage($event)" />
+      @if (rows().length < page().totalElements) {
+        <!-- Re-created after each page so it fires again if it is still on screen. -->
+        @for (k of [rows().length]; track k) { <div class="end" (appScrollEnd)="showMore()"></div> }
+        <div class="more">
+          <span class="text-caption">Showing {{ rows().length }} of {{ page().totalElements }}</span>
+          <app-button variant="stroked" icon="expand_more" [loading]="loadingMore()" (pressed)="showMore()">Show more</app-button>
+        </div>
+      }
     </div>
   `,
   styles: [`
@@ -88,6 +97,9 @@ const STATUS_OPTIONS: SelectOption[] = [
     .cs { font:600 17px var(--font-sans); }
     .tbl--right { text-align:right; }
     .acts { display:flex; gap:6px; }
+    .from { min-width:240px; }
+    .end { height:1px; }
+    .more { display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px 0; }
   `]
 })
 export class ShipmentsAtHub implements OnInit {
@@ -102,6 +114,18 @@ export class ShipmentsAtHub implements OnInit {
   private loadSub?: Subscription;
   readonly loading = signal(true);
   readonly page = signal<Page<Shipment>>(emptyPage());
+  /** Every row loaded so far: the first 20, then 20 more each time the list is scrolled to its end. */
+  readonly rows = signal<Shipment[]>([]);
+  readonly loadingMore = signal(false);
+  private readonly branches = signal<{ id: string; branchName: string; branchCode: string }[]>([]);
+  /** Narrows the list to shipments booked at one branch (server-side). */
+  readonly fromBranchControl = new FormControl<string | null>(null);
+  /** Every branch but the hub itself. */
+  readonly fromOptions = computed((): SelectOption[] => {
+    const me = this.acting.effectiveId();
+    return this.branches().filter((b) => b.id !== me)
+      .map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }));
+  });
   readonly sort = signal<SortState | null>(null);
   readonly branchNames = signal<Map<string, string>>(new Map());
   readonly date = signal('');
@@ -133,22 +157,41 @@ export class ShipmentsAtHub implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Shipments At Hub' }]);
-    this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
+    this.masterData.branchDirectory().subscribe((list) => {
+      this.branches.set(list);
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
+    });
+    this.fromBranchControl.valueChanges.subscribe((v) => {
+      this.query = { ...this.query, bookingBranchId: v || undefined, page: 0 };
+      this.load();
+    });
     this.statusControl.valueChanges.subscribe((v) => {
       this.query = { ...this.query, status: v ?? undefined, page: 0 };
       this.load();
     });
   }
 
+  /** Loads the query's page: page 0 replaces the list, a later page is added to its end. */
   load(): void {
     this.loadSub?.unsubscribe();
-    if (!this.myBranchId) { this.page.set(emptyPage()); this.loading.set(false); return; }
-    this.loading.set(true);
+    if (!this.myBranchId) { this.page.set(emptyPage()); this.rows.set([]); this.loading.set(false); return; }
+    const more = (this.query.page ?? 0) > 0;
+    (more ? this.loadingMore : this.loading).set(true);
     this.loadSub = this.shipmentService.list({ ...this.query, currentLocationId: this.myBranchId }).subscribe({
-      next: (p) => { this.page.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false)
+      next: (p) => {
+        this.page.set(p);
+        this.rows.update((r) => more ? [...r, ...p.content] : p.content);
+        this.loading.set(false); this.loadingMore.set(false);
+      },
+      error: () => { this.loading.set(false); this.loadingMore.set(false); }
     });
+  }
+
+  /** Loads the next 20, unless they are loading already or every row is shown. */
+  showMore(): void {
+    if (this.loading() || this.loadingMore() || this.rows().length >= this.page().totalElements) return;
+    this.query = { ...this.query, page: (this.query.page ?? 0) + 1 };
+    this.load();
   }
 
   protected goLoadingSheet(): void { this.router.navigate(['/hub-operations/load-sheet']); }
@@ -167,14 +210,9 @@ export class ShipmentsAtHub implements OnInit {
     this.load();
   }
 
-  onPage(i: number): void {
-    this.query = { ...this.query, page: i };
-    this.load();
-  }
-
   onSort(s: SortState): void {
     this.sort.set(s);
-    this.query = { ...this.query, sort: `${s.active},${s.direction}` };
+    this.query = { ...this.query, sort: `${s.active},${s.direction}`, page: 0 };
     this.load();
   }
 }
