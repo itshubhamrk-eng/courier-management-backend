@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Hub login shows Track Shipment
+
+- A hub login's sidebar now has Track Shipment (under Operations). It had been left out of the hub's fixed menu list, so hub users could not track a shipment by number. The /track page was already open to every role.
+- File: `frontend/src/app/core/navigation/navigation.service.ts` (`HUB_MENU`), test in `navigation.service.spec.ts`.
+
 ## 2026-12-24 — District to District freight rates for CPs
 
 - New screen **District to District Freight**: From District + destination District (or whole State) rates

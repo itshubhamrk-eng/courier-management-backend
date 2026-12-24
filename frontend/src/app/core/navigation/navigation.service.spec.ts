@@ -217,8 +217,8 @@ describe('NavigationService hub login', () => {
   it('shows Quick Booking on top, then the hub receive, create and dispatch screens', () => {
     const nav = build({ drives: false, hub: true });
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
-    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'hub-operations']);
-    expect(nav.menu()[1].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-load-sheet', 'hub-manifest-dispatch']);
+    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations', 'hub-operations']);
+    expect(nav.menu()[2].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-load-sheet', 'hub-manifest-dispatch']);
   });
 
   it('keeps the full menu for other logins', () => {
@@ -232,13 +232,20 @@ describe('NavigationService hub login', () => {
   it('puts Instant Booking and Consignment Booking on top for a hub login', () => {
     const nav = build({ drives: false, hub: true });
     nav.setMenuFromApi(flat([dash, ops, hubOpsWithConsignment]));
-    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'consignment-booking', 'hub-operations']);
+    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'consignment-booking', 'operations', 'hub-operations']);
+  });
+
+  it('shows Track Shipment to a hub login', () => {
+    const nav = build({ drives: false, hub: true });
+    nav.setMenuFromApi(flat([dash, ops, hubOps]));
+    expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations', 'hub-operations']);
+    expect(nav.menu()[1].children!.map((n) => n.id)).toEqual(['track']);
   });
 
   it('does not add Quick Booking for a hub login that cannot see it', () => {
     const nav = build({ drives: false, hub: true, denied: ['quick-booking'] });
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
-    expect(nav.menu().map((n) => n.id)).toEqual(['hub-operations']);
+    expect(nav.menu().map((n) => n.id)).toEqual(['operations', 'hub-operations']);
   });
 });
 
