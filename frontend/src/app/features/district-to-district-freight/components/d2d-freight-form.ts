@@ -180,7 +180,7 @@ export class D2dFreightForm {
       rate1To15: rate(), rate16To50: rate(), rate51To100: rate(),
       rate101To1000: rate(), rate1001To1500: rate(), rate1501To2000: rate(),
       odaApplicable: [true],
-      odaCharge: [250, [Validators.min(0)]],
+      odaCharge: [250, [Validators.required, Validators.min(0)]],
       status: ['ACTIVE' as DistrictFreightStatus]
     });
   }

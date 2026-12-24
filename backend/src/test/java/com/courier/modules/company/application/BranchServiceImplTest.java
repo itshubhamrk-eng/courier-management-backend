@@ -788,6 +788,45 @@ class BranchServiceImplTest {
         verify(repository, never()).save(any());
     }
 
+    private UUID inactiveDistrict(UUID id, String name) {
+        District district = new District();
+        district.setName(name);
+        district.deactivate();
+        when(districtRepository.findByIdWithinCompany(id, GlobalMasters.PLATFORM_COMPANY_ID))
+                .thenReturn(Optional.of(district));
+        return id;
+    }
+
+    @Test
+    @DisplayName("an inactive home district is refused, on create and when changed")
+    void inactiveHomeDistrictRefused() {
+        UUID closed = inactiveDistrict(UUID.randomUUID(), "Satara");
+
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.DISTRICT, closed)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Home district Satara is inactive.");
+
+        Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+        assertThatThrownBy(() -> service.update(b.getId(), rateUpdate(BranchType.CP, null, closed)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Home district Satara is inactive.");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a stored home district that became inactive does not block other edits")
+    void unchangedInactiveHomeDistrictDoesNotBlockEdit() {
+        inactiveDistrict(HOME, "Kolhapur");
+
+        for (UUID sent : new UUID[]{null, HOME}) {
+            Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+
+            Branch saved = service.update(b.getId(), rateUpdate(BranchType.CP, null, sent));
+
+            assertThat(saved.getHomeDistrictId()).isEqualTo(HOME);
+        }
+    }
+
     @Test
     @DisplayName("a branch manager cannot change rate level or home district")
     void nonAdminCannotChangeRateLevel() {

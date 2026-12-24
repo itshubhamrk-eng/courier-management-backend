@@ -21,14 +21,22 @@ public class BranchHomeDistricts {
 
     private final DistrictRepository districts;
 
+    public record HomeDistrict(String name, boolean active) {
+    }
+
     /** @return the district's name, or empty when there is no such district */
     @Transactional(readOnly = true)
     public Optional<String> nameOf(UUID districtId) {
+        return find(districtId).map(HomeDistrict::name);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<HomeDistrict> find(UUID districtId) {
         if (districtId == null) {
             return Optional.empty();
         }
         return CompanyContext.runAs(GlobalMasters.PLATFORM_COMPANY_ID, () ->
                 districts.findByIdWithinCompany(districtId, GlobalMasters.PLATFORM_COMPANY_ID)
-                        .map(District::getName));
+                        .map(district -> new HomeDistrict(district.getName(), district.isActive())));
     }
 }

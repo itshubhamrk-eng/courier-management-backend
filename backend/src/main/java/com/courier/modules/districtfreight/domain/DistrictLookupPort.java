@@ -26,6 +26,7 @@ public interface DistrictLookupPort {
 
     /** Resolves a "District" cell from an Excel import by name alone, case-insensitively —
      *  the sheet does not name a state to disambiguate by. */
+    /** @throws com.courier.shared.exception.BusinessRuleException when the name matches several districts */
     Optional<DistrictRef> findDistrictByName(String name);
 
     /** Districts whose code, name or description contains {@code text}, case-insensitively. */

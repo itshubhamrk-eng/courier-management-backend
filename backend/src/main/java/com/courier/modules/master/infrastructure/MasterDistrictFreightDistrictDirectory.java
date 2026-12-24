@@ -9,7 +9,9 @@ import com.courier.modules.master.domain.GlobalMasters;
 import com.courier.modules.master.domain.MasterDataCriteria;
 import com.courier.modules.master.domain.MasterDataSpecifications;
 import com.courier.shared.company.CompanyContext;
+import com.courier.shared.exception.BusinessRuleException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,15 +73,21 @@ public class MasterDistrictFreightDistrictDirectory implements DistrictLookupPor
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     public Optional<DistrictRef> findDistrictByName(String name) {
         if (name == null || name.isBlank()) {
             return Optional.empty();
         }
         String trimmed = name.trim();
-        return CompanyContext.runAs(GlobalMasters.PLATFORM_COMPANY_ID, () ->
-                districtRepository.findByCompanyIdAndNameIgnoreCase(GlobalMasters.PLATFORM_COMPANY_ID, trimmed)
-                        .map(this::toRef));
+        try {
+            return CompanyContext.runAs(GlobalMasters.PLATFORM_COMPANY_ID, () ->
+                    districtRepository.findByCompanyIdAndNameIgnoreCase(GlobalMasters.PLATFORM_COMPANY_ID, trimmed)
+                            .map(this::toRef));
+        } catch (IncorrectResultSizeDataAccessException e) {
+            // District names are unique only within a state.
+            throw new BusinessRuleException("District name " + trimmed
+                    + " matches more than one district \u2014 rename or use a unique name");
+        }
     }
 
     @Override

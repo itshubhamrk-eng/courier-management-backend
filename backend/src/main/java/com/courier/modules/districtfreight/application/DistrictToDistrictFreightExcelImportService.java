@@ -7,6 +7,7 @@ import com.courier.modules.districtfreight.domain.DistrictLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreight;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
 import com.courier.shared.company.CompanyContext;
+import com.courier.shared.exception.ApiException;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
@@ -149,7 +150,7 @@ public class DistrictToDistrictFreightExcelImportService {
                 results.add(new ImportRowResult(
                         row.rowNumber, row.fromLabel, row.toLabel, stateCell, outcome, null));
                 succeeded++;
-            } catch (BusinessRuleException e) {
+            } catch (ApiException e) {
                 results.add(new ImportRowResult(
                         row.rowNumber, row.fromLabel, row.toLabel, stateCell, "ERROR", e.getMessage()));
                 failed++;
@@ -250,8 +251,14 @@ public class DistrictToDistrictFreightExcelImportService {
 
     /** A note or repeated header: not one usable rate, and column A names no district. */
     private boolean isNoteRow(String fromLabel, List<BigDecimal> rates) {
-        return rates.stream().allMatch(java.util.Objects::isNull)
-                && districtLookup.findDistrictByName(fromLabel).isEmpty();
+        if (!rates.stream().allMatch(java.util.Objects::isNull)) {
+            return false;
+        }
+        try {
+            return districtLookup.findDistrictByName(fromLabel).isEmpty();
+        } catch (BusinessRuleException ambiguous) {
+            return false; // it does name a district; the row loop reports it
+        }
     }
 
     /** Rate and ODA columns by header; the first two columns are From and To by position. */

@@ -70,6 +70,13 @@ describe('D2dFreightForm', () => {
     expect(emitted()!.rate1To15).toBe(0);
   });
 
+  it('odaChargeRequired', () => {
+    fill({ fromDistrictId: 'd-1', toDistrictId: 'd-2', ...rates, odaCharge: null });
+    expect(emitted()).toBeUndefined();
+    fill({ odaCharge: 0 });
+    expect(emitted()!.odaCharge).toBe(0);
+  });
+
   it('emitsRequestShape', () => {
     fill({ fromDistrictId: 'd-1', toDistrictId: 'd-2', ...rates });
     const body = emitted()!;

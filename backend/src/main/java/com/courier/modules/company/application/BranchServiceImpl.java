@@ -423,8 +423,13 @@ public class BranchServiceImpl implements BranchService {
             throw new ForbiddenException(
                     "Only a company admin may change the rate level or home district.");
         }
-        if (homeChanges && homeDistricts.nameOf(requestedHome).isEmpty()) {
-            throw new BusinessRuleException("The selected home district does not exist.");
+        // Checked only when set or changed: a district retired later must not block other edits.
+        if (homeChanges) {
+            var district = homeDistricts.find(requestedHome).orElseThrow(
+                    () -> new BusinessRuleException("The selected home district does not exist."));
+            if (!district.active()) {
+                throw new BusinessRuleException("Home district " + district.name() + " is inactive.");
+            }
         }
 
         UUID home = requestedHome != null ? requestedHome : currentHome;

@@ -6,7 +6,14 @@ import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreight;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
+import com.courier.modules.master.domain.District;
+import com.courier.modules.master.domain.DistrictRepository;
+import com.courier.modules.master.domain.GlobalMasters;
+import com.courier.modules.master.domain.StateRepository;
+import com.courier.modules.master.infrastructure.MasterDistrictFreightDistrictDirectory;
 import com.courier.shared.company.CompanyContext;
+import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.exception.DuplicateResourceException;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -19,7 +26,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.dao.IncorrectResultSizeDataAccessException;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -30,6 +39,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -195,6 +205,58 @@ class DistrictToDistrictFreightExcelImportServiceTest {
         assertThat(result.totalDataRows()).isEqualTo(5);
         assertThat(result.failed()).isEqualTo(4);
         verify(service, times(1)).create(any());
+    }
+
+    @Test
+    void ambiguousDistrictNameIsRowError() throws IOException {
+        DistrictRepository districts = mock(DistrictRepository.class);
+        when(districts.findByCompanyIdAndNameIgnoreCase(eq(GlobalMasters.PLATFORM_COMPANY_ID), any()))
+                .thenAnswer(call -> {
+                    String name = call.getArgument(1);
+                    if ("AURANGABAD".equals(name)) {
+                        throw new IncorrectResultSizeDataAccessException(1, 2);
+                    }
+                    District district = new District();
+                    district.setId("PUNE".equals(name) ? PUNE : SATARA);
+                    district.setName(name);
+                    return Optional.of(district);
+                });
+        var withRealLookup = new DistrictToDistrictFreightExcelImportService(repository, service,
+                new MasterDistrictFreightDistrictDirectory(districts, mock(StateRepository.class)));
+
+        ImportSummaryResponse result = withRealLookup.commit(sheet(
+                row("PUNE", "SATARA"), row("AURANGABAD", "PUNE"), row("PUNE", "AURANGABAD"),
+                new Object[]{"AURANGABAD", "PUNE"}, row("SATARA", "PUNE")));
+
+        assertThat(result.rows()).extracting("outcome")
+                .containsExactly("CREATED", "ERROR", "ERROR", "ERROR", "CREATED");
+        String ambiguous = "District name AURANGABAD matches more than one district "
+                + "\u2014 rename or use a unique name";
+        assertThat(result.rows().get(1).message()).isEqualTo(ambiguous);
+        assertThat(result.rows().get(2).message()).isEqualTo(ambiguous);
+    }
+
+    /** Preview runs in one transaction; a refused lookup must not mark it rollback-only. */
+    @Test
+    void refusedLookupDoesNotPoisonPreviewTransaction() throws NoSuchMethodException {
+        var attribute = new AnnotationTransactionAttributeSource().getTransactionAttribute(
+                MasterDistrictFreightDistrictDirectory.class.getMethod("findDistrictByName", String.class),
+                MasterDistrictFreightDistrictDirectory.class);
+
+        assertThat(attribute.rollbackOn(new BusinessRuleException("ambiguous"))).isFalse();
+    }
+
+    @Test
+    void duplicateResourceIsRowError() throws IOException {
+        when(service.create(any()))
+                .thenThrow(new DuplicateResourceException("A rate for this pair already exists."))
+                .thenReturn(null);
+
+        ImportSummaryResponse result = importService.commit(sheet(row("PUNE", "SATARA"), row("PUNE", "GOA")));
+
+        assertThat(result.rows()).extracting("outcome").containsExactly("ERROR", "CREATED");
+        assertThat(result.rows().get(0).message()).isEqualTo("A rate for this pair already exists.");
+        assertThat(result.failed()).isEqualTo(1);
     }
 
     @Test
