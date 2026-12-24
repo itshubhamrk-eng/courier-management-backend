@@ -141,6 +141,12 @@ export interface FreightCalculationRequest {
   manualRatePerKg?: number | null;
 }
 
+/** Which rate table priced a booking: the branch's own (STATION_*), its home district's
+ *  District to District rate (DISTRICT_*), a TBB customer zone, or a typed rate. */
+export type FreightRateSource =
+  | 'STATION_DISTRICT' | 'STATION_STATE' | 'DISTRICT_DISTRICT' | 'DISTRICT_STATE'
+  | 'CUSTOMER_ZONE' | 'MANUAL';
+
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
  *  Freight Calculation card displays. `totalFreight = baseFreight + odaCharge`. */
 export interface FreightCalculationResponse {
@@ -171,6 +177,9 @@ export interface FreightCalculationResponse {
   customerExtraCharges?: number;
   /** `customerExtraCharges` line by line; null when District Level Freight priced it. */
   customerCharges?: CustomerChargeBreakup | null;
+  rateSource?: FreightRateSource;
+  /** The CP's home district — set only when `rateSource` is DISTRICT_*. */
+  fromDistrictName?: string | null;
 }
 
 export interface CustomerChargeBreakup {

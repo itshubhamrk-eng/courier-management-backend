@@ -1,5 +1,8 @@
-import { distinctUntilChanged } from 'rxjs';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { catchError, distinctUntilChanged, EMPTY, map, merge, of, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked
+} from '@angular/core';
 import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
   Validators
@@ -10,10 +13,14 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import {
-  BranchResponse, BranchType, BRANCH_TYPES,
+  BranchRateLevel, BranchResponse, BranchType, BRANCH_TYPES,
   BranchUserRequest, CreateBranchRequest, UpdateBranchRequest
 } from '@core/models/branch.model';
 import { BranchService, GeographyOption, Lookup } from '../branch.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 
 const DEFAULT_COUNTRY = 'india';
 const DEFAULT_STATE = 'maharashtra';
@@ -34,6 +41,14 @@ const TYPE_LABELS: Record<BranchType, string> = {
 };
 const TYPE_OPTS: SelectOption[] = BRANCH_TYPES.map((t) => ({ value: t, label: TYPE_LABELS[t] }));
 const DAY_OPTS: SelectOption[] = DAYS.map((d) => ({ value: d, label: d }));
+const RATE_LEVEL_OPTS: SelectOption[] = [
+  { value: 'SELF', label: 'Self (own rates)' },
+  { value: 'DISTRICT', label: 'District (home district rates)' }
+];
+const PINCODE = /^[0-9]{6}$/;
+
+/** Master labels arrive as "India (IN)" — the name with its code appended. */
+const plainName = (label: string) => label.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
 
 /**
  * Email, checked on the trimmed value — the submit trims and so does the server, so
@@ -81,6 +96,22 @@ function emailish(control: AbstractControl): ValidationErrors | null {
           }
         </div>
       </app-card>
+
+      @if (isCp()) {
+        <app-card class="rate" title="Rates"
+                  subtitle="District level prices with this CP's own rates first, then its home district's rates.">
+          <div class="grid">
+            <app-select [control]="c('rateLevel')" label="Rate level" [options]="rateLevels" />
+            @if (isAdmin) {
+              <app-select [control]="c('homeStateId')" label="Home state" [options]="homeStateOpts()"
+                          placeholder="Select a state to list its districts" />
+            }
+            <app-select [control]="c('homeDistrictId')" label="Home district" [options]="homeDistrictOpts()"
+                        [placeholder]="isAdmin ? 'Select a state first' : 'Not set'" />
+          </div>
+          @if (needsHomeDistrict()) { <p class="bform__err">Choose the home district first.</p> }
+        </app-card>
+      }
 
       @if (isCreate()) {
         <app-card title="Branch User"
@@ -227,12 +258,16 @@ function emailish(control: AbstractControl): ValidationErrors | null {
     .bform__note { font:500 16px var(--font-sans); color:var(--danger); }
     .bform__hint { margin:14px 0 0; font:400 15px var(--font-sans); color:var(--content-muted); line-height:1.55; }
     .bform__actions { display:flex; gap:10px; }
+    .bform__err { margin:14px 0 0; font:500 16px var(--font-sans); color:var(--danger); }
     @media (max-width:760px){ .grid, .flags { grid-template-columns:1fr; } }
   `]
 })
 export class BranchForm {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(BranchService);
+  private readonly masters = inject(MasterDataService);
+  /** Only a company admin may change the rate level or home district. */
+  protected readonly isAdmin = inject(PermissionService).hasRole(AppRole.COMPANY_ADMIN);
 
   readonly mode = input<'create' | 'edit'>('create');
   readonly branch = input<BranchResponse | null>(null);
@@ -270,7 +305,26 @@ export class BranchForm {
   protected readonly districtOpts = computed(() => toOptions(this.districts()));
   protected readonly cityOpts = computed(() => toOptions(this.cities()));
 
+  protected readonly rateLevels = RATE_LEVEL_OPTS;
+  protected readonly homeStateOpts = signal<SelectOption[]>([]);
+  protected readonly homeDistrictOpts = signal<SelectOption[]>([]);
+  /** Bumped on every form change (and hydrate, which emits nothing) for the readers below. */
+  private readonly revision = signal(0);
+  /** Set while the pincode pre-fill writes the state, so it does not reload or clear. */
+  private prefilling = false;
+
+  protected readonly isCp = computed(() => { this.revision(); return this.c('branchType').value === 'CP'; });
+  protected readonly needsHomeDistrict = computed(() => {
+    this.revision();
+    return this.isAdmin && this.isCp() && this.lacksHomeDistrict();
+  });
+
+  private lacksHomeDistrict(): boolean {
+    return this.c('rateLevel').value === 'DISTRICT' && !this.c('homeDistrictId').value;
+  }
+
   constructor() {
+    this.wireRateFields();
     if (this.isCreate()) {
       this.service.countries().subscribe((rows) => {
         this.countries.set(rows);
@@ -301,6 +355,90 @@ export class BranchForm {
 
   /** A control inside the create-only `branchUser` group. */
   protected u(name: string): FormControl { return this.form.get(['branchUser', name]) as FormControl; }
+
+  private wireRateFields(): void {
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.revision.update((n) => n + 1));
+    if (!this.isAdmin) {
+      ['rateLevel', 'homeStateId', 'homeDistrictId'].forEach((n) => this.c(n).disable());
+      return;
+    }
+    // Unscoped geography is capped at 100 rows, so districts are listed one state at a time.
+    this.masters.masterOptionsScoped('states', {}).pipe(takeUntilDestroyed())
+      .subscribe((o) => this.homeStateOpts.set(o));
+    this.c('homeStateId').valueChanges.pipe(
+      distinctUntilChanged(),
+      switchMap((stateId: string | null) => {
+        if (this.prefilling) return EMPTY;
+        this.c('homeDistrictId').setValue(null);
+        this.homeDistrictOpts.set([]);
+        return stateId ? this.masters.masterOptionsScoped('districts', { stateId }) : EMPTY;
+      }),
+      takeUntilDestroyed()
+    ).subscribe((o) => this.homeDistrictOpts.set(o));
+
+    merge(this.c('postalCode').valueChanges, this.c('branchType').valueChanges, this.c('rateLevel').valueChanges).pipe(
+      map(() => this.pincodeToPrefillFrom()),
+      distinctUntilChanged(),
+      switchMap((pincode) => pincode ? this.homeDistrictOf(pincode) : EMPTY),
+      takeUntilDestroyed()
+    ).subscribe((hit) => this.prefill(hit));
+  }
+
+  private pincodeToPrefillFrom(): string | null {
+    const pincode = (this.c('postalCode').value ?? '').trim();
+    return this.c('branchType').value === 'CP' && !this.c('homeDistrictId').value && PINCODE.test(pincode)
+      ? pincode : null;
+  }
+
+  /** The postal directory names the district; match it to our masters for the ids.
+   *  A convenience only, so any failure is silent. */
+  private homeDistrictOf(pincode: string) {
+    return this.masters.lookupPincodeArea(pincode).pipe(
+      switchMap((area) => {
+        if (!area.matched || !area.stateName || !area.districtName) return EMPTY;
+        const stateName = area.stateName.trim().toLowerCase();
+        const districtName = area.districtName.trim().toLowerCase();
+        return this.masters.masterOptionsScoped('states', {}).pipe(
+          switchMap((states) => {
+            const stateId = states.find((s) => plainName(s.label) === stateName)?.value;
+            if (!stateId) return EMPTY;
+            return this.masters.masterOptionsScoped('districts', { stateId }).pipe(
+              switchMap((districts) => {
+                const districtId = districts.find((d) => plainName(d.label) === districtName)?.value;
+                return districtId ? of({ stateId, districtId, districts }) : EMPTY;
+              }));
+          }));
+      }),
+      catchError(() => EMPTY));
+  }
+
+  private prefill(hit: { stateId: string; districtId: string; districts: SelectOption[] }): void {
+    if (this.c('homeDistrictId').value) return;
+    this.prefilling = true;
+    this.c('homeStateId').setValue(hit.stateId);
+    this.prefilling = false;
+    this.homeDistrictOpts.set(hit.districts);
+    this.c('homeDistrictId').setValue(hit.districtId);
+    this.c('homeDistrictId').markAsDirty();
+  }
+
+  /** Shows the saved home district by name at once; an admin then gets its state's list. */
+  private showSavedHomeDistrict(b: BranchResponse): void {
+    const districtId = b.homeDistrictId;
+    if (!districtId) return;
+    this.homeDistrictOpts.set([{ value: districtId, label: b.homeDistrictName ?? '' }]);
+    if (!this.isAdmin) return;
+    this.masters.get(MASTER_DEFINITIONS.districts, districtId).pipe(
+      switchMap((district) => {
+        const stateId = district['stateId'] as string;
+        this.prefilling = true;
+        this.c('homeStateId').setValue(stateId);
+        this.prefilling = false;
+        return this.masters.masterOptionsScoped('districts', { stateId });
+      }),
+      catchError(() => EMPTY)
+    ).subscribe((o) => this.homeDistrictOpts.set(o));
+  }
 
   /** Clears and reloads everything beneath the level just changed. */
   private cascade(level: 'state' | 'district' | 'city', parentId: string | null): void {
@@ -365,10 +503,15 @@ export class BranchForm {
       drsChargePerQty: b.drsChargePerQty,
       deliveryCommissionRatePerKg: b.deliveryCommissionRatePerKg,
       deliveryCommissionMinWeightKg: b.deliveryCommissionMinWeightKg,
-      odaChargeAmount: b.odaChargeAmount ?? 0
+      odaChargeAmount: b.odaChargeAmount ?? 0,
+      rateLevel: b.rateLevel ?? 'SELF', homeDistrictId: b.homeDistrictId ?? null
     }, { emitEvent: false });
     this.form.markAsPristine();
     this.hydrated.set(true);
+    untracked(() => {
+      this.revision.update((n) => n + 1);
+      this.showSavedHomeDistrict(b);
+    });
   }
 
   private build(): FormGroup {
@@ -411,6 +554,10 @@ export class BranchForm {
       deliveryCommissionRatePerKg: [1.5, [Validators.required, Validators.min(0)]],
       deliveryCommissionMinWeightKg: [10, [Validators.required, Validators.min(0)]],
       odaChargeAmount: [150, [Validators.required, Validators.min(0)]],
+      // CP only; homeStateId just narrows the district list and is never sent.
+      rateLevel: ['SELF' as BranchRateLevel],
+      homeStateId: [null as string | null],
+      homeDistrictId: [null as string | null],
       // Create-only. Kept as a group so the payload maps straight onto BranchUserRequest;
       // no minimum length on the password — the server's policy owns that rule and its
       // message names the one that failed.
@@ -423,7 +570,7 @@ export class BranchForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid || this.needsHomeDistrict()) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     const trim = (s: string | null) => (s && s.trim() ? s.trim() : null);
     const days: string[] = v.workingDays ?? [];
@@ -451,7 +598,10 @@ export class BranchForm {
       drsChargePerQty: Number(v.drsChargePerQty),
       deliveryCommissionRatePerKg: Number(v.deliveryCommissionRatePerKg),
       deliveryCommissionMinWeightKg: Number(v.deliveryCommissionMinWeightKg),
-      odaChargeAmount: Number(v.odaChargeAmount)
+      odaChargeAmount: Number(v.odaChargeAmount),
+      ...(this.isAdmin && v.branchType === 'CP'
+        ? { rateLevel: v.rateLevel as BranchRateLevel, homeDistrictId: v.homeDistrictId as string | null }
+        : {})
     };
 
     if (this.isCreate()) {

@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — District to District freight rates for CPs
+
+- New screen **District to District Freight**: From District + destination District (or whole State) rates
+  with the same six weight slabs and ODA charge as District Level Freight, plus Excel import. Company
+  admins write; branch managers read.
+- CP branches get **Rate level** (Self / District) and **Home district** on the branch form and view. Only a
+  company admin can change them; the home district is pre-filled from the pincode when empty.
+- Pricing order: TBB customer zone, then the CP's own district and state rates, then (District CPs only) the
+  home district's district and state rates. A CP's own rate is never overridden, and Self CPs price as before.
+  The booking summary names the district rate when one priced the freight.
+- Migration `V200`: the new rate table and the branch columns; every existing branch is Self.
+
 ## 2026-12-23 — Manifest Dispatch: only the Dispatch button
 
 - Hub Operations › Manifest Dispatch cards show one action, **Dispatch** (driver, vehicle, charge, then

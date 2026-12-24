@@ -33,6 +33,7 @@ import {
   SubSupplyType, SupplyType, TransactionType,
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
+import { districtRateLabel } from './rate-source-label.util';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { VoiceMicButton } from './components/voice-mic-button';
@@ -452,6 +453,7 @@ type FreightOutcome =
                   <span class="sum__lbl">Rate / KG
                     <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }}, increase only)</span>
                     @if (f.customerZoneName) { <span class="hint">· Customer zone {{ f.customerZoneName }}</span> }
+                    @else if (districtRateLabel(f); as label) { <span class="hint">· {{ label }}</span> }
                     @else if (f.rateLevel === 'STATE') { <span class="hint">· State rate{{ f.stateName ? ' — ' + f.stateName : '' }} (no district rate)</span> }
                   </span>
                   <input class="factor-input" type="number" step="0.01" [min]="f.ratePerKg"
@@ -766,6 +768,7 @@ export class ShipmentCreate implements OnInit {
    * unavailable freight calculation" rule.
    */
   protected readonly freightCalc = signal<FreightCalculationResponse | null>(null);
+  protected readonly districtRateLabel = districtRateLabel;
   protected readonly freightCalcLoading = signal(false);
   protected readonly freightCalcError = signal<string | null>(null);
   private readonly freightTrigger$ = new Subject<void>();

@@ -121,6 +121,15 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
             </dl>
           </app-card>
 
+          @if (branch()!.branchType === 'CP') {
+            <app-card title="Rates" subtitle="Which rate table prices bookings at this CP.">
+              <dl class="kv">
+                <dt>Rate level</dt><dd>{{ branch()!.rateLevel === 'DISTRICT' ? 'District' : 'Self' }}</dd>
+                <dt>Home district</dt><dd>{{ branch()!.homeDistrictName || '—' }}</dd>
+              </dl>
+            </app-card>
+          }
+
           <app-card title="Audit">
             <dl class="kv">
               <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd>

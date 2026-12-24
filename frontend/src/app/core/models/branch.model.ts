@@ -12,6 +12,10 @@ export type BranchType = 'CP' | 'BRANCH' | 'HUB' | 'PICKUP_DELIVERY_PARTNER';
 
 export const BRANCH_TYPES: BranchType[] = ['CP', 'BRANCH', 'HUB', 'PICKUP_DELIVERY_PARTNER'];
 
+/** Which rate table prices a CP. DISTRICT: its own rates first, then its home district's
+ *  District to District rates. Every other branch type is always SELF. */
+export type BranchRateLevel = 'SELF' | 'DISTRICT';
+
 /**
  * List projection — mirrors backend `BranchSummaryResponse` (GET /branches). Compact: it
  * carries `managerId` (a UUID, resolved to a name via the users lookup) and only the two
@@ -95,6 +99,9 @@ export interface BranchResponse {
   updatedBy?: string | null;
   updatedDate?: string | null;
   version: number;
+  rateLevel?: BranchRateLevel;
+  homeDistrictId?: string | null;
+  homeDistrictName?: string | null;
   /** Only on the create response — never on a read. See BranchUserResponse. */
   branchUser?: BranchUserResponse | null;
 }
@@ -188,6 +195,9 @@ export interface CreateBranchRequest {
   deliveryCommissionMinWeightKg?: number | null;
   /** Omitted defaults to 0 on the backend. */
   odaChargeAmount?: number | null;
+  /** CP only; COMPANY_ADMIN only. */
+  rateLevel?: BranchRateLevel | null;
+  homeDistrictId?: string | null;
   /** Optional; a branch always gets a user, this only says who it is. */
   branchUser?: BranchUserRequest | null;
 }
@@ -238,6 +248,10 @@ export interface UpdateBranchRequest {
   deliveryCommissionMinWeightKg: number;
   odaChargeAmount: number;
   version: number;
+  /** CP only; COMPANY_ADMIN only. Omitted or null keeps the stored value. */
+  rateLevel?: BranchRateLevel | null;
+  /** Omitted or null keeps the stored value; it cannot be cleared. */
+  homeDistrictId?: string | null;
 }
 
 /** Advanced-filter criteria for GET /branches. All optional; merged into the page query. */
