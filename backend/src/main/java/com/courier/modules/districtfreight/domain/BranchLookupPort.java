@@ -1,5 +1,7 @@
 package com.courier.modules.districtfreight.domain;
 
+import com.courier.modules.company.domain.BranchRateLevel;
+
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +21,9 @@ import java.util.UUID;
  */
 public interface BranchLookupPort {
 
-    record BranchRef(UUID branchId, String branchCode, String branchName, boolean active) {
+    /** {@code branchType} is the company module's type name, e.g. {@code CP}. */
+    record BranchRef(UUID branchId, String branchCode, String branchName, boolean active,
+                     String branchType, BranchRateLevel rateLevel, UUID homeDistrictId) {
     }
 
     Optional<BranchRef> findBranch(UUID branchId, UUID companyId);

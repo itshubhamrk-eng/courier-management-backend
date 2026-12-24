@@ -1,5 +1,6 @@
 package com.courier.modules.districtfreight.application;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.districtfreight.api.dto.ImportSummaryResponse;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
@@ -49,7 +50,8 @@ class DistrictLevelFreightExcelImportServiceTest {
     private static final UUID DISTRICT_SATARA = UUID.randomUUID();
 
     private static final BranchLookupPort.BranchRef KARAD =
-            new BranchLookupPort.BranchRef(BRANCH, "KARAD", "Karad", true);
+            new BranchLookupPort.BranchRef(BRANCH, "KARAD", "Karad", true,
+                    "BRANCH", BranchRateLevel.SELF, null);
     private static final DistrictLookupPort.DistrictRef PUNE =
             new DistrictLookupPort.DistrictRef(DISTRICT_PUNE, "PUNE", "Pune", true);
     private static final DistrictLookupPort.DistrictRef SATARA =
@@ -98,7 +100,8 @@ class DistrictLevelFreightExcelImportServiceTest {
     @DisplayName("a From Station label matching several branches by name applies the row to each")
     void appliesRowToEveryBranchSharingTheLabelledName() throws IOException {
         UUID otherBranch = UUID.randomUUID();
-        BranchLookupPort.BranchRef karadToo = new BranchLookupPort.BranchRef(otherBranch, "KRD2", "Karad", true);
+        BranchLookupPort.BranchRef karadToo = new BranchLookupPort.BranchRef(otherBranch, "KRD2", "Karad", true,
+                    "BRANCH", BranchRateLevel.SELF, null);
         when(branchLookup.findBranchesByLabel(eq("KARAD"), eq(COMPANY))).thenReturn(List.of(KARAD, karadToo));
 
         MockMultipartFile file = new MockMultipartFile("file", "KARAD RATE.xlsx",
@@ -319,7 +322,8 @@ class DistrictLevelFreightExcelImportServiceTest {
 
     private static final UUID OTHER_BRANCH = UUID.randomUUID();
     private static final BranchLookupPort.BranchRef SATARA_BRANCH =
-            new BranchLookupPort.BranchRef(OTHER_BRANCH, "SATARA", "Satara", true);
+            new BranchLookupPort.BranchRef(OTHER_BRANCH, "SATARA", "Satara", true,
+                    "BRANCH", BranchRateLevel.SELF, null);
 
     /** District + six rates only — no From Station column at all. */
     private MockMultipartFile sheetWithoutStation(String... districts) throws IOException {
@@ -388,7 +392,8 @@ class DistrictLevelFreightExcelImportServiceTest {
     @DisplayName("picked branches: an unknown or inactive branch refuses the whole import")
     void pickedBranchMustBeUsable() throws IOException {
         when(branchLookup.findBranch(eq(OTHER_BRANCH), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(OTHER_BRANCH, "SATARA", "Satara", false)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(OTHER_BRANCH, "SATARA", "Satara", false,
+                    "BRANCH", BranchRateLevel.SELF, null)));
 
         assertThatThrownBy(() -> importService.preview(sheetWithoutStation("PUNE"), List.of(OTHER_BRANCH)))
                 .isInstanceOf(BusinessRuleException.class).hasMessageContaining("inactive");

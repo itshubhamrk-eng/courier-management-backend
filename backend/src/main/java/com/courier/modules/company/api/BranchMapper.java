@@ -7,6 +7,7 @@ import com.courier.modules.company.api.dto.BranchUserRequest;
 import com.courier.modules.company.api.dto.BranchUserResponse;
 import com.courier.modules.company.api.dto.CreateBranchRequest;
 import com.courier.modules.company.api.dto.UpdateBranchRequest;
+import com.courier.modules.company.application.BranchHomeDistricts;
 import com.courier.modules.company.application.BranchService;
 import com.courier.modules.company.application.command.CreateBranchCommand;
 import com.courier.modules.company.application.command.UpdateBranchCommand;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 public class BranchMapper {
 
     private final BranchUserNames userNames;
+    private final BranchHomeDistricts homeDistricts;
 
     public CreateBranchCommand toCommand(CreateBranchRequest r) {
         return new CreateBranchCommand(
@@ -35,6 +37,7 @@ public class BranchMapper {
                 r.commissionOnBasicFreight(), r.companyServiceChargePercentage(),
                 r.drsChargePerQty(),
                 r.deliveryCommissionRatePerKg(), r.deliveryCommissionMinWeightKg(), r.odaChargeAmount(),
+                r.rateLevel(), r.homeDistrictId(),
                 toCommand(r.branchUser()));
     }
 
@@ -57,6 +60,7 @@ public class BranchMapper {
                 r.commissionOnBasicFreight(), r.companyServiceChargePercentage(),
                 r.drsChargePerQty(),
                 r.deliveryCommissionRatePerKg(), r.deliveryCommissionMinWeightKg(), r.odaChargeAmount(),
+                r.rateLevel(), r.homeDistrictId(),
                 r.version());
     }
 
@@ -96,7 +100,8 @@ public class BranchMapper {
                 new BranchUserResponse(created.userId(), created.userEmail(),
                         created.temporaryPassword(), created.assignedAsManager(),
                         created.branchManagerRoleId(), created.branchManagerRoleCode()),
-                branch.branchUserName(), branch.directTransferAllowed());
+                branch.branchUserName(), branch.directTransferAllowed(),
+                branch.rateLevel(), branch.homeDistrictId(), branch.homeDistrictName());
     }
 
     public BranchResponse toResponse(Branch b) {
@@ -116,7 +121,9 @@ public class BranchMapper {
                 b.getDrsChargePerQty(),
                 b.getDeliveryCommissionRatePerKg(), b.getDeliveryCommissionMinWeightKg(), b.getOdaChargeAmount(),
                 b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion(),
-                null, userNames.forBranch(b.getId()), b.isDirectTransferAllowed());
+                null, userNames.forBranch(b.getId()), b.isDirectTransferAllowed(),
+                b.getRateLevel(), b.getHomeDistrictId(),
+                homeDistricts.nameOf(b.getHomeDistrictId()).orElse(null));
     }
 
     public BranchSummaryResponse toSummary(Branch b) {

@@ -1,5 +1,6 @@
 package com.courier.modules.company.api.dto;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.company.domain.BranchType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.UUID;
 
 /**
  * Body of {@code PUT /api/v1/branches/{id}}. Full replacement of the editable fields.
@@ -89,6 +91,11 @@ public record UpdateBranchRequest(
         @Schema(description = "ODA charge credited to this branch's wallet per delivered shipment that "
                 + "carries an ODA charge", example = "50")
         BigDecimal odaChargeAmount,
+
+        @Schema(description = "Whose rates a CP branch books at. DISTRICT needs a home district; only a company admin may change it. Omit to keep the current value.")
+        BranchRateLevel rateLevel,
+        @Schema(description = "District master id. Only a company admin may change it. Omit to keep the current value.")
+        UUID homeDistrictId,
 
         @NotNull @PositiveOrZero
         @Schema(description = "Version last read; a stale value returns 409") Long version

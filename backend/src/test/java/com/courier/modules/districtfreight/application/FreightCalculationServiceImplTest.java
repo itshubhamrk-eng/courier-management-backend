@@ -1,5 +1,6 @@
 package com.courier.modules.districtfreight.application;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
@@ -62,7 +63,8 @@ class FreightCalculationServiceImplTest {
     private FreightCalculationServiceImpl service;
 
     private static final BranchLookupPort.BranchRef ACTIVE_BRANCH =
-            new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true);
+            new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true,
+                    "BRANCH", BranchRateLevel.SELF, null);
     private static final PincodeCoverageLookupPort.CoverageRef SERVICEABLE_NON_ODA =
             new PincodeCoverageLookupPort.CoverageRef(PINCODE, DESTINATION_PINCODE, true, false,
                     DISTRICT, "PUNE", "Pune", true, "Pune", null);
@@ -370,7 +372,8 @@ class FreightCalculationServiceImplTest {
     @DisplayName("an inactive booking branch is refused as a From Station")
     void inactiveBranchRejected() {
         when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", false)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", false,
+                    "BRANCH", BranchRateLevel.SELF, null)));
 
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20")))
                 .isInstanceOf(BusinessRuleException.class)

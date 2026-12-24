@@ -1,5 +1,6 @@
 package com.courier.modules.districtfreight.application;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.districtfreight.application.command.CreateDistrictLevelFreightCommand;
 import com.courier.modules.districtfreight.application.command.UpdateDistrictLevelFreightCommand;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
@@ -58,7 +59,8 @@ class DistrictLevelFreightServiceImplTest {
     private DistrictLevelFreightServiceImpl service;
 
     private static final BranchLookupPort.BranchRef ACTIVE_BRANCH =
-            new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true);
+            new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true,
+                    "BRANCH", BranchRateLevel.SELF, null);
     private static final DistrictLookupPort.DistrictRef ACTIVE_DISTRICT =
             new DistrictLookupPort.DistrictRef(DISTRICT, "PUNE", "Pune", true);
 
@@ -125,7 +127,8 @@ class DistrictLevelFreightServiceImplTest {
     @DisplayName("refuses an inactive branch as a From Station")
     void refusesInactiveBranch() {
         when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", false)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", false,
+                    "BRANCH", BranchRateLevel.SELF, null)));
         assertThatThrownBy(() -> service.create(createCommand()))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("inactive");
@@ -276,7 +279,8 @@ class DistrictLevelFreightServiceImplTest {
 
     private void givenCopyFixtures(Set<UUID> targetExistingDistricts) {
         when(branchLookup.findBranch(eq(TARGET), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", true)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", true,
+                    "BRANCH", BranchRateLevel.SELF, null)));
         when(districtLookup.findDistricts(any())).thenReturn(java.util.Map.of(
                 DIST_A, new DistrictLookupPort.DistrictRef(DIST_A, "A", "A", true),
                 DIST_B, new DistrictLookupPort.DistrictRef(DIST_B, "B", "B", true)));
@@ -367,7 +371,8 @@ class DistrictLevelFreightServiceImplTest {
         assertThatThrownBy(() -> service.copyFromBranch(BRANCH, java.util.List.of()))
                 .isInstanceOf(BusinessRuleException.class);
         when(branchLookup.findBranch(eq(TARGET), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", false)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", false,
+                    "BRANCH", BranchRateLevel.SELF, null)));
         assertThatThrownBy(() -> service.copyFromBranch(BRANCH, java.util.List.of(TARGET)))
                 .isInstanceOf(BusinessRuleException.class);
         verify(repository, never()).save(any());
@@ -388,7 +393,8 @@ class DistrictLevelFreightServiceImplTest {
         givenCopyFixtures(Set.of());
         UUID second = UUID.randomUUID();
         when(branchLookup.findBranch(eq(second), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(second, "SATARA", "Satara", true)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(second, "SATARA", "Satara", true,
+                    "BRANCH", BranchRateLevel.SELF, null)));
         when(repository.findDistrictIdsIncludingDeleted(COMPANY, second)).thenReturn(Set.of());
 
         CopyDistrictFreightResult result = service.copyFromBranch(BRANCH, java.util.List.of(TARGET, second));
@@ -464,7 +470,8 @@ class DistrictLevelFreightServiceImplTest {
         UUID stateKept = UUID.randomUUID();
         UUID stateNew = UUID.randomUUID();
         when(branchLookup.findBranch(eq(TARGET), eq(COMPANY)))
-                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", true)));
+                .thenReturn(Optional.of(new BranchLookupPort.BranchRef(TARGET, "KOLHAPUR", "Kolhapur", true,
+                    "BRANCH", BranchRateLevel.SELF, null)));
         when(districtLookup.findDistricts(any())).thenReturn(java.util.Map.of());
         when(districtLookup.findStates(any())).thenReturn(java.util.Map.of(
                 stateKept, new DistrictLookupPort.StateRef(stateKept, "K", "Kept", true),

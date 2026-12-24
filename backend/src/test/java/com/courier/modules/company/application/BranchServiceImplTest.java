@@ -7,6 +7,7 @@ import com.courier.modules.company.application.command.CreateBranchCommand;
 import com.courier.modules.company.application.command.UpdateBranchCommand;
 import com.courier.modules.company.application.geocoding.GeocodingPort;
 import com.courier.modules.company.domain.Branch;
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.company.domain.BranchRepository;
 import com.courier.modules.company.domain.BranchStatus;
 import com.courier.modules.company.domain.BranchType;
@@ -17,6 +18,9 @@ import com.courier.modules.company.domain.CompanyUserRepository;
 import com.courier.modules.company.domain.DefaultRoleCatalog;
 import com.courier.modules.company.domain.User;
 import com.courier.modules.company.domain.UserStatus;
+import com.courier.modules.master.domain.District;
+import com.courier.modules.master.domain.DistrictRepository;
+import com.courier.modules.master.domain.GlobalMasters;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
@@ -77,6 +81,7 @@ class BranchServiceImplTest {
     @Mock private AuditService auditService;
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private GeocodingPort geocodingPort;
+    @Mock private DistrictRepository districtRepository;
 
     private BranchServiceImpl service;
 
@@ -84,7 +89,7 @@ class BranchServiceImplTest {
     void setUp() {
         service = new BranchServiceImpl(repository, userRepository, companyRepository,
                 userProvisioningService, branchRoleProvisioningService, auditService,
-                eventPublisher, geocodingPort);
+                eventPublisher, geocodingPort, new BranchHomeDistricts(districtRepository));
         CompanyContext.setCompanyId(TENANT);
         planted(CALLER, Roles.COMPANY_ADMIN);
 
@@ -160,7 +165,7 @@ class BranchServiceImplTest {
                 null, null, null, null, "Pune", null, null, "411001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, branchUser);
+                null, null, null, null, null, null, null, null, null, null, null, null, branchUser);
     }
 
     private Branch existing(String code) {
@@ -371,7 +376,7 @@ class BranchServiceImplTest {
                 null, null, null, null, "Pune", null, null, "411001",
                 new BigDecimal("18.0"), new BigDecimal("73.0"), null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         service.create(command);
 
@@ -385,7 +390,7 @@ class BranchServiceImplTest {
                 null, null, null, null, null, null, null, "Mumbai", null, null, "400001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, version);
+                null, null, null, null, null, null, null, null, null, null, null, null, version);
     }
 
     @Test
@@ -428,7 +433,7 @@ class BranchServiceImplTest {
                 null, null, null, null, null, null, null, "Mumbai", null, null, "400001",
                 new BigDecimal("21.0"), new BigDecimal("79.0"), null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, 2L);
+                null, null, null, null, null, null, null, null, null, null, null, null, 2L);
 
         service.update(b.getId(), command);
 
@@ -649,5 +654,181 @@ class BranchServiceImplTest {
         UUID id = UUID.randomUUID();
         when(repository.findByIdWithinCompany(id, TENANT)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getById(id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ------------------------------------------------- rate level / home district
+
+    private static final UUID HOME = UUID.randomUUID();
+
+    private UUID knownDistrict(UUID id, String name) {
+        District district = new District();
+        district.setName(name);
+        when(districtRepository.findByIdWithinCompany(id, GlobalMasters.PLATFORM_COMPANY_ID))
+                .thenReturn(Optional.of(district));
+        return id;
+    }
+
+    private Branch stored(BranchType type, BranchRateLevel level, UUID home) {
+        Branch b = existing("PUNE_MAIN");
+        b.setBranchType(type);
+        b.setRateLevel(level);
+        b.setHomeDistrictId(home);
+        b.setManagerId(CALLER);
+        when(repository.findByIdWithinCompany(b.getId(), TENANT)).thenReturn(Optional.of(b));
+        return b;
+    }
+
+    private CreateBranchCommand rateCreate(BranchType type, BranchRateLevel level, UUID home) {
+        return new CreateBranchCommand("PUNE_CP", "Pune CP", type,
+                null, null, null, null,
+                null, null, null, null, "Pune", null, null, "411001",
+                null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, level, home, null);
+    }
+
+    private UpdateBranchCommand rateUpdate(BranchType type, BranchRateLevel level, UUID home) {
+        return new UpdateBranchCommand("PUNE_MAIN", "Pune Main", type,
+                null, null, null, null, null, null, null, "Pune", null, null, "411001",
+                null, null, null, null, null,
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, level, home, 2L);
+    }
+
+    @Test
+    @DisplayName("create defaults to SELF with no home district")
+    void createDefaultsToSelf() {
+        Branch saved = service.create(rateCreate(BranchType.CP, null, null)).branch();
+
+        assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.SELF);
+        assertThat(saved.getHomeDistrictId()).isNull();
+    }
+
+    @Test
+    @DisplayName("an admin creates a District CP with its home district")
+    void createDistrictCp() {
+        knownDistrict(HOME, "Kolhapur");
+
+        Branch saved = service.create(rateCreate(BranchType.CP, BranchRateLevel.DISTRICT, HOME)).branch();
+
+        assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.DISTRICT);
+        assertThat(saved.getHomeDistrictId()).isEqualTo(HOME);
+    }
+
+    @Test
+    @DisplayName("DISTRICT without a home district is refused, on create and update")
+    void districtNeedsHomeDistrict() {
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.DISTRICT, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Choose the home district first.");
+
+        Branch b = stored(BranchType.CP, BranchRateLevel.SELF, null);
+        assertThatThrownBy(() -> service.update(b.getId(),
+                rateUpdate(BranchType.CP, BranchRateLevel.DISTRICT, null)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Choose the home district first.");
+        verify(repository, never()).save(any());
+        verify(userProvisioningService, never()).provisionBranchUser(any());
+    }
+
+    @Test
+    @DisplayName("only a CP can be DISTRICT")
+    void nonCpCannotBeDistrict() {
+        knownDistrict(HOME, "Kolhapur");
+
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.HUB, BranchRateLevel.DISTRICT, HOME)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("CP");
+
+        Branch b = stored(BranchType.HUB, BranchRateLevel.SELF, null);
+        assertThatThrownBy(() -> service.update(b.getId(),
+                rateUpdate(BranchType.HUB, BranchRateLevel.DISTRICT, HOME)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("CP");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("changing a District CP to another type resets it to SELF, even if the form resends DISTRICT")
+    void typeChangeAwayFromCpResetsToSelf() {
+        for (BranchRateLevel sent : new BranchRateLevel[]{null, BranchRateLevel.DISTRICT}) {
+            Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+
+            Branch saved = service.update(b.getId(), rateUpdate(BranchType.BRANCH, sent, null));
+
+            assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.SELF);
+            assertThat(saved.getHomeDistrictId()).isEqualTo(HOME);
+        }
+    }
+
+    @Test
+    @DisplayName("update keeps rate level and home district when the request omits them")
+    void updateKeepsRateFields() {
+        Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+
+        Branch saved = service.update(b.getId(), rateUpdate(BranchType.CP, null, null));
+
+        assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.DISTRICT);
+        assertThat(saved.getHomeDistrictId()).isEqualTo(HOME);
+    }
+
+    @Test
+    @DisplayName("an unknown home district is refused, on create and update")
+    void unknownHomeDistrictRefused() {
+        UUID unknown = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.DISTRICT, unknown)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("district");
+
+        Branch b = stored(BranchType.CP, BranchRateLevel.SELF, null);
+        assertThatThrownBy(() -> service.update(b.getId(), rateUpdate(BranchType.CP, null, unknown)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("district");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a branch manager cannot change rate level or home district")
+    void nonAdminCannotChangeRateLevel() {
+        UUID other = knownDistrict(UUID.randomUUID(), "Satara");
+        Branch b = stored(BranchType.CP, BranchRateLevel.SELF, HOME);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        assertThatThrownBy(() -> service.update(b.getId(),
+                rateUpdate(BranchType.CP, BranchRateLevel.DISTRICT, null)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.update(b.getId(), rateUpdate(BranchType.CP, null, other)))
+                .isInstanceOf(ForbiddenException.class);
+
+        assertThat(b.getRateLevel()).isEqualTo(BranchRateLevel.SELF);
+        assertThat(b.getHomeDistrictId()).isEqualTo(HOME);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("a branch manager may save the branch with the rate fields unchanged")
+    void nonAdminMayResendSameRateFields() {
+        Branch b = stored(BranchType.CP, BranchRateLevel.DISTRICT, HOME);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        assertThatCode(() -> service.update(b.getId(),
+                rateUpdate(BranchType.CP, BranchRateLevel.DISTRICT, HOME))).doesNotThrowAnyException();
+        assertThatCode(() -> service.update(b.getId(), rateUpdate(BranchType.CP, null, null)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a non-admin creator cannot set rate level or home district")
+    void nonAdminCannotSetRateFieldsOnCreate() {
+        knownDistrict(HOME, "Kolhapur");
+        planted(CALLER, "CUSTOM_ROLE");
+
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.DISTRICT, HOME)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatThrownBy(() -> service.create(rateCreate(BranchType.CP, null, HOME)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThatCode(() -> service.create(rateCreate(BranchType.CP, BranchRateLevel.SELF, null)))
+                .doesNotThrowAnyException();
     }
 }

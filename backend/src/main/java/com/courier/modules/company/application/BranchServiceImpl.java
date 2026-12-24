@@ -10,6 +10,7 @@ import com.courier.modules.company.application.geocoding.BranchGeocoder;
 import com.courier.modules.company.application.geocoding.GeocodingPort;
 import com.courier.modules.company.domain.Branch;
 import com.courier.modules.company.domain.BranchCriteria;
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.company.domain.BranchRepository;
 import com.courier.modules.company.domain.BranchSpecifications;
 import com.courier.modules.company.domain.BranchStatus;
@@ -21,6 +22,7 @@ import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
+import com.courier.shared.exception.ForbiddenException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.Roles;
@@ -82,6 +84,7 @@ public class BranchServiceImpl implements BranchService {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final GeocodingPort geocodingPort;
+    private final BranchHomeDistricts homeDistricts;
 
     // ------------------------------------------------------------------- create
 
@@ -97,11 +100,15 @@ public class BranchServiceImpl implements BranchService {
         if (command.managerId() != null) {
             requireCompanyUser(companyId, command.managerId());
         }
+        RateSetup rate = resolveRateSetup(BranchRateLevel.SELF, null,
+                command.branchType(), command.rateLevel(), command.homeDistrictId());
 
         Branch branch = Branch.builder()
                 .branchCode(code)
                 .branchName(name)
                 .branchType(command.branchType())
+                .rateLevel(rate.level())
+                .homeDistrictId(rate.homeDistrictId())
                 .status(BranchStatus.ACTIVE)
                 .email(command.email())
                 .mobile(command.mobile())
@@ -329,12 +336,16 @@ public class BranchServiceImpl implements BranchService {
         String code = Branch.normaliseCode(command.branchCode());
         String name = command.branchName() == null ? null : command.branchName().trim();
         requireCodeAvailable(companyId, code, id);
+        RateSetup rate = resolveRateSetup(branch.getRateLevel(), branch.getHomeDistrictId(),
+                command.branchType(), command.rateLevel(), command.homeDistrictId());
 
         Map<String, Object> before = snapshot(branch);
 
         branch.setBranchCode(code);
         branch.setBranchName(name);
         branch.setBranchType(command.branchType());
+        branch.setRateLevel(rate.level());
+        branch.setHomeDistrictId(rate.homeDistrictId());
         branch.setEmail(command.email());
         branch.setMobile(command.mobile());
         branch.setAlternateMobile(command.alternateMobile());
@@ -388,6 +399,44 @@ public class BranchServiceImpl implements BranchService {
                 saved.getId(), companyId, changes.keySet(), Instant.now()));
 
         return saved;
+    }
+
+    // --------------------------------------------------- rate level, home district
+
+    private record RateSetup(BranchRateLevel level, UUID homeDistrictId) {
+    }
+
+    /**
+     * The rate level and home district to store. A null request value keeps the current one.
+     * Only a company admin may change either. Only a CP can be DISTRICT: asking for it on
+     * another type is refused, while a District CP moving to another type drops to SELF.
+     */
+    private RateSetup resolveRateSetup(BranchRateLevel currentLevel, UUID currentHome, BranchType type,
+                                       BranchRateLevel requestedLevel, UUID requestedHome) {
+        boolean levelChanges = requestedLevel != null && requestedLevel != currentLevel;
+        boolean homeChanges = requestedHome != null && !requestedHome.equals(currentHome);
+        if ((levelChanges || homeChanges)
+                && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
+            throw new ForbiddenException(
+                    "Only a company admin may change the rate level or home district.");
+        }
+        if (homeChanges && homeDistricts.nameOf(requestedHome).isEmpty()) {
+            throw new BusinessRuleException("The selected home district does not exist.");
+        }
+
+        UUID home = requestedHome != null ? requestedHome : currentHome;
+        if (type != BranchType.CP) {
+            if (levelChanges && requestedLevel == BranchRateLevel.DISTRICT) {
+                throw new BusinessRuleException("Only a CP branch can use district rates.");
+            }
+            return new RateSetup(BranchRateLevel.SELF, home);
+        }
+
+        BranchRateLevel level = requestedLevel != null ? requestedLevel : currentLevel;
+        if (level == BranchRateLevel.DISTRICT && home == null) {
+            throw new BusinessRuleException("Choose the home district first.");
+        }
+        return new RateSetup(level, home);
     }
 
     // -------------------------------------------------------------------- reads
@@ -798,6 +847,8 @@ public class BranchServiceImpl implements BranchService {
         v.put("deliveryCommissionRatePerKg", String.valueOf(b.getDeliveryCommissionRatePerKg()));
         v.put("deliveryCommissionMinWeightKg", String.valueOf(b.getDeliveryCommissionMinWeightKg()));
         v.put("odaChargeAmount", String.valueOf(b.getOdaChargeAmount()));
+        v.put("rateLevel", String.valueOf(b.getRateLevel()));
+        v.put("homeDistrictId", String.valueOf(b.getHomeDistrictId()));
         return v;
     }
 

@@ -94,6 +94,7 @@ public class CompanyDistrictFreightBranchDirectory implements BranchLookupPort {
 
     private BranchRef toRef(Branch branch) {
         return new BranchRef(branch.getId(), branch.getBranchCode(), branch.getBranchName(),
-                branch.isActive());
+                branch.isActive(), branch.getBranchType().name(), branch.getRateLevel(),
+                branch.getHomeDistrictId());
     }
 }

@@ -1,15 +1,20 @@
 package com.courier.modules.company.application.command;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.company.domain.BranchType;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.UUID;
 
 /**
  * Input to {@code BranchService.update}. Full replacement of the editable fields.
  *
  * <p>Absent by design: {@code companyId}, {@code status} (activate/deactivate endpoints)
  * and {@code managerId} (assign-manager endpoint).
+ *
+ * <p>{@code rateLevel} and {@code homeDistrictId} are the exception to full replacement:
+ * null keeps the current value.
  *
  * @param expectedVersion the version last read; a stale value is rejected with 409
  */
@@ -30,6 +35,7 @@ public record UpdateBranchCommand(
         BigDecimal drsChargePerQty,
         BigDecimal deliveryCommissionRatePerKg, BigDecimal deliveryCommissionMinWeightKg,
         BigDecimal odaChargeAmount,
+        BranchRateLevel rateLevel, UUID homeDistrictId,
         Long expectedVersion
 ) {
 }

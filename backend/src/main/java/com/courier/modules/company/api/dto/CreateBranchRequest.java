@@ -1,5 +1,6 @@
 package com.courier.modules.company.api.dto;
 
+import com.courier.modules.company.domain.BranchRateLevel;
 import com.courier.modules.company.domain.BranchType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -108,6 +109,11 @@ public record CreateBranchRequest(
         @Schema(description = "ODA charge credited to this branch's wallet per delivered shipment that "
                 + "carries an ODA charge. Defaults to 0 when omitted.", example = "50")
         BigDecimal odaChargeAmount,
+
+        @Schema(description = "Whose rates a CP branch books at. DISTRICT needs a home district; only a company admin may change it. Omit for SELF.")
+        BranchRateLevel rateLevel,
+        @Schema(description = "District master id. Only a company admin may change it. Optional.")
+        UUID homeDistrictId,
 
         @Valid
         @Schema(description = "The branch's login account. Omit to have one derived from "
