@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Out Scan: To branch filter, search, 20 more on scroll
+
+- The Out Scan manifest list gets a search box (manifest number or destination as typed; a shipment/AWB number of 3+ characters is looked up on the server), a To branch dropdown, each row's destination, and 20 rows at a time with 20 more on scroll (Show more button too).
+- Out Scan is not in the hub login menu (Manifest Dispatch out-scans on its own); admins reach it under Hub Operations.
+- File: `features/hub-operations/out-scan.ts` (+ new spec).
+
 ## 2026-12-24 — Shipments At Hub: From branch filter, 20 more on scroll
 
 - New "From branch" dropdown (every branch but the hub) filters the list on the server by booking branch.
