@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Observable, of } from 'rxjs';
-import { map, switchMap } from 'rxjs/operators';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
 import { MatIconModule } from '@angular/material/icon';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -26,9 +26,10 @@ import { ScannerIllustration } from '@shared/components/illustrations/scanner-il
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
 import { UiSelect } from '@shared/components/ui-select/ui-select';
-import { filterPendingManifests, fromBranchOptions } from './pending-manifest-filter.util';
+import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShownCount } from './pending-manifest-filter.util';
 
 /** In Scan — Scan (by Manifest No. / Shipment No. / AWB(tracking) No., top of page — the
  *  operator's primary action) then the Pending Manifests worklist (DISPATCHED manifests
@@ -48,7 +49,7 @@ import { filterPendingManifests, fromBranchOptions } from './pending-manifest-fi
   selector: 'app-in-scan',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, UiSelect, ManifestCard, ScannerIllustration, StatusBadge],
+  imports: [ReactiveFormsModule, ActAsBranch, MatIconModule, UiCard, UiLoader, UiButton, UiInput, UiSelect, ScrollEndDirective, ManifestCard, ScannerIllustration, StatusBadge],
   template: `
     <div class="page">
       <header class="page__head" data-tour="in-scan-head">
@@ -185,10 +186,18 @@ import { filterPendingManifests, fromBranchOptions } from './pending-manifest-fi
         } @else if (!shownManifests().length) {
           <app-card><p class="empty">No pending manifest matches {{ (filterText() ?? '').trim() || 'this branch' }}.</p></app-card>
         } @else {
-          @for (m of shownManifests(); track m.id) {
+          @for (m of pagedManifests(); track m.id) {
             <app-manifest-card [manifest]="m" [branchNames]="branchNames()"
               [showInScanAction]="true" [inScanLoading]="receivingId() === m.id"
               (inScan)="receiveManifest($event)" (pendingLoaded)="onPendingLoaded($event)" />
+          }
+          @if (pagedManifests().length < shownManifests().length) {
+            <!-- Re-created after each page so it fires again if it is still on screen. -->
+            @for (k of [shownCount()]; track k) { <div class="pm__end" (appScrollEnd)="showMore()"></div> }
+            <div class="pm__more">
+              <span class="text-caption">Showing {{ pagedManifests().length }} of {{ shownManifests().length }}</span>
+              <app-button variant="stroked" icon="expand_more" (pressed)="showMore()">Show more</app-button>
+            </div>
           }
         }
       }
@@ -199,6 +208,8 @@ import { filterPendingManifests, fromBranchOptions } from './pending-manifest-fi
     .section-title { margin:8px 0 0; }
     .pm__head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
     .pm__from { min-width:260px; }
+    .pm__end { height:1px; }
+    .pm__more { display:flex; flex-direction:column; align-items:center; gap:8px; padding:8px 0 16px; }
     .next { display:flex; flex-direction:column; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid var(--surface-border); }
     .next__btns { display:flex; gap:10px; flex-wrap:wrap; }
     .row { display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap; }
@@ -306,9 +317,18 @@ export class InScan implements OnInit {
   readonly scanControl = new FormControl('');
   /** What is typed in the Scan box narrows Pending Manifests as it is typed; Enter still scans it. */
   protected readonly filterText = toSignal(this.scanControl.valueChanges, { initialValue: '' });
+  /** Manifests the server says carry the typed shipment/AWB number — finds ones whose cards are not shown yet. */
+  private readonly matchedIds = signal<Set<string>>(new Set());
   protected readonly shownManifests = computed(() => filterPendingManifests(this.visibleManifests(), {
-    fromBranchId: this.fromBranchId() || null, text: this.filterText() ?? '', numbers: this.manifestNumbers()
+    fromBranchId: this.fromBranchId() || null, text: this.filterText() ?? '', numbers: this.manifestNumbers(),
+    matchedIds: this.matchedIds()
   }));
+  /** Cards shown so far: 20, then 20 more each time the list is scrolled to its end. */
+  protected readonly shownCount = signal(PENDING_PAGE_SIZE);
+  protected readonly pagedManifests = computed(() => this.shownManifests().slice(0, this.shownCount()));
+  protected showMore(): void {
+    this.shownCount.update((n) => nextShownCount(n, this.shownManifests().length));
+  }
   /** Shared by both scanOne() and confirmReceive() — one remark/photo per receive action,
    *  attached to every shipment that action actually receives. */
   readonly remarkControl = new FormControl('');
@@ -316,6 +336,18 @@ export class InScan implements OnInit {
   readonly uploadingPhoto = signal(false);
 
   constructor() {
+    // A new branch or a new typed number starts the list from its first 20 again.
+    effect(() => { this.fromBranchId(); this.filterText(); untracked(() => this.shownCount.set(PENDING_PAGE_SIZE)); });
+    this.scanControl.valueChanges.pipe(
+      map((v) => (v ?? '').trim()),
+      debounceTime(300),
+      distinctUntilChanged(),
+      switchMap((q) => q.length < 3 ? of(new Set<string>())
+        : this.shipmentService.list({ page: 0, size: 20, search: q }).pipe(
+          map((p) => new Set(p.content.map((x) => x.manifestId).filter((id): id is string => !!id))),
+          catchError(() => of(new Set<string>())))),
+      takeUntilDestroyed()
+    ).subscribe((ids) => this.matchedIds.set(ids));
     let first = true;
     effect(() => {
       this.acting.effectiveId();
@@ -348,7 +380,7 @@ export class InScan implements OnInit {
       page: 0, size: ALL_ROWS, status: 'DISPATCHED', deliveryBranchId: this.myBranchId, sort: 'dispatchedAt,desc',
       flowType: this.flowType
     }).subscribe({
-      next: (p) => { this.pendingManifests.set(p.content); this.loadingManifests.set(false); },
+      next: (p) => { this.pendingManifests.set(p.content); this.shownCount.set(PENDING_PAGE_SIZE); this.loadingManifests.set(false); },
       error: () => { this.pendingManifests.set([]); this.loadingManifests.set(false); }
     });
   }

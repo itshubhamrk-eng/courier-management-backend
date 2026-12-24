@@ -8,6 +8,16 @@ export interface PendingManifestFilter {
   text: string;
   /** Shipment and AWB numbers on each manifest, by manifest id (filled as each card loads them). */
   numbers: Map<string, string[]>;
+  /** Manifests the server found carrying the typed shipment/AWB number (covers cards not shown yet). */
+  matchedIds?: Set<string>;
+}
+
+/** Pending Manifests shows this many cards, then this many more each time the list is scrolled to its end. */
+export const PENDING_PAGE_SIZE = 20;
+
+/** How many cards to show after scrolling to the end: 20 more, never past the end. */
+export function nextShownCount(shown: number, total: number): number {
+  return Math.min(shown + PENDING_PAGE_SIZE, total);
 }
 
 /** The Pending Manifests worklist narrowed by sending branch and by a typed number. */
@@ -16,7 +26,8 @@ export function filterPendingManifests(manifests: Manifest[], f: PendingManifest
   return manifests.filter((m) =>
     (!f.fromBranchId || m.bookingBranchId === f.fromBranchId)
     && (!q || m.manifestNumber.toLowerCase().includes(q)
-      || (f.numbers.get(m.id) ?? []).some((n) => n.toLowerCase().includes(q))));
+      || (f.numbers.get(m.id) ?? []).some((n) => n.toLowerCase().includes(q))
+      || !!f.matchedIds?.has(m.id)));
 }
 
 /** One option per branch that sent a pending manifest, in first-seen order. */

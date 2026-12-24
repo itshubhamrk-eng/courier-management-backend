@@ -1,5 +1,5 @@
 import { Manifest } from '@core/models/shipment.model';
-import { filterPendingManifests, fromBranchOptions } from './pending-manifest-filter.util';
+import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShownCount } from './pending-manifest-filter.util';
 
 const m = (id: string, manifestNumber: string, bookingBranchId: string) =>
   ({ id, manifestNumber, bookingBranchId } as Manifest);
@@ -28,6 +28,11 @@ describe('filterPendingManifests', () => {
     expect(filterPendingManifests(list, { fromBranchId: null, text: 'AWB-900', numbers }).map((x) => x.id)).toEqual(['a']);
   });
 
+  it('matches manifests the server found carrying the typed shipment, even before their cards load', () => {
+    const hits = new Set(['c']);
+    expect(filterPendingManifests(list, { fromBranchId: null, text: 'SHP-300', numbers, matchedIds: hits }).map((x) => x.id)).toEqual(['c']);
+  });
+
   it('applies the branch and the typed number together', () => {
     expect(filterPendingManifests(list, { fromBranchId: 'sat', text: 'SHP-100', numbers })).toEqual([]);
   });
@@ -41,5 +46,14 @@ describe('fromBranchOptions', () => {
       { value: 'kol', label: 'Kolhapur (CP-KOL)' },
       { value: 'sat', label: 'Satara (CP-SAT)' }
     ]);
+  });
+});
+
+describe('nextShownCount', () => {
+  it('shows 20 more at a time, never past the end', () => {
+    expect(PENDING_PAGE_SIZE).toBe(20);
+    expect(nextShownCount(20, 75)).toBe(40);
+    expect(nextShownCount(60, 75)).toBe(75);
+    expect(nextShownCount(75, 75)).toBe(75);
   });
 });

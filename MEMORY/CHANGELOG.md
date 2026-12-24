@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-24 — Manifest Receive: 20 per page, more on scroll
+
+- Pending Manifests shows 20 cards, then 20 more each time the list is scrolled to its end (a "Show more" button and "Showing X of Y" back it up). Changing the From branch or the typed number starts again from the first 20.
+- Typing a shipment/AWB number (3+ characters) also asks the server which manifest carries it, so manifests whose cards are not shown yet are still found.
+- Files: `features/shipment-movement/in-scan.ts` (+ new `in-scan.spec.ts`), `pending-manifest-filter.util.ts`, new `shared/directives/scroll-end.directive.ts` (+ spec).
+
 ## 2026-12-24 — Manifest Receive: filter Pending Manifests
 
 - Typing in the Manifest / Shipment No. box now narrows Pending Manifests as you type: it matches part of a manifest number, or any shipment or AWB number on a manifest. Enter still scans as before, and clears the box.
