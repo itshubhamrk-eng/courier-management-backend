@@ -106,4 +106,21 @@ describe('D2dFreightForm', () => {
       odaApplicable: false, odaCharge: 0, status: 'INACTIVE', version: 3
     });
   });
+
+  it('switching to District level with a To State set asks for that state\'s districts', () => {
+    const edit = TestBed.createComponent(D2dFreightForm);
+    const asked: (string | null)[] = [];
+    edit.componentInstance.toStateChanged.subscribe((v) => asked.push(v));
+    edit.componentRef.setInput('mode', 'edit');
+    edit.componentRef.setInput('row', {
+      id: 'r-1', companyId: 'c', fromDistrictId: 'd-1', fromDistrictName: 'Pune',
+      toDistrictId: null, toDistrictName: null, toStateId: 's-2', toStateName: 'Goa', level: 'STATE',
+      ...rates, odaApplicable: true, odaCharge: 250, status: 'ACTIVE', version: 3
+    });
+    edit.detectChanges();
+    expect(asked).toEqual([]);
+
+    internals(edit).form.patchValue({ level: 'DISTRICT' });
+    expect(asked).toEqual(['s-2']);
+  });
 });

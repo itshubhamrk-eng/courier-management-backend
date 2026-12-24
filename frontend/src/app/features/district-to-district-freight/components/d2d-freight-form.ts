@@ -125,7 +125,13 @@ export class D2dFreightForm {
       this.c('toDistrictId').setValue(null);
       this.toStateChanged.emit(v);
     });
-    this.c('level').valueChanges.subscribe((v: DistrictFreightLevel) => this.applyLevel(v));
+    this.c('level').valueChanges.subscribe((v: DistrictFreightLevel) => {
+      this.applyLevel(v);
+      // An edited State-level row has its To State set without the page having loaded its
+      // districts. Not in applyLevel: hydrate() calls that with the options already loaded.
+      const toStateId: string | null = this.c('toStateId').value;
+      if (v === 'DISTRICT' && toStateId) this.toStateChanged.emit(toStateId);
+    });
   }
 
   /** To District is required only at District level; To State only at State level. */
