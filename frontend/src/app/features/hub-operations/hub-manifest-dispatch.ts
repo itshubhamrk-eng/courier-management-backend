@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
+import { PENDING_PAGE_SIZE, nextShownCount } from '@features/shipment-movement/pending-manifest-filter.util';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -43,7 +45,7 @@ type Filter = 'ALL' | Readiness;
   selector: 'app-hub-manifest-dispatch',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DatePipe, ActAsBranch, UiButton, UiInput, UiLoader, UiSelect],
+  imports: [ReactiveFormsModule, DatePipe, ActAsBranch, UiButton, UiInput, UiLoader, UiSelect, ScrollEndDirective],
   template: `
     <div class="page">
       <header class="page__head">
@@ -62,7 +64,7 @@ type Filter = 'ALL' | Readiness;
         @else { <app-loader [minHeight]="160" caption="Loading…" /> }
       } @else {
         <div class="app-card bar">
-          <input class="scan" type="text" aria-label="Search manifest or destination" placeholder="Search manifest no. or destination" autocomplete="off"
+          <input class="scan" type="text" aria-label="Search manifest or destination" placeholder="Search manifest, shipment no. or destination" autocomplete="off"
                  [formControl]="searchControl" (keydown.escape)="searchControl.reset('')" />
           <div class="chips" role="group" aria-label="Show">
             @for (f of filters; track f.value) {
@@ -70,6 +72,10 @@ type Filter = 'ALL' | Readiness;
                       (click)="filterBy.set(f.value)">{{ f.label }} <b>{{ count(f.value) }}</b></button>
             }
           </div>
+          @if (toOptions().length > 1) {
+            <app-select class="to" [control]="toBranchControl" [options]="toOptions()" label="To branch"
+                        [allowEmpty]="true" emptyLabel="All branches" placeholder="All branches" />
+          }
         </div>
 
         @if (loading()) {
@@ -82,7 +88,7 @@ type Filter = 'ALL' | Readiness;
             <p class="app-card empty">No manifest matches.</p>
           } @else {
             <div class="cards">
-              @for (m of visible(); track m.id) {
+              @for (m of paged(); track m.id) {
                 <article class="app-card mc" [id]="'mf-' + m.id" [class.mc--hl]="highlightId() === m.id" [attr.aria-label]="'Manifest ' + m.manifestNumber">
                   <header class="mc__head">
                     <div class="mc__title">
@@ -174,6 +180,14 @@ type Filter = 'ALL' | Readiness;
                 </article>
               }
             </div>
+            @if (paged().length < visible().length) {
+              <!-- Re-created after each page so it fires again if it is still on screen. -->
+              @for (k of [shownCount()]; track k) { <div class="end" (appScrollEnd)="showMore()"></div> }
+              <div class="more">
+                <span class="text-caption">Showing {{ paged().length }} of {{ visible().length }}</span>
+                <app-button variant="stroked" icon="expand_more" (pressed)="showMore()">Show more</app-button>
+              </div>
+            }
           }
         }
       }
@@ -186,6 +200,9 @@ type Filter = 'ALL' | Readiness;
     .scan::placeholder { color:var(--content-muted); }
     .scan:focus { outline:0; border-color:var(--brand-600); box-shadow:0 0 0 3px var(--brand-100); }
     .chips { display:flex; flex-wrap:wrap; gap:8px; }
+    .to { min-width:240px; }
+    .end { height:1px; }
+    .more { display:flex; flex-direction:column; align-items:center; gap:8px; padding:16px 0; }
     .chip { height:36px; padding:0 14px; border:1px solid var(--surface-border); border-radius:999px; background:var(--surface); color:var(--content-fg); font:500 15px var(--font-sans); cursor:pointer; }
     .chip b { margin-left:4px; font-weight:700; }
     .chip--on { background:var(--content-fg); border-color:var(--content-fg); color:var(--surface); }
@@ -260,11 +277,32 @@ export class HubManifestDispatch implements OnInit {
   readonly filterBy = signal<Filter>('ALL');
   readonly searchControl = new FormControl('');
   readonly searchText = signal('');
+  /** Narrows the list to manifests going to one branch. */
+  readonly toBranchControl = new FormControl<string | null>(null);
+  private readonly toBranchId = toSignal(this.toBranchControl.valueChanges, { initialValue: null });
+  /** One option per destination of a listed manifest, in list order. */
+  readonly toOptions = computed((): SelectOption[] => {
+    const seen = new Set<string>();
+    return this.manifests().map((m) => m.deliveryBranchId).filter((id): id is string => !!id && !seen.has(id) && !!seen.add(id))
+      .map((id) => ({ value: id, label: this.short(id) }));
+  });
   readonly visible = computed(() => {
     const q = this.searchText().trim().toLowerCase();
     const f = this.filterBy();
+    const to = this.toBranchId();
+    const rows = this.rowsById();
     return this.manifests().filter((m) => (f === 'ALL' || this.readiness(m) === f)
-      && (!q || m.manifestNumber.toLowerCase().includes(q) || this.name(m.deliveryBranchId).toLowerCase().includes(q)));
+      && (!to || m.deliveryBranchId === to)
+      && (!q || m.manifestNumber.toLowerCase().includes(q) || this.name(m.deliveryBranchId).toLowerCase().includes(q)
+        || (rows[m.id] ?? []).some((s) => [s.shipmentNumber, s.trackingNumber].some((n) => !!n && n.toLowerCase().includes(q)))));
+  });
+  /** Cards shown so far: 20, then 20 more each time the list is scrolled to its end. */
+  readonly shownCount = signal(PENDING_PAGE_SIZE);
+  readonly paged = computed(() => this.visible().slice(0, this.shownCount()));
+  showMore(): void { this.shownCount.update((n) => nextShownCount(n, this.visible().length)); }
+  private readonly resetPaging = effect(() => {
+    this.filterBy(); this.searchText(); this.toBranchId();
+    untracked(() => this.shownCount.set(PENDING_PAGE_SIZE));
   });
 
   /** The card whose dispatch form is open. */
@@ -394,6 +432,8 @@ export class HubManifestDispatch implements OnInit {
         this.pendingSelect = null;
         if (back && this.manifests().some((m) => m.id === back)) {
           this.highlightId.set(back);
+          const at = this.visible().findIndex((m) => m.id === back);
+          if (at >= this.shownCount()) this.shownCount.set(at + 1);
           setTimeout(() => document.getElementById('mf-' + back)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
         }
       },

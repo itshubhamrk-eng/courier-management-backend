@@ -190,4 +190,43 @@ describe('HubManifestDispatch', () => {
     const ids = NAVIGATION.find((n) => n.id === 'hub-operations')!.children!.map((c) => c.id);
     expect(ids.indexOf('hub-manifest-dispatch')).toBe(ids.indexOf('hub-load-sheet') + 1);
   });
+
+  it('filters by To branch and finds a manifest by a shipment or AWB number on it', () => {
+    manifests.shipments.mockImplementation((id: string) => of(id === 'm2' ? [item('SHP-77')] : [item('S1')]));
+    const f = create();
+    const p = f.componentInstance;
+    expect(p.toOptions().map((o) => o.value)).toEqual(['v1', 'b1']);
+    p.toBranchControl.setValue('b1');
+    expect(p.visible().map((m) => m.id)).toEqual(['m2', 'm3']);
+    p.toBranchControl.setValue(null);
+    p.searchControl.setValue('shp-77');
+    expect(p.visible().map((m) => m.id)).toEqual(['m2']);
+    p.searchControl.setValue('T-SHP-77');
+    expect(p.visible().map((m) => m.id)).toEqual(['m2']);
+  });
+
+  it('shows 20 cards, then 20 more on Show more, and starts over when the filter changes', () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...bare, id: `x${i}`, manifestNumber: `MX-${i}` } as Manifest));
+    manifests.list.mockReturnValue(of({ content: many }));
+    const f = create();
+    const cards = () => f.nativeElement.querySelectorAll('article.mc').length;
+    expect(cards()).toBe(20);
+    expect(f.nativeElement.textContent).toContain('Showing 20 of 45');
+    f.componentInstance.showMore();
+    f.detectChanges();
+    expect(cards()).toBe(40);
+    f.componentInstance.filterBy.set('READY');
+    f.componentInstance.filterBy.set('ALL');
+    f.detectChanges();
+    expect(cards()).toBe(20);
+  });
+
+  it('shows enough cards to reach a ?select= manifest past the first 20', () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...bare, id: `x${i}`, manifestNumber: `MX-${i}` } as Manifest));
+    manifests.list.mockReturnValue(of({ content: many }));
+    query = { select: 'x30' };
+    const f = create();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('#mf-x30')).not.toBeNull();
+  });
 });
