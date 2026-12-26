@@ -43,7 +43,7 @@ const DEFAULT_ODA_CHARGE = 250;
         <div class="page__actions">
           <app-button variant="stroked" icon="download" (pressed)="downloadTemplate()">Download template</app-button>
           @if (customerId() && canUpload()) {
-            <app-button variant="stroked" icon="upload_file" [loading]="previewing()" (pressed)="fileInput.click()">Upload Excel</app-button>
+            <app-button variant="stroked" icon="upload_file" [loading]="previewing()" [disabled]="importing()" (pressed)="fileInput.click()">Upload Excel</app-button>
           }
           @if (customerId() && canCreate()) { <app-button icon="add" (pressed)="add()">Add Rate</app-button> }
           <input #fileInput type="file" accept=".xlsx,.xls" hidden (change)="onFile($event)" />
@@ -101,7 +101,7 @@ const DEFAULT_ODA_CHARGE = 250;
             </table>
           </div>
           <div class="bar">
-            <app-button variant="stroked" (pressed)="closePreview()">{{ imported() ? 'Done' : 'Cancel' }}</app-button>
+            <app-button variant="stroked" [disabled]="importing()" (pressed)="closePreview()">{{ imported() ? 'Done' : 'Cancel' }}</app-button>
             @if (!imported()) {
               <app-button data-test="import" icon="cloud_upload" [disabled]="!hasOkRows()" [loading]="importing()" (pressed)="commit()">Import</app-button>
             }
@@ -278,7 +278,7 @@ export class CustomerBoxRates implements OnInit {
   // ---- add / edit ---------------------------------------------------------------
   add(): void {
     this.editing.set(null);
-    this.form.reset();
+    this.form.reset({ odaCharge: DEFAULT_ODA_CHARGE });
     this.formOpen.set(true);
   }
 
@@ -407,11 +407,12 @@ export class CustomerBoxRates implements OnInit {
     this.service.import(customerId, file).subscribe({
       next: (result) => {
         this.notify.success(`Import complete: ${result.okDistricts} district(s) saved, ${result.failedRows} row(s) failed.`);
+        // The rates changed even if the preview was closed, so the list reloads before that check.
+        if (this.customerId() === customerId) this.load();
         if (!this.isCurrent(customerId, file)) return;
         this.preview.set(result);
         this.imported.set(true);
         this.importing.set(false);
-        this.load();
       },
       error: (e) => {
         if (this.isCurrent(customerId, file)) this.importing.set(false);

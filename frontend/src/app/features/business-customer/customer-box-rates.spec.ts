@@ -139,4 +139,38 @@ describe('CustomerBoxRates', () => {
       customerId: 'c1', districtId: 'd1', ratePerBox: 150, odaApplicable: true, odaCharge: 250, version: 3
     });
   });
+
+  it('opens Add Rate with the default ODA charge', () => {
+    pick('c1');
+    page.add();
+    expect(page.form.controls.odaCharge.value).toBe(250);
+    expect(page.form.controls.odaApplicable.value).toBe(true);
+  });
+
+  it('reloads the list after an import even when the preview was closed meanwhile', () => {
+    const pending = new Subject<BoxRateImportResult>();
+    service.preview.mockReturnValue(of(result(['OK'])));
+    service.import.mockReturnValue(pending);
+    pick('c1');
+    upload();
+    importButton()!.click();
+    page.closePreview();
+    pending.next(result(['CREATED']));
+    fixture.detectChanges();
+    expect(service.list).toHaveBeenCalledTimes(2);
+    expect(importButton()).toBeNull();
+  });
+
+  it('disables Cancel and Upload Excel while an import is running', () => {
+    service.preview.mockReturnValue(of(result(['OK'])));
+    service.import.mockReturnValue(new Subject<BoxRateImportResult>());
+    pick('c1');
+    upload();
+    importButton()!.click();
+    fixture.detectChanges();
+    const button = (label: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent?.includes(label))!;
+    expect(button('Cancel').disabled).toBe(true);
+    expect(button('Upload Excel').disabled).toBe(true);
+  });
 });
