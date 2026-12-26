@@ -136,7 +136,8 @@ class ShipmentMovementServiceImplTest {
                 applicableChargesCalculator, auditService, eventPublisher, fileStoragePort,
                 shipmentAssetRepository, deliveryDispatchOtpRepository, passwordEncoder, companySettingsService,
                 communicationSettingService, smsProvider, objectMapper,
-                invoiceRepository, gstStateLookup);
+                invoiceRepository, gstStateLookup,
+                org.mockito.Mockito.mock(com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort.class));
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");

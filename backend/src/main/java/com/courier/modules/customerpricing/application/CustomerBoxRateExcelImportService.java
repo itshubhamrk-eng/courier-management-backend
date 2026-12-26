@@ -72,6 +72,7 @@ public class CustomerBoxRateExcelImportService {
             List.of("District", "Pin Code", "Rate Per Box", "ODA Applicable", "ODA Charge");
 
     private static final String ZERO_RATE = "Rate per box must be greater than zero.";
+    private static final String NOT_A_NUMBER = "Rate Per Box must be a number.";
 
     /** @param status OK (preview), CREATED, UPDATED or ERROR */
     public record RowResult(int rowNumber, String pincode, String districtName, BigDecimal ratePerBox,
@@ -123,6 +124,8 @@ public class CustomerBoxRateExcelImportService {
         List<RowResult> results = new ArrayList<>();
         Map<UUID, List<Entry>> byDistrict = new LinkedHashMap<>();
         Map<String, Destination> destinations = new HashMap<>();
+        // Rows with a known district but unreadable values: that district is not saved at all.
+        Map<UUID, List<Integer>> badRows = new HashMap<>();
         for (SheetRow row : sheetRows) {
             Destination destination = null;
             try {
@@ -130,6 +133,9 @@ public class CustomerBoxRateExcelImportService {
                 Entry entry = entry(row, destination);
                 byDistrict.computeIfAbsent(destination.districtId(), k -> new ArrayList<>()).add(entry);
             } catch (BusinessRuleException e) {
+                if (destination != null) {
+                    badRows.computeIfAbsent(destination.districtId(), k -> new ArrayList<>()).add(row.rowNumber());
+                }
                 results.add(new RowResult(row.rowNumber(), blankToNull(row.pincode()),
                         destination != null ? destination.name() : blankToNull(row.district()),
                         tryParseDecimal(row.rate()), ERROR, e.getMessage()));
@@ -138,7 +144,9 @@ public class CustomerBoxRateExcelImportService {
 
         int okDistricts = 0;
         for (List<Entry> group : byDistrict.values()) {
-            Saved saved = save(companyId, customerId, group, dryRun);
+            List<Integer> bad = badRows.get(group.get(0).destination().districtId());
+            Saved saved = bad == null ? save(companyId, customerId, group, dryRun)
+                    : new Saved(ERROR, "Fix %s first.".formatted(rowNumbers(bad)));
             if (!ERROR.equals(saved.status())) {
                 okDistricts++;
             }
@@ -185,7 +193,8 @@ public class CustomerBoxRateExcelImportService {
         }
         BigDecimal rate = tryParseDecimal(row.rate());
         if (rate == null) {
-            throw new BusinessRuleException(ZERO_RATE);
+            // tryParseDecimal also gives null for a negative number, which is still a number.
+            throw new BusinessRuleException(row.rate().isBlank() || isNumber(row.rate()) ? ZERO_RATE : NOT_A_NUMBER);
         }
         Boolean odaApplicable = yesNo(row.odaApplicable());
         BigDecimal odaCharge = null;
@@ -203,6 +212,15 @@ public class CustomerBoxRateExcelImportService {
         probe.applyInvariants();
         return new Entry(row.rowNumber(), row.pincode(), destination, probe.getRatePerBox(), odaApplicable,
                 odaCharge == null ? null : probe.getOdaCharge());
+    }
+
+    private static boolean isNumber(String text) {
+        try {
+            new BigDecimal(text.replace(",", "").replace("₹", "").trim());
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private static Boolean yesNo(String text) {
@@ -274,8 +292,12 @@ public class CustomerBoxRateExcelImportService {
     }
 
     private static String rowList(List<Entry> entries) {
-        return (entries.size() == 1 ? "row " : "rows ")
-                + entries.stream().map(e -> String.valueOf(e.rowNumber())).collect(Collectors.joining(", "));
+        return rowNumbers(entries.stream().map(Entry::rowNumber).toList());
+    }
+
+    private static String rowNumbers(List<Integer> rows) {
+        return (rows.size() == 1 ? "row " : "rows ")
+                + rows.stream().map(String::valueOf).collect(Collectors.joining(", "));
     }
 
     private static String blankToNull(String text) {

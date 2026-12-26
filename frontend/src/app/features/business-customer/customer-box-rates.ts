@@ -321,10 +321,12 @@ export class CustomerBoxRates implements OnInit {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     const rate = this.editing();
+    // A cleared number box must not become 0: null lets the server keep or default the charge.
+    const oda: unknown = v.odaCharge;
     const body: SaveBoxRateRequest = {
       customerId: this.customerId(), districtId: v.districtId as string, ratePerBox: Number(v.ratePerBox),
       odaApplicable: v.odaApplicable,
-      odaCharge: v.odaCharge === null ? null : Number(v.odaCharge),
+      odaCharge: oda === '' || oda === null || oda === undefined ? null : Number(oda),
       ...(rate ? { version: rate.version } : {})
     };
     this.saving.set(true);

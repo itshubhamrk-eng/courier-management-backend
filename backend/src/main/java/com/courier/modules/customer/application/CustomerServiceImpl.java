@@ -15,6 +15,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
+import com.courier.shared.exception.ForbiddenException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
@@ -67,6 +68,9 @@ public class CustomerServiceImpl implements CustomerService {
     @PreAuthorize(WRITERS + " or hasAuthority('CUSTOMER_CREATE')")
     public Customer create(CreateCustomerCommand command) {
         UUID companyId = requireCompany();
+        if (command.rateType() != null && command.rateType() != CustomerRateType.PER_KG) {
+            requireMaySetRateType("CUSTOMER_RATE_CREATE");
+        }
 
         String code = Customer.normaliseCode(command.customerCode());
         if (code == null) {
@@ -132,6 +136,15 @@ public class CustomerServiceImpl implements CustomerService {
                 .orElseGet(() -> create(quickCreateCommand(fullName, trimmedMobile)));
     }
 
+    /** The rate type decides how the customer is charged, so like other rate settings it
+     *  is for a company admin (or a holder of the matching customer-rate permission). */
+    private static void requireMaySetRateType(String permission) {
+        var user = SecurityUtils.requireCurrentUser();
+        if (!user.hasRole(Roles.COMPANY_ADMIN) && !user.permissions().contains(permission)) {
+            throw new ForbiddenException("Only a company admin can change the rate type.");
+        }
+    }
+
     /** Splits a single free-text booking name into first/last on the first space — the
      *  best a counter-typed "Ramesh Kadam" string offers; {@code lastName} stays blank
      *  (the column is {@code NOT NULL}, not "required non-empty") rather than guessed. */
@@ -173,6 +186,9 @@ public class CustomerServiceImpl implements CustomerService {
         UUID companyId = requireCompany();
         Customer customer = loadOrThrow(id, companyId);
         requireCurrentVersion(customer, command.expectedVersion());
+        if (command.rateType() != null && command.rateType() != customer.getRateType()) {
+            requireMaySetRateType("CUSTOMER_RATE_UPDATE");
+        }
 
         String mobile = trimOrNull(command.mobile());
         requireMobileAvailable(companyId, mobile, id,

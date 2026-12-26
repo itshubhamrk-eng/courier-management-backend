@@ -1,7 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -56,7 +56,8 @@ interface Screen {
 describe('Booking screens — a per-box TBB customer', () => {
   let calculate: Mock<(r: unknown) => Observable<object>>;
 
-  function create<T>(type: Type<T>, rateType: CustomerRateType = 'PER_BOX', result: object = BOX_RESULT) {
+  function create<T>(type: Type<T>, rateType: CustomerRateType = 'PER_BOX', result: object = BOX_RESULT,
+      customerRecord?: Observable<object>) {
     calculate = vi.fn(() => of(result));
     TestBed.configureTestingModule({
       imports: [type],
@@ -71,7 +72,8 @@ describe('Booking screens — a per-box TBB customer', () => {
         { provide: BusinessCustomerService, useValue: { businessCustomers: () => of({ content: [] }) } },
         { provide: CustomerService, useValue: {
           list: () => of({ content: [] }),
-          get: () => of({ id: 'c1', displayName: 'Acme', mobile: '9876543210', rateType, addresses: [] })
+          get: () => customerRecord
+            ?? of({ id: 'c1', displayName: 'Acme', mobile: '9876543210', rateType, addresses: [] })
         } },
         { provide: MasterDataService, useValue: {
           options: () => of([]), serviceTypeDirectory: () => of([]), branchDirectory: () => of([]),
@@ -148,6 +150,20 @@ describe('Booking screens — a per-box TBB customer', () => {
     screen.onPackages(5);
     settle();
     expect(calculate).not.toHaveBeenCalled();
+  });
+
+  it('recalculates a shown box price when packages change before the rate type has loaded', () => {
+    // The customer's own record never answers: only the freight result says it is per box.
+    const { screen, settle, pickCustomer, fillLane } = create(ShipmentCreate, 'PER_BOX', BOX_RESULT, new Subject());
+    pickCustomer();
+    fillLane();
+    settle();
+    calculate.mockClear();
+
+    screen.onPackages(5);
+    settle();
+    expect(calculate).toHaveBeenCalledTimes(1);
+    expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({ numberOfPackages: 5 }));
   });
 
   for (const [name, type] of [['Shipment Booking', ShipmentCreate], ['Consignment Booking', ConsignmentBooking]] as const) {

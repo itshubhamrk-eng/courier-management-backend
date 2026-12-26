@@ -180,10 +180,12 @@ const TIMELINE_ICONS: Record<string, string> = {
                     <input class="rate-edit__i" type="number" min="0.001" step="0.001"
                            [value]="weightInput() ?? shipment()?.actualWeight" (input)="onWeightInput($event)" />
                   </label>
-                  <label class="rate-edit__l">Rate/KG
-                    <input class="rate-edit__i" type="number" min="0.01" step="0.01"
-                           [value]="rateInput() ?? currentRatePerKg()" (input)="onRateInput($event)" />
-                  </label>
+                  @if (!c.perBoxCustomer) {
+                    <label class="rate-edit__l">Rate/KG
+                      <input class="rate-edit__i" type="number" min="0.01" step="0.01"
+                             [value]="rateInput() ?? currentRatePerKg()" (input)="onRateInput($event)" />
+                    </label>
+                  }
                   <app-button variant="stroked" icon="calculate" [loading]="rateCalculating()"
                               [disabled]="rateInput() === null && weightInput() === null" (pressed)="calculateRate()">Calculate</app-button>
                   <app-button icon="check" [loading]="rateSaving()" [disabled]="!ratePreview()"

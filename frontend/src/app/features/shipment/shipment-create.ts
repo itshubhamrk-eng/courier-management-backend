@@ -1650,7 +1650,10 @@ export class ShipmentCreate implements OnInit {
   protected onPackages(count: number): void {
     const changed = this.c('numberOfPackages').value !== count;
     this.form.get('numberOfPackages')?.setValue(count, { emitEvent: false });
-    if (changed && this.businessRateType === 'PER_BOX') this.scheduleFreightCalc();
+    // The shown result covers the moment before the customer's own rate type has loaded.
+    if (changed && (this.businessRateType === 'PER_BOX' || this.freightCalc()?.rateSource === 'CUSTOMER_BOX')) {
+      this.scheduleFreightCalc();
+    }
   }
 
   protected setDestMode(mode: 'PINCODE' | 'BRANCH'): void {

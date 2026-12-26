@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { PermissionService } from '@core/auth/permission.service';
 import { CreateCustomerRequest } from '@core/models/customer.model';
 import { CustomerForm } from './customer-form';
 
@@ -21,10 +22,16 @@ describe('CustomerForm — GST is mandatory only for a TBB customer', () => {
     return body;
   };
 
+  let isAdmin = true;
+  let granted: string[] = [];
+
   beforeEach(() => {
+    isAdmin = true;
+    granted = [];
     TestBed.configureTestingModule({
       imports: [CustomerForm],
-      providers: [provideNoopAnimations()]
+      providers: [provideNoopAnimations(), { provide: PermissionService, useValue: {
+        hasRole: () => isAdmin, hasPermission: (code: string) => granted.includes(code) } }]
     });
     fixture = TestBed.createComponent(CustomerForm);
     fixture.componentRef.setInput('mode', 'create');
@@ -82,6 +89,39 @@ describe('CustomerForm — GST is mandatory only for a TBB customer', () => {
     // The select is for business customers only: an individual is never priced per box.
     group().patchValue({ customerType: 'INDIVIDUAL' });
     expect(emitted()?.rateType).toBe('PER_KG');
+  });
+
+  /** The form re-created in edit mode for a per-box customer, so the access stubs apply. */
+  const editPerBox = () => {
+    fixture = TestBed.createComponent(CustomerForm);
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('customer', {
+      id: 'c1', customerType: 'BUSINESS', firstName: 'Asha', lastName: 'Shah', mobile: '9876543210',
+      gstNumber: '27AAPFU0939F1ZV', rateType: 'PER_BOX', version: 1
+    });
+    form = fixture.componentInstance;
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelectorAll('app-select');
+  };
+  const rateTypeInput = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('app-select'))
+    .find((s) => s.textContent?.includes('Rate type'))!.querySelector('input')!;
+
+  it('shows the rate type but disables it for someone who may not change rates', () => {
+    isAdmin = false;
+    editPerBox();
+    expect(rateTypeInput().disabled).toBe(true);
+    // The disabled value still goes with the save, so the server sees no change.
+    expect(emitted()?.rateType).toBe('PER_BOX');
+  });
+
+  it('enables the rate type for a company admin or a holder of CUSTOMER_RATE_UPDATE', () => {
+    editPerBox();
+    expect(rateTypeInput().disabled).toBe(false);
+
+    isAdmin = false;
+    granted = ['CUSTOMER_RATE_UPDATE'];
+    editPerBox();
+    expect(rateTypeInput().disabled).toBe(false);
   });
 
   it('defaults to PER_KG', () => {

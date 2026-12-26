@@ -44,7 +44,10 @@ public record ShipmentChargeResponse(
                 + "Factor fallback (matchedRouteId/matchedRateId both null).")
         BigDecimal appliedFreightFactor,
         @Schema(description = "DOD/COD Ch., typed at booking. GST-free, added straight into netAmount.")
-        BigDecimal dodCodCharge
+        BigDecimal dodCodCharge,
+        @Schema(description = "True on GET charges when the shipment's customer is charged per "
+                + "box now, so a Rate/KG does not apply.")
+        boolean perBoxCustomer
 ) {
     @Schema(name = "ApplicableChargeLine")
     public record ApplicableChargeLine(String chargeName, BigDecimal amount) {

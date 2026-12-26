@@ -184,6 +184,47 @@ class CustomerBoxRateExcelImportServiceTest {
     }
 
     @Test
+    void oneBadRowFailsItsWholeDistrict() {
+        ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+                new Object[] {403601, "300/-"},
+                new Object[] {403206, 300},
+                new Object[] {403801, 250},
+                new Object[] {403601, 250}));
+
+        assertThat(result.rows()).extracting(RowResult::rowNumber, RowResult::status, RowResult::message)
+                .containsExactly(tuple(2, "ERROR", "Rate Per Box must be a number."),
+                        tuple(3, "CREATED", null),
+                        tuple(4, "ERROR", "Fix row 2 first."),
+                        tuple(5, "ERROR", "Fix row 2 first."));
+        assertThat(result.okDistricts()).isEqualTo(1);
+        assertThat(table).singleElement().satisfies(r -> assertThat(r.getDistrictId()).isEqualTo(NORTH_GOA));
+    }
+
+    @Test
+    void goodRowsListEveryBadRowOfTheirDistrict() {
+        ImportResult result = importService.preview(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+                new Object[] {403601, 250},
+                new Object[] {403601, "Rs 300/-"},
+                new Object[] {403801, 0}));
+
+        assertThat(result.rows().get(0).message()).isEqualTo("Fix rows 3, 4 first.");
+        assertThat(result.okDistricts()).isZero();
+    }
+
+    @Test
+    void nonNumericAndNonPositiveRatesGetDifferentMessages() {
+        ImportResult result = importService.preview(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+                new Object[] {403601, "Rs 300/-"},
+                new Object[] {403206, -5},
+                new Object[] {411001, 0}));
+
+        assertThat(result.rows()).extracting(RowResult::message).containsExactly(
+                "Rate Per Box must be a number.",
+                "Rate per box must be greater than zero.",
+                "Rate per box must be greater than zero.");
+    }
+
+    @Test
     void unknownPincodeIsRowError() {
         ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {999999, 250},
@@ -215,7 +256,7 @@ class CustomerBoxRateExcelImportServiceTest {
                 "Enter a Pin Code or District.",
                 "Rate per box must be greater than zero.",
                 "Rate per box must be greater than zero.",
-                "Rate per box must be greater than zero.",
+                "Rate Per Box must be a number.",
                 "ODA Applicable must be Yes or No.",
                 "ODA charge must be a number of zero or more.",
                 "ambiguous Twin",

@@ -11,6 +11,7 @@ import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
+import com.courier.shared.exception.ForbiddenException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.Roles;
@@ -312,6 +313,82 @@ class CustomerServiceImplTest {
                 CustomerRateType.PER_BOX));
 
         assertThat(updated.getRateType()).isEqualTo(CustomerRateType.PER_BOX);
+    }
+
+    // ------------------------------------------------- rate type is company-admin-only
+
+    @Test
+    @DisplayName("an operator cannot change a customer's rate type")
+    void operatorCannotChangeRateType() {
+        signedIn(Roles.OPERATOR);
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> service.update(existing.getId(), updateWithRateType(CustomerRateType.PER_BOX)))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only a company admin can change the rate type.");
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("an operator can update a customer while the rate type is unchanged or not sent")
+    void operatorCanUpdateWithSameRateType() {
+        signedIn(Roles.OPERATOR);
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        existing.setRateType(CustomerRateType.PER_BOX);
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+
+        assertThat(service.update(existing.getId(), updateWithRateType(CustomerRateType.PER_BOX)).getRateType())
+                .isEqualTo(CustomerRateType.PER_BOX);
+        assertThat(service.update(existing.getId(), updateWithRateType(null)).getRateType())
+                .isEqualTo(CustomerRateType.PER_BOX);
+    }
+
+    @Test
+    @DisplayName("an operator cannot create a per-box customer, but can create a per-kg one")
+    void operatorCannotCreatePerBox() {
+        signedIn(Roles.OPERATOR);
+
+        assertThatThrownBy(() -> service.create(commandWithRateType(CustomerRateType.PER_BOX)))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only a company admin can change the rate type.");
+        verify(repository, never()).save(any());
+
+        assertThat(service.create(commandWithRateType(CustomerRateType.PER_KG)).getRateType())
+                .isEqualTo(CustomerRateType.PER_KG);
+    }
+
+    @Test
+    @DisplayName("the customer rate permissions allow setting the rate type without being an admin")
+    void ratePermissionAllowsRateType() {
+        signedInWith("CUSTOMER_RATE_CREATE");
+        assertThat(service.create(commandWithRateType(CustomerRateType.PER_BOX)).getRateType())
+                .isEqualTo(CustomerRateType.PER_BOX);
+
+        signedInWith("CUSTOMER_RATE_UPDATE");
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        assertThat(service.update(existing.getId(), updateWithRateType(CustomerRateType.PER_BOX)).getRateType())
+                .isEqualTo(CustomerRateType.PER_BOX);
+    }
+
+    private static UpdateCustomerCommand updateWithRateType(CustomerRateType rateType) {
+        return new UpdateCustomerCommand(
+                CustomerType.INDIVIDUAL, null, "Asha", null, "Shah",
+                "9876500000", null, null, null, null, true, true, true,
+                null, null, null, null, null, null, null, null, 2L, null, null, null,
+                rateType);
+    }
+
+    private static void signedInWith(String permission) {
+        AuthenticatedUser principal = new AuthenticatedUser(CALLER, COMPANY, "op@acme.example",
+                Set.of(Roles.OPERATOR), Set.of(permission), "jti");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.authorities()));
     }
 
     // ---------------------------------------------------------------- findOrCreateForBooking

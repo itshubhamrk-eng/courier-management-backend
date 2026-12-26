@@ -282,7 +282,8 @@ public class ShipmentMapper {
                 c.charge().getNetAmount(),
                 c.charge().getMatchedRouteId(), c.matchedRouteCode(),
                 c.charge().getMatchedRateId(), c.matchedRateCode(),
-                c.charge().getAppliedFreightFactor(), c.charge().getDodCodCharge());
+                c.charge().getAppliedFreightFactor(), c.charge().getDodCodCharge(),
+                c.perBoxCustomer());
     }
 
     public com.courier.modules.shipment.api.dto.ShipmentPreviewResponse toResponse(ShipmentService.ShipmentPreview p) {

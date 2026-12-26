@@ -119,6 +119,7 @@ class ShipmentServiceImplTest {
     @Mock private com.courier.modules.support.application.TicketCategoryService ticketCategoryService;
     @Mock private com.courier.modules.ewaybill.application.EwayBillService ewayBillService;
     @Mock private FreightCalculationService freightCalculationService;
+    @Mock private com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort boxRates;
     @Mock private com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator applicableChargesCalculator;
     @Mock private ServiceTypeService serviceTypeService;
     @Mock private PackageTypeService packageTypeService;
@@ -154,7 +155,7 @@ class ShipmentServiceImplTest {
                 applicableChargesCalculator, auditService, eventPublisher, fileStoragePort, shipmentAssetRepository,
                 deliveryDispatchOtpRepository, passwordEncoder, companySettingsService, communicationSettingService,
                 smsProvider, objectMapper,
-                invoiceRepository, gstStateLookup);
+                invoiceRepository, gstStateLookup, boxRates);
 
         CompanyContext.setCompanyId(COMPANY);
         signedIn(Roles.COMPANY_ADMIN);
@@ -1176,6 +1177,59 @@ class ShipmentServiceImplTest {
         var preview = service.previewRatePerKg(existing.getId(), new BigDecimal("30"), null);
 
         assertThat(preview.charge().getFreight()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    @DisplayName("a per-box booking stores no typed Rate/KG")
+    void perBoxBookingStoresNoRatePerKg() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(perBoxResult(new BigDecimal("100.00")));
+
+        service.create(commandWithRatePerKgOverride(new BigDecimal("25.00")));
+
+        org.mockito.ArgumentCaptor<ShipmentCharge> captor = org.mockito.ArgumentCaptor.forClass(ShipmentCharge.class);
+        verify(chargeRepository).save(captor.capture());
+        assertThat(captor.getValue().getRatePerKgOverride()).isNull();
+    }
+
+    @Test
+    @DisplayName("an admin Rate/KG on a per-box shipment is refused and not audited")
+    void adminRatePerKgRefusedForPerBox() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(perBoxResult(new BigDecimal("100.00")));
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.updateRatePerKg(existing.getId(), 0L, new BigDecimal("30"), null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Rate per KG does not apply to a per-box customer.");
+
+        verify(chargeRepository, never()).save(any());
+        verify(auditService, never()).record(any(), any(), any(), any());
+        assertThat(stored.getRatePerKgOverride()).isNull();
+    }
+
+    @Test
+    @DisplayName("charges say when the shipment's customer is priced per box")
+    void chargesFlagPerBoxCustomer() {
+        UUID customerId = UUID.randomUUID();
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setBusinessCustomerId(customerId);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(ShipmentCharge.builder().freight(BigDecimal.TEN).build()));
+
+        assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isFalse();
+
+        when(boxRates.perBoxCustomerName(COMPANY, customerId)).thenReturn(Optional.of("Jockey"));
+        assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isTrue();
     }
 
     /** {@code c} with one record component replaced — every other component copied as is. */

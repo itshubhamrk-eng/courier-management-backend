@@ -469,6 +469,8 @@ export interface ShipmentCharge {
   /** The Freight Factor grid cell's own factor, or an accepted override of it — null unless
    *  this shipment priced through the Freight Factor fallback. */
   appliedFreightFactor?: number | null;
+  /** The shipment's customer is charged per box, so no Rate/KG applies. */
+  perBoxCustomer?: boolean;
 }
 
 /** One entry of a shipment's status timeline — GET /shipments/{id}/history. */

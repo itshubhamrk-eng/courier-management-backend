@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { PermissionService } from '@core/auth/permission.service';
+import { AppRole } from '@core/models/role.model';
 import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
   Validators
@@ -168,6 +170,7 @@ function upperPattern(pattern: RegExp) {
 })
 export class CustomerForm {
   private readonly fb = inject(FormBuilder);
+  private readonly perms = inject(PermissionService);
 
   readonly mode = input<'create' | 'edit'>('create');
   readonly customer = input<CustomerResponse | null>(null);
@@ -203,6 +206,13 @@ export class CustomerForm {
 
   constructor() {
     effect(() => { const c = this.customer(); if (c && this.mode() === 'edit') this.hydrate(c); });
+    // The rate type is a rate setting: others see it but cannot change it (the server refuses too).
+    effect(() => {
+      const permission = this.mode() === 'create' ? 'CUSTOMER_RATE_CREATE' : 'CUSTOMER_RATE_UPDATE';
+      const may = this.perms.hasRole(AppRole.COMPANY_ADMIN) || this.perms.hasPermission(permission);
+      const control = this.form.get('rateType')!;
+      if (may) control.enable(); else control.disable();
+    });
     this.form.get('customerType')!.valueChanges.subscribe((v) => this.typeValue.set(v));
     effect(() => {
       const t = this.initialType();

@@ -140,6 +140,21 @@ describe('CustomerBoxRates', () => {
     });
   });
 
+  it('sends a cleared ODA charge as null, not 0', () => {
+    service.update.mockReturnValue(of(rate));
+    pick('c1');
+    for (const cleared of ['', null, undefined]) {
+      page.edit(rate);
+      page.form.controls.odaCharge.setValue(cleared as unknown as number);
+      page.save();
+      expect(service.update).toHaveBeenLastCalledWith('r1', expect.objectContaining({ odaCharge: null }));
+    }
+    page.edit(rate);
+    page.form.controls.odaCharge.setValue(0);
+    page.save();
+    expect(service.update).toHaveBeenLastCalledWith('r1', expect.objectContaining({ odaCharge: 0 }));
+  });
+
   it('opens Add Rate with the default ODA charge', () => {
     pick('c1');
     page.add();

@@ -290,6 +290,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final ObjectMapper objectMapper;
     private final com.courier.modules.shipment.domain.ShipmentInvoiceRepository invoiceRepository;
     private final com.courier.modules.shipment.domain.GstStateLookupPort gstStateLookup;
+    private final com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort boxRates;
 
     // ------------------------------------------------------------------- create
 
@@ -805,6 +806,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("ShipmentCharge", id));
         BigDecimal[] w = planWeight(shipment, actualWeight);
         ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
+        // copyCharge drops the typed rate only when the freight was priced per box.
+        if (ratePerKg != null && recalculated.getRatePerKgOverride() == null) {
+            throw new BusinessRuleException("Rate per KG does not apply to a per-box customer.");
+        }
         Map<String, Object> before = snapshot(shipment, stored);
         PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
         ShipmentMoneyPlanner.MoneyState moneyBefore = moneyState(shipment, stored, mode, companyId);
@@ -1666,7 +1671,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                         shipment.getActualWeight(), shipment.getNumberOfPackages(),
                         shipment.getBookingBranchId(), shipment.getDeliveryBranchId(), charge.getFreight());
 
-        return new ShipmentCharges(charge, resolveRouteCode(charge), resolveRateCode(charge), applicableChargeLines);
+        boolean perBoxCustomer = shipment.getBusinessCustomerId() != null
+                && boxRates.perBoxCustomerName(companyId, shipment.getBusinessCustomerId()).isPresent();
+        return new ShipmentCharges(charge, resolveRouteCode(charge), resolveRateCode(charge), applicableChargeLines,
+                perBoxCustomer);
     }
 
     @Override
@@ -3899,7 +3907,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         charge.setMatchedRouteId(priced.matchedRoute() == null ? null : priced.matchedRoute().getId());
         charge.setMatchedRateId(priced.matchedRate() == null ? null : priced.matchedRate().getId());
         charge.setAppliedFreightFactor(priced.appliedFreightFactor());
-        charge.setRatePerKgOverride(ratePerKgOverride);
+        // Never kept for a per-box charge: it was ignored, and would reprice the shipment if
+        // the customer later went back to per kg.
+        charge.setRatePerKgOverride(
+                freightCalc.rateSource() == FreightRateSource.CUSTOMER_BOX ? null : ratePerKgOverride);
     }
 
     /** True when a TBB Customer's own pricing zone priced this booking (not District Level
