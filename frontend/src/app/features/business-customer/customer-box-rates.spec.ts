@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { Subject, of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Subject, of, throwError } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -37,6 +38,8 @@ describe('CustomerBoxRates', () => {
     activate: vi.fn(), deactivate: vi.fn(), preview: vi.fn(), import: vi.fn(), template: vi.fn()
   };
   const getCustomer = vi.fn();
+  const loadDistricts = vi.fn();
+  const notifyError = vi.fn();
 
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
   const pick = (id: string) => { page.customerCtl.setValue(id); fixture.detectChanges(); };
@@ -57,6 +60,8 @@ describe('CustomerBoxRates', () => {
   beforeEach(() => {
     Object.values(service).forEach((f) => f.mockReset());
     service.list.mockReturnValue(of([rate]));
+    loadDistricts.mockReset().mockReturnValue(of([{ value: 'f1', label: 'Nashik' }]));
+    notifyError.mockReset();
     getCustomer.mockReset().mockReturnValue(of({ id: 'c1', displayName: 'Acme', rateType: 'PER_BOX' }));
     TestBed.configureTestingModule({
       imports: [CustomerBoxRates],
@@ -66,9 +71,9 @@ describe('CustomerBoxRates', () => {
         { provide: BusinessCustomerService, useValue: {
           businessCustomers: () => of({ content: [{ id: 'c1', customerCode: 'C1', displayName: 'Acme' }] }) } },
         { provide: CustomerService, useValue: { get: getCustomer } },
-        { provide: MasterDataService, useValue: { options: () => of([]), masterOptionsScoped: () => of([{ value: 'f1', label: 'Nashik' }]) } },
+        { provide: MasterDataService, useValue: { options: () => of([]), masterOptionsScoped: loadDistricts } },
         { provide: BreadcrumbService, useValue: { set: vi.fn() } },
-        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: notifyError } },
         { provide: DialogService, useValue: { confirm: () => of(true) } },
         { provide: PermissionService, useValue: { canAccess: () => true } }
       ]
@@ -267,5 +272,39 @@ describe('CustomerBoxRates', () => {
     service.list.mockReturnValue(of([legacy]));
     pick('c1');
     expect(text()).toContain('From: not set');
+  });
+
+  it('edits a rate under its own From district, whatever From is picked', () => {
+    service.update.mockReturnValue(of(rate));
+    pick('c1');
+    pickFrom();
+    page.edit({ ...rate, fromDistrictId: 'f9', fromDistrictName: 'Satara' });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('form')!.textContent).toContain('Satara');
+    page.save();
+    expect(service.update).toHaveBeenCalledWith('r1', expect.objectContaining({ fromDistrictId: 'f9' }));
+  });
+
+  it('gives a rate with no From district the picked one', () => {
+    service.update.mockReturnValue(of(rate));
+    pick('c1');
+    pickFrom();
+    const { fromDistrictId, fromDistrictName, ...legacy } = rate;
+    page.edit(legacy);
+    page.save();
+    expect(service.update).toHaveBeenCalledWith('r1', expect.objectContaining({ fromDistrictId: 'f1' }));
+  });
+
+  it('keeps loading From districts after one load fails', () => {
+    loadDistricts.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+    page.fromStateCtl.setValue('s1');
+    expect(notifyError).toHaveBeenCalledWith('Could not load districts.');
+    pick('c1');
+    page.fromStateCtl.setValue('s2');
+    page.fromDistrictCtl.setValue('f1');
+    fixture.detectChanges();
+    expect(loadDistricts).toHaveBeenCalledTimes(2);
+    expect(service.list).toHaveBeenLastCalledWith('c1', 'f1');
+    expect(button('Add Rate').disabled).toBe(false);
   });
 });

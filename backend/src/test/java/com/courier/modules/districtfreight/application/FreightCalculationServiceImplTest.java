@@ -779,7 +779,7 @@ class FreightCalculationServiceImplTest {
 
     /** Books from a branch whose home district is Kolhapur; the box rate is Kolhapur -> Pune. */
     private void perBoxCustomer(boolean destinationOda, CustomerBoxRateLookupPort.BoxRateRef rate) {
-        bookFromBranch(KOLHAPUR, null);
+        bookFromBranch(BranchRateLevel.DISTRICT, KOLHAPUR, null);
         when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(
                 new PincodeCoverageLookupPort.CoverageRef(PINCODE, DESTINATION_PINCODE, true, destinationOda,
                         DISTRICT, "PUNE", "Pune", true, "Pune", CITY)));
@@ -794,10 +794,10 @@ class FreightCalculationServiceImplTest {
                         KOLHAPUR, "KOP", "Kolhapur", true, "Ichalkaranji", null)));
     }
 
-    private void bookFromBranch(UUID homeDistrictId, String postalCode) {
+    private void bookFromBranch(BranchRateLevel rateLevel, UUID homeDistrictId, String postalCode) {
         when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY))).thenReturn(Optional.of(
                 new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true,
-                        "BRANCH", BranchRateLevel.SELF, homeDistrictId, postalCode)));
+                        "BRANCH", rateLevel, homeDistrictId, postalCode)));
     }
 
     private static CustomerBoxRateLookupPort.BoxRateRef boxRate(boolean odaApplicable) {
@@ -962,7 +962,7 @@ class FreightCalculationServiceImplTest {
     @DisplayName("a branch with no home district books from the district of its own pincode")
     void perBoxFallsBackToBranchPincodeDistrict() {
         perBoxCustomer(false, boxRate(true));
-        bookFromBranch(null, BRANCH_PINCODE);
+        bookFromBranch(BranchRateLevel.SELF, null, BRANCH_PINCODE);
 
         FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
                 CUSTOMER, null, 2);
@@ -975,7 +975,7 @@ class FreightCalculationServiceImplTest {
     @DisplayName("a branch with a home district and a pincode books from the home district")
     void homeDistrictWinsOverPincode() {
         perBoxCustomer(false, boxRate(true));
-        bookFromBranch(MUMBAI, BRANCH_PINCODE);
+        bookFromBranch(BranchRateLevel.DISTRICT, MUMBAI, BRANCH_PINCODE);
         when(boxRates.findActive(COMPANY, CUSTOMER, MUMBAI, DISTRICT)).thenReturn(Optional.of(
                 new CustomerBoxRateLookupPort.BoxRateRef(BOX_ROW, new BigDecimal("100.0000"), true,
                         new BigDecimal("250.0000"))));
@@ -988,17 +988,32 @@ class FreightCalculationServiceImplTest {
         verify(coverageLookup, never()).findByPincode(BRANCH_PINCODE);
     }
 
+    @Test
+    @DisplayName("a SELF branch with a left-over home district books from the district of its pincode")
+    void selfBranchWithStaleHomeDistrictUsesPincode() {
+        perBoxCustomer(false, boxRate(true));
+        bookFromBranch(BranchRateLevel.SELF, MUMBAI, BRANCH_PINCODE);
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2);
+
+        assertThat(r.totalFreight()).isEqualByComparingTo("600.00");
+        verify(boxRates).findActive(COMPANY, CUSTOMER, KOLHAPUR, DISTRICT);
+        verify(boxRates, never()).findActive(COMPANY, CUSTOMER, MUMBAI, DISTRICT);
+    }
+
     @ParameterizedTest
     @CsvSource(value = {"NULL", "''", "999999"}, nullValues = "NULL")
     @DisplayName("a branch with no home district and no known pincode cannot book per-box customers")
     void branchWithoutDistrictRefuses(String postalCode) {
         perBoxCustomer(false, boxRate(true));
-        bookFromBranch(null, postalCode);
+        bookFromBranch(BranchRateLevel.SELF, null, postalCode);
 
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
                 CUSTOMER, null, 2))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("Branch ICHALKARANJI has no district. Set its pincode before booking per-box customers.");
+                .hasMessage("Branch ICHALKARANJI has no district. Set its home district or a pincode that is on file "
+                        + "before booking per-box customers.");
         verify(boxRates, never()).findActive(any(), any(), any(), any());
     }
 
@@ -1006,7 +1021,7 @@ class FreightCalculationServiceImplTest {
     @DisplayName("no box rate for the From -> To pair names both districts")
     void noRateForPairRefusesNamingBothDistricts() {
         perBoxCustomer(false, null);
-        bookFromBranch(null, BRANCH_PINCODE);
+        bookFromBranch(BranchRateLevel.SELF, null, BRANCH_PINCODE);
 
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
                 CUSTOMER, null, 2))

@@ -274,7 +274,12 @@ export class CustomerBoxRates implements OnInit {
       switchMap((stateId) => {
         this.fromDistrictCtl.setValue(null);
         this.fromDistrictOpts.set([]);
-        return stateId ? this.masters.masterOptionsScoped('districts', { stateId }) : of([] as SelectOption[]);
+        if (!stateId) return of([] as SelectOption[]);
+        // Caught inside, so one failed load does not end the stream.
+        return this.masters.masterOptionsScoped('districts', { stateId }).pipe(catchError((e) => {
+          this.fail(e, 'Could not load districts.');
+          return of([] as SelectOption[]);
+        }));
       }),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe((options) => this.fromDistrictOpts.set(options));
@@ -331,9 +336,10 @@ export class CustomerBoxRates implements OnInit {
   }
 
   edit(rate: BoxRate): void {
-    const from = this.fromDistrictId()
-      ? { id: this.fromDistrictId(), name: this.fromName() }
-      : { id: rate.fromDistrictId ?? '', name: rate.fromDistrictName ?? '—' };
+    // The rate keeps its own From district; only a rate without one takes the picked From.
+    const from = rate.fromDistrictId
+      ? { id: rate.fromDistrictId, name: rate.fromDistrictName ?? '—' }
+      : { id: this.fromDistrictId(), name: this.fromName() };
     if (!from.id) return;
     this.formFrom.set(from);
     this.form.reset();

@@ -273,9 +273,10 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private record FromDistrict(UUID districtId, String name) {
     }
 
-    /** The booking branch's district: its home district when set, else the district of its pincode. */
+    /** The booking branch's district: its home district when it is on the District rate level, else
+     *  the district of its pincode. A branch moved back to Self keeps its old home district. */
     private FromDistrict fromDistrict(BranchLookupPort.BranchRef branch) {
-        if (branch.homeDistrictId() != null) {
+        if (branch.rateLevel() == BranchRateLevel.DISTRICT && branch.homeDistrictId() != null) {
             String name = districtLookup.findDistrict(branch.homeDistrictId())
                     .map(DistrictLookupPort.DistrictRef::name)
                     .orElse(branch.homeDistrictId().toString());
@@ -287,8 +288,8 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 .filter(pin -> pin.districtId() != null)
                 .map(pin -> new FromDistrict(pin.districtId(), pin.districtName()))
                 .orElseThrow(() -> new BusinessRuleException(
-                        "Branch %s has no district. Set its pincode before booking per-box customers."
-                                .formatted(branch.branchCode())));
+                        ("Branch %s has no district. Set its home district or a pincode that is on file "
+                                + "before booking per-box customers.").formatted(branch.branchCode())));
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of
