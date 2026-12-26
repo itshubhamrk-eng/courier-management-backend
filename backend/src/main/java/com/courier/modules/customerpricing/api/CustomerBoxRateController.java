@@ -2,6 +2,8 @@ package com.courier.modules.customerpricing.api;
 
 import com.courier.modules.customerpricing.api.CustomerBoxRateDtos.BoxRateResponse;
 import com.courier.modules.customerpricing.api.CustomerBoxRateDtos.SaveRequest;
+import com.courier.modules.customerpricing.application.CustomerBoxRateExcelImportService;
+import com.courier.modules.customerpricing.application.CustomerBoxRateExcelImportService.ImportResult;
 import com.courier.modules.customerpricing.application.CustomerBoxRateService;
 import com.courier.modules.customerpricing.application.CustomerBoxRateService.SaveCommand;
 import com.courier.modules.customerpricing.application.CustomerBoxRateService.View;
@@ -11,7 +13,9 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +41,7 @@ import java.util.UUID;
 public class CustomerBoxRateController {
 
     private final CustomerBoxRateService service;
+    private final CustomerBoxRateExcelImportService importService;
 
     @GetMapping
     @Operation(summary = "List a customer's box rates")
@@ -75,6 +81,34 @@ public class CustomerBoxRateController {
     @Operation(summary = "Deactivate a box rate")
     public ApiResponse<BoxRateResponse> deactivate(@PathVariable UUID id) {
         return ApiResponse.success(toResponse(service.deactivate(id)), "Box rate deactivated");
+    }
+
+    @GetMapping("/template")
+    @Operation(summary = "Download the box rate import template")
+    public ResponseEntity<byte[]> template() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"customer-box-rates-template.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importService.template());
+    }
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview a box rate Excel import", description = "Validates every row against the "
+            + "customer's rate list without writing anything.")
+    public ApiResponse<ImportResult> previewImport(@RequestParam("file") MultipartFile file,
+                                                   @RequestParam UUID customerId) {
+        return ApiResponse.success(importService.preview(customerId, file), "Import preview ready");
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import box rates from Excel", description = "Creates or updates one rate per district. "
+            + "Never deletes; a district that fails does not block the others.")
+    public ApiResponse<ImportResult> commitImport(@RequestParam("file") MultipartFile file,
+                                                  @RequestParam UUID customerId) {
+        ImportResult result = importService.importRates(customerId, file);
+        return ApiResponse.success(result, "Import complete: %d district(s) saved, %d row(s) failed"
+                .formatted(result.okDistricts(), result.failedRows()));
     }
 
     private static SaveCommand toCommand(SaveRequest r) {

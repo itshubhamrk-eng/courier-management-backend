@@ -20,6 +20,9 @@ public interface CustomerBoxRateService {
         CREATED, UPDATED
     }
 
+    /** Refuses a customer that cannot have box rates: not one of this company's TBB customers. */
+    void requireBoxRateCustomer(UUID customerId);
+
     View create(SaveCommand command);
 
     View update(UUID id, SaveCommand command);

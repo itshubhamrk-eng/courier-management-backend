@@ -6,12 +6,13 @@ import org.apache.poi.ss.usermodel.DataFormatter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Cell and header reading shared by the two freight rate Excel imports. */
-final class FreightSheetParsing {
+/** Cell and header reading shared by the rate Excel imports. */
+public final class FreightSheetParsing {
 
     /** The six slabs, as the (low, high) KG pair a header cell must contain — in either
      *  order, since real sheets are not consistent about it (e.g. "51 KG TO  KG 100"
@@ -42,12 +43,12 @@ final class FreightSheetParsing {
         return null;
     }
 
-    static String cellText(Cell cell, DataFormatter formatter) {
+    public static String cellText(Cell cell, DataFormatter formatter) {
         return cell == null ? "" : formatter.formatCellValue(cell).trim();
     }
 
     /** {@code null} for blank, non-numeric or negative text. */
-    static BigDecimal tryParseDecimal(String text) {
+    public static BigDecimal tryParseDecimal(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
@@ -58,6 +59,11 @@ final class FreightSheetParsing {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** Upper case, letters and digits only, so case, spacing and punctuation do not matter. */
+    public static String normaliseHeader(String raw) {
+        return raw == null ? "" : raw.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     }
 
     private static List<Integer> extractNumbers(String raw) {

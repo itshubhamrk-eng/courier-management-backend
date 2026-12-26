@@ -54,6 +54,14 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     private final AuditService auditService;
 
     @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READ)
+    public void requireBoxRateCustomer(UUID customerId) {
+        requireCompany();
+        requireBusinessCustomer(customerId);
+    }
+
+    @Override
     @Transactional
     @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE')")
     public View create(SaveCommand c) {

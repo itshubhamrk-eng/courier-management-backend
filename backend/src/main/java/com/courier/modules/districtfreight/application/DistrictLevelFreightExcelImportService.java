@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import static com.courier.modules.districtfreight.application.FreightSheetParsing.cellText;
+import static com.courier.modules.districtfreight.application.FreightSheetParsing.normaliseHeader;
 import static com.courier.modules.districtfreight.application.FreightSheetParsing.tryParseDecimal;
 
 import java.io.IOException;
@@ -351,9 +352,5 @@ public class DistrictLevelFreightExcelImportService {
             return "odaCharge";
         }
         return FreightSheetParsing.slabColumn(raw);
-    }
-
-    private static String normaliseHeader(String raw) {
-        return raw == null ? "" : raw.toUpperCase().replaceAll("[^A-Z0-9]", "");
     }
 }
