@@ -248,8 +248,13 @@ public class CustomerBoxRateExcelImportService {
         try {
             UpsertOutcome outcome = upsertRetryingOnce(command);
             return new Saved(outcome == UpsertOutcome.CREATED ? CREATED : UPDATED, note);
-        } catch (BusinessRuleException | PessimisticLockingFailureException e) {
+        } catch (BusinessRuleException e) {
             return new Saved(ERROR, e.getMessage());
+        } catch (PessimisticLockingFailureException e) {
+            // The exception's own text is raw SQL; keep it in the log, not on the screen.
+            log.warn("Box rate for district {} not saved after a retry", destination.districtId(), e);
+            return new Saved(ERROR, "Could not save %s because it was being changed at the same time. "
+                    .formatted(destination.name()) + "Upload the sheet again.");
         }
     }
 

@@ -65,6 +65,9 @@ class CustomerBoxRateExcelImportServiceTest {
     private static final Object[] JOCKEY_HEADER =
             {"Sr. No.", "Location1", "Locality", "City", "Pin Code", "Rate Per Box"};
 
+    private static final String RAW_LOCK_ERROR =
+            "could not execute statement [Deadlock found] [update customer_box_rates set ...]; SQL [n/a]";
+
     @Mock CustomerBoxRateRepository repository;
     @Mock CustomerService customerService;
     @Mock DistrictLookupPort districtLookup;
@@ -322,8 +325,8 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void secondLockFailureFailsThatDistrictAndTheImportGoesOn() {
-        doThrow(new CannotAcquireLockException("Deadlock found"))
-                .doThrow(new CannotAcquireLockException("Deadlock found"))
+        doThrow(new CannotAcquireLockException(RAW_LOCK_ERROR))
+                .doThrow(new CannotAcquireLockException(RAW_LOCK_ERROR))
                 .doAnswer(i -> i.getArgument(0))
                 .when(repository).saveAndFlush(any());
 
@@ -332,7 +335,10 @@ class CustomerBoxRateExcelImportServiceTest {
                 new Object[] {403206, 300}));
 
         assertThat(result.rows()).extracting(RowResult::status, RowResult::message)
-                .containsExactly(tuple("ERROR", "Deadlock found"), tuple("CREATED", null));
+                .containsExactly(tuple("ERROR", "Could not save South Goa because it was being changed at "
+                        + "the same time. Upload the sheet again."), tuple("CREATED", null));
+        assertThat(result.rows()).extracting(RowResult::message).filteredOn(java.util.Objects::nonNull)
+                .noneMatch(text -> text.contains("Deadlock") || text.contains("SQL"));
         assertThat(result.okDistricts()).isEqualTo(1);
         assertThat(result.failedRows()).isEqualTo(1);
     }
