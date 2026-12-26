@@ -1,9 +1,12 @@
 /** Per-box customer rates — mirrors the backend `/customer-box-rates` contract one-to-one. */
 
-/** One customer's rate per box for one destination district (`BoxRateResponse`). */
+/** One customer's rate per box from one district to another (`BoxRateResponse`); `districtId` is the To district. */
 export interface BoxRate {
   id: string;
   customerId: string;
+  /** Absent on a row saved before From districts existed ("From: not set"). */
+  fromDistrictId?: string | null;
+  fromDistrictName?: string | null;
   districtId: string;
   districtName?: string | null;
   stateName?: string | null;
@@ -17,6 +20,7 @@ export interface BoxRate {
 /** Body of POST and PUT (`SaveRequest`). `version` is used on update only. */
 export interface SaveBoxRateRequest {
   customerId: string;
+  fromDistrictId: string;
   districtId: string;
   ratePerBox: number;
   odaApplicable?: boolean;

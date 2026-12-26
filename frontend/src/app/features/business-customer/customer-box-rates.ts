@@ -27,8 +27,9 @@ import { CustomerBoxRateService } from './customer-box-rate.service';
 const DEFAULT_ODA_CHARGE = 250;
 
 /**
- * Box rates of one TBB customer: a rate per box for each destination district, added by hand
- * or uploaded from Excel. The upload is previewed (nothing saved) before it is imported.
+ * Box rates of one TBB customer: a rate per box from a district to each destination district,
+ * added by hand or uploaded from Excel under the picked From district. The upload is previewed
+ * (nothing saved) before it is imported.
  */
 @Component({
   selector: 'app-customer-box-rates',
@@ -39,20 +40,25 @@ const DEFAULT_ODA_CHARGE = 250;
   template: `
     <div class="page">
       <header class="page__head">
-        <div><h1 class="text-h1">Customer Box Rates</h1><p class="text-caption">Rate per box for each destination district of a TBB customer.</p></div>
+        <div><h1 class="text-h1">Customer Box Rates</h1><p class="text-caption">Rate per box from a district to each destination district of a TBB customer.</p></div>
         <div class="page__actions">
           <app-button variant="stroked" icon="download" (pressed)="downloadTemplate()">Download template</app-button>
-          @if (customerId() && canUpload()) {
-            <app-button variant="stroked" icon="upload_file" [loading]="previewing()" [disabled]="importing()" (pressed)="fileInput.click()">Upload Excel</app-button>
+          @if (canUpload()) {
+            <app-button variant="stroked" icon="upload_file" [loading]="previewing()" [disabled]="importing() || !ready()" (pressed)="fileInput.click()">Upload Excel</app-button>
           }
-          @if (customerId() && canCreate()) { <app-button icon="add" (pressed)="add()">Add Rate</app-button> }
+          @if (canCreate()) { <app-button icon="add" [disabled]="!ready()" (pressed)="add()">Add Rate</app-button> }
           <input #fileInput type="file" accept=".xlsx,.xls" hidden (change)="onFile($event)" />
         </div>
       </header>
 
       <div class="filters">
         <app-select [control]="customerCtl" label="Customer" [options]="customerOpts()" placeholder="Select a customer" />
+        <app-select [control]="fromStateCtl" label="From state" [options]="stateOpts()" placeholder="Select state" />
+        <app-select [control]="fromDistrictCtl" label="From district" [options]="fromDistrictOpts()" placeholder="Select district" />
       </div>
+      @if (!fromDistrictId() && (canCreate() || canUpload())) {
+        <p class="text-caption hint">Pick the From district first.</p>
+      }
 
       @if (perKg()) {
         <p class="note"><mat-icon>info</mat-icon> This customer is priced per kg. Set Rate type to Per Box on the customer to use these rates.</p>
@@ -61,9 +67,10 @@ const DEFAULT_ODA_CHARGE = 250;
       @if (formOpen()) {
         <form class="app-card edit" [formGroup]="form" (ngSubmit)="save()">
           <h2 class="text-h3">{{ editing() ? 'Edit rate' : 'New rate' }}</h2>
+          <p class="edit__from">From district: <strong>{{ formFrom().name }}</strong></p>
           <div class="edit__grid">
-            <app-select [control]="form.controls.stateId" label="State" [options]="stateOpts()" placeholder="Select state" />
-            <app-select [control]="form.controls.districtId" label="District" [options]="districtOpts()" placeholder="Select district" />
+            <app-select [control]="form.controls.stateId" label="To state" [options]="stateOpts()" placeholder="Select state" />
+            <app-select [control]="form.controls.districtId" label="To district" [options]="districtOpts()" placeholder="Select district" />
             <app-input [control]="form.controls.ratePerBox" label="Rate per box" type="number" [min]="0" [step]="0.01" [required]="true" />
             <mat-checkbox [formControl]="form.controls.odaApplicable">ODA applicable</mat-checkbox>
             <app-input [control]="form.controls.odaCharge" label="ODA charge" type="number" [min]="0" [step]="0.01" />
@@ -78,6 +85,7 @@ const DEFAULT_ODA_CHARGE = 250;
       @if (preview(); as p) {
         <section class="app-card imp">
           <div class="summary">
+            <span class="chip">From {{ fromName() }}</span>
             <span class="chip">Rows: {{ p.totalRows }}</span>
             <span class="chip chip--ok">{{ imported() ? 'Districts saved' : 'Districts to save' }}: {{ p.okDistricts }}</span>
             <span class="chip chip--err">Errors: {{ p.failedRows }}</span>
@@ -85,7 +93,7 @@ const DEFAULT_ODA_CHARGE = 250;
           </div>
           <div class="rows app-scroll">
             <table class="rtbl">
-              <thead><tr><th>Row</th><th>District</th><th>Pin Code</th><th>Rate per box</th><th>Status</th><th>Message</th></tr></thead>
+              <thead><tr><th>Row</th><th>To district</th><th>Pin Code</th><th>Rate per box</th><th>Status</th><th>Message</th></tr></thead>
               <tbody>
                 @for (r of p.rows; track r.rowNumber) {
                   <tr [class.err]="r.status === 'ERROR'">
@@ -113,6 +121,7 @@ const DEFAULT_ODA_CHARGE = 250;
                  [emptyTitle]="customerId() ? 'No box rates' : 'Select a customer'"
                  [emptyHint]="customerId() ? 'Add a rate or upload an Excel sheet.' : 'Box rates are listed per customer.'">
         <ng-template #row let-r>
+          <td>{{ r.fromDistrictId ? (r.fromDistrictName || '—') : 'From: not set' }}</td>
           <td>{{ r.districtName || '—' }}</td>
           <td>{{ r.stateName || '—' }}</td>
           <td>{{ r.ratePerBox | number: '1.2-4' }}</td>
@@ -124,7 +133,9 @@ const DEFAULT_ODA_CHARGE = 250;
               <button class="kebab" [matMenuTriggerFor]="menu" aria-label="Actions"><mat-icon>more_vert</mat-icon></button>
               <mat-menu #menu="matMenu">
                 @if (canUpdate()) {
-                  <button mat-menu-item (click)="edit(r)"><mat-icon>edit</mat-icon><span>Edit</span></button>
+                  @if (r.fromDistrictId || fromDistrictId()) {
+                    <button mat-menu-item (click)="edit(r)"><mat-icon>edit</mat-icon><span>Edit</span></button>
+                  }
                   @if (r.status === 'INACTIVE') {
                     <button mat-menu-item (click)="setStatus(r, 'activate')"><mat-icon>check_circle</mat-icon><span>Activate</span></button>
                   } @else {
@@ -142,7 +153,8 @@ const DEFAULT_ODA_CHARGE = 250;
     </div>
   `,
   styles: [`
-    .filters { display:grid; grid-template-columns:minmax(0,360px); }
+    .filters { display:grid; grid-template-columns:minmax(0,360px) repeat(2,minmax(0,260px)); gap:12px; }
+    .hint, .edit__from { margin:0; }
     .note { display:flex; align-items:center; gap:8px; margin:0; padding:10px 14px; border-radius:var(--r-field);
       background:var(--surface-muted); border:1px solid var(--surface-border); font:500 16px var(--font-sans); }
     .edit, .imp { padding:16px; display:flex; flex-direction:column; gap:12px; }
@@ -163,7 +175,7 @@ const DEFAULT_ODA_CHARGE = 250;
     .col-actions { text-align:right; width:56px; }
     .kebab { border:0; background:transparent; cursor:pointer; color:var(--content-muted); display:inline-flex; padding:4px; border-radius:8px; }
     .kebab:hover { background:var(--surface-muted); }
-    @media (max-width:900px){ .edit__grid { grid-template-columns:1fr; } }
+    @media (max-width:900px){ .filters, .edit__grid { grid-template-columns:1fr; } }
   `]
 })
 export class CustomerBoxRates implements OnInit {
@@ -181,6 +193,14 @@ export class CustomerBoxRates implements OnInit {
   protected readonly customerId = signal('');
   protected readonly customerOpts = signal<SelectOption[]>([]);
   protected readonly perKg = signal(false);
+  readonly fromStateCtl = new FormControl<string | null>(null);
+  readonly fromDistrictCtl = new FormControl<string | null>(null);
+  protected readonly fromDistrictId = signal('');
+  protected readonly fromDistrictOpts = signal<SelectOption[]>([]);
+  protected readonly fromName = computed(() =>
+    this.fromDistrictOpts().find((o) => o.value === this.fromDistrictId())?.label ?? '');
+  /** Rates are added and uploaded for one customer from one district. */
+  protected readonly ready = computed(() => !!this.customerId() && !!this.fromDistrictId());
   protected readonly rates = signal<BoxRate[]>([]);
   protected readonly loading = signal(false);
 
@@ -192,6 +212,8 @@ export class CustomerBoxRates implements OnInit {
     odaCharge: new FormControl<number | null>(DEFAULT_ODA_CHARGE, Validators.min(0))
   });
   protected readonly formOpen = signal(false);
+  /** From district of the open form: shown there, not editable. */
+  protected readonly formFrom = signal({ id: '', name: '' });
   protected readonly editing = signal<BoxRate | null>(null);
   protected readonly saving = signal(false);
   protected readonly stateOpts = signal<SelectOption[]>([]);
@@ -215,7 +237,8 @@ export class CustomerBoxRates implements OnInit {
   protected readonly canUpload = computed(() => this.canCreate() || this.canUpdate());
 
   protected readonly columns: TableColumn<BoxRate>[] = [
-    { key: 'districtName', header: 'District' },
+    { key: 'fromDistrictName', header: 'From district' },
+    { key: 'districtName', header: 'To district' },
     { key: 'stateName', header: 'State' },
     { key: 'ratePerBox', header: 'Rate per box' },
     { key: 'odaApplicable', header: 'ODA' },
@@ -230,9 +253,9 @@ export class CustomerBoxRates implements OnInit {
       this.customerOpts.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))));
     this.masters.options('states').subscribe((o) => this.stateOpts.set(o));
 
-    // switchMap: only the latest answer counts when the customer or State changes quickly.
+    // switchMap: only the latest answer counts when a picker changes quickly.
     this.reload$.pipe(
-      switchMap(() => this.service.list(this.customerId()).pipe(catchError((e) => {
+      switchMap(() => this.service.list(this.customerId(), this.fromDistrictId() || undefined).pipe(catchError((e) => {
         this.fail(e, 'Could not load the rates.');
         return of([] as BoxRate[]);
       }))),
@@ -246,6 +269,18 @@ export class CustomerBoxRates implements OnInit {
       }),
       takeUntilDestroyed(this.destroyRef)
     ).subscribe((customer) => this.perKg.set(customer?.rateType === 'PER_KG'));
+
+    this.fromStateCtl.valueChanges.pipe(
+      switchMap((stateId) => {
+        this.fromDistrictCtl.setValue(null);
+        this.fromDistrictOpts.set([]);
+        return stateId ? this.masters.masterOptionsScoped('districts', { stateId }) : of([] as SelectOption[]);
+      }),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe((options) => this.fromDistrictOpts.set(options));
+
+    this.fromDistrictCtl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => this.onFromDistrict(id ?? ''));
 
     this.form.controls.stateId.valueChanges.pipe(
       switchMap((stateId) => {
@@ -266,6 +301,17 @@ export class CustomerBoxRates implements OnInit {
     this.load();
   }
 
+  private onFromDistrict(id: string): void {
+    if (id === this.fromDistrictId()) return;
+    this.fromDistrictId.set(id);
+    this.closeForm();
+    this.closePreview();
+    if (!this.customerId()) return;
+    // The rows on screen are of the earlier From district.
+    this.rates.set([]);
+    this.load();
+  }
+
   private load(): void {
     this.loading.set(true);
     this.reload$.next();
@@ -277,12 +323,19 @@ export class CustomerBoxRates implements OnInit {
 
   // ---- add / edit ---------------------------------------------------------------
   add(): void {
+    if (!this.ready()) return;
+    this.formFrom.set({ id: this.fromDistrictId(), name: this.fromName() });
     this.editing.set(null);
     this.form.reset({ odaCharge: DEFAULT_ODA_CHARGE });
     this.formOpen.set(true);
   }
 
   edit(rate: BoxRate): void {
+    const from = this.fromDistrictId()
+      ? { id: this.fromDistrictId(), name: this.fromName() }
+      : { id: rate.fromDistrictId ?? '', name: rate.fromDistrictName ?? '—' };
+    if (!from.id) return;
+    this.formFrom.set(from);
     this.form.reset();
     this.editing.set(rate);
     // A rate carries no state id, so the State is found by its name in the "Name (CODE)" labels.
@@ -324,7 +377,8 @@ export class CustomerBoxRates implements OnInit {
     // A cleared number box must not become 0: null lets the server keep or default the charge.
     const oda: unknown = v.odaCharge;
     const body: SaveBoxRateRequest = {
-      customerId: this.customerId(), districtId: v.districtId as string, ratePerBox: Number(v.ratePerBox),
+      customerId: this.customerId(), fromDistrictId: this.formFrom().id,
+      districtId: v.districtId as string, ratePerBox: Number(v.ratePerBox),
       odaApplicable: v.odaApplicable,
       odaCharge: oda === '' || oda === null || oda === undefined ? null : Number(oda),
       ...(rate ? { version: rate.version } : {})
@@ -383,11 +437,12 @@ export class CustomerBoxRates implements OnInit {
     // So that picking the same (corrected) file again still fires a change.
     input.value = '';
     const customerId = this.customerId();
-    if (!file || !customerId) return;
+    const fromDistrictId = this.fromDistrictId();
+    if (!file || !customerId || !fromDistrictId) return;
     this.closePreview();
     this.file = file;
     this.previewing.set(true);
-    this.service.preview(customerId, file).subscribe({
+    this.service.preview(customerId, fromDistrictId, file).subscribe({
       next: (result) => {
         if (!this.isCurrent(customerId, file)) return;
         this.preview.set(result);
@@ -404,9 +459,11 @@ export class CustomerBoxRates implements OnInit {
   commit(): void {
     const file = this.file;
     const customerId = this.customerId();
+    // A change of From district closes the preview, so this is the one it was read under.
+    const fromDistrictId = this.fromDistrictId();
     if (!file || !this.hasOkRows()) return;
     this.importing.set(true);
-    this.service.import(customerId, file).subscribe({
+    this.service.import(customerId, fromDistrictId, file).subscribe({
       next: (result) => {
         this.notify.success(`Import complete: ${result.okDistricts} district(s) saved, ${result.failedRows} row(s) failed.`);
         // The rates changed even if the preview was closed, so the list reloads before that check.
@@ -423,7 +480,7 @@ export class CustomerBoxRates implements OnInit {
     });
   }
 
-  /** False once the customer changed or the upload was closed: its late answer is not shown. */
+  /** False once the customer or From district changed or the upload was closed: its late answer is not shown. */
   private isCurrent(customerId: string, file: File): boolean {
     return this.customerId() === customerId && this.file === file;
   }
