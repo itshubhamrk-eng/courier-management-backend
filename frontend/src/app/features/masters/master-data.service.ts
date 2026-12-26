@@ -163,17 +163,18 @@ export class MasterDataService {
    * and each scoped list is small, that a per-combination cache would cost more than it
    * saves.
    *
-   * Scoped geography and a company's own catalogues come back whole. An unscoped geography
-   * call does not: the server returns 100 rows at most, and loading every pincode or district
-   * into a picker is not useful, so such a picker needs its own narrowing field (see Cities'
-   * Country/State cascade).
+   * Scoped geography, cities and a company's own catalogues come back whole. Any other
+   * unscoped geography call does not: the server returns 100 rows at most, and loading every
+   * pincode or area into a picker is not useful, so such a picker needs its own narrowing
+   * field (see Cities' Country/State cascade). Cities are about a thousand rows, and the Area
+   * form picks from all of them with nothing to narrow by.
    */
   masterOptionsScoped(key: MasterKey, params: Record<string, string>): Observable<MasterOption[]> {
     const def = MASTER_DEFINITIONS[key];
     if (!def) return of([]);
-    const unscoped = def.global && !Object.keys(params).length;
+    const capped = def.global && key !== 'cities' && !Object.keys(params).length;
     return this.api
-      .page<MasterRecord>(def.apiPath, { page: 0, size: unscoped ? 100 : ALL_ROWS, status: 'ACTIVE', ...params })
+      .page<MasterRecord>(def.apiPath, { page: 0, size: capped ? 100 : ALL_ROWS, status: 'ACTIVE', ...params })
       .pipe(map((p) => p.content.map((r) => ({ value: r.id, label: `${r.name} (${r.code})` }))));
   }
 

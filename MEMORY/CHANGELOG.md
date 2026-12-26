@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-26 — Area form: every city can be picked
+
+- The City picker on the Area form, and the City filter on the Areas list, loaded only the first 100 cities (A to Baramulla), so an area under any later city showed a blank City and could not be moved. It now loads all cities, about a thousand. Areas and pincodes are still capped at 100 in a picker. Frontend only (`MasterDataService.masterOptionsScoped`).
+- Checked in the browser on a local stack with 152 cities: the current city shows, Kalyan is found and saves.
+
+## 2026-12-26 — Pricing zone form: newest district on top
+
+- TBB customer pricing zone: a district or city you add (or copy from another zone) now appears at the top of the list, on both the new-zone and the edit screen. The server still sorts A–Z, so after Create Zone or a page reload the list is back in A–Z order. Frontend only.
+- Checked in the browser on a local stack: new zone (Pune, Akola, Satara) and saved zone (Nagpur, Solapur) each put the latest on top.
+
 ## 2026-12-24 — Compact page headers on every page
 
 - Every page header is about half as tall: less padding, no browser margins around the title and caption, a 20px title, the page illustrations dropped (the title icon stays), and a little less gap between page sections. One global change in `frontend/src/styles.scss` (`.page`, `.page__head`, `.page__head-ill`).

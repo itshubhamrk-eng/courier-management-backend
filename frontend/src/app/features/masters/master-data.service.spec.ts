@@ -96,6 +96,29 @@ describe('MasterDataService', () => {
     expect(options).toEqual([{ value: 'id-1', label: 'India (INDIA)' }]);
   });
 
+  it('offers every city, reading past the first 100 the server returns', () => {
+    let options: { value: string; label: string }[] = [];
+    service.options('cities').subscribe((o) => (options = o));
+
+    const cities = (p: string) => http.expectOne((r) =>
+      r.url === `${base}/global-masters/cities` && r.params.get('page') === p);
+    cities('0').flush({ success: true, data: {
+      ...page([row({ id: 'c-1', code: 'AGRA', name: 'Agra' })]), totalPages: 2, last: false, hasNext: true
+    } });
+    cities('1').flush({ success: true, data: {
+      ...page([row({ id: 'c-2', code: 'KALYAN', name: 'Kalyan' })]), page: 1, totalPages: 2
+    } });
+
+    expect(options.map((o) => o.label)).toEqual(['Agra (AGRA)', 'Kalyan (KALYAN)']);
+  });
+
+  it('still reads only one page of areas, which run past a hundred thousand', () => {
+    service.options('areas').subscribe();
+    const request = http.expectOne((r) => r.url === `${base}/global-masters/areas`);
+    expect(request.request.params.get('size')).toBe('100');
+    request.flush({ success: true, data: { ...page([row()]), totalPages: 1487 } });
+  });
+
   it('caches picker options so opening five forms is not five requests', () => {
     service.options('states').subscribe();
     http.expectOne((r) => r.url === `${base}/global-masters/states`)
