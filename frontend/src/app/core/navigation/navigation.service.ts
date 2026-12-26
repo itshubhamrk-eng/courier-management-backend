@@ -92,8 +92,14 @@ export class NavigationService {
   /** The visible, permission-filtered, order-sorted menu tree. */
   readonly menu = computed<NavNode[]>(() => {
     const tree = this.filter(this.override() ?? NAVIGATION);
-    return this.partner.isHub() ? liftAllToTop(tree, HUB_TOP) : tree;
+    return this.hubDeskOnly() ? liftAllToTop(tree, HUB_TOP) : tree;
   });
+
+  /** Cut the menu down to the hub desk? Not for a custom role: its menus were ticked by an
+   *  admin, and the hub on the account is often there only for the mobile app. */
+  private hubDeskOnly(): boolean {
+    return this.partner.isHub() && !this.menuGrants.customRolesOnly();
+  }
 
   // ── collapse ──────────────────────────────────────────────────────────────
   toggleCollapsed(): void { this.setCollapsed(!this.collapsed()); }
@@ -132,6 +138,7 @@ export class NavigationService {
   private filter(nodes: NavNode[], parentId?: string): NavNode[] {
     const partner = this.partner.isPartner();
     const hub = this.partner.isHub();
+    const hubDesk = this.hubDeskOnly();
     const cp = this.partner.isCp();
     const locked = this.menuLocks.locked();
     const denied = this.menuGrants.denied();
@@ -141,7 +148,7 @@ export class NavigationService {
       .filter((n) => !ALWAYS_HIDDEN.has(n.id))
       .filter((n) => !cp || !CP_HIDDEN.has(n.id))
       .filter((n) => !hub || !HUB_HIDDEN.has(n.id))
-      .filter((n) => !hub || n.children?.length || HUB_MENU.has(n.id))
+      .filter((n) => !hubDesk || n.children?.length || HUB_MENU.has(n.id))
       .filter((n) => !partner || (parentId === undefined ? PARTNER_GROUPS.has(n.id)
         : parentId !== 'operations' || PARTNER_OPERATIONS.has(n.id)))
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))

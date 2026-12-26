@@ -43,6 +43,8 @@ interface Setup {
   cp?: boolean;
   /** Signed in at a hub. */
   hub?: boolean;
+  /** Every role held is one the company made itself (CRM, for example). */
+  customRole?: boolean;
 }
 
 function leaves(nav: NavigationService): string[] {
@@ -71,6 +73,7 @@ function build(s: Setup): NavigationService {
         denied: () => new Set(s.denied ?? []),
         allowed: () => new Set(s.allowed ?? []),
         drivesSidebar: signal(s.drives),
+        customRolesOnly: signal(!!s.customRole),
         defaultRuleRoles: signal(s.fallback ?? [])
       } }
     ]
@@ -241,6 +244,26 @@ describe('NavigationService hub login', () => {
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
     expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations', 'hub-operations']);
     expect(nav.menu()[1].children!.map((n) => n.id)).toEqual(['track']);
+  });
+
+  it('keeps the menus ticked for a custom role at a hub, minus the wallet a hub does not have', () => {
+    const finance: NavNode = {
+      id: 'finance', title: 'Finance', icon: 'f', order: 9,
+      children: [{ id: 'branch-wallet', title: 'Wallet', icon: 'w', route: '/wallet', roles: ['X'] }]
+    };
+    const support: NavNode = {
+      id: 'support', title: 'Support', icon: 's', order: 8,
+      children: [{ id: 'support-tickets', title: 'Tickets', icon: 't', route: '/support/tickets', roles: ['X'] }]
+    };
+    const s: Setup = { drives: true, hub: true, allowed: ['support-tickets', 'branch-wallet'] };
+    const own = build({ ...s, customRole: true });
+    own.setMenuFromApi(flat([support, finance]));
+    expect(leaves(own)).toEqual(['support-tickets']);
+
+    TestBed.resetTestingModule();
+    const builtIn = build(s);
+    builtIn.setMenuFromApi(flat([support, finance]));
+    expect(leaves(builtIn)).toEqual([]);
   });
 
   it('does not add Quick Booking for a hub login that cannot see it', () => {

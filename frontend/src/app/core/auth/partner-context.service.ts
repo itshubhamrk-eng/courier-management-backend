@@ -1,6 +1,7 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
 import { catchError, of } from 'rxjs';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { AppRole } from '../models/role.model';
 import { AuthService } from './auth.service';
 
 /**
@@ -24,7 +25,9 @@ export class PartnerContextService {
   constructor() {
     effect(() => {
       const branchId = this.auth.user()?.branchId;
-      if (!branchId) { this.isPartner.set(false); this.isHub.set(false); this.isCp.set(false); return; }
+      // A company admin works for the whole company. A branch on their account is there for the
+      // mobile app and must not cut the website menu down to that branch's own.
+      if (!branchId || this.auth.hasAnyRole([AppRole.COMPANY_ADMIN])) { this.isPartner.set(false); this.isHub.set(false); this.isCp.set(false); return; }
       this.masters.branchDirectory().pipe(catchError(() => of([]))).subscribe((list) => {
         const type = list.find((b) => b.id === branchId)?.branchType;
         this.isPartner.set(type === 'PICKUP_DELIVERY_PARTNER');

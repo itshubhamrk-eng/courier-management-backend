@@ -38,4 +38,13 @@ describe('MenuGrantService', () => {
     const s = build(['CRM'], []);
     expect(s.drivesSidebar()).toBe(true);
   });
+
+  it('knows a user whose every role is a custom one', () => {
+    const only = (roles: string[]) => {
+      TestBed.resetTestingModule();
+      return build(roles, []).customRolesOnly();
+    };
+    expect([only(['CRM']), only(['CRM', 'HUB_MANAGER']), only(['HUB_MANAGER']), only([])])
+      .toEqual([true, false, false, false]);
+  });
 });

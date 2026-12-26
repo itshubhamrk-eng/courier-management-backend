@@ -1,6 +1,5 @@
 import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
@@ -79,13 +78,12 @@ export class UserService {
       .pipe(map((p): Lookup[] => p.content.map((b) =>
         ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
   }
-  /** No Hub module exists yet (`GET /hubs` 404s — see app.routes.ts's commented-out hubs
-   *  route) — calling it anyway meant every `/users` page load, for every role, toasted a
-   *  spurious "Endpoint not found" via the global 404 branch of `error.interceptor.ts`,
-   *  even though this lookup's own caller already degrades empty lookups silently.
-   *  Empty until the module ships, same honesty pattern as the dashboard's hub summary. */
+  /** A hub is a branch of type HUB; there is no separate hubs endpoint. */
   hubs() {
-    return of<Lookup[]>([]);
+    return this.api
+      .page<Branch>(API.branches, { page: 0, size: ALL_ROWS, sort: 'branchName,asc', branchType: 'HUB' })
+      .pipe(map((p): Lookup[] => p.content.map((b) =>
+        ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
   }
   /** Active company users as reporting-manager options; excludes `self` when editing. */
   managers(self?: string) {

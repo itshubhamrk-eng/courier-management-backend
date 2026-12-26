@@ -50,6 +50,13 @@ export class MenuGrantService {
   readonly drivesSidebar = computed(() =>
     this._loaded() && this.defaultRuleRoles().length < this.auth.roles().length);
 
+  /** True when every role the user holds is one the company made itself, so the menus ticked
+   *  for it are the whole answer. */
+  readonly customRolesOnly = computed(() => {
+    const roles = this.auth.roles();
+    return this._loaded() && roles.length > 0 && roles.every((r) => !BUILT_IN_ROLES.has(r));
+  });
+
   constructor() {
     effect(() => {
       this.auth.user();
