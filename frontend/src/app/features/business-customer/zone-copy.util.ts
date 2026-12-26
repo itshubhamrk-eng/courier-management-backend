@@ -17,19 +17,32 @@ export function locationLabel(l: ZoneLocation): string {
   return l.cityName ? `${l.cityName}, ${l.districtName}` : (l.districtName ?? l.districtId);
 }
 
-/** Create flow: appends {@code copied} to {@code pending}, skipping any the list already covers
+/** Create flow: puts {@code copied} above {@code pending}, skipping any the list already covers
  *  (same city, or a whole district against anything in it). */
 export function addCopiedLocations(pending: PendingLocation[], copied: ZoneLocation[]):
   { list: PendingLocation[]; added: number; skipped: number } {
-  const list = [...pending];
-  let added = 0;
+  const fresh: PendingLocation[] = [];
   let skipped = 0;
   for (const l of copied) {
     const cityId = l.cityId ?? null;
-    const clash = list.some((p) => p.districtId === l.districtId && (p.cityId === null || cityId === null || p.cityId === cityId));
+    const clash = [...fresh, ...pending].some((p) => p.districtId === l.districtId && (p.cityId === null || cityId === null || p.cityId === cityId));
     if (clash) { skipped++; continue; }
-    list.push({ districtId: l.districtId, cityId, label: locationLabel(l) });
-    added++;
+    fresh.push({ districtId: l.districtId, cityId, label: locationLabel(l) });
   }
-  return { list, added, skipped };
+  return { list: [...fresh, ...pending], added: fresh.length, skipped };
+}
+
+/** Ids to show first after an add: the locations in {@code after} that {@code before} did not have,
+ *  then the ones added earlier. */
+export function recentLocationIds(before: ZoneLocation[], after: ZoneLocation[], recent: string[]): string[] {
+  const known = new Set(before.map((l) => l.id));
+  return [...after.filter((l) => !known.has(l.id)).map((l) => l.id), ...recent];
+}
+
+/** {@code recent} locations first, newest on top; the rest keep the server's order (by district). */
+export function recentFirst(locations: ZoneLocation[], recent: string[]): ZoneLocation[] {
+  const byId = new Map(locations.map((l) => [l.id, l]));
+  const top = recent.map((id) => byId.get(id)).filter((l): l is ZoneLocation => !!l);
+  const onTop = new Set(top.map((l) => l.id));
+  return [...top, ...locations.filter((l) => !onTop.has(l.id))];
 }

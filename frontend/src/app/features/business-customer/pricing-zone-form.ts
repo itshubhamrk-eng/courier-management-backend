@@ -17,7 +17,7 @@ import { QuickRateCard } from './quick-rate-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from './business-customer.service';
-import { PendingLocation, addCopiedLocations, locationLabel, zoneCopyOptions } from './zone-copy.util';
+import { PendingLocation, addCopiedLocations, locationLabel, recentFirst, recentLocationIds, zoneCopyOptions } from './zone-copy.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
 /**
@@ -172,6 +172,8 @@ export class PricingZoneForm implements OnInit {
     : 'Rest of Maharashtra zone — prices every Maharashtra destination not in the other zones of this customer.');
   protected readonly isFallback = computed(() => this.isCreate() ? this.fallbackScope() !== null : !!this.zone()?.fallbackScope);
   private readonly pending = signal<PendingLocation[]>([]);
+  /** Manage: locations added on this visit, newest first — listed above the saved A–Z list. */
+  private readonly recentIds = signal<string[]>([]);
 
   protected readonly customerCtl = new FormControl<string>('', { nonNullable: true, validators: [Validators.required] });
   protected readonly nameCtl = new FormControl<string>('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] });
@@ -189,10 +191,11 @@ export class PricingZoneForm implements OnInit {
     roles: [AppRole.COMPANY_ADMIN], permissions: [this.isCreate() ? 'PRICING_ZONE_CREATE' : 'PRICING_ZONE_UPDATE']
   }));
 
-  /** One display model for both modes: saved locations (edit) or pending ones (create). */
+  /** One display model for both modes: saved locations (edit) or pending ones (create).
+   *  Whatever was just added is on top in both. */
   protected readonly rows = computed(() => this.isCreate()
-    ? this.pending().map((p, i) => ({ key: `p${i}`, cityId: p.cityId, label: p.label }))
-    : (this.zone()?.locations ?? []).map((l) => ({ key: l.id, cityId: l.cityId ?? null, label: this.label(l) })));
+    ? this.pending().map((p) => ({ key: `${p.districtId}|${p.cityId ?? ''}`, cityId: p.cityId, label: p.label }))
+    : recentFirst(this.zone()?.locations ?? [], this.recentIds()).map((l) => ({ key: l.id, cityId: l.cityId ?? null, label: this.label(l) })));
 
   ngOnInit(): void {
     this.breadcrumb.set([
@@ -239,6 +242,12 @@ export class PricingZoneForm implements OnInit {
   private label(l: ZoneLocation): string { return locationLabel(l); }
   private optionLabel(opts: SelectOption[], id: string): string { return (opts.find((o) => o.value === id)?.label ?? id).replace(/\s*\([^)]*\)$/, ''); }
 
+  /** Takes the zone as it is after an add, with the new locations on top. */
+  private showAdded(z: PricingZone): void {
+    this.recentIds.set(recentLocationIds(this.zone()?.locations ?? [], z.locations, this.recentIds()));
+    this.zone.set(z);
+  }
+
   protected addLocation(): void {
     const districtId = this.districtCtl.value;
     const cityId = this.cityCtl.value || null;
@@ -248,13 +257,13 @@ export class PricingZoneForm implements OnInit {
       const label = cityId ? `${this.optionLabel(this.cityOpts(), cityId)}, ${dist}` : dist;
       const clash = this.pending().some((p) => p.districtId === districtId && (p.cityId === null || cityId === null || p.cityId === cityId));
       if (clash) { this.notify.error('That location is already in this zone.'); return; }
-      this.pending.update((l) => [...l, { districtId, cityId, label }]);
+      this.pending.update((l) => [{ districtId, cityId, label }, ...l]);
       this.cityCtl.setValue('');
       return;
     }
     this.adding.set(true);
     this.service.addLocation(this.zoneId!, { districtId, cityId }).subscribe({
-      next: (z) => { this.zone.set(z); this.adding.set(false); this.cityCtl.setValue(''); this.notify.success('Location added.'); },
+      next: (z) => { this.showAdded(z); this.adding.set(false); this.cityCtl.setValue(''); this.notify.success('Location added.'); },
       error: (e: HttpErrorResponse) => { this.adding.set(false); this.notify.error(e.error?.message ?? 'Could not add the location.'); }
     });
   }
@@ -274,7 +283,7 @@ export class PricingZoneForm implements OnInit {
     this.copying.set(true);
     this.service.copyLocations(this.zoneId!, source.id).subscribe({
       next: (r) => {
-        this.zone.set(r.zone); this.copying.set(false); this.copyFromCtl.setValue('');
+        this.showAdded(r.zone); this.copying.set(false); this.copyFromCtl.setValue('');
         if (r.skipped.length) this.notify.success(`${r.added} copied. Skipped ${r.skipped.length}: ${r.skipped.join('; ')}`);
         else this.notify.success(`${r.added} location(s) copied from ${source.zoneName}.`);
       },
@@ -294,8 +303,7 @@ export class PricingZoneForm implements OnInit {
 
   protected removeRow(key: string): void {
     if (this.isCreate()) {
-      const idx = Number(key.slice(1));
-      this.pending.update((l) => l.filter((_, i) => i !== idx));
+      this.pending.update((l) => l.filter((p) => `${p.districtId}|${p.cityId ?? ''}` !== key));
       return;
     }
     this.service.removeLocation(this.zoneId!, key).subscribe({
