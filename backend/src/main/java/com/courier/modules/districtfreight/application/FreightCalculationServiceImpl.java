@@ -5,6 +5,7 @@ import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
+import com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
@@ -53,13 +54,15 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private final PricingZoneService zoneService;
     private final ZoneRateService zoneRateService;
     private final DistrictToDistrictFreightRepository d2dRepository;
+    private final CustomerBoxRateLookupPort boxRates;
 
     @Override
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     @PreAuthorize(READ)
     public FreightCalculationResult calculate(UUID bookingBranchId, String destinationPincode,
                                                UUID destinationAreaId, BigDecimal chargeableWeight,
-                                               UUID businessCustomerId, BigDecimal declaredValue) {
+                                               UUID businessCustomerId, BigDecimal declaredValue,
+                                               Integer numberOfPackages) {
         UUID companyId = requireCompany();
 
         if (bookingBranchId == null) {
@@ -95,6 +98,11 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
         }
 
         if (businessCustomerId != null) {
+            Optional<String> perBoxCustomer = boxRates.perBoxCustomerName(companyId, businessCustomerId);
+            if (perBoxCustomer.isPresent()) {
+                return priceFromBoxRate(companyId, businessCustomerId, perBoxCustomer.get(), branch, coverage,
+                        chargeableWeight, numberOfPackages);
+            }
             FreightCalculationResult zonePriced = priceFromCustomerZone(businessCustomerId, branch, coverage,
                     chargeableWeight, declaredValue);
             if (zonePriced != null) {
@@ -226,6 +234,35 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                         row.level() == DistrictFreightLevel.STATE
                                 ? FreightRateSource.DISTRICT_STATE : FreightRateSource.DISTRICT_DISTRICT,
                         row::matchWeightSlab, row.isOdaApplicable(), row.getOdaCharge()));
+    }
+
+    /** A per-box customer: boxes x its box rate to the destination district, plus that rate's
+     *  ODA when the destination is ODA too. No box rate means no price — never zones or lanes. */
+    private FreightCalculationResult priceFromBoxRate(UUID companyId, UUID customerId, String customerName,
+                                                      BranchLookupPort.BranchRef branch,
+                                                      PincodeCoverageLookupPort.CoverageRef coverage,
+                                                      BigDecimal chargeableWeight, Integer numberOfPackages) {
+        if (numberOfPackages == null || numberOfPackages < 1) {
+            throw new BusinessRuleException("Enter the number of boxes.");
+        }
+        CustomerBoxRateLookupPort.BoxRateRef rate = boxRates.findActive(companyId, customerId, coverage.districtId())
+                .orElseThrow(() -> new BusinessRuleException(
+                        "No box rate for %s to %s. Add it under Customer Box Rates before booking."
+                                .formatted(customerName, coverage.districtName())));
+        BigDecimal baseFreight = rate.ratePerBox().multiply(BigDecimal.valueOf(numberOfPackages))
+                .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        boolean odaApplies = rate.odaApplicable() && coverage.odaApplicable();
+        BigDecimal odaCharge = odaApplies
+                ? rate.odaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        String label = "%d %s x ₹%s".formatted(numberOfPackages, numberOfPackages == 1 ? "box" : "boxes",
+                rate.ratePerBox().stripTrailingZeros().toPlainString());
+        return new FreightCalculationResult(rate.id(), branch.branchId(), branch.branchCode(), branch.branchName(),
+                coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
+                coverage.pincodeCode(), coverage.cityName(), chargeableWeight, label, null, baseFreight,
+                odaApplies, odaCharge, baseFreight.add(odaCharge), null, BigDecimal.ZERO,
+                DistrictFreightLevel.DISTRICT, coverage.stateName(), null, FreightRateSource.CUSTOMER_BOX,
+                numberOfPackages, rate.ratePerBox());
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of

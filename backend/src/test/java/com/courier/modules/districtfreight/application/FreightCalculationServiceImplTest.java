@@ -5,6 +5,7 @@ import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
+import com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
@@ -64,6 +65,7 @@ class FreightCalculationServiceImplTest {
     @Mock private PricingZoneService zoneService;
     @Mock private ZoneRateService zoneRateService;
     @Mock private DistrictToDistrictFreightRepository d2dRepository;
+    @Mock private CustomerBoxRateLookupPort boxRates;
 
     private FreightCalculationServiceImpl service;
 
@@ -80,7 +82,7 @@ class FreightCalculationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new FreightCalculationServiceImpl(repository, branchLookup, coverageLookup,
-                zoneService, zoneRateService, d2dRepository);
+                zoneService, zoneRateService, d2dRepository, boxRates);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -762,5 +764,161 @@ class FreightCalculationServiceImplTest {
         assertThat(r.ratePerKg()).isEqualByComparingTo("5.00");
         assertThat(r.odaCharge()).isEqualByComparingTo("250.00");
         assertThat(r.totalFreight()).isEqualByComparingTo("350.00");
+    }
+
+    // ------------------------------------------------------------------ per-box customers
+
+    private static final UUID BOX_ROW = UUID.randomUUID();
+
+    private void perBoxCustomer(boolean destinationOda, CustomerBoxRateLookupPort.BoxRateRef rate) {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(
+                new PincodeCoverageLookupPort.CoverageRef(PINCODE, DESTINATION_PINCODE, true, destinationOda,
+                        DISTRICT, "PUNE", "Pune", true, "Pune", CITY)));
+        when(boxRates.perBoxCustomerName(COMPANY, CUSTOMER)).thenReturn(Optional.of("Jockey"));
+        when(boxRates.findActive(COMPANY, CUSTOMER, DISTRICT)).thenReturn(Optional.ofNullable(rate));
+    }
+
+    private static CustomerBoxRateLookupPort.BoxRateRef boxRate(boolean odaApplicable) {
+        return new CustomerBoxRateLookupPort.BoxRateRef(BOX_ROW, new BigDecimal("300.0000"), odaApplicable,
+                new BigDecimal("250.0000"));
+    }
+
+    @Test
+    @DisplayName("a per-box customer pays boxes x rate per box; weight changes nothing")
+    void perBoxCustomerPricesBoxesTimesRate() {
+        perBoxCustomer(false, boxRate(true));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null, 3);
+
+        assertThat(r.baseFreight()).isEqualByComparingTo("900.00");
+        assertThat(r.baseFreight().scale()).isEqualTo(2);
+        assertThat(r.totalFreight()).isEqualByComparingTo("900.00");
+        assertThat(r.odaApplicable()).isFalse();
+        assertThat(r.odaCharge()).isEqualByComparingTo("0.00");
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CUSTOMER_BOX);
+        assertThat(r.boxes()).isEqualTo(3);
+        assertThat(r.ratePerBox()).isEqualByComparingTo("300");
+        assertThat(r.ratePerKg()).isNull();
+        assertThat(r.customerZoneName()).isNull();
+        assertThat(r.customerExtraCharges()).isEqualByComparingTo("0");
+        assertThat(r.matchedFreightId()).isEqualTo(BOX_ROW);
+        assertThat(r.weightSlabLabel()).isEqualTo("3 boxes x ₹300");
+        verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository);
+
+        FreightCalculationResult light = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("1"),
+                CUSTOMER, null, 3);
+        assertThat(light.totalFreight()).isEqualByComparingTo("900.00");
+    }
+
+    @Test
+    @DisplayName("one box is labelled in the singular")
+    void perBoxSingleBoxLabel() {
+        perBoxCustomer(false, boxRate(true));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 1);
+
+        assertThat(r.weightSlabLabel()).isEqualTo("1 box x ₹300");
+        assertThat(r.totalFreight()).isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    @DisplayName("ODA is added when the destination is ODA and the box rate allows it")
+    void perBoxAddsOdaWhenPincodeAndRowAllowIt() {
+        perBoxCustomer(true, boxRate(true));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null, 3);
+
+        assertThat(r.odaApplicable()).isTrue();
+        assertThat(r.odaCharge()).isEqualByComparingTo("250.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("1150.00");
+    }
+
+    @Test
+    @DisplayName("no ODA when the box rate has ODA turned off, even for an ODA destination")
+    void perBoxSkipsOdaWhenRowNotApplicable() {
+        perBoxCustomer(true, boxRate(false));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null, 3);
+
+        assertThat(r.odaApplicable()).isFalse();
+        assertThat(r.odaCharge()).isEqualByComparingTo("0.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("900.00");
+    }
+
+    @Test
+    @DisplayName("a per-box customer with no box rate for the district is refused; zones and lanes never consulted")
+    void perBoxWithoutDistrictRateRefuses() {
+        perBoxCustomer(false, null);
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null, 3))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("No box rate for Jockey to Pune. Add it under Customer Box Rates before booking.");
+        verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "0", "-2"}, nullValues = "NULL")
+    @DisplayName("a per-box customer needs at least one box")
+    void perBoxWithZeroBoxesRefuses(Integer boxes) {
+        perBoxCustomer(false, boxRate(true));
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null, boxes))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Enter the number of boxes.");
+        verifyNoInteractions(zoneService, zoneRateService);
+    }
+
+    @Test
+    @DisplayName("the 6-argument calculate passes no boxes, so a per-box customer is asked for them")
+    void sixArgCalculateHasNoBoxes() {
+        perBoxCustomer(false, boxRate(true));
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
+                CUSTOMER, null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Enter the number of boxes.");
+    }
+
+    @Test
+    @DisplayName("a per-kg customer is still priced from its zones; the box count is ignored")
+    void perKgCustomerStillUsesZones() {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(withCity()));
+        when(boxRates.perBoxCustomerName(COMPANY, CUSTOMER)).thenReturn(Optional.empty());
+        when(zoneService.resolve(CUSTOMER, DISTRICT, CITY)).thenReturn(Optional.of(
+                new PricingZoneView(null, "Acme", java.util.List.of(), true)));
+        BigDecimal zero = BigDecimal.ZERO;
+        when(zoneRateService.calculate(any())).thenReturn(new ZoneRateService.Quote(UUID.randomUUID(), "Zone A",
+                new BigDecimal("20"), new BigDecimal("20"), new BigDecimal("6.00"), new BigDecimal("120.00"),
+                zero, zero, zero, zero, zero, zero, new BigDecimal("120.00")));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
+                CUSTOMER, null, 3);
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CUSTOMER_ZONE);
+        assertThat(r.baseFreight()).isEqualByComparingTo("120.00");
+        assertThat(r.boxes()).isNull();
+        assertThat(r.ratePerBox()).isNull();
+        verify(boxRates, never()).findActive(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a booking with no customer never asks about box rates")
+    void walkInSkipsBoxRates() {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(SERVICEABLE_NON_ODA));
+        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
+                .thenReturn(Optional.of(row()));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
+                null, null, 4);
+
+        assertThat(r.baseFreight()).isEqualByComparingTo("170.00");
+        assertThat(r.boxes()).isNull();
+        verifyNoInteractions(boxRates);
     }
 }

@@ -10,6 +10,7 @@ import com.courier.modules.crossing.application.CrossingService;
 import com.courier.modules.customer.application.CustomerService;
 import com.courier.modules.districtfreight.application.FreightCalculationResult;
 import com.courier.modules.districtfreight.application.FreightCalculationService;
+import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.finance.application.WalletService;
 import com.courier.modules.finance.domain.Wallet;
@@ -513,7 +514,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                         command.destinationAreaId(), weight.chargeableWeight(), command.manualRatePerKg())
                 : freightCalculationService.calculate(
                         command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
-                        weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue());
+                        weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue(),
+                        command.numberOfPackages());
 
         // Delivery Branch is no longer picked, decided, or even resolved at booking —
         // Manifest Creation is the only place a shipment's deliveryBranchId gets written, by
@@ -664,9 +666,13 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal storedRate = chargeRepository.findByShipmentIdWithinCompany(id, companyId)
                 .map(ShipmentCharge::getRatePerKgOverride).orElse(null);
         BigDecimal fallbackRate = command.ratePerKgOverride() != null ? command.ratePerKgOverride() : storedRate;
+        // An edit that sends no box count keeps the booked one — a per-box customer's freight
+        // is boxes x rate, so falling back to 1 would silently reprice a 5-box booking as 1.
+        int packages = command.numberOfPackages() != null ? command.numberOfPackages()
+                : shipment.getNumberOfPackages() != null ? shipment.getNumberOfPackages() : 1;
         FreightCalculationResult freightCalc = freightForBooked(shipment.getBookingBranchId(),
                 command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
-                shipment.getBusinessCustomerId(), command.declaredValue(), fallbackRate);
+                shipment.getBusinessCustomerId(), command.declaredValue(), packages, fallbackRate);
         BigDecimal rateOverride = command.ratePerKgOverride() == null && MANUAL_RATE_LABEL.equals(freightCalc.weightSlabLabel())
                 ? storedRate : command.ratePerKgOverride();
 
@@ -702,7 +708,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setVolumetricWeight(weight.volumetricWeight());
         shipment.setChargeableWeight(weight.chargeableWeight());
         shipment.setDeclaredValue(command.declaredValue());
-        shipment.setNumberOfPackages(command.numberOfPackages() == null ? 1 : command.numberOfPackages());
+        shipment.setNumberOfPackages(packages);
         shipment.setRemarks(command.remarks());
         shipment.setInvoiceValue(invoiceValue);
         shipment.setEwayBillRequired(ewayBillRequired);
@@ -908,7 +914,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         List<ShipmentItem> items = itemRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
         FreightCalculationResult freightCalc = freightForBooked(shipment.getBookingBranchId(),
                 shipment.getDeliveryPincode(), shipment.getDestinationAreaId(), chargeableWeight,
-                shipment.getBusinessCustomerId(), shipment.getDeclaredValue(), ratePerKgOverride);
+                shipment.getBusinessCustomerId(), shipment.getDeclaredValue(), shipment.getNumberOfPackages(),
+                ratePerKgOverride);
         PricingResult priced = priceIt(shipment.getBookingBranchId(), null,
                 shipment.getPickupPincode(), shipment.getDeliveryPincode(), shipment.getServiceTypeId(),
                 shipment.getPackageTypeId(), paymentModeId, chargeableWeight,
@@ -3644,14 +3651,16 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     /** Freight for an already-booked shipment. A booking made at a manual Rate/KG (Consignment
      *  Booking with no TBB customer) may sit on a lane with no District Level Freight rate; when the
-     *  rate masters cannot price it, its Rate/KG prices it again instead of refusing the edit. */
+     *  rate masters cannot price it, its Rate/KG prices it again instead of refusing the edit.
+     *  {@code numberOfPackages} is the shipment's stored (or edited) box count, which prices a
+     *  per-box customer. */
     private FreightCalculationResult freightForBooked(UUID bookingBranchId, String deliveryPincode,
                                                       UUID destinationAreaId, BigDecimal chargeableWeight,
                                                       UUID businessCustomerId, BigDecimal declaredValue,
-                                                      BigDecimal ratePerKg) {
+                                                      Integer numberOfPackages, BigDecimal ratePerKg) {
         try {
             return freightCalculationService.calculate(bookingBranchId, deliveryPincode, destinationAreaId,
-                    chargeableWeight, businessCustomerId, declaredValue);
+                    chargeableWeight, businessCustomerId, declaredValue, numberOfPackages);
         } catch (BusinessRuleException e) {
             if (businessCustomerId != null || ratePerKg == null || ratePerKg.signum() <= 0) {
                 throw e;
@@ -3662,9 +3671,10 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     /** {@code freightCalc.baseFreight()} unless the operator typed a Rate/KG (or a Freight,
-     *  sent as its Rate/KG) — higher or lower than the matched slab's own rate. */
+     *  sent as its Rate/KG) — higher or lower than the matched slab's own rate. A per-box
+     *  customer's freight is boxes x its box rate whatever Rate/KG was typed. */
     private static BigDecimal effectiveFreight(FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride) {
-        if (ratePerKgOverride == null) {
+        if (ratePerKgOverride == null || freightCalc.rateSource() == FreightRateSource.CUSTOMER_BOX) {
             return freightCalc.baseFreight();
         }
         return ratePerKgOverride.multiply(freightCalc.chargeableWeight())

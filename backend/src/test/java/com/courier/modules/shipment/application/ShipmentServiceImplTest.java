@@ -177,7 +177,7 @@ class ShipmentServiceImplTest {
         // Matches defaultPricing's own freight (100.00) / odaCharge (ZERO) so the freight
         // and ODA deltas net to zero — every pre-existing net-amount/commission assertion
         // below stays valid without needing to know about District Level Freight at all.
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
 
         // To-Pay charge zeroed here so the many TO_PAY-mode tests below keep their own,
@@ -433,7 +433,7 @@ class ShipmentServiceImplTest {
     @DisplayName("booking is blocked before anything is persisted when no District Level "
             + "Freight configuration exists for this From Station + District")
     void bookingBlockedWithoutFreightConfiguration() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new BusinessRuleException(
                         "No District Level Freight configuration exists for ICHALKARANJI -> Pune."));
 
@@ -452,7 +452,7 @@ class ShipmentServiceImplTest {
             + "own figure, not the Pricing Engine's — the Pricing Engine is still consulted "
             + "for fuel/handling/insurance/discount/round-off only")
     void persistedFreightComesFromDistrictLevelFreight() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("170.00"), BigDecimal.ZERO));
 
         service.create(command());
@@ -472,7 +472,7 @@ class ShipmentServiceImplTest {
     @DisplayName("an ODA destination's freight-calculation charge becomes the shipment's own "
             + "ODA line when the booking clerk types no manual override")
     void districtFreightOdaChargeAppliesByDefault() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("170.00"), new BigDecimal("250.00")));
 
         service.create(command());
@@ -488,7 +488,7 @@ class ShipmentServiceImplTest {
     @DisplayName("a manual ODA override at booking still replaces District Level Freight's "
             + "own ODA figure — the 0.30.3 override behaviour is unchanged")
     void manualOdaOverrideStillWinsOverDistrictFreight() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("170.00"), new BigDecimal("250.00")));
 
         service.create(commandWithOdaOverride(new BigDecimal("300.00")));
@@ -504,7 +504,7 @@ class ShipmentServiceImplTest {
     @DisplayName("a Rate/KG override below the calculated rate is allowed: it lowers freight and "
             + "its GST on the difference only")
     void ratePerKgOverrideBelowCalculatedRateLowersFreight() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
 
         service.create(commandWithRatePerKgOverride(new BigDecimal("15.00")));
@@ -522,7 +522,7 @@ class ShipmentServiceImplTest {
     @DisplayName("a Rate/KG override above the calculated rate raises freight and its GST "
             + "on the difference only — same delta-algebra the ODA override already uses")
     void ratePerKgOverrideAboveCalculatedRateRaisesFreightAndGst() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
 
         service.create(commandWithRatePerKgOverride(new BigDecimal("25.00")));
@@ -618,7 +618,7 @@ class ShipmentServiceImplTest {
     @DisplayName("a weight outside every configured slab is refused before anything is "
             + "persisted, exactly like a missing configuration")
     void unsupportedWeightBlocksBooking() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new BusinessRuleException(
                         "Weight 2001 KG is outside the configured 1-2000 KG range for ICHALKARANJI -> Pune."));
 
@@ -792,7 +792,7 @@ class ShipmentServiceImplTest {
     void commissionWithDifferentFreightAmount() {
         // Freight is District Level Freight's own figure now, not the Pricing Engine's —
         // varying it here means restubbing freightCalculationService, not pricingResult.
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("500.00"), BigDecimal.ZERO));
         when(branchService.getById(any())).thenReturn(Branch.builder().branchCode("PUNE")
                 .commissionOnBasicFreight(new BigDecimal("20.00"))
@@ -813,7 +813,7 @@ class ShipmentServiceImplTest {
     @Test
     @DisplayName("a decimal freight amount rounds the same way through both cuts")
     void commissionWithDecimalFreightAmount() {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("133.33"), BigDecimal.ZERO));
         when(branchService.getById(any())).thenReturn(Branch.builder().branchCode("PUNE")
                 .commissionOnBasicFreight(new BigDecimal("15.00"))
@@ -1075,6 +1075,130 @@ class ShipmentServiceImplTest {
         assertThat(updated.getReceiverName()).isEqualTo("Rahul Verma (updated)");
         verify(chargeRepository).save(any());
         verify(itemRepository).deleteAllByShipmentIdAndCompanyId(existing.getId(), COMPANY);
+    }
+
+    // ------------------------------------------------------------ per-box customers
+
+    @Test
+    @DisplayName("booking passes the typed box count to freight calculation")
+    void createPassesBoxCount() throws Exception {
+        service.create(withComponent(command(), "numberOfPackages", 4));
+
+        verify(freightCalculationService).calculate(any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq(4));
+    }
+
+    @Test
+    @DisplayName("editing a 5-box booking without sending a box count still prices and keeps 5 boxes")
+    void editingPerBoxBookingKeepsStoredBoxCount() throws Exception {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setNumberOfPackages(5);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.empty());
+
+        Shipment updated = service.update(existing.getId(),
+                withComponent(updateCommand(0L), "numberOfPackages", null));
+
+        verify(freightCalculationService).calculate(any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq(5));
+        assertThat(updated.getNumberOfPackages()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("an edit that changes the box count prices the new count")
+    void editingBoxCountPricesNewCount() throws Exception {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setNumberOfPackages(5);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.empty());
+
+        Shipment updated = service.update(existing.getId(),
+                withComponent(updateCommand(0L), "numberOfPackages", 7));
+
+        verify(freightCalculationService).calculate(any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq(7));
+        assertThat(updated.getNumberOfPackages()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("an admin recalculation of a booked shipment prices its stored box count")
+    void recalculationKeepsStoredBoxCount() {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setNumberOfPackages(5);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(stored));
+
+        service.previewRatePerKg(existing.getId(), new BigDecimal("30"), null);
+
+        verify(freightCalculationService).calculate(any(), any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq(5));
+    }
+
+    @Test
+    @DisplayName("a typed Rate/KG never turns a per-box booking into weight x rate")
+    void rateOverrideIgnoredForPerBox() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(perBoxResult(new BigDecimal("100.00")));
+
+        service.create(commandWithRatePerKgOverride(new BigDecimal("25.00")));
+
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository).save(captor.capture());
+        // Not 25.00 x 5.000 = 125.00: the box price stands, and so does the engine's GST.
+        assertThat(captor.getValue().getFreight()).isEqualByComparingTo("100.00");
+        assertThat(captor.getValue().getGstAmount()).isEqualByComparingTo("20.70");
+    }
+
+    @Test
+    @DisplayName("an admin Rate/KG on a booked per-box shipment leaves its box price alone")
+    void adminRateOverrideIgnoredForPerBox() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(perBoxResult(new BigDecimal("100.00")));
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(stored));
+
+        var preview = service.previewRatePerKg(existing.getId(), new BigDecimal("30"), null);
+
+        assertThat(preview.charge().getFreight()).isEqualByComparingTo("100.00");
+    }
+
+    /** {@code c} with one record component replaced — every other component copied as is. */
+    private static <T extends Record> T withComponent(T c, String name, Object value) throws Exception {
+        var components = c.getClass().getRecordComponents();
+        Object[] args = new Object[components.length];
+        Class<?>[] types = new Class<?>[components.length];
+        for (int i = 0; i < components.length; i++) {
+            types[i] = components[i].getType();
+            args[i] = name.equals(components[i].getName()) ? value : components[i].getAccessor().invoke(c);
+        }
+        @SuppressWarnings("unchecked")
+        T copy = (T) c.getClass().getDeclaredConstructor(types).newInstance(args);
+        return copy;
+    }
+
+    private static FreightCalculationResult perBoxResult(BigDecimal baseFreight) {
+        return new FreightCalculationResult(UUID.randomUUID(), BOOKING_BRANCH, "PUNE", "Pune Hub",
+                UUID.randomUUID(), "PUN", "Pune", UUID.randomUUID(), DELIVERY_PINCODE, "Pune",
+                new BigDecimal("5.000"), "2 boxes x ₹50", null, baseFreight, false, BigDecimal.ZERO,
+                baseFreight, null, BigDecimal.ZERO,
+                com.courier.modules.districtfreight.domain.DistrictFreightLevel.DISTRICT, null, null,
+                com.courier.modules.districtfreight.domain.FreightRateSource.CUSTOMER_BOX, 2, new BigDecimal("50"));
     }
 
     @Test
@@ -1422,7 +1546,7 @@ class ShipmentServiceImplTest {
     @Test
     @DisplayName("a typed FOV replaces the calculated one, with GST on the difference only")
     void typedFovReplacesCalculatedFov() throws Exception {
-        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any()))
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
 
         service.create(commandWithRatePerKgOverride(null));

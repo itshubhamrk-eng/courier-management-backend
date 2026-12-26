@@ -44,12 +44,32 @@ public record FreightCalculationResult(
         /** {@link #customerExtraCharges} line by line — null when District Level Freight priced it. */
         CustomerChargeBreakup customerCharges,
         /** Which rate table priced this booking. */
-        FreightRateSource rateSource
+        FreightRateSource rateSource,
+        /** Boxes charged — set only when {@code rateSource} is {@code CUSTOMER_BOX}. */
+        Integer boxes,
+        /** The customer's rate per box — set only when {@code rateSource} is {@code CUSTOMER_BOX}. */
+        BigDecimal ratePerBox
 ) {
     /** The zone rate card's non-freight lines, each on its own (their sum is
      *  {@link #customerExtraCharges}), so a booking screen can show them as separate rows. */
     public record CustomerChargeBreakup(BigDecimal docketCharge, BigDecimal mathadiCharge, BigDecimal packCharge,
                                         BigDecimal fuelSurcharge, BigDecimal fovCharge) {
+    }
+
+    /** Shape before per-box pricing — no boxes, no rate per box. */
+    public FreightCalculationResult(UUID matchedFreightId, UUID bookingBranchId, String bookingBranchCode,
+                                    String bookingBranchName, UUID districtId, String districtCode,
+                                    String districtName, UUID destinationPincodeId, String destinationPincode,
+                                    String destinationCityName, BigDecimal chargeableWeight, String weightSlabLabel,
+                                    BigDecimal ratePerKg, BigDecimal baseFreight, boolean odaApplicable,
+                                    BigDecimal odaCharge, BigDecimal totalFreight, String customerZoneName,
+                                    BigDecimal customerExtraCharges, DistrictFreightLevel rateLevel,
+                                    String stateName, CustomerChargeBreakup customerCharges,
+                                    FreightRateSource rateSource) {
+        this(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName, districtId, districtCode,
+                districtName, destinationPincodeId, destinationPincode, destinationCityName, chargeableWeight,
+                weightSlabLabel, ratePerKg, baseFreight, odaApplicable, odaCharge, totalFreight, customerZoneName,
+                customerExtraCharges, rateLevel, stateName, customerCharges, rateSource, null, null);
     }
 
     /** Shape before the rate source — derived: a zone name means zone-priced, else the

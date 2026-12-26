@@ -93,7 +93,8 @@ public class DistrictLevelFreightController {
         }
         return ApiResponse.success(mapper.toResponse(freightCalculationService.calculate(
                 request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
-                request.chargeableWeight(), request.businessCustomerId(), request.declaredValue())));
+                request.chargeableWeight(), request.businessCustomerId(), request.declaredValue(),
+                request.numberOfPackages())));
     }
 
     @PostMapping

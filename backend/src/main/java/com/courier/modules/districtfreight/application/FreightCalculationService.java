@@ -45,9 +45,26 @@ public interface FreightCalculationService {
      * @param businessCustomerId null for an ordinary booking
      * @param declaredValue      basis of the zone rate's FOV %; null counts as zero
      */
+    default FreightCalculationResult calculate(UUID bookingBranchId, String destinationPincode,
+                                               UUID destinationAreaId, BigDecimal chargeableWeight,
+                                               UUID businessCustomerId, BigDecimal declaredValue) {
+        return calculate(bookingBranchId, destinationPincode, destinationAreaId, chargeableWeight,
+                businessCustomerId, declaredValue, null);
+    }
+
+    /**
+     * As above, with the booking's number of boxes. A TBB customer charged per box is priced
+     * {@code numberOfPackages x} its box rate to the destination district (plus that rate's
+     * ODA), never from zones or District Level Freight; weight does not change the price. It
+     * is refused when the box count is missing or below one, or when the customer has no
+     * ACTIVE box rate for the district. Every other booking ignores {@code numberOfPackages}.
+     *
+     * @param numberOfPackages the booking's box count; callers pricing an existing shipment
+     *        pass its stored (or edited) count
+     */
     FreightCalculationResult calculate(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
                                         BigDecimal chargeableWeight, UUID businessCustomerId,
-                                        BigDecimal declaredValue);
+                                        BigDecimal declaredValue, Integer numberOfPackages);
 
     /**
      * Freight at a Rate/KG the desk typed (Consignment Booking with no TBB customer): the same

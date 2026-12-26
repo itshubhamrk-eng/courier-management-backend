@@ -2,6 +2,7 @@ package com.courier.modules.districtfreight.api.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -23,6 +24,9 @@ public record FreightCalculationRequest(
         @DecimalMin("0") BigDecimal declaredValue,
         @Schema(description = "Consignment Booking without a TBB customer: the Rate/KG typed by the desk. "
                 + "Freight is this rate x weight; no District Level Freight row is needed (its ODA is used if one exists).")
-        @DecimalMin(value = "0", inclusive = false) BigDecimal manualRatePerKg
+        @DecimalMin(value = "0", inclusive = false) BigDecimal manualRatePerKg,
+        @Schema(description = "Number of boxes. Prices a TBB customer charged per box (boxes x its box rate); "
+                + "ignored for every other booking.")
+        @Min(0) Integer numberOfPackages
 ) {
 }
