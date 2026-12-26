@@ -11,6 +11,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ResourceNotFoundException;
+import com.courier.shared.security.MobileOperations;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +46,7 @@ public class CrossingServiceImpl implements CrossingService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS)
+    @PreAuthorize(WRITERS + " or hasAuthority('" + MobileOperations.AUTHORITY + "')")
     public List<CrossingDetail> createLegs(UUID shipmentId, List<UUID> branchIds, BigDecimal charge) {
         UUID companyId = requireCompany();
         if (shipmentId == null) {
@@ -88,7 +89,7 @@ public class CrossingServiceImpl implements CrossingService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS)
+    @PreAuthorize(WRITERS + " or hasAuthority('" + MobileOperations.AUTHORITY + "')")
     public Optional<UUID> arriveAt(UUID shipmentId, UUID branchId) {
         UUID companyId = requireCompany();
         List<CrossingDetail> route = repository.findByShipmentWithinCompany(shipmentId, companyId);

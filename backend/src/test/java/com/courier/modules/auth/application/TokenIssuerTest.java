@@ -5,6 +5,8 @@ import com.courier.modules.auth.application.port.UserCompanyRolesPort;
 import com.courier.modules.auth.application.port.UserPermissionsPort;
 import com.courier.modules.auth.domain.RefreshToken;
 import com.courier.modules.auth.domain.RefreshTokenRepository;
+import com.courier.modules.auth.domain.User;
+import com.courier.modules.auth.domain.UserSession;
 import com.courier.modules.security.application.SecurityIncidentService;
 import com.courier.modules.security.application.SecurityProperties;
 import com.courier.shared.audit.application.AuditService;
@@ -17,7 +19,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -27,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,6 +93,31 @@ class TokenIssuerTest {
                 .build();
         token.setId(UUID.randomUUID());
         return token;
+    }
+
+    @Test
+    @DisplayName("a mobile app session of a user with a branch carries every operation in its token")
+    void appSessionTokenCarriesOperations() {
+        when(jwtTokenProvider.generateAccessToken(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn("access");
+        when(jwtTokenProvider.generateRefreshToken(any(), any())).thenReturn(RAW_TOKEN);
+        when(userPermissionsPort.resolveEffectivePermissions(any(), any())).thenReturn(Set.of("REPORT_READ"));
+        User user = User.builder().email("a@b.test").branchId(UUID.randomUUID()).build();
+        user.setId(userId);
+
+        assertThat(issuedPermissions(user, "Ambox (Android)")).contains("REPORT_READ", "MANIFEST_DISPATCH");
+        assertThat(issuedPermissions(user, null)).containsExactly("REPORT_READ");
+    }
+
+    private Set<String> issuedPermissions(User user, String deviceName) {
+        UserSession session = UserSession.builder().userId(userId).deviceName(deviceName).build();
+        session.setId(UUID.randomUUID());
+        Mockito.clearInvocations(jwtTokenProvider);
+        tokenIssuer.issueForNewSession(user, session, Duration.ofDays(1), "10.0.0.1", "JUnit");
+        ArgumentCaptor<Set<String>> permissions = ArgumentCaptor.captor();
+        verify(jwtTokenProvider).generateAccessToken(
+                any(), any(), any(), any(), permissions.capture(), any(), any(), any(), any());
+        return permissions.getValue();
     }
 
     @Test

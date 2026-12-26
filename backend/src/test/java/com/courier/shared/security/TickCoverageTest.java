@@ -46,7 +46,7 @@ class TickCoverageTest {
             "track", "Track only reads; shipment reads are not on ticks yet (sidebar + route guard gate it)");
 
     private static final Pattern CAN = Pattern.compile("@ticks\\.can\\(\\s*'([^']*)'\\s*,\\s*'([^']*)'\\s*\\)");
-    private static final Pattern CAN_ANY = Pattern.compile("@ticks\\.canAny\\(([^)]*)\\)");
+    private static final Pattern CAN_ANY = Pattern.compile("@ticks\\.canAny(?:OrInApp)?\\(([^)]*)\\)");
     private static final Pattern PAIR = Pattern.compile("'([^':]*):([^':]*)'");
 
     private record Check(String where, String menu, String action) { }

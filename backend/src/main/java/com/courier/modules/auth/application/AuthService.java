@@ -25,6 +25,7 @@ import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.exception.UnauthorizedException;
 import com.courier.shared.security.AuthenticatedUser;
 import com.courier.shared.security.JwtTokenProvider;
+import com.courier.shared.security.MobileOperations;
 import com.courier.shared.security.SecurityUtils;
 import com.courier.shared.company.CompanyContext;
 import jakarta.annotation.PostConstruct;
@@ -245,8 +246,7 @@ public class AuthService {
         log.info("User {} signed in to company {} (session {}, rememberMe={})",
                 user.getId(), companyId, session.getId(), command.rememberMe());
 
-        return new AuthResult(user, tokens, session, companyBrand(companyId),
-                userPermissionsPort.resolveEffectivePermissions(user.getId(), user.roleNames()));
+        return new AuthResult(user, tokens, session, companyBrand(companyId), sessionPermissions(user, session));
     }
 
     /**
@@ -686,8 +686,14 @@ public class AuthService {
         TokenIssuer.TokenPair tokens = tokenIssuer.completeRotation(
                 user, session, presented, refreshTtl, ipAddress, userAgent);
 
-        return new AuthResult(user, tokens, session, companyBrand(companyId),
-                userPermissionsPort.resolveEffectivePermissions(user.getId(), user.roleNames()));
+        return new AuthResult(user, tokens, session, companyBrand(companyId), sessionPermissions(user, session));
+    }
+
+    /** The permissions the client is told about: the same ones {@link TokenIssuer} puts in the token. */
+    private Set<String> sessionPermissions(User user, UserSession session) {
+        return MobileOperations.addTo(
+                userPermissionsPort.resolveEffectivePermissions(user.getId(), user.roleNames()),
+                session.getDeviceName(), user.roleNames(), user.getBranchId(), user.getHubId());
     }
 
     /** Display name and logo for the session's brand — best-effort, null when unresolvable. */

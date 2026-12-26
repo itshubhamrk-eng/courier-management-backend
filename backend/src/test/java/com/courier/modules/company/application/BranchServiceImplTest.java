@@ -649,6 +649,22 @@ class BranchServiceImplTest {
     // --------------------------------------------------------------------- read
 
     @Test
+    @DisplayName("a user assigned to a hub can read that hub, and still no other branch")
+    void hubUserSeesOwnHub() {
+        Branch own = hub("HUB1");
+        Branch other = hub("HUB2");
+        User staff = user(BRANCH_USER);
+        staff.setHubId(own.getId());
+        when(userRepository.findByIdWithinCompany(BRANCH_USER, TENANT)).thenReturn(Optional.of(staff));
+        when(repository.findByIdWithinCompany(own.getId(), TENANT)).thenReturn(Optional.of(own));
+        when(repository.findByIdWithinCompany(other.getId(), TENANT)).thenReturn(Optional.of(other));
+        planted(BRANCH_USER, Roles.VIEWER);
+
+        assertThat(service.getById(own.getId())).isSameAs(own);
+        assertThatThrownBy(() -> service.getById(other.getId())).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
     @DisplayName("getById on a foreign branch is a 404")
     void getMissing() {
         UUID id = UUID.randomUUID();

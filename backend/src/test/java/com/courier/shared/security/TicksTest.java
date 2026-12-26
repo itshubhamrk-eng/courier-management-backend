@@ -79,4 +79,28 @@ class TicksTest {
 
         assertThat(ticks.can("booking", "READ")).isFalse();
     }
+
+    private void signInFromApp() {
+        AuthenticatedUser user = new AuthenticatedUser(USER, COMPANY, "clerk@acme.test",
+                Set.of(Roles.VIEWER), Set.of(MobileOperations.AUTHORITY), "token");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, user.authorities()));
+    }
+
+    @Test
+    void appLoginPassesAnOperationWithoutATick() {
+        assertThat(ticks.canAnyOrInApp("booking:CREATE")).isFalse();
+        signInFromApp();
+        assertThat(ticks.canAnyOrInApp("booking:CREATE")).isTrue();
+        // Checks that did not opt in still follow the ticks.
+        assertThat(ticks.canAny("booking:CREATE")).isFalse();
+    }
+
+    @Test
+    void appLoginIsStillStoppedByACompanyLock() {
+        stored = new EffectiveTicks(false, false, Map.of(), Set.of("booking"));
+        signInFromApp();
+        assertThat(ticks.canAnyOrInApp("booking:CREATE")).isFalse();
+        assertThat(ticks.canAnyOrInApp("booking:CREATE", "quick-booking:CREATE")).isTrue();
+    }
 }

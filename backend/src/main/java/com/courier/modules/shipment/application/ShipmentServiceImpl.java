@@ -158,7 +158,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     // Decided by permission ticks (see docs/superpowers/plans/shipment-tick-map.md):
     /** Book a shipment: Create on any of the four booking menus. */
-    private static final String CAN_BOOK = "@ticks.canAny('booking:CREATE', 'quick-booking:CREATE', "
+    private static final String CAN_BOOK = "@ticks.canAnyOrInApp('booking:CREATE', 'quick-booking:CREATE', "
             + "'business-booking:CREATE', 'consignment-booking:CREATE')";
     /** Edit a shipment: Update on Shipment Search. */
     private static final String CAN_EDIT = "@ticks.can('shipment-search', 'UPDATE')";

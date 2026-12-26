@@ -137,12 +137,17 @@ class AuthServiceTest {
     }
 
     private void stubSuccessfulAuthentication() {
+        stubSuccessfulAuthentication(null);
+    }
+
+    private void stubSuccessfulAuthentication(String deviceName) {
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 AuthUserDetails.of(user, properties), null, java.util.List.of());
         when(authenticationManager.authenticate(any())).thenReturn(authentication);
 
         UserSession session = UserSession.builder()
                 .userId(userId)
+                .deviceName(deviceName)
                 .lastSeenAt(Instant.now())
                 .expiresAt(Instant.now().plus(Duration.ofDays(7)))
                 .build();
@@ -168,6 +173,18 @@ class AuthServiceTest {
         assertThat(result.tokens().accessToken()).isEqualTo("access");
         assertThat(result.tokens().refreshToken()).isEqualTo("refresh");
         verify(loginAttemptService).recordSuccess(eq(userId), any(), eq("10.0.0.1"), eq("JUnit"));
+    }
+
+    @Test
+    @DisplayName("an app login of a user with a branch is told it may do every operation")
+    void appLoginListsOperations() {
+        user.setBranchId(UUID.randomUUID());
+        stubSuccessfulAuthentication("Ambox (Android)");
+        assertThat(authService.login(command("correct-password", false)).permissions())
+                .contains("SHIPMENT_CREATE", "MANIFEST_DISPATCH", "DELIVERY_DELIVER");
+
+        stubSuccessfulAuthentication();
+        assertThat(authService.login(command("correct-password", false)).permissions()).isEmpty();
     }
 
     @Test

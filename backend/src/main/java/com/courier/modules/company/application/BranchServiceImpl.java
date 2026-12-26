@@ -749,14 +749,17 @@ public class BranchServiceImpl implements BranchService {
         return customOnly && caller.permissions() != null && caller.permissions().contains("BRANCH_READ");
     }
 
-    /** The branches a non-admin caller may see: the one they manage, and their placement. */
+    /** The branches a non-admin caller may see: the one they manage, and their placement (branch or hub). */
     private Set<UUID> visibleBranchIds(AuthenticatedUser caller) {
         Set<UUID> ids = new HashSet<>();
         userRepository.findByIdWithinCompany(caller.userId(), CompanyContext.requireCompanyId())
-                .map(User::getBranchId)
-                .ifPresent(branchId -> {
-                    if (branchId != null) {
-                        ids.add(branchId);
+                .ifPresent(user -> {
+                    if (user.getBranchId() != null) {
+                        ids.add(user.getBranchId());
+                    }
+                    // "Assign hub" places a user at a hub without setting a branch.
+                    if (user.getHubId() != null) {
+                        ids.add(user.getHubId());
                     }
                 });
         if (caller.hasRole(Roles.BRANCH_MANAGER)) {

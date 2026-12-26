@@ -16,6 +16,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.exception.UnauthorizedException;
 import com.courier.shared.exception.ErrorCode;
 import com.courier.shared.security.JwtTokenProvider;
+import com.courier.shared.security.MobileOperations;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -183,7 +184,8 @@ public class TokenIssuer {
         Set<String> roles = effectiveRoles(user);
         String accessToken = jwtTokenProvider.generateAccessToken(
                 user.getId(), user.getCompanyId(), user.getEmail(), roles,
-                userPermissionsPort.resolveEffectivePermissions(user.getId(), roles),
+                MobileOperations.addTo(userPermissionsPort.resolveEffectivePermissions(user.getId(), roles),
+                        session.getDeviceName(), roles, user.getBranchId(), user.getHubId()),
                 user.getBranchId(), user.getHubId(),
                 company != null ? company.name() : null, company != null ? company.logo() : null);
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getId(), user.getCompanyId());

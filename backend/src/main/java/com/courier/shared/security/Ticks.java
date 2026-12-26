@@ -1,5 +1,6 @@
 package com.courier.shared.security;
 
+import java.util.Arrays;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -39,5 +40,18 @@ public class Ticks {
             allowed |= can(pair.substring(0, colon), pair.substring(colon + 1));
         }
         return allowed;
+    }
+
+    /**
+     * Like {@link #canAny}, but a mobile app session of a user with a branch or hub needs no
+     * tick (see {@link MobileOperations}). A menu locked for the whole company stays closed.
+     */
+    public boolean canAnyOrInApp(String... menuColonAction) {
+        return canAny(menuColonAction) || SecurityUtils.getCurrentUser()
+                .filter(user -> user.permissions().contains(MobileOperations.AUTHORITY))
+                .map(user -> lookup.ticksOf(user.userId(), user.companyId(), user.roles()).lockedMenus())
+                .map(locked -> Arrays.stream(menuColonAction)
+                        .anyMatch(pair -> !locked.contains(pair.substring(0, pair.lastIndexOf(':')))))
+                .orElse(false);
     }
 }

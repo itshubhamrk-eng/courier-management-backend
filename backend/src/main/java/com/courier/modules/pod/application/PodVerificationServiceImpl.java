@@ -17,6 +17,7 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ResourceNotFoundException;
+import com.courier.shared.security.MobileOperations;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +67,7 @@ public class PodVerificationServiceImpl implements PodVerificationService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS)
+    @PreAuthorize(WRITERS + " or hasAuthority('" + MobileOperations.AUTHORITY + "')")
     public PodVerification verify(UUID shipmentId, VerifyPodCommand command) {
         UUID companyId = requireCompany();
         Shipment shipment = shipmentService.getById(shipmentId);

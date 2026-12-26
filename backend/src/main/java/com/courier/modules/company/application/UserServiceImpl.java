@@ -28,6 +28,7 @@ import com.courier.shared.exception.DuplicateResourceException;
 import com.courier.shared.exception.ForbiddenException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.AuthenticatedUser;
+import com.courier.shared.security.MobileOperations;
 import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import com.courier.shared.company.CompanyContext;
@@ -384,7 +385,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(READERS)
+    // An app session looks up the delivery person it is making a DRS for; same-placement rule below.
+    @PreAuthorize(READERS + " or hasAuthority('" + MobileOperations.AUTHORITY + "')")
     public User getById(UUID id) {
         AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
 
