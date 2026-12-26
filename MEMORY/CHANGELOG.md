@@ -9,6 +9,9 @@ All notable changes to this project. Format based on
 ## 2026-12-26 — Box rates are From district to To district
 
 - Customer box rates are now From district -> To district: pick the customer and the From district on Box Rates, then upload the sheet; booking uses the booking branch's district (home district, else its pincode's district).
+- Booking From district: the branch's home district only when the branch is on the District rate level, else the district of the branch pincode.
+- Box rates saved before this change have no From district and no longer price; upload them again with a From district.
+- Backend restart needed (V203).
 
 ## 2026-12-26 — Customer codes run in order: AMBX001, AMBX002
 

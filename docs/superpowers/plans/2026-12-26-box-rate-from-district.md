@@ -4,14 +4,14 @@
 
 **Goal:** Customer box rates become From district -> To district; the page picks a From district before upload; booking uses the booking branch's district as From.
 
-**Architecture:** Add `from_district_id` to `customer_box_rates` (V202). Everything keyed by customer+district becomes customer+fromDistrict+toDistrict (existing `district_id` column stays and means To district). `BranchLookupPort.BranchRef` gains the branch's postal code so `FreightCalculationServiceImpl` can resolve the From district (home district, else postal code via `PincodeCoverageLookupPort`).
+**Architecture:** Add `from_district_id` to `customer_box_rates` (V203). Everything keyed by customer+district becomes customer+fromDistrict+toDistrict (existing `district_id` column stays and means To district). `BranchLookupPort.BranchRef` gains the branch's postal code so `FreightCalculationServiceImpl` can resolve the From district (home district, else postal code via `PincodeCoverageLookupPort`).
 
 **Tech Stack:** Spring Boot, Flyway/MySQL, Apache POI, Angular 20.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-customer-rate-per-box-design.md` (see "Addendum 2026-12-26").
 
 ## Global Constraints
-- Migration `V202__customer_box_rate_from_district.sql`: `ALTER TABLE customer_box_rates ADD COLUMN from_district_id BINARY(16) NULL`, replace the lookup index with `(company_id, customer_id, from_district_id, district_id)`. Existing rows keep NULL.
+- Migration `V203__customer_box_rate_from_district.sql`: `ALTER TABLE customer_box_rates ADD COLUMN from_district_id BINARY(16) NULL`, replace the lookup index with `(company_id, customer_id, from_district_id, district_id)`. Existing rows keep NULL.
 - Rows with NULL from district never price and are listed as "From: not set".
 - Exact copy:
   - `No box rate for <customer> from <from district> to <to district>. Add it under Customer Box Rates before booking.`
@@ -33,7 +33,7 @@
 
 ### Task 1: Backend — From district on rates, upload and booking
 
-**Files:** Create `V202__customer_box_rate_from_district.sql`. Modify `customerpricing/domain/CustomerBoxRate.java`, `CustomerBoxRateRepository.java`, `application/CustomerBoxRateService.java` (+Impl), `CustomerBoxRateExcelImportService.java`, `api/CustomerBoxRateController.java`, `api/CustomerBoxRateDtos.java`, `infrastructure/CustomerBoxRateDirectory.java`; `districtfreight/domain/CustomerBoxRateLookupPort.java`, `BranchLookupPort.java` (add `String postalCode` to `BranchRef`, keep old constructor), `company/infrastructure/CompanyDistrictFreightBranchDirectory.java`, `districtfreight/application/FreightCalculationServiceImpl.java`. Tests: the existing test classes of each.
+**Files:** Create `V203__customer_box_rate_from_district.sql`. Modify `customerpricing/domain/CustomerBoxRate.java`, `CustomerBoxRateRepository.java`, `application/CustomerBoxRateService.java` (+Impl), `CustomerBoxRateExcelImportService.java`, `api/CustomerBoxRateController.java`, `api/CustomerBoxRateDtos.java`, `infrastructure/CustomerBoxRateDirectory.java`; `districtfreight/domain/CustomerBoxRateLookupPort.java`, `BranchLookupPort.java` (add `String postalCode` to `BranchRef`, keep old constructor), `company/infrastructure/CompanyDistrictFreightBranchDirectory.java`, `districtfreight/application/FreightCalculationServiceImpl.java`. Tests: the existing test classes of each.
 
 **Interfaces:**
 - `SaveCommand` gains `UUID fromDistrictId` (required, validated like districtId); `View` gains `fromDistrictId, fromDistrictName` (null name when not set).
