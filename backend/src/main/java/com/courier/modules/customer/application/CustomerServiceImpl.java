@@ -2,8 +2,8 @@ package com.courier.modules.customer.application;
 
 import com.courier.modules.customer.application.command.CreateCustomerCommand;
 import com.courier.modules.customer.application.command.UpdateCustomerCommand;
+import com.courier.modules.customer.domain.CompanyCustomerSequenceRepository;
 import com.courier.modules.customer.domain.Customer;
-import com.courier.modules.customer.domain.CustomerCodeGenerator;
 import com.courier.modules.customer.domain.CustomerCriteria;
 import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerRepository;
@@ -13,6 +13,7 @@ import com.courier.modules.customer.domain.CustomerType;
 import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
+import com.courier.shared.domain.TimeOrderedUuid;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
 import com.courier.shared.exception.ForbiddenException;
@@ -55,9 +56,10 @@ public class CustomerServiceImpl implements CustomerService {
             + Roles.BRANCH_MANAGER + "')";
     private static final String READERS = "isAuthenticated()";
 
-    private static final int CODE_ATTEMPTS = 5;
+    private static final String CODE_PREFIX = "AMBX";
 
     private final CustomerRepository repository;
+    private final CompanyCustomerSequenceRepository sequenceRepository;
     private final AuditService auditService;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
@@ -165,16 +167,17 @@ public class CustomerServiceImpl implements CustomerService {
                 null, null, null, null, null, null, null, null);
     }
 
-    /** Retries on collision, same shape as {@code WalletServiceImpl.nextWalletNumber()}. */
+    /**
+     * The company's next code in order: AMBX001, AMBX002 ... AMBX999, AMBX1000. A number
+     * someone already typed in by hand is skipped.
+     */
     private String nextCustomerCode(UUID companyId) {
-        for (int attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
-            String candidate = CustomerCodeGenerator.generate();
-            if (!repository.isCodeTaken(companyId, candidate, null)) {
-                return candidate;
-            }
-        }
-        throw new IllegalStateException(
-                "Could not generate a unique customer code in " + CODE_ATTEMPTS + " attempts");
+        String candidate;
+        do {
+            sequenceRepository.advance(TimeOrderedUuid.toBytes(companyId));
+            candidate = "%s%03d".formatted(CODE_PREFIX, sequenceRepository.nextValue());
+        } while (repository.isCodeTaken(companyId, candidate, null));
+        return candidate;
     }
 
     // ------------------------------------------------------------------- update

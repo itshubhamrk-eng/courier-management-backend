@@ -8,7 +8,7 @@ import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerType;
 
 /**
- * @param customerCode blank/null means "generate one" — see {@code CustomerCodeGenerator}
+ * @param customerCode blank/null means "next in order", e.g. {@code AMBX001}
  */
 public record CreateCustomerCommand(
         String customerCode,

@@ -2,6 +2,7 @@ package com.courier.modules.customer.application;
 
 import com.courier.modules.customer.application.command.CreateCustomerCommand;
 import com.courier.modules.customer.application.command.UpdateCustomerCommand;
+import com.courier.modules.customer.domain.CompanyCustomerSequenceRepository;
 import com.courier.modules.customer.domain.Customer;
 import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerRepository;
@@ -49,13 +50,14 @@ class CustomerServiceImplTest {
     private static final UUID CALLER = UUID.randomUUID();
 
     @Mock private CustomerRepository repository;
+    @Mock private CompanyCustomerSequenceRepository sequenceRepository;
     @Mock private AuditService auditService;
 
     private CustomerServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new CustomerServiceImpl(repository, auditService,
+        service = new CustomerServiceImpl(repository, sequenceRepository, auditService,
                 org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
         CompanyContext.setCompanyId(COMPANY);
         signedIn(Roles.COMPANY_ADMIN);
@@ -72,11 +74,34 @@ class CustomerServiceImplTest {
     }
 
     @Test
-    @DisplayName("a blank customer code is generated")
+    @DisplayName("a blank customer code takes the next number in order")
     void generatesCodeWhenBlank() {
-        Customer created = service.create(command(null, CustomerType.INDIVIDUAL, "9876543210", null));
+        when(sequenceRepository.nextValue()).thenReturn(1L, 2L, 1000L);
 
-        assertThat(created.getCustomerCode()).isNotBlank().startsWith("CUST");
+        assertThat(service.create(command(null, CustomerType.INDIVIDUAL, "9876543210", null)).getCustomerCode())
+                .isEqualTo("AMBX001");
+        assertThat(service.create(command(" ", CustomerType.INDIVIDUAL, "9876543211", null)).getCustomerCode())
+                .isEqualTo("AMBX002");
+        assertThat(service.create(command(null, CustomerType.INDIVIDUAL, "9876543212", null)).getCustomerCode())
+                .isEqualTo("AMBX1000");
+    }
+
+    @Test
+    @DisplayName("a number already typed in by hand is skipped")
+    void skipsTakenCode() {
+        when(sequenceRepository.nextValue()).thenReturn(1L, 2L);
+        when(repository.isCodeTaken(COMPANY, "AMBX001", null)).thenReturn(true);
+
+        assertThat(service.create(command(null, CustomerType.INDIVIDUAL, "9876543210", null)).getCustomerCode())
+                .isEqualTo("AMBX002");
+    }
+
+    @Test
+    @DisplayName("a code typed by the user does not use up a number")
+    void typedCodeLeavesCounterAlone() {
+        service.create(command("OWN1", CustomerType.INDIVIDUAL, "9876543210", null));
+
+        verify(sequenceRepository, never()).advance(any());
     }
 
     @Test

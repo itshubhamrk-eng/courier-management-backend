@@ -63,7 +63,7 @@ function upperPattern(pattern: RegExp) {
       <app-card title="Basic Information" subtitle="Identity and classification.">
         <div class="grid">
           <app-input [control]="c('customerCode')" label="Customer Code"
-                     [placeholder]="isCreate() ? 'Blank generates one' : 'Blank keeps the current code'" [maxLength]="50" />
+                     [placeholder]="isCreate() ? 'Blank gives next, e.g. AMBX001' : 'Blank keeps the current code'" [maxLength]="50" />
           <app-select [control]="c('customerType')" label="Customer Type" [options]="types" placeholder="Select a type" />
           @if (isBusiness()) {
             <app-input [control]="c('companyName')" label="Company Name" placeholder="Acme Traders" [maxLength]="150" />

@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-26 — Customer codes run in order: AMBX001, AMBX002
+
+- A customer saved with the code left blank now gets the company's next number (`AMBX001` ... `AMBX999`, `AMBX1000`) instead of a random `CUST7K4M9PX2`. Applies everywhere a code is generated: the customer form, both Excel uploads, and a walk-in saved from a booking. Each company has its own count (V202 `company_customer_sequences`, same shape as the ticket counter).
+- A code typed by hand is still accepted; if it is already an AMBX number, the counter skips it. A save that fails does not use up a number. Existing customers keep their codes. `CustomerCodeGenerator` removed.
+- Backend restart needed (V202).
+
+## 2026-12-26 — New City form: District unlocks by itself
+
+- State fills in as Maharashtra when the form opens, but District looked locked until State was picked again. The form had unlocked it with `enable({ emitEvent: false })`, which the shared dropdown (`app-select`) never heard. The dropdown now uses the control's own disabled hook, so every form that locks or unlocks a field quietly shows the right state. Frontend only.
+- Checked in the browser on a local stack: New City opened with District usable and saved; the Pincodes filter's District still locks until a State is picked.
+
 ## 2026-12-26 — Business customers can be priced per box
 
 - Business customers can be priced per box: Rate type on the customer, Customer Box Rates page (district + rate per box, Excel upload of the customer's own sheet), booking prices boxes x district rate.

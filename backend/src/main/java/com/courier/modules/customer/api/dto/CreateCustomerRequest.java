@@ -26,7 +26,7 @@ public record CreateCustomerRequest(
         @Size(max = 50)
         @Pattern(regexp = "^$|^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$",
                 message = "3-50 chars of letters, digits, space, hyphen or underscore")
-        @Schema(description = "Blank generates one", example = "CUST7K4M9PX2") String customerCode,
+        @Schema(description = "Blank gives the next number in order", example = "AMBX001") String customerCode,
 
         @NotNull CustomerType customerType,
 

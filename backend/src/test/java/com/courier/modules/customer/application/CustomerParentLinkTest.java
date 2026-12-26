@@ -2,6 +2,7 @@ package com.courier.modules.customer.application;
 
 import com.courier.modules.customer.application.command.CreateCustomerCommand;
 import com.courier.modules.customer.application.command.UpdateCustomerCommand;
+import com.courier.modules.customer.domain.CompanyCustomerSequenceRepository;
 import com.courier.modules.customer.domain.Customer;
 import com.courier.modules.customer.domain.CustomerRepository;
 import com.courier.modules.customer.domain.CustomerStatus;
@@ -49,6 +50,7 @@ class CustomerParentLinkTest {
     private static final UUID COMPANY = UUID.randomUUID();
 
     @Mock private CustomerRepository repository;
+    @Mock private CompanyCustomerSequenceRepository sequenceRepository;
     @Mock private AuditService auditService;
 
     private CustomerServiceImpl service;
@@ -56,7 +58,7 @@ class CustomerParentLinkTest {
 
     @BeforeEach
     void setUp() {
-        service = new CustomerServiceImpl(repository, auditService, mock(ApplicationEventPublisher.class));
+        service = new CustomerServiceImpl(repository, sequenceRepository, auditService, mock(ApplicationEventPublisher.class));
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 UUID.randomUUID(), COMPANY, "admin@test", Set.of(Roles.COMPANY_ADMIN), "jti");
