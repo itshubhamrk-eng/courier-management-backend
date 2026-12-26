@@ -3,6 +3,7 @@ package com.courier.modules.customer.application;
 import com.courier.modules.customer.application.command.CreateCustomerCommand;
 import com.courier.modules.customer.application.command.UpdateCustomerCommand;
 import com.courier.modules.customer.domain.Customer;
+import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerRepository;
 import com.courier.modules.customer.domain.CustomerStatus;
 import com.courier.modules.customer.domain.CustomerType;
@@ -266,6 +267,53 @@ class CustomerServiceImplTest {
         assertThat(reactivated.getStatus()).isEqualTo(CustomerStatus.ACTIVE);
     }
 
+    // ---------------------------------------------------------------- rate type
+
+    @Test
+    @DisplayName("a customer created without a rate type is priced per kg")
+    void createDefaultsRateTypeToPerKg() {
+        Customer created = service.create(commandWithRateType(null));
+
+        assertThat(created.getRateType()).isEqualTo(CustomerRateType.PER_KG);
+    }
+
+    @Test
+    @DisplayName("a customer created per box stays per box")
+    void createKeepsPerBox() {
+        Customer created = service.create(commandWithRateType(CustomerRateType.PER_BOX));
+
+        assertThat(created.getRateType()).isEqualTo(CustomerRateType.PER_BOX);
+    }
+
+    @Test
+    @DisplayName("an update without a rate type keeps the current one")
+    void updateWithNullRateTypeKeepsCurrent() {
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        existing.setRateType(CustomerRateType.PER_BOX);
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+
+        Customer updated = service.update(existing.getId(), updateWithCode(null));
+
+        assertThat(updated.getRateType()).isEqualTo(CustomerRateType.PER_BOX);
+    }
+
+    @Test
+    @DisplayName("an update can move a customer to per box")
+    void updateChangesRateType() {
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+
+        Customer updated = service.update(existing.getId(), new UpdateCustomerCommand(
+                CustomerType.INDIVIDUAL, null, "Asha", null, "Shah",
+                "9876500000", null, null, null, null, true, true, true,
+                null, null, null, null, null, null, null, null, 2L, null, null, null,
+                CustomerRateType.PER_BOX));
+
+        assertThat(updated.getRateType()).isEqualTo(CustomerRateType.PER_BOX);
+    }
+
     // ---------------------------------------------------------------- findOrCreateForBooking
 
     @Test
@@ -328,6 +376,12 @@ class CustomerServiceImplTest {
         return new CreateCustomerCommand(code, type, null, "Asha", null, "Shah",
                 mobile, null, null, gst, null, null, null, null,
                 null, null, null, null, null, null, null, null);
+    }
+
+    private static CreateCustomerCommand commandWithRateType(CustomerRateType rateType) {
+        return new CreateCustomerCommand(null, CustomerType.INDIVIDUAL, null, "Asha", null, "Shah",
+                "9876543210", null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, rateType);
     }
 
     private static Customer existing(String code, String mobile) {

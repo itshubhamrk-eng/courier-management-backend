@@ -3,6 +3,7 @@ package com.courier.modules.customer.api.dto;
 import java.math.BigDecimal;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
+import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerStatus;
 import com.courier.modules.customer.domain.CustomerType;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -33,6 +34,7 @@ public record CustomerResponse(
         BigDecimal cft,
         @Schema(description = "Parent business customer; null for none") UUID parentCustomerId,
         String parentCustomerName,
-        @Schema(description = "How many child customers this customer has") long childCount
+        @Schema(description = "How many child customers this customer has") long childCount,
+        @Schema(description = "PER_KG or PER_BOX") CustomerRateType rateType
 ) {
 }

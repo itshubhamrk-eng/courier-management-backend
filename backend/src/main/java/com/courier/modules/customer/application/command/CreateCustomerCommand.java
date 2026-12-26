@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import com.courier.modules.customer.domain.BillingFrequency;
 import com.courier.modules.customer.domain.CustomerPaymentMode;
+import com.courier.modules.customer.domain.CustomerRateType;
 import com.courier.modules.customer.domain.CustomerType;
 
 /**
@@ -36,8 +37,25 @@ public record CreateCustomerCommand(
         /** CFT (kg per cubic foot); null keeps the standard volumetric divisor. */
         BigDecimal cft,
         /** Parent business customer; null for none. */
-        UUID parentCustomerId
+        UUID parentCustomerId,
+        /** Null means {@code PER_KG}. */
+        CustomerRateType rateType
 ) {
+    /** The shape before the rate type: per kg. */
+    public CreateCustomerCommand(String customerCode, CustomerType customerType, String companyName,
+                                 String firstName, String middleName, String lastName, String mobile,
+                                 String alternateMobile, String email, String gstNumber, String panNumber,
+                                 Boolean whatsappEnabled, Boolean smsEnabled, Boolean emailEnabled,
+                                 String contactPerson, CustomerPaymentMode defaultPaymentMode,
+                                 BillingFrequency billingFrequency, String billingAddressLine1,
+                                 String billingAddressLine2, String billingCity, String billingState,
+                                 String billingPincode, BigDecimal cft, UUID parentCustomerId) {
+        this(customerCode, customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile,
+                email, gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson,
+                defaultPaymentMode, billingFrequency, billingAddressLine1, billingAddressLine2, billingCity,
+                billingState, billingPincode, cft, parentCustomerId, null);
+    }
+
     /** The shape before CFT: no customer CFT. */
     public CreateCustomerCommand(String customerCode, CustomerType customerType, String companyName,
                                  String firstName, String middleName, String lastName, String mobile,

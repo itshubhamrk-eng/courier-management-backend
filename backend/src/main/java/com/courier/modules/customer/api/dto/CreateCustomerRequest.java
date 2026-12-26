@@ -69,6 +69,8 @@ public record CreateCustomerRequest(
         BigDecimal cft,
         @Schema(description = "Parent business customer (a head office over this depot); null for none, "
                 + "and on update null removes the link")
-        java.util.UUID parentCustomerId
+        java.util.UUID parentCustomerId,
+        @Schema(description = "PER_KG or PER_BOX. Omit to price per kg.")
+        com.courier.modules.customer.domain.CustomerRateType rateType
 ) {
 }

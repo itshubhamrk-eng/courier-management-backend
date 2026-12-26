@@ -114,6 +114,12 @@ public class Customer extends CompanyOwnedEntity {
     @Column(name = "cft", precision = 6, scale = 2)
     private BigDecimal cft;
 
+    /** Whether this customer's freight is priced per kg or per box. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rate_type", nullable = false, length = 10)
+    @Builder.Default
+    private CustomerRateType rateType = CustomerRateType.PER_KG;
+
     @Column(name = "billing_address_line1", length = 255)
     private String billingAddressLine1;
 

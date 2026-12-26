@@ -32,7 +32,8 @@ public class CustomerMapper {
                 r.whatsappEnabled(), r.smsEnabled(), r.emailEnabled(),
                 r.contactPerson(), r.defaultPaymentMode(), r.billingFrequency(),
                 r.billingAddressLine1(), r.billingAddressLine2(), r.billingCity(),
-                r.billingState(), r.billingPincode(), r.cft(), r.parentCustomerId());
+                r.billingState(), r.billingPincode(), r.cft(), r.parentCustomerId(),
+                r.rateType());
     }
 
     public UpdateCustomerCommand toCommand(UpdateCustomerRequest r) {
@@ -45,7 +46,7 @@ public class CustomerMapper {
                 r.contactPerson(), r.defaultPaymentMode(), r.billingFrequency(),
                 r.billingAddressLine1(), r.billingAddressLine2(), r.billingCity(),
                 r.billingState(), r.billingPincode(), r.version(), r.customerCode(), r.cft(),
-                r.parentCustomerId());
+                r.parentCustomerId(), r.rateType());
     }
 
     public CustomerCriteria toCriteria(CustomerSearchRequest r) {
@@ -87,7 +88,7 @@ public class CustomerMapper {
                 c.getBillingState(), c.getBillingPincode(), c.getStatus(),
                 c.getCreatedBy(), c.getCreatedAt(), c.getUpdatedBy(), c.getUpdatedAt(), c.getVersion(),
                 addresses.stream().map(this::toResponse).toList(), c.getCft(),
-                c.getParentCustomerId(), parentCustomerName, childCount);
+                c.getParentCustomerId(), parentCustomerName, childCount, c.getRateType());
     }
 
     public CustomerSummaryResponse toSummary(Customer c) {
