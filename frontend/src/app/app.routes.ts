@@ -292,6 +292,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/business-customer/pricing-zone-list').then((m) => m.PricingZoneList)
       },
       {
+        path: 'business-customer/box-rates', title: 'Customer Box Rates', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/business-customer/customer-box-rates').then((m) => m.CustomerBoxRates)
+      },
+      {
         path: 'business-customer/pricing-zones/new', title: 'New Pricing Zone', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
         loadComponent: () => import('@features/business-customer/pricing-zone-form').then((m) => m.PricingZoneForm)
       },

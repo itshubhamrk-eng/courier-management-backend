@@ -152,6 +152,7 @@ export const NAVIGATION: NavNode[] = [
       { id: 'business-customers', title: 'Customer', icon: 'contacts', route: '/business-customer/customers', permission: 'CUSTOMER_READ', roles: COMPANY_ONLY },
       { id: 'pricing-zones', title: 'Pricing Zone', icon: 'map', route: '/business-customer/pricing-zones', permission: 'PRICING_ZONE_READ', roles: COMPANY_ONLY },
       { id: 'customer-rates', title: 'Rate', icon: 'request_quote', route: '/business-customer/rates', permission: 'CUSTOMER_RATE_READ', roles: COMPANY_ONLY },
+      { id: 'customer-box-rates', title: 'Box Rates', icon: 'inventory_2', route: '/business-customer/box-rates', permission: 'CUSTOMER_RATE_READ', roles: COMPANY_ONLY },
       { id: 'business-billing', title: 'Billing', icon: 'receipt_long', route: '/business-customer/billing', permission: 'CUSTOMER_BILLING_READ', roles: COMPANY_ONLY }
     ]
   },

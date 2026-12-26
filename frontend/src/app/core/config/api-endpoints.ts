@@ -49,6 +49,7 @@ export const API = {
   busDivisions: '/bus-divisions',
   busTimetables: '/bus-timetables',
   customerRates: '/customer-rates',
+  customerBoxRates: '/customer-box-rates',
   pdpRates: '/pdp-rates',
   pickups: '/pickups',
   pdpEarnings: '/pdp-earnings',

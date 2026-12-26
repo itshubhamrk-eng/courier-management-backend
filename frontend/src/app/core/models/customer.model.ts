@@ -11,6 +11,8 @@ export type AddressType = 'HOME' | 'OFFICE' | 'WAREHOUSE';
 export type AddressUsage = 'PICKUP' | 'DELIVERY' | 'BOTH';
 /** Default payment mode of a customer — separate from the master-data PaymentMode. */
 export type CustomerPaymentMode = 'CREDIT' | 'PAID' | 'TOPAY';
+/** How a business customer's freight is priced: by weight, or per box by destination district. */
+export type CustomerRateType = 'PER_KG' | 'PER_BOX';
 /** Invoice cycle. `FIFTEEN_DAYS` is the backend's name for "15DAYS" (enum constants can't start with a digit). */
 export type BillingFrequency = 'WEEKLY' | 'FIFTEEN_DAYS' | 'MONTHLY';
 
@@ -63,6 +65,7 @@ export interface CustomerBusinessFields {
   /** CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = cubic
    *  feet x CFT. Null uses the standard volumetric divisor. */
   cft?: number | null;
+  rateType?: CustomerRateType;
   billingAddressLine1?: string | null;
   billingAddressLine2?: string | null;
   billingCity?: string | null;
