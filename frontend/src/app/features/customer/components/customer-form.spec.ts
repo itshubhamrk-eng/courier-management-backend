@@ -74,4 +74,18 @@ describe('CustomerForm — GST is mandatory only for a TBB customer', () => {
     group().patchValue({ customerType: 'INDIVIDUAL' });
     expect(emitted()?.parentCustomerId).toBeNull();
   });
+
+  it('sends rateType PER_BOX when chosen', () => {
+    group().patchValue({ customerType: 'BUSINESS', gstNumber: '27AAPFU0939F1ZV', rateType: 'PER_BOX' });
+    expect(emitted()?.rateType).toBe('PER_BOX');
+
+    // The select is for business customers only: an individual is never priced per box.
+    group().patchValue({ customerType: 'INDIVIDUAL' });
+    expect(emitted()?.rateType).toBe('PER_KG');
+  });
+
+  it('defaults to PER_KG', () => {
+    group().patchValue({ customerType: 'BUSINESS', gstNumber: '27AAPFU0939F1ZV' });
+    expect(emitted()?.rateType).toBe('PER_KG');
+  });
 });

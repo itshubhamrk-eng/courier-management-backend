@@ -678,7 +678,8 @@ export class QuickBooking implements OnInit {
 
     const freight$ = this.freight.calculate({
       bookingBranchId: this.myBranchId, destinationPincode: this.receiverPincode(), destinationAreaId: this.areaId,
-      chargeableWeight: chargeable, businessCustomerId: this.clientId() || null, declaredValue: declared
+      chargeableWeight: chargeable, businessCustomerId: this.clientId() || null, declaredValue: declared,
+      numberOfPackages: pieces
     });
 
     return freight$.pipe(

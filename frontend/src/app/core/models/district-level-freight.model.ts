@@ -139,13 +139,15 @@ export interface FreightCalculationRequest {
   declaredValue?: number | null;
   /** Consignment Booking with no TBB customer: the Rate/KG the desk typed. */
   manualRatePerKg?: number | null;
+  /** Boxes on the booking — prices a TBB customer charged per box; ignored otherwise. */
+  numberOfPackages?: number;
 }
 
 /** Which rate table priced a booking: the branch's own (STATION_*), its home district's
  *  District to District rate (DISTRICT_*), a TBB customer zone, or a typed rate. */
 export type FreightRateSource =
   | 'STATION_DISTRICT' | 'STATION_STATE' | 'DISTRICT_DISTRICT' | 'DISTRICT_STATE'
-  | 'CUSTOMER_ZONE' | 'MANUAL';
+  | 'CUSTOMER_ZONE' | 'MANUAL' | 'CUSTOMER_BOX';
 
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
  *  Freight Calculation card displays. `totalFreight = baseFreight + odaCharge`. */
@@ -163,7 +165,8 @@ export interface FreightCalculationResponse {
   destinationCityName: string | null;
   chargeableWeight: number;
   weightSlabLabel: string;
-  ratePerKg: number;
+  /** Absent when `rateSource` is CUSTOMER_BOX. */
+  ratePerKg?: number | null;
   baseFreight: number;
   odaApplicable: boolean;
   odaCharge: number;
@@ -180,6 +183,9 @@ export interface FreightCalculationResponse {
   rateSource?: FreightRateSource;
   /** The CP's home district — set only when `rateSource` is DISTRICT_*. */
   fromDistrictName?: string | null;
+  /** Boxes charged and the customer's rate per box — set only when `rateSource` is CUSTOMER_BOX. */
+  boxes?: number | null;
+  ratePerBox?: number | null;
 }
 
 export interface CustomerChargeBreakup {

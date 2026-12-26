@@ -6,6 +6,10 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-26 — Business customers can be priced per box
+
+- Business customers can be priced per box: Rate type on the customer, Customer Box Rates page (district + rate per box, Excel upload of the customer's own sheet), booking prices boxes x district rate.
+
 ## 2026-12-26 — Area form: every city can be picked
 
 - The City picker on the Area form, and the City filter on the Areas list, loaded only the first 100 cities (A to Baramulla), so an area under any later city showed a blank City and could not be moved. It now loads all cities, about a thousand. Areas and pincodes are still capped at 100 in a picker. Frontend only (`MasterDataService.masterOptionsScoped`).

@@ -1,0 +1,170 @@
+import { CUSTOM_ELEMENTS_SCHEMA, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { Observable, of } from 'rxjs';
+import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '@core/auth/auth.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { ActingBranchService } from '@core/services/acting-branch.service';
+import { BreadcrumbService } from '@core/services/breadcrumb.service';
+import { NotificationService } from '@core/services/notification.service';
+import { CustomerRateType } from '@core/models/customer.model';
+import { BusDepotService } from '@features/bus-depot/bus-depot.service';
+import { BusCrossingEditor } from '@features/bus-depot/bus-crossing-editor';
+import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
+import { CompanyProfileService } from '@features/company/company-profile.service';
+import { CustomerService } from '@features/customer/customer.service';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { PickupService } from '@features/pdp/pickup.service';
+import { SettingsService } from '@features/settings/settings.service';
+import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
+import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiCard } from '@shared/components/ui-card/ui-card';
+import { UiSelect } from '@shared/components/ui-select/ui-select';
+import { ChargeSummary } from './components/charge-summary';
+import { ItemEntryGrid } from './components/item-entry-grid';
+import { VoiceMicButton } from './components/voice-mic-button';
+import { ConsignmentBooking } from './consignment-booking';
+import { EwayBillService } from './eway-bill.service';
+import { FreightCalculationService } from './freight-calculation.service';
+import { ShipmentCreate } from './shipment-create';
+import { ShipmentPrintDataService } from './shipment-print-data.service';
+import { ShipmentService } from './shipment.service';
+
+const BOX_RESULT = {
+  rateSource: 'CUSTOMER_BOX', boxes: 3, ratePerBox: 300, baseFreight: 900, odaCharge: 0,
+  totalFreight: 900, chargeableWeight: 10, destinationCityName: 'Nagpur'
+};
+const KG_RESULT = {
+  rateSource: 'STATION_DISTRICT', ratePerKg: 12, baseFreight: 120, odaCharge: 0,
+  totalFreight: 120, chargeableWeight: 10, destinationCityName: 'Nagpur'
+};
+const PRICING = {
+  chargeBreakup: { freight: 0, fuelCharge: 0, handlingCharge: 0, odaCharge: 0, insuranceCharge: 0, gstAmount: 0,
+    discount: 0, roundOff: 0, netAmount: 0, applicableCharges: 0, applicableChargeLines: [] }
+};
+
+interface Screen {
+  form: { get(n: string): { value: unknown; setValue(v: unknown): void } };
+  businessCustomerOptions: { set(v: unknown): void };
+  businessCustomerCtl: { setValue(v: string): void };
+  onWeight(w: { actual: number; volumetric: number; chargeable: number }): void;
+  onPackages(n: number): void;
+}
+
+describe('Booking screens — a per-box TBB customer', () => {
+  let calculate: Mock<(r: unknown) => Observable<object>>;
+
+  function create<T>(type: Type<T>, rateType: CustomerRateType = 'PER_BOX', result: object = BOX_RESULT) {
+    calculate = vi.fn(() => of(result));
+    TestBed.configureTestingModule({
+      imports: [type],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: {}, queryParamMap: { get: () => null } } } },
+        { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => null } },
+        { provide: PermissionService, useValue: { can: () => true } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: BusinessCustomerService, useValue: { businessCustomers: () => of({ content: [] }) } },
+        { provide: CustomerService, useValue: {
+          list: () => of({ content: [] }),
+          get: () => of({ id: 'c1', displayName: 'Acme', mobile: '9876543210', rateType, addresses: [] })
+        } },
+        { provide: MasterDataService, useValue: {
+          options: () => of([]), serviceTypeDirectory: () => of([]), branchDirectory: () => of([]),
+          list: () => of({ content: [] }), pincodeAreas: () => of([])
+        } },
+        { provide: SettingsService, useValue: { get: () => of({}) } },
+        { provide: CompanyProfileService, useValue: {} },
+        { provide: ShipmentService, useValue: { preview: () => of(PRICING) } },
+        { provide: EwayBillService, useValue: {} },
+        { provide: PickupService, useValue: {} },
+        { provide: BusDepotService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+        { provide: FreightCalculationService, useValue: { calculate: (r: unknown) => calculate(r) } }
+      ]
+    }).overrideComponent(type as Type<unknown>, {
+      remove: { imports: [ActAsBranch, ItemEntryGrid, ChargeSummary, VoiceMicButton, UiAutocomplete, UiSelect,
+        UiButton, UiCard, BusCrossingEditor] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+    });
+    const fixture = TestBed.createComponent(type);
+    fixture.detectChanges();
+    const screen = fixture.componentInstance as unknown as Screen;
+    const settle = () => vi.advanceTimersByTime(600);
+    const pickCustomer = () => {
+      screen.businessCustomerOptions.set([{ value: 'c1', label: 'Acme' }]);
+      screen.businessCustomerCtl.setValue('c1');
+    };
+    const fillLane = () => {
+      screen.form.get('deliveryPincode').setValue('440001');
+      settle(); // the pincode's own area lookup answers first, clearing any earlier Area
+      screen.form.get('destinationAreaId').setValue('a1');
+      screen.onWeight({ actual: 10, volumetric: 0, chargeable: 10 });
+    };
+    return { fixture, screen, settle, pickCustomer, fillLane, el: fixture.nativeElement as HTMLElement };
+  }
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('freight request carries numberOfPackages', () => {
+    const { screen, settle, pickCustomer, fillLane } = create(ShipmentCreate);
+    pickCustomer();
+    screen.onPackages(3);
+    fillLane();
+    settle();
+
+    expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({ businessCustomerId: 'c1', numberOfPackages: 3 }));
+  });
+
+  it('changing packages recalculates freight for a per-box customer', () => {
+    const { screen, settle, pickCustomer, fillLane } = create(ShipmentCreate);
+    pickCustomer();
+    fillLane();
+    settle();
+    calculate.mockClear();
+
+    screen.onPackages(5);
+    settle();
+    expect(calculate).toHaveBeenCalledTimes(1);
+    expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({ numberOfPackages: 5 }));
+
+    screen.onPackages(5);
+    settle();
+    expect(calculate).toHaveBeenCalledTimes(1);
+  });
+
+  it('changing packages leaves a per-KG customer\'s freight alone', () => {
+    const { screen, settle, pickCustomer, fillLane } = create(ShipmentCreate, 'PER_KG', KG_RESULT);
+    pickCustomer();
+    fillLane();
+    settle();
+    calculate.mockClear();
+
+    screen.onPackages(5);
+    settle();
+    expect(calculate).not.toHaveBeenCalled();
+  });
+
+  for (const [name, type] of [['Shipment Booking', ShipmentCreate], ['Consignment Booking', ConsignmentBooking]] as const) {
+    it(`${name} shows the box label instead of the Rate/KG input`, () => {
+      const { fixture, screen, settle, pickCustomer, fillLane, el } = create(type as Type<ShipmentCreate>);
+      pickCustomer(); // Consignment Booking shows the typed Rate/KG until a TBB customer is picked
+      screen.form.get('serviceTypeId').setValue('s1');
+      screen.form.get('paymentModeId').setValue('p1');
+      fillLane();
+      settle();
+      fixture.detectChanges();
+
+      expect(el.textContent).toContain('3 box(es) × ₹300');
+      expect(el.textContent).not.toContain('Rate / KG');
+      expect(el.textContent).not.toMatch(/NaN|undefined/);
+      const summary = el.querySelector('app-charge-summary') as unknown as { freightEditable?: boolean };
+      expect(summary.freightEditable).toBeFalsy();
+    });
+  }
+});

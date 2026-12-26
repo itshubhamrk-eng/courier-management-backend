@@ -273,9 +273,14 @@ const FOV_LINE = 'FOV';
                 </div>
               } @else if (freightCalc(); as f) {
                 <div class="factor">
-                  <span class="f__l">Rate / KG</span>
-                  <input class="factor__i" type="number" step="0.01" min="0"
-                         [value]="ratePerKgOverride() ?? f.ratePerKg" (input)="onRatePerKgInput($event)" />
+                  @if (boxRateLabel(f); as box) {
+                    <span class="f__l">Rate / box</span>
+                    <span>{{ box }}</span>
+                  } @else {
+                    <span class="f__l">Rate / KG</span>
+                    <input class="factor__i" type="number" step="0.01" min="0"
+                           [value]="ratePerKgOverride() ?? f.ratePerKg" (input)="onRatePerKgInput($event)" />
+                  }
                 </div>
               } @else if (freightFactorApplicable()) {
                 <div class="factor">
@@ -311,7 +316,7 @@ const FOV_LINE = 'FOV';
                   netAmount: manualNetAmount() ?? computedNetAmount()
                 }" [editable]="true" totalLabel="Grand Total" (netAmountChange)="onManualNetAmountChange($event)"
                   [extraLines]="customerChargeLines()" [extraLinesEditable]="true" [oldScreenLayout]="true"
-                  [freightEditable]="!!freightCalc()" (freightChange)="setFreight($event)"
+                  [freightEditable]="!!freightCalc() && !boxRateLabel(freightCalc()!)" (freightChange)="setFreight($event)"
                   [fovEditable]="true" (fovChange)="setFov($event)"
                   (extraLineChange)="setLine($event)" (dodCodChargeChange)="dodCodCharge.set($event)"
                   (otherChargesChange)="setOwnOtherCharges($event)"

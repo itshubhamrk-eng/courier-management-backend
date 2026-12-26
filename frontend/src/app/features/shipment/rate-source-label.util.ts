@@ -11,3 +11,10 @@ export function districtRateLabel(
     default: return null;
   }
 }
+
+/** "3 box(es) × ₹300" for a per-box TBB customer's freight, which has no Rate/KG; null for every other source. */
+export function boxRateLabel(
+  f: Pick<FreightCalculationResponse, 'rateSource' | 'boxes' | 'ratePerBox'>
+): string | null {
+  return f.rateSource === 'CUSTOMER_BOX' ? `${f.boxes} box(es) × ₹${f.ratePerBox}` : null;
+}

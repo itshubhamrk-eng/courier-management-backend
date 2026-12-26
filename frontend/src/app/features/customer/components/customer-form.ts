@@ -12,7 +12,7 @@ import { CatchAllRateCards } from '@features/business-customer/catch-all-rate-ca
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
   BILLING_FREQUENCIES, BILLING_FREQUENCY_LABELS, BillingFrequency, CUSTOMER_PAYMENT_MODES, CUSTOMER_TYPES,
-  CreateCustomerRequest, CustomerPaymentMode, CustomerResponse, CustomerType, PAYMENT_MODE_LABELS,
+  CreateCustomerRequest, CustomerPaymentMode, CustomerRateType, CustomerResponse, CustomerType, PAYMENT_MODE_LABELS,
   UpdateCustomerRequest
 } from '@core/models/customer.model';
 
@@ -29,6 +29,7 @@ const TYPE_OPTS: SelectOption[] = CUSTOMER_TYPES.map((t) => ({
 
 const PAYMENT_OPTS: SelectOption[] = CUSTOMER_PAYMENT_MODES.map((m) => ({ value: m, label: PAYMENT_MODE_LABELS[m] }));
 const FREQUENCY_OPTS: SelectOption[] = BILLING_FREQUENCIES.map((m) => ({ value: m, label: BILLING_FREQUENCY_LABELS[m] }));
+const RATE_TYPE_OPTS: SelectOption[] = [{ value: 'PER_KG', label: 'Per KG' }, { value: 'PER_BOX', label: 'Per Box' }];
 
 /** Checked on the trimmed value, same reasoning as BranchForm's `emailish`. */
 function emailish(control: AbstractControl): ValidationErrors | null {
@@ -102,6 +103,10 @@ function upperPattern(pattern: RegExp) {
           <!-- TBB bookings: volumetric weight = cubic feet × CFT; blank keeps the standard divisor. -->
           <app-input [control]="c('cft')" label="CFT (kg per cubic foot)" type="number" [step]="0.01" [min]="0"
             placeholder="e.g. 6 — blank = standard volumetric" />
+          @if (isBusiness()) {
+            <!-- Per Box: freight = boxes x the destination district's rate (Customer Box Rates page). -->
+            <app-select [control]="c('rateType')" label="Rate type" [options]="rateTypes" />
+          }
           <app-select [control]="c('defaultPaymentMode')" label="Payment Mode" [options]="paymentModes" />
           <app-select [control]="c('billingFrequency')" label="Billing Frequency" [options]="frequencies" />
         </div>
@@ -183,6 +188,7 @@ export class CustomerForm {
   protected readonly types = TYPE_OPTS;
   protected readonly paymentModes = PAYMENT_OPTS;
   protected readonly frequencies = FREQUENCY_OPTS;
+  protected readonly rateTypes = RATE_TYPE_OPTS;
   protected readonly isCreate = computed(() => this.mode() === 'create');
   private readonly hydrated = signal(false);
 
@@ -219,7 +225,7 @@ export class CustomerForm {
       whatsappEnabled: cust.whatsappEnabled, smsEnabled: cust.smsEnabled, emailEnabled: cust.emailEnabled,
       contactPerson: cust.contactPerson ?? '',
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
-      cft: cust.cft ?? null, parentCustomerId: cust.parentCustomerId ?? null,
+      cft: cust.cft ?? null, rateType: cust.rateType ?? 'PER_KG', parentCustomerId: cust.parentCustomerId ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
     }, { emitEvent: true });
@@ -248,6 +254,7 @@ export class CustomerForm {
       defaultPaymentMode: ['PAID' as CustomerPaymentMode, Validators.required],
       billingFrequency: ['MONTHLY' as BillingFrequency, Validators.required],
       cft: [null as number | null, [Validators.min(0.01), Validators.max(100)]],
+      rateType: ['PER_KG' as CustomerRateType],
       parentCustomerId: [null as string | null],
       billingAddressLine1: ['', Validators.maxLength(255)],
       billingAddressLine2: ['', Validators.maxLength(255)],
@@ -278,6 +285,7 @@ export class CustomerForm {
       defaultPaymentMode: v.defaultPaymentMode as CustomerPaymentMode,
       billingFrequency: v.billingFrequency as BillingFrequency,
       cft: v.cft === null || v.cft === '' || Number.isNaN(Number(v.cft)) ? null : Number(v.cft),
+      rateType: (v.customerType === 'BUSINESS' ? v.rateType : 'PER_KG') as CustomerRateType,
       parentCustomerId: v.customerType === 'BUSINESS' && v.parentCustomerId ? (v.parentCustomerId as string) : null,
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),
       billingCity: trim(v.billingCity), billingState: trim(v.billingState), billingPincode: trim(v.billingPincode)

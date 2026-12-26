@@ -27,13 +27,13 @@ import { BusDepotService } from '@features/bus-depot/bus-depot.service';
 import { BusCrossingPick } from '@core/models/bus-depot.model';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiCard } from '@shared/components/ui-card/ui-card';
-import { Customer, CustomerAddress } from '@core/models/customer.model';
+import { Customer, CustomerAddress, CustomerRateType } from '@core/models/customer.model';
 import {
   ShipmentItemRequest, CreateShipmentRequest, PricingResponse, DeliveryType, DELIVERY_TYPES,
   SubSupplyType, SupplyType, TransactionType,
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
-import { districtRateLabel } from './rate-source-label.util';
+import { boxRateLabel, districtRateLabel } from './rate-source-label.util';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { VoiceMicButton } from './components/voice-mic-button';
@@ -449,17 +449,24 @@ type FreightOutcome =
             }
             <div class="sum__body" [hidden]="isTbbMode()">
               @if (freightCalc(); as f) {
-                <div class="factor-row">
-                  <span class="sum__lbl">Rate / KG
-                    <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }}, increase only)</span>
-                    @if (f.customerZoneName) { <span class="hint">· Customer zone {{ f.customerZoneName }}</span> }
-                    @else if (districtRateLabel(f); as label) { <span class="hint">· {{ label }}</span> }
-                    @else if (f.rateLevel === 'STATE') { <span class="hint">· State rate{{ f.stateName ? ' — ' + f.stateName : '' }} (no district rate)</span> }
-                  </span>
-                  <input class="factor-input" type="number" step="0.01" [min]="f.ratePerKg"
-                         [value]="ratePerKgOverride() ?? f.ratePerKg"
-                         (input)="onRatePerKgInput($event)" />
-                </div>
+                @if (boxRateLabel(f); as box) {
+                  <div class="factor-row">
+                    <span class="sum__lbl">Rate / box</span>
+                    <span class="sum__val">{{ box }}</span>
+                  </div>
+                } @else {
+                  <div class="factor-row">
+                    <span class="sum__lbl">Rate / KG
+                      <span class="hint">(min {{ f.ratePerKg | number: '1.2-2' }}, increase only)</span>
+                      @if (f.customerZoneName) { <span class="hint">· Customer zone {{ f.customerZoneName }}</span> }
+                      @else if (districtRateLabel(f); as label) { <span class="hint">· {{ label }}</span> }
+                      @else if (f.rateLevel === 'STATE') { <span class="hint">· State rate{{ f.stateName ? ' — ' + f.stateName : '' }} (no district rate)</span> }
+                    </span>
+                    <input class="factor-input" type="number" step="0.01" [min]="f.ratePerKg"
+                           [value]="ratePerKgOverride() ?? f.ratePerKg"
+                           (input)="onRatePerKgInput($event)" />
+                  </div>
+                }
               } @else if (freightFactorApplicable()) {
                 <div class="factor-row">
                   <span class="sum__lbl">Freight Factor
@@ -769,6 +776,7 @@ export class ShipmentCreate implements OnInit {
    */
   protected readonly freightCalc = signal<FreightCalculationResponse | null>(null);
   protected readonly districtRateLabel = districtRateLabel;
+  protected readonly boxRateLabel = boxRateLabel;
   protected readonly freightCalcLoading = signal(false);
   protected readonly freightCalcError = signal<string | null>(null);
   private readonly freightTrigger$ = new Subject<void>();
@@ -919,6 +927,8 @@ export class ShipmentCreate implements OnInit {
   /** The TBB Customer zone rate's docket/mathadi/pack/fuel/FOV total currently folded into
    *  Other Charges — tracked so a recalculation replaces it instead of stacking on it. */
   protected readonly zoneExtraCharges = signal(0);
+  /** The picked TBB customer's pricing basis: a per-box freight moves with the package count. */
+  private businessRateType: CustomerRateType | null = null;
   protected readonly businessPickupCtl = new FormControl<string>('', { nonNullable: true });
   private businessPickupAddresses: CustomerAddress[] = [];
   protected readonly senderSuggestions = signal<Customer[]>([]);
@@ -1286,6 +1296,7 @@ export class ShipmentCreate implements OnInit {
     if (!on) {
       this.businessCustomerCtl.setValue('');
       this.selectedBusinessCustomer.set('');
+      this.businessRateType = null;
       this.businessPickupCtl.setValue('', { emitEvent: false });
       this.businessPickupOptions.set([]);
       this.businessPickupAddresses = [];
@@ -1317,6 +1328,7 @@ export class ShipmentCreate implements OnInit {
       if (id === this.selectedBusinessCustomer()) return;
       this.selectedBusinessCustomer.set(id);
       this.businessCustomerCft.set(null);
+      this.businessRateType = null;
       this.scheduleFreightCalc();
       this.businessPickupOptions.set([]);
       this.businessPickupAddresses = [];
@@ -1325,6 +1337,7 @@ export class ShipmentCreate implements OnInit {
       this.customers.get(id).subscribe({
         next: (cust) => {
           this.businessCustomerCft.set(cust.cft ?? null);
+          this.businessRateType = cust.rateType ?? null;
           this.c('senderName').setValue(cust.displayName);
           // The TBB customer is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
           if (cust.gstNumber && !(this.c('ewayBillConsignorGstin').value ?? '').trim()) {
@@ -1635,7 +1648,9 @@ export class ShipmentCreate implements OnInit {
   }
 
   protected onPackages(count: number): void {
+    const changed = this.c('numberOfPackages').value !== count;
     this.form.get('numberOfPackages')?.setValue(count, { emitEvent: false });
+    if (changed && this.businessRateType === 'PER_BOX') this.scheduleFreightCalc();
   }
 
   protected setDestMode(mode: 'PINCODE' | 'BRANCH'): void {
@@ -1885,7 +1900,8 @@ export class ShipmentCreate implements OnInit {
       bookingBranchId: v.bookingBranchId, destinationPincode: v.deliveryPincode,
       destinationAreaId: v.destinationAreaId, chargeableWeight: this.weight().chargeable,
       businessCustomerId: this.selectedBusinessCustomer() || null, declaredValue: v.declaredValue || null,
-      manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null
+      manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null,
+      numberOfPackages: v.numberOfPackages || 1
     }).pipe(
       switchMap((data) => of({ ok: true, data }) as Observable<FreightOutcome>),
       catchError((e: HttpErrorResponse) =>

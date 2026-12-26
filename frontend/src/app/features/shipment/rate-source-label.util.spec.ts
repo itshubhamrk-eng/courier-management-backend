@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { districtRateLabel } from './rate-source-label.util';
+import { boxRateLabel, districtRateLabel } from './rate-source-label.util';
 
 describe('districtRateLabel', () => {
   const base = { fromDistrictName: 'Pune', districtName: 'Nagpur', stateName: 'Maharashtra' };
@@ -16,6 +16,18 @@ describe('districtRateLabel', () => {
   it('leaves every other source to the existing text', () => {
     for (const rateSource of ['STATION_DISTRICT', 'STATION_STATE', 'CUSTOMER_ZONE', 'MANUAL', undefined] as const) {
       expect(districtRateLabel({ ...base, rateSource })).toBeNull();
+    }
+  });
+});
+
+describe('boxRateLabel', () => {
+  it('CUSTOMER_BOX gives "3 box(es) × ₹300"', () => {
+    expect(boxRateLabel({ rateSource: 'CUSTOMER_BOX', boxes: 3, ratePerBox: 300 })).toBe('3 box(es) × ₹300');
+  });
+
+  it('is null for every other source', () => {
+    for (const rateSource of ['STATION_DISTRICT', 'DISTRICT_STATE', 'CUSTOMER_ZONE', 'MANUAL', undefined] as const) {
+      expect(boxRateLabel({ rateSource })).toBeNull();
     }
   });
 });
