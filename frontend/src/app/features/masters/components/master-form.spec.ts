@@ -193,6 +193,12 @@ describe('MasterForm', () => {
       districtReq.flush(pagePayload([{ id: 'd-pune', code: 'PUNE', name: 'Pune' }]));
       expect(component.optionsFor(component.def().fields.find((f) => f.key === 'districtId')!))
         .toEqual([{ value: 'd-pune', label: 'Pune (PUNE)' }]);
+
+      // And the picker on screen is usable, not only the control behind it.
+      fixture.detectChanges();
+      const district = Array.from(fixture.nativeElement.querySelectorAll('app-select') as NodeListOf<HTMLElement>)
+        .find((e) => e.textContent!.trim().startsWith('District'))!;
+      expect(district.querySelector('input')!.disabled).toBe(false);
     });
 
     it('excludes the transient Country/State fields from the create payload', () => {

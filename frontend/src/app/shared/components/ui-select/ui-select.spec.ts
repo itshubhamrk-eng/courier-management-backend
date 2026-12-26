@@ -1,3 +1,4 @@
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
@@ -60,5 +61,20 @@ describe('UiSelect search and pick', () => {
     f.detectChanges();
     expect(input.value).toBe('Pune');
     expect(f.componentInstance.control.value).toBe('p');
+  });
+
+  it('locks and unlocks with the control, even when the form does it silently', () => {
+    TestBed.configureTestingModule({ providers: [provideNoopAnimations()] });
+    const f = TestBed.createComponent(Host);
+    f.detectChanges();
+    const input = f.nativeElement.querySelector('input') as HTMLInputElement;
+
+    f.componentInstance.control.disable({ emitEvent: false });
+    f.detectChanges();
+    expect(input.disabled).toBe(true);
+
+    f.componentInstance.control.enable({ emitEvent: false });
+    f.detectChanges();
+    expect(input.disabled).toBe(false);
   });
 });

@@ -108,11 +108,12 @@ export class UiSelect {
     effect((onCleanup) => {
       const ctrl = this.control();
       this.disabled.set(ctrl.disabled);
-      const subs = [
-        ctrl.valueChanges.subscribe(() => this.tick.update((n) => n + 1)),
-        ctrl.statusChanges.subscribe(() => this.disabled.set(ctrl.disabled))
-      ];
-      onCleanup(() => subs.forEach((x) => x.unsubscribe()));
+      const values = ctrl.valueChanges.subscribe(() => this.tick.update((n) => n + 1));
+      // Not `statusChanges`: that stays silent when a form calls enable({ emitEvent: false }),
+      // which left the field looking locked. There is no public unregister, hence the flag.
+      let current = true;
+      ctrl.registerOnDisabledChange((disabled) => { if (current) this.disabled.set(disabled); });
+      onCleanup(() => { current = false; values.unsubscribe(); });
     });
     // Re-render the text from the control + options (options often arrive after the value).
     effect(() => {
