@@ -17,35 +17,44 @@ public interface CustomerBoxRateRepository extends JpaRepository<CustomerBoxRate
     @Query("select r from CustomerBoxRate r where r.id = :id and r.companyId = :companyId")
     Optional<CustomerBoxRate> findByIdWithinCompany(@Param("id") UUID id, @Param("companyId") UUID companyId);
 
-    /** The row that prices a booking. */
+    /** The row that prices a booking. A null {@code fromDistrictId} matches nothing (SQL {@code = NULL}). */
     @Query("""
             select r from CustomerBoxRate r where r.companyId = :companyId and r.customerId = :customerId
-              and r.districtId = :districtId
+              and r.fromDistrictId = :fromDistrictId and r.districtId = :toDistrictId
               and r.status = com.courier.modules.customerpricing.domain.ZoneStatus.ACTIVE
             """)
     Optional<CustomerBoxRate> findActive(@Param("companyId") UUID companyId, @Param("customerId") UUID customerId,
-                                         @Param("districtId") UUID districtId);
+                                         @Param("fromDistrictId") UUID fromDistrictId,
+                                         @Param("toDistrictId") UUID toDistrictId);
 
     /** The live row in any status. */
     @Query("select r from CustomerBoxRate r where r.companyId = :companyId and r.customerId = :customerId "
-            + "and r.districtId = :districtId")
-    Optional<CustomerBoxRate> findByCustomerAndDistrict(@Param("companyId") UUID companyId,
-                                                        @Param("customerId") UUID customerId,
-                                                        @Param("districtId") UUID districtId);
+            + "and r.fromDistrictId = :fromDistrictId and r.districtId = :toDistrictId")
+    Optional<CustomerBoxRate> findByCustomerAndDistricts(@Param("companyId") UUID companyId,
+                                                         @Param("customerId") UUID customerId,
+                                                         @Param("fromDistrictId") UUID fromDistrictId,
+                                                         @Param("toDistrictId") UUID toDistrictId);
 
     /**
-     * {@link #findByCustomerAndDistrict} as a locking read, for the one-row-per-district guard: it sees
+     * {@link #findByCustomerAndDistricts} as a locking read, for the one-row-per-From-and-To guard: it sees
      * rows committed after this transaction started, which a plain read under REPEATABLE READ may not.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from CustomerBoxRate r where r.companyId = :companyId and r.customerId = :customerId "
-            + "and r.districtId = :districtId")
-    List<CustomerBoxRate> lockByCustomerAndDistrict(@Param("companyId") UUID companyId,
-                                                    @Param("customerId") UUID customerId,
-                                                    @Param("districtId") UUID districtId);
+            + "and r.fromDistrictId = :fromDistrictId and r.districtId = :toDistrictId")
+    List<CustomerBoxRate> lockByCustomerAndDistricts(@Param("companyId") UUID companyId,
+                                                     @Param("customerId") UUID customerId,
+                                                     @Param("fromDistrictId") UUID fromDistrictId,
+                                                     @Param("toDistrictId") UUID toDistrictId);
 
     @Query("select r from CustomerBoxRate r where r.companyId = :companyId and r.customerId = :customerId")
     List<CustomerBoxRate> findByCustomer(@Param("companyId") UUID companyId, @Param("customerId") UUID customerId);
+
+    @Query("select r from CustomerBoxRate r where r.companyId = :companyId and r.customerId = :customerId "
+            + "and r.fromDistrictId = :fromDistrictId")
+    List<CustomerBoxRate> findByCustomerAndFromDistrict(@Param("companyId") UUID companyId,
+                                                        @Param("customerId") UUID customerId,
+                                                        @Param("fromDistrictId") UUID fromDistrictId);
 
     /** Locks the customer's row until commit, so writes to one customer's box rates run one at a time. */
     default Optional<byte[]> lockCustomer(UUID companyId, UUID customerId) {

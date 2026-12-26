@@ -14,9 +14,11 @@ public final class CustomerBoxRateDtos {
     private CustomerBoxRateDtos() {
     }
 
-    /** {@code version} is used on update only. A zero rate is refused by the service, with its own message. */
+    /** {@code districtId} is the To district. {@code version} is used on update only. A zero rate is
+     *  refused by the service, with its own message. */
     public record SaveRequest(
             @NotNull UUID customerId,
+            @NotNull UUID fromDistrictId,
             @NotNull UUID districtId,
             @NotNull @Digits(integer = 8, fraction = 4) BigDecimal ratePerBox,
             Boolean odaApplicable,
@@ -24,8 +26,10 @@ public final class CustomerBoxRateDtos {
             @PositiveOrZero Long version) {
     }
 
+    /** A null {@code fromDistrictId} is a row saved before From districts existed ("From: not set"). */
     public record BoxRateResponse(
-            UUID id, UUID customerId, UUID districtId, String districtName, String stateName,
+            UUID id, UUID customerId, UUID fromDistrictId, String fromDistrictName,
+            UUID districtId, String districtName, String stateName,
             BigDecimal ratePerBox, boolean odaApplicable, BigDecimal odaCharge, String status, Long version) {
     }
 }

@@ -10,6 +10,7 @@ import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
+import com.courier.modules.districtfreight.domain.DistrictLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreight;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
 import com.courier.modules.districtfreight.domain.FreightRateSource;
@@ -41,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,6 +68,7 @@ class FreightCalculationServiceImplTest {
     @Mock private ZoneRateService zoneRateService;
     @Mock private DistrictToDistrictFreightRepository d2dRepository;
     @Mock private CustomerBoxRateLookupPort boxRates;
+    @Mock private DistrictLookupPort districtLookup;
 
     private FreightCalculationServiceImpl service;
 
@@ -82,7 +85,7 @@ class FreightCalculationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new FreightCalculationServiceImpl(repository, branchLookup, coverageLookup,
-                zoneService, zoneRateService, d2dRepository, boxRates);
+                zoneService, zoneRateService, d2dRepository, boxRates, districtLookup);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -770,12 +773,31 @@ class FreightCalculationServiceImplTest {
 
     private static final UUID BOX_ROW = UUID.randomUUID();
 
+    private static final UUID KOLHAPUR = UUID.randomUUID();
+    private static final UUID MUMBAI = UUID.randomUUID();
+    private static final String BRANCH_PINCODE = "416115";
+
+    /** Books from a branch whose home district is Kolhapur; the box rate is Kolhapur -> Pune. */
     private void perBoxCustomer(boolean destinationOda, CustomerBoxRateLookupPort.BoxRateRef rate) {
+        bookFromBranch(KOLHAPUR, null);
         when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(
                 new PincodeCoverageLookupPort.CoverageRef(PINCODE, DESTINATION_PINCODE, true, destinationOda,
                         DISTRICT, "PUNE", "Pune", true, "Pune", CITY)));
         when(boxRates.perBoxCustomerName(COMPANY, CUSTOMER)).thenReturn(Optional.of("Jockey"));
-        when(boxRates.findActive(COMPANY, CUSTOMER, DISTRICT)).thenReturn(Optional.ofNullable(rate));
+        when(boxRates.findActive(COMPANY, CUSTOMER, KOLHAPUR, DISTRICT)).thenReturn(Optional.ofNullable(rate));
+        when(districtLookup.findDistrict(KOLHAPUR))
+                .thenReturn(Optional.of(new DistrictLookupPort.DistrictRef(KOLHAPUR, "KOP", "Kolhapur", true)));
+        when(districtLookup.findDistrict(MUMBAI))
+                .thenReturn(Optional.of(new DistrictLookupPort.DistrictRef(MUMBAI, "MUM", "Mumbai", true)));
+        when(coverageLookup.findByPincode(BRANCH_PINCODE)).thenReturn(Optional.of(
+                new PincodeCoverageLookupPort.CoverageRef(UUID.randomUUID(), BRANCH_PINCODE, true, false,
+                        KOLHAPUR, "KOP", "Kolhapur", true, "Ichalkaranji", null)));
+    }
+
+    private void bookFromBranch(UUID homeDistrictId, String postalCode) {
+        when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY))).thenReturn(Optional.of(
+                new BranchLookupPort.BranchRef(BRANCH, "ICHALKARANJI", "Ichalkaranji", true,
+                        "BRANCH", BranchRateLevel.SELF, homeDistrictId, postalCode)));
     }
 
     private static CustomerBoxRateLookupPort.BoxRateRef boxRate(boolean odaApplicable) {
@@ -857,7 +879,7 @@ class FreightCalculationServiceImplTest {
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
                 CUSTOMER, null, 3))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("No box rate for Jockey to Pune. Add it under Customer Box Rates before booking.");
+                .hasMessage("No box rate for Jockey from Kolhapur to Pune. Add it under Customer Box Rates before booking.");
         verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository);
     }
 
@@ -904,7 +926,7 @@ class FreightCalculationServiceImplTest {
         assertThat(r.baseFreight()).isEqualByComparingTo("120.00");
         assertThat(r.boxes()).isNull();
         assertThat(r.ratePerBox()).isNull();
-        verify(boxRates, never()).findActive(any(), any(), any());
+        verify(boxRates, never()).findActive(any(), any(), any(), any());
     }
 
     @Test
@@ -920,5 +942,90 @@ class FreightCalculationServiceImplTest {
         assertThat(r.baseFreight()).isEqualByComparingTo("170.00");
         assertThat(r.boxes()).isNull();
         verifyNoInteractions(boxRates);
+    }
+
+    // ------------------------------------------------------------------ per-box From district
+
+    @Test
+    @DisplayName("the From district of a per-box booking is the booking branch's home district")
+    void perBoxUsesBranchHomeDistrictAsFrom() {
+        perBoxCustomer(false, boxRate(true));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2);
+
+        assertThat(r.totalFreight()).isEqualByComparingTo("600.00");
+        verify(boxRates).findActive(COMPANY, CUSTOMER, KOLHAPUR, DISTRICT);
+    }
+
+    @Test
+    @DisplayName("a branch with no home district books from the district of its own pincode")
+    void perBoxFallsBackToBranchPincodeDistrict() {
+        perBoxCustomer(false, boxRate(true));
+        bookFromBranch(null, BRANCH_PINCODE);
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2);
+
+        assertThat(r.totalFreight()).isEqualByComparingTo("600.00");
+        verify(boxRates).findActive(COMPANY, CUSTOMER, KOLHAPUR, DISTRICT);
+    }
+
+    @Test
+    @DisplayName("a branch with a home district and a pincode books from the home district")
+    void homeDistrictWinsOverPincode() {
+        perBoxCustomer(false, boxRate(true));
+        bookFromBranch(MUMBAI, BRANCH_PINCODE);
+        when(boxRates.findActive(COMPANY, CUSTOMER, MUMBAI, DISTRICT)).thenReturn(Optional.of(
+                new CustomerBoxRateLookupPort.BoxRateRef(BOX_ROW, new BigDecimal("100.0000"), true,
+                        new BigDecimal("250.0000"))));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2);
+
+        assertThat(r.totalFreight()).isEqualByComparingTo("200.00");
+        verify(boxRates, never()).findActive(COMPANY, CUSTOMER, KOLHAPUR, DISTRICT);
+        verify(coverageLookup, never()).findByPincode(BRANCH_PINCODE);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "''", "999999"}, nullValues = "NULL")
+    @DisplayName("a branch with no home district and no known pincode cannot book per-box customers")
+    void branchWithoutDistrictRefuses(String postalCode) {
+        perBoxCustomer(false, boxRate(true));
+        bookFromBranch(null, postalCode);
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Branch ICHALKARANJI has no district. Set its pincode before booking per-box customers.");
+        verify(boxRates, never()).findActive(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("no box rate for the From -> To pair names both districts")
+    void noRateForPairRefusesNamingBothDistricts() {
+        perBoxCustomer(false, null);
+        bookFromBranch(null, BRANCH_PINCODE);
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("No box rate for Jockey from Kolhapur to Pune. Add it under Customer Box Rates before booking.");
+        verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository);
+    }
+
+    @Test
+    @DisplayName("a rate saved before From districts existed never prices a booking")
+    void legacyNullFromRowNeverPrices() {
+        perBoxCustomer(false, null);
+        when(boxRates.findActive(eq(COMPANY), eq(CUSTOMER), isNull(), eq(DISTRICT)))
+                .thenReturn(Optional.of(boxRate(true)));
+
+        assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("5"),
+                CUSTOMER, null, 2))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("No box rate for Jockey from Kolhapur to Pune. Add it under Customer Box Rates before booking.");
+        verify(boxRates, never()).findActive(eq(COMPANY), eq(CUSTOMER), isNull(), any());
     }
 }

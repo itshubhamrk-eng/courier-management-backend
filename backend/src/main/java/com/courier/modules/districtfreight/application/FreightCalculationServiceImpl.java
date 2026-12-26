@@ -10,6 +10,7 @@ import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreight;
 import com.courier.modules.districtfreight.domain.DistrictLevelFreightRepository;
+import com.courier.modules.districtfreight.domain.DistrictLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictToDistrictFreightRepository;
 import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort;
@@ -55,6 +56,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private final ZoneRateService zoneRateService;
     private final DistrictToDistrictFreightRepository d2dRepository;
     private final CustomerBoxRateLookupPort boxRates;
+    private final DistrictLookupPort districtLookup;
 
     @Override
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
@@ -236,8 +238,9 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                         row::matchWeightSlab, row.isOdaApplicable(), row.getOdaCharge()));
     }
 
-    /** A per-box customer: boxes x its box rate to the destination district, plus that rate's
-     *  ODA when the destination is ODA too. No box rate means no price — never zones or lanes. */
+    /** A per-box customer: boxes x its box rate from the booking branch's district to the destination
+     *  district, plus that rate's ODA when the destination is ODA too. No box rate means no price — never
+     *  zones or lanes. */
     private FreightCalculationResult priceFromBoxRate(UUID companyId, UUID customerId, String customerName,
                                                       BranchLookupPort.BranchRef branch,
                                                       PincodeCoverageLookupPort.CoverageRef coverage,
@@ -245,10 +248,12 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
         if (numberOfPackages == null || numberOfPackages < 1) {
             throw new BusinessRuleException("Enter the number of boxes.");
         }
-        CustomerBoxRateLookupPort.BoxRateRef rate = boxRates.findActive(companyId, customerId, coverage.districtId())
+        FromDistrict from = fromDistrict(branch);
+        CustomerBoxRateLookupPort.BoxRateRef rate = boxRates
+                .findActive(companyId, customerId, from.districtId(), coverage.districtId())
                 .orElseThrow(() -> new BusinessRuleException(
-                        "No box rate for %s to %s. Add it under Customer Box Rates before booking."
-                                .formatted(customerName, coverage.districtName())));
+                        "No box rate for %s from %s to %s. Add it under Customer Box Rates before booking."
+                                .formatted(customerName, from.name(), coverage.districtName())));
         BigDecimal baseFreight = rate.ratePerBox().multiply(BigDecimal.valueOf(numberOfPackages))
                 .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         boolean odaApplies = rate.odaApplicable() && coverage.odaApplicable();
@@ -263,6 +268,27 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 odaApplies, odaCharge, baseFreight.add(odaCharge), null, BigDecimal.ZERO,
                 DistrictFreightLevel.DISTRICT, coverage.stateName(), null, FreightRateSource.CUSTOMER_BOX,
                 numberOfPackages, rate.ratePerBox());
+    }
+
+    private record FromDistrict(UUID districtId, String name) {
+    }
+
+    /** The booking branch's district: its home district when set, else the district of its pincode. */
+    private FromDistrict fromDistrict(BranchLookupPort.BranchRef branch) {
+        if (branch.homeDistrictId() != null) {
+            String name = districtLookup.findDistrict(branch.homeDistrictId())
+                    .map(DistrictLookupPort.DistrictRef::name)
+                    .orElse(branch.homeDistrictId().toString());
+            return new FromDistrict(branch.homeDistrictId(), name);
+        }
+        return Optional.ofNullable(branch.postalCode())
+                .filter(code -> !code.isBlank())
+                .flatMap(code -> coverageLookup.findByPincode(code.trim()))
+                .filter(pin -> pin.districtId() != null)
+                .map(pin -> new FromDistrict(pin.districtId(), pin.districtName()))
+                .orElseThrow(() -> new BusinessRuleException(
+                        "Branch %s has no district. Set its pincode before booking per-box customers."
+                                .formatted(branch.branchCode())));
     }
 
     /** The customer's zone rate card for this destination, or null when no ACTIVE zone of

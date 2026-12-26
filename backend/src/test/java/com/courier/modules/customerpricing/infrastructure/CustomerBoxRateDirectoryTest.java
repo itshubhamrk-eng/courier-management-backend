@@ -18,6 +18,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The adapter's mapping only; the query itself is checked against MySQL in
@@ -27,6 +30,7 @@ class CustomerBoxRateDirectoryTest {
 
     private static final UUID COMPANY = UUID.randomUUID();
     private static final UUID CUSTOMER = UUID.randomUUID();
+    private static final UUID FROM = UUID.randomUUID();
     private static final UUID DISTRICT = UUID.randomUUID();
 
     @Mock private CustomerRepository customerRepository;
@@ -67,21 +71,27 @@ class CustomerBoxRateDirectoryTest {
 
     @Test
     void activeRowIsMapped() {
-        CustomerBoxRate row = CustomerBoxRate.builder().customerId(CUSTOMER).districtId(DISTRICT)
+        CustomerBoxRate row = CustomerBoxRate.builder().customerId(CUSTOMER).fromDistrictId(FROM).districtId(DISTRICT)
                 .ratePerBox(new BigDecimal("350.0000")).odaApplicable(false)
                 .odaCharge(new BigDecimal("100.0000")).build();
         row.setId(UUID.randomUUID());
-        when(boxRateRepository.findActive(COMPANY, CUSTOMER, DISTRICT)).thenReturn(Optional.of(row));
+        when(boxRateRepository.findActive(COMPANY, CUSTOMER, FROM, DISTRICT)).thenReturn(Optional.of(row));
 
-        assertThat(directory.findActive(COMPANY, CUSTOMER, DISTRICT)).contains(
+        assertThat(directory.findActive(COMPANY, CUSTOMER, FROM, DISTRICT)).contains(
                 new CustomerBoxRateLookupPort.BoxRateRef(row.getId(), new BigDecimal("350.0000"), false,
                         new BigDecimal("100.0000")));
     }
 
     @Test
     void noRowIsEmpty() {
-        when(boxRateRepository.findActive(COMPANY, CUSTOMER, DISTRICT)).thenReturn(Optional.empty());
+        when(boxRateRepository.findActive(COMPANY, CUSTOMER, FROM, DISTRICT)).thenReturn(Optional.empty());
 
-        assertThat(directory.findActive(COMPANY, CUSTOMER, DISTRICT)).isEmpty();
+        assertThat(directory.findActive(COMPANY, CUSTOMER, FROM, DISTRICT)).isEmpty();
+    }
+
+    @Test
+    void noFromDistrictNeverMatchesALegacyRow() {
+        assertThat(directory.findActive(COMPANY, CUSTOMER, null, DISTRICT)).isEmpty();
+        verify(boxRateRepository, never()).findActive(any(), any(), any(), any());
     }
 }

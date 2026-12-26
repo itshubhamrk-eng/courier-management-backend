@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,8 +35,9 @@ import java.util.UUID;
 
 /**
  * Box rate use cases. The table has no unique key (rows are soft-deleted and kept), so every
- * write that could make a second live row for a customer + district first locks the customer
- * row, then looks for the other row with a locking read.
+ * write that could make a second live row for a customer + From district + To district first
+ * locks the customer row, then looks for the other row with a locking read. Rows without a From
+ * district (saved before it existed) never clash with anything: {@code = NULL} matches no row.
  */
 @Slf4j
 @Service
@@ -67,11 +69,12 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     public View create(SaveCommand c) {
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
+        DistrictLookupPort.DistrictRef from = requireFromDistrict(c.fromDistrictId());
         DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
         lockCustomer(companyId, customer.getId());
-        requireDistrictFree(companyId, customer.getId(), district, null);
+        requireDistrictsFree(companyId, customer.getId(), from, district, null);
 
-        CustomerBoxRate row = newRow(customer.getId(), district.districtId());
+        CustomerBoxRate row = newRow(customer.getId(), from.districtId(), district.districtId());
         apply(row, c, true);
         return view(save(row), new Names());
     }
@@ -89,10 +92,12 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
             throw new ObjectOptimisticLockingFailureException(CustomerBoxRate.class, row.getId());
         }
         requireBusinessCustomer(row.getCustomerId());
+        DistrictLookupPort.DistrictRef from = requireFromDistrict(c.fromDistrictId());
         DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
         lockCustomer(companyId, row.getCustomerId());
-        requireDistrictFree(companyId, row.getCustomerId(), district, row.getId());
+        requireDistrictsFree(companyId, row.getCustomerId(), from, district, row.getId());
 
+        row.setFromDistrictId(from.districtId());
         row.setDistrictId(district.districtId());
         apply(row, c, true);
         return view(save(row), new Names());
@@ -104,13 +109,15 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     public UpsertOutcome upsert(SaveCommand c) {
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
+        DistrictLookupPort.DistrictRef from = requireFromDistrict(c.fromDistrictId());
         DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
         lockCustomer(companyId, customer.getId());
 
         Optional<CustomerBoxRate> existing = repository
-                .lockByCustomerAndDistrict(companyId, customer.getId(), district.districtId())
+                .lockByCustomerAndDistricts(companyId, customer.getId(), from.districtId(), district.districtId())
                 .stream().findFirst();
-        CustomerBoxRate row = existing.orElseGet(() -> newRow(customer.getId(), district.districtId()));
+        CustomerBoxRate row = existing.orElseGet(
+                () -> newRow(customer.getId(), from.districtId(), district.districtId()));
         apply(row, c, false);
         save(row);
         return existing.isPresent() ? UpsertOutcome.UPDATED : UpsertOutcome.CREATED;
@@ -119,14 +126,18 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READ)
-    public List<View> list(UUID customerId) {
+    public List<View> list(UUID customerId, UUID fromDistrictId) {
         UUID companyId = requireCompany();
         Customer customer = customerService.getById(customerId);
         Names names = new Names();
-        return repository.findByCustomer(companyId, customer.getId()).stream()
+        List<CustomerBoxRate> rows = fromDistrictId == null
+                ? repository.findByCustomer(companyId, customer.getId())
+                : repository.findByCustomerAndFromDistrict(companyId, customer.getId(), fromDistrictId);
+        Comparator<String> byName = Comparator.nullsLast(String::compareToIgnoreCase);
+        return rows.stream()
                 .map(r -> view(r, names))
-                .sorted(Comparator.comparing(View::districtName,
-                        Comparator.nullsLast(String::compareToIgnoreCase)))
+                .sorted(Comparator.comparing(View::fromDistrictName, byName)
+                        .thenComparing(View::districtName, byName))
                 .toList();
     }
 
@@ -153,7 +164,11 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
         }
         DistrictLookupPort.DistrictRef district = requireDistrict(row.getDistrictId());
         lockCustomer(companyId, row.getCustomerId());
-        requireDistrictFree(companyId, row.getCustomerId(), district, row.getId());
+        if (row.getFromDistrictId() != null) {
+            DistrictLookupPort.DistrictRef from = districtLookup.findDistrict(row.getFromDistrictId())
+                    .orElseThrow(() -> new BusinessRuleException("No such district: " + row.getFromDistrictId()));
+            requireDistrictsFree(companyId, row.getCustomerId(), from, district, row.getId());
+        }
         row.activate();
         CustomerBoxRate saved = repository.saveAndFlush(row);
         audit(AuditAction.CUSTOMER_BOX_RATE_ACTIVATED, saved);
@@ -176,8 +191,9 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     // ------------------------------------------------------------------ helpers
 
-    private static CustomerBoxRate newRow(UUID customerId, UUID districtId) {
-        return CustomerBoxRate.builder().customerId(customerId).districtId(districtId).build();
+    private static CustomerBoxRate newRow(UUID customerId, UUID fromDistrictId, UUID districtId) {
+        return CustomerBoxRate.builder().customerId(customerId).fromDistrictId(fromDistrictId)
+                .districtId(districtId).build();
     }
 
     /** @param defaultOda whether a null ODA field resets to the default rather than keeping the row's value */
@@ -203,10 +219,14 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     }
 
     private void audit(AuditAction action, CustomerBoxRate row) {
-        auditService.record(action, ENTITY, row.getId(), Map.of(
-                "customerId", row.getCustomerId().toString(),
-                "districtId", row.getDistrictId().toString(),
-                "ratePerBox", row.getRatePerBox().toPlainString()));
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("customerId", row.getCustomerId().toString());
+        if (row.getFromDistrictId() != null) {
+            details.put("fromDistrictId", row.getFromDistrictId().toString());
+        }
+        details.put("districtId", row.getDistrictId().toString());
+        details.put("ratePerBox", row.getRatePerBox().toPlainString());
+        auditService.record(action, ENTITY, row.getId(), details);
     }
 
     private Customer requireBusinessCustomer(UUID customerId) {
@@ -222,14 +242,22 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     }
 
     private DistrictLookupPort.DistrictRef requireDistrict(UUID districtId) {
+        return requireDistrict(districtId, "A destination district is required.", "a destination");
+    }
+
+    private DistrictLookupPort.DistrictRef requireFromDistrict(UUID districtId) {
+        return requireDistrict(districtId, "A From district is required.", "a From district");
+    }
+
+    private DistrictLookupPort.DistrictRef requireDistrict(UUID districtId, String missing, String usedAs) {
         if (districtId == null) {
-            throw new BusinessRuleException("A destination district is required.");
+            throw new BusinessRuleException(missing);
         }
         DistrictLookupPort.DistrictRef district = districtLookup.findDistrict(districtId)
                 .orElseThrow(() -> new BusinessRuleException("No such district: " + districtId));
         if (!district.active()) {
             throw new BusinessRuleException(
-                    "District %s is inactive and cannot be used as a destination.".formatted(district.code()));
+                    "District %s is inactive and cannot be used as %s.".formatted(district.code(), usedAs));
         }
         return district;
     }
@@ -239,13 +267,14 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
     }
 
-    private void requireDistrictFree(UUID companyId, UUID customerId,
-                                     DistrictLookupPort.DistrictRef district, UUID excludeId) {
-        boolean taken = repository.lockByCustomerAndDistrict(companyId, customerId, district.districtId())
+    private void requireDistrictsFree(UUID companyId, UUID customerId, DistrictLookupPort.DistrictRef from,
+                                      DistrictLookupPort.DistrictRef district, UUID excludeId) {
+        boolean taken = repository
+                .lockByCustomerAndDistricts(companyId, customerId, from.districtId(), district.districtId())
                 .stream().anyMatch(r -> !r.getId().equals(excludeId));
         if (taken) {
-            throw new DuplicateResourceException(
-                    "%s already has a box rate for this customer.".formatted(district.name()));
+            throw new DuplicateResourceException("%s already has a box rate from %s for this customer."
+                    .formatted(district.name(), from.name()));
         }
     }
 
@@ -256,7 +285,9 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     private View view(CustomerBoxRate r, Names names) {
         Optional<District> district = names.district(r.getDistrictId());
-        return new View(r.getId(), r.getCustomerId(), r.getDistrictId(),
+        String fromName = r.getFromDistrictId() == null ? null
+                : names.district(r.getFromDistrictId()).map(District::getName).orElse(null);
+        return new View(r.getId(), r.getCustomerId(), r.getFromDistrictId(), fromName, r.getDistrictId(),
                 district.map(District::getName).orElse(null),
                 district.map(d -> names.state(d.getStateId())).orElse(null),
                 r.getRatePerBox(), r.isOdaApplicable(), r.getOdaCharge(), r.getStatus().name(), r.getVersion());

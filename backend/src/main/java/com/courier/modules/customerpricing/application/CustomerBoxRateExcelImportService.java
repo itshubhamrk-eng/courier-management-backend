@@ -48,9 +48,10 @@ import static com.courier.modules.districtfreight.application.FreightSheetParsin
 import static com.courier.modules.districtfreight.application.FreightSheetParsing.tryParseDecimal;
 
 /**
- * Sets up a per-box customer's rate list from a spreadsheet with a Rate Per Box column and a Pin Code
- * or District column. Rows are grouped by district: one rate per district is saved (created, or updated
- * if on file), a district with differing rows is refused as a whole, and nothing is ever deleted.
+ * Sets up a per-box customer's rates from one chosen From district, from a spreadsheet with a Rate Per
+ * Box column and a Pin Code or District column (the To district). Rows are grouped by To district: one
+ * rate per district is saved (created, or updated if on file for that From district), a district with
+ * differing rows is refused as a whole, and nothing is ever deleted.
  *
  * <p>Neither method runs in a transaction, so each district's {@link CustomerBoxRateService#upsert}
  * commits or rolls back on its own.
@@ -89,14 +90,14 @@ public class CustomerBoxRateExcelImportService {
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @PreAuthorize(WRITE)
-    public ImportResult preview(UUID customerId, MultipartFile file) {
-        return run(customerId, file, true);
+    public ImportResult preview(UUID customerId, UUID fromDistrictId, MultipartFile file) {
+        return run(customerId, fromDistrictId, file, true);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @PreAuthorize(WRITE)
-    public ImportResult importRates(UUID customerId, MultipartFile file) {
-        return run(customerId, file, false);
+    public ImportResult importRates(UUID customerId, UUID fromDistrictId, MultipartFile file) {
+        return run(customerId, fromDistrictId, file, false);
     }
 
     public byte[] template() {
@@ -116,9 +117,10 @@ public class CustomerBoxRateExcelImportService {
 
     // -------------------------------------------------------------------- pipeline
 
-    private ImportResult run(UUID customerId, MultipartFile file, boolean dryRun) {
+    private ImportResult run(UUID customerId, UUID fromDistrictId, MultipartFile file, boolean dryRun) {
         UUID companyId = CompanyContext.requireCompanyId();
         rateService.requireBoxRateCustomer(customerId);
+        requireFromDistrict(fromDistrictId);
         List<SheetRow> sheetRows = parse(file);
 
         List<RowResult> results = new ArrayList<>();
@@ -145,7 +147,7 @@ public class CustomerBoxRateExcelImportService {
         int okDistricts = 0;
         for (List<Entry> group : byDistrict.values()) {
             List<Integer> bad = badRows.get(group.get(0).destination().districtId());
-            Saved saved = bad == null ? save(companyId, customerId, group, dryRun)
+            Saved saved = bad == null ? save(companyId, customerId, fromDistrictId, group, dryRun)
                     : new Saved(ERROR, "Fix %s first.".formatted(rowNumbers(bad)));
             if (!ERROR.equals(saved.status())) {
                 okDistricts++;
@@ -158,10 +160,24 @@ public class CustomerBoxRateExcelImportService {
         results.sort(Comparator.comparingInt(RowResult::rowNumber));
         int failed = (int) results.stream().filter(r -> ERROR.equals(r.status())).count();
 
-        log.info("Customer box rate Excel import ({}) for customer {} in company {}: {} row(s), "
+        log.info("Customer box rate Excel import ({}) for customer {} from district {} in company {}: {} row(s), "
                         + "{} district(s) ok, {} row(s) failed",
-                dryRun ? "preview" : "commit", customerId, companyId, sheetRows.size(), okDistricts, failed);
+                dryRun ? "preview" : "commit", customerId, fromDistrictId, companyId, sheetRows.size(), okDistricts,
+                failed);
         return new ImportResult(sheetRows.size(), okDistricts, failed, results);
+    }
+
+    /** Checked before the file is read, so a bad From district never yields row results. */
+    private void requireFromDistrict(UUID fromDistrictId) {
+        if (fromDistrictId == null) {
+            throw new BusinessRuleException("A From district is required.");
+        }
+        DistrictLookupPort.DistrictRef from = districtLookup.findDistrict(fromDistrictId)
+                .orElseThrow(() -> new BusinessRuleException("From district is not on file."));
+        if (!from.active()) {
+            throw new BusinessRuleException(
+                    "District %s is inactive and cannot be used as a From district.".formatted(from.code()));
+        }
     }
 
     /** The district column wins over the pin code. Looked up once per distinct value in the file. */
@@ -233,7 +249,7 @@ public class CustomerBoxRateExcelImportService {
     }
 
     /** One district's rows: refused if they disagree, otherwise one upsert (none on a dry run). */
-    private Saved save(UUID companyId, UUID customerId, List<Entry> group, boolean dryRun) {
+    private Saved save(UUID companyId, UUID customerId, UUID fromDistrictId, List<Entry> group, boolean dryRun) {
         Destination destination = group.get(0).destination();
 
         Map<BigDecimal, List<Entry>> byRate = group.stream()
@@ -254,15 +270,17 @@ public class CustomerBoxRateExcelImportService {
                     .formatted(destination.name(), rowList(group)));
         }
 
-        boolean inactive = repository.findByCustomerAndDistrict(companyId, customerId, destination.districtId())
+        boolean inactive = repository
+                .findByCustomerAndDistricts(companyId, customerId, fromDistrictId, destination.districtId())
                 .map(r -> !r.isActive())
                 .orElse(false);
         String note = inactive ? "updated (inactive)" : null;
         if (dryRun) {
             return new Saved(OK, note);
         }
-        SaveCommand command = new SaveCommand(customerId, destination.districtId(), group.get(0).rate(),
-                applicable.isEmpty() ? null : applicable.get(0), charges.isEmpty() ? null : charges.get(0), null);
+        SaveCommand command = new SaveCommand(customerId, fromDistrictId, destination.districtId(),
+                group.get(0).rate(), applicable.isEmpty() ? null : applicable.get(0),
+                charges.isEmpty() ? null : charges.get(0), null);
         try {
             UpsertOutcome outcome = upsertRetryingOnce(command);
             return new Saved(outcome == UpsertOutcome.CREATED ? CREATED : UPDATED, note);

@@ -39,11 +39,13 @@ public class CustomerBoxRateDirectory implements CustomerBoxRateLookupPort {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<BoxRateRef> findActive(UUID companyId, UUID customerId, UUID districtId) {
-        if (companyId == null || customerId == null || districtId == null) {
+    public Optional<BoxRateRef> findActive(UUID companyId, UUID customerId, UUID fromDistrictId,
+                                           UUID toDistrictId) {
+        // A null From would only ever find rows saved before From districts existed, which never price.
+        if (companyId == null || customerId == null || fromDistrictId == null || toDistrictId == null) {
             return Optional.empty();
         }
-        return boxRateRepository.findActive(companyId, customerId, districtId)
+        return boxRateRepository.findActive(companyId, customerId, fromDistrictId, toDistrictId)
                 .map(r -> new BoxRateRef(r.getId(), r.getRatePerBox(), r.isOdaApplicable(), r.getOdaCharge()));
     }
 }

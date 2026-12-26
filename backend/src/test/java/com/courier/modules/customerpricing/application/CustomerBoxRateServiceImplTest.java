@@ -55,6 +55,8 @@ class CustomerBoxRateServiceImplTest {
     private static final UUID INDIVIDUAL = UUID.randomUUID();
     private static final UUID PUNE = UUID.randomUUID();
     private static final UUID GOA = UUID.randomUUID();
+    private static final UUID KOLHAPUR = UUID.randomUUID();
+    private static final UUID MUMBAI = UUID.randomUUID();
     private static final UUID STATE = UUID.randomUUID();
 
     @Mock CustomerBoxRateRepository repository;
@@ -78,6 +80,8 @@ class CustomerBoxRateServiceImplTest {
         stubCustomer(INDIVIDUAL, CustomerType.INDIVIDUAL, "Asha");
         stubDistrict(PUNE, "Pune");
         stubDistrict(GOA, "North Goa");
+        stubDistrict(KOLHAPUR, "Kolhapur");
+        stubDistrict(MUMBAI, "Mumbai");
         State state = mock(State.class);
         when(state.getName()).thenReturn("Maharashtra");
         when(stateService.getById(STATE)).thenReturn(state);
@@ -90,11 +94,18 @@ class CustomerBoxRateServiceImplTest {
             }
             return row;
         });
-        when(repository.lockByCustomerAndDistrict(any(), any(), any())).thenAnswer(i -> live()
-                .filter(r -> r.getCustomerId().equals(i.getArgument(1)) && r.getDistrictId().equals(i.getArgument(2)))
+        // Like SQL: a null From district (= NULL) matches no row.
+        when(repository.lockByCustomerAndDistricts(any(), any(), any(), any())).thenAnswer(i -> live()
+                .filter(r -> r.getCustomerId().equals(i.getArgument(1))
+                        && i.getArgument(2) != null && i.getArgument(2).equals(r.getFromDistrictId())
+                        && r.getDistrictId().equals(i.getArgument(3)))
                 .toList());
         when(repository.findByCustomer(any(), any())).thenAnswer(i -> live()
                 .filter(r -> r.getCustomerId().equals(i.getArgument(1))).toList());
+        when(repository.findByCustomerAndFromDistrict(any(), any(), any())).thenAnswer(i -> live()
+                .filter(r -> r.getCustomerId().equals(i.getArgument(1))
+                        && i.getArgument(2) != null && i.getArgument(2).equals(r.getFromDistrictId()))
+                .toList());
         when(repository.findByIdWithinCompany(any(), any())).thenAnswer(i -> live()
                 .filter(r -> r.getId().equals(i.getArgument(0))).findFirst());
     }
@@ -125,8 +136,14 @@ class CustomerBoxRateServiceImplTest {
         when(districtService.getById(id)).thenReturn(district);
     }
 
+    /** From Kolhapur. */
     private static SaveCommand command(UUID customer, UUID district, String rate) {
-        return new SaveCommand(customer, district, rate == null ? null : new BigDecimal(rate), null, null, null);
+        return command(customer, KOLHAPUR, district, rate);
+    }
+
+    private static SaveCommand command(UUID customer, UUID from, UUID district, String rate) {
+        return new SaveCommand(customer, from, district, rate == null ? null : new BigDecimal(rate), null, null,
+                null);
     }
 
     @Test
@@ -148,7 +165,7 @@ class CustomerBoxRateServiceImplTest {
 
         InOrder order = inOrder(repository);
         order.verify(repository).lockCustomer(any(), any());
-        order.verify(repository).lockByCustomerAndDistrict(COMPANY, CUSTOMER, PUNE);
+        order.verify(repository).lockByCustomerAndDistricts(COMPANY, CUSTOMER, KOLHAPUR, PUNE);
         order.verify(repository).saveAndFlush(any());
     }
 
@@ -165,7 +182,7 @@ class CustomerBoxRateServiceImplTest {
     @Test
     void createRejectsNegativeOdaAndOversizedValues() {
         assertThatThrownBy(() -> service.create(
-                new SaveCommand(CUSTOMER, PUNE, BigDecimal.TEN, true, new BigDecimal("-1"), null)))
+                new SaveCommand(CUSTOMER, KOLHAPUR, PUNE, BigDecimal.TEN, true, new BigDecimal("-1"), null)))
                 .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> service.create(command(CUSTOMER, PUNE, "100000000")))
                 .isInstanceOf(BusinessRuleException.class);
@@ -177,7 +194,7 @@ class CustomerBoxRateServiceImplTest {
 
         assertThatThrownBy(() -> service.create(command(CUSTOMER, PUNE, "350")))
                 .isInstanceOf(DuplicateResourceException.class)
-                .hasMessage("Pune already has a box rate for this customer.");
+                .hasMessage("Pune already has a box rate from Kolhapur for this customer.");
         assertThat(table).hasSize(1);
     }
 
@@ -206,7 +223,7 @@ class CustomerBoxRateServiceImplTest {
         service.create(command(CUSTOMER, GOA, "350"));
         service.create(command(OTHER_CUSTOMER, PUNE, "400"));
 
-        assertThat(service.list(CUSTOMER)).extracting(View::districtName).containsExactly("North Goa", "Pune");
+        assertThat(service.list(CUSTOMER, null)).extracting(View::districtName).containsExactly("North Goa", "Pune");
     }
 
     @Test
@@ -216,7 +233,7 @@ class CustomerBoxRateServiceImplTest {
         service.delete(row.id());
 
         assertThat(table).singleElement().satisfies(r -> assertThat(r.isDeleted()).isTrue());
-        assertThat(service.list(CUSTOMER)).isEmpty();
+        assertThat(service.list(CUSTOMER, null)).isEmpty();
         assertThatThrownBy(() -> service.delete(row.id())).isInstanceOf(ResourceNotFoundException.class);
         service.create(command(CUSTOMER, PUNE, "320")); // the district is free again
     }
@@ -226,8 +243,8 @@ class CustomerBoxRateServiceImplTest {
         View pune = service.create(command(CUSTOMER, PUNE, "300"));
         service.create(command(CUSTOMER, GOA, "350"));
 
-        View updated = service.update(pune.id(), new SaveCommand(CUSTOMER, PUNE, new BigDecimal("310"),
-                false, BigDecimal.ZERO, null));
+        View updated = service.update(pune.id(), new SaveCommand(CUSTOMER, KOLHAPUR, PUNE,
+                new BigDecimal("310"), false, BigDecimal.ZERO, null));
 
         assertThat(updated.ratePerBox()).isEqualByComparingTo("310");
         assertThat(updated.odaApplicable()).isFalse();
@@ -236,7 +253,7 @@ class CustomerBoxRateServiceImplTest {
         assertThatThrownBy(() -> service.update(pune.id(), command(OTHER_CUSTOMER, PUNE, "310")))
                 .isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> service.update(pune.id(),
-                new SaveCommand(CUSTOMER, PUNE, BigDecimal.TEN, null, null, 99L)))
+                new SaveCommand(CUSTOMER, KOLHAPUR, PUNE, BigDecimal.TEN, null, null, 99L)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
 
@@ -247,12 +264,12 @@ class CustomerBoxRateServiceImplTest {
         assertThat(service.activate(row.id()).status()).isEqualTo("ACTIVE");
         service.deactivate(row.id());
         // A stray second row, as if written behind the service's back.
-        table.add(CustomerBoxRate.builder().customerId(CUSTOMER).districtId(PUNE)
+        table.add(CustomerBoxRate.builder().customerId(CUSTOMER).fromDistrictId(KOLHAPUR).districtId(PUNE)
                 .ratePerBox(BigDecimal.ONE).status(ZoneStatus.ACTIVE).build());
 
         assertThatThrownBy(() -> service.activate(row.id()))
                 .isInstanceOf(DuplicateResourceException.class)
-                .hasMessage("Pune already has a box rate for this customer.");
+                .hasMessage("Pune already has a box rate from Kolhapur for this customer.");
     }
 
     @Test
@@ -263,7 +280,7 @@ class CustomerBoxRateServiceImplTest {
         row.setOdaCharge(new BigDecimal("99"));
         row.deactivate();
 
-        assertThat(service.upsert(new SaveCommand(CUSTOMER, PUNE, new BigDecimal("350"), null, null, 99L)))
+        assertThat(service.upsert(new SaveCommand(CUSTOMER, KOLHAPUR, PUNE, new BigDecimal("350"), null, null, 99L)))
                 .isEqualTo(UpsertOutcome.UPDATED);
 
         assertThat(table).hasSize(1);
@@ -271,5 +288,96 @@ class CustomerBoxRateServiceImplTest {
         assertThat(row.isOdaApplicable()).isFalse();
         assertThat(row.getOdaCharge()).isEqualByComparingTo("99");
         assertThat(row.getStatus()).isEqualTo(ZoneStatus.INACTIVE);
+    }
+
+    // ------------------------------------------------------------------ From district
+
+    @Test
+    void createSavesFromDistrictAndShowsItsName() {
+        View view = service.create(command(CUSTOMER, MUMBAI, PUNE, "300"));
+
+        assertThat(view.fromDistrictId()).isEqualTo(MUMBAI);
+        assertThat(view.fromDistrictName()).isEqualTo("Mumbai");
+        assertThat(table).singleElement().satisfies(r -> assertThat(r.getFromDistrictId()).isEqualTo(MUMBAI));
+    }
+
+    @Test
+    void sameToDistrictFromTwoFromDistrictsIsAllowed() {
+        service.create(command(CUSTOMER, KOLHAPUR, PUNE, "300"));
+        service.create(command(CUSTOMER, MUMBAI, PUNE, "200"));
+
+        assertThat(table).extracting(CustomerBoxRate::getFromDistrictId).containsExactly(KOLHAPUR, MUMBAI);
+        assertThat(service.upsert(command(CUSTOMER, MUMBAI, PUNE, "210"))).isEqualTo(UpsertOutcome.UPDATED);
+        assertThat(table).extracting(CustomerBoxRate::getRatePerBox)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("300"), new BigDecimal("210"));
+    }
+
+    @Test
+    void duplicateFromAndToRefused() {
+        service.create(command(CUSTOMER, MUMBAI, PUNE, "300"));
+
+        assertThatThrownBy(() -> service.create(command(CUSTOMER, MUMBAI, PUNE, "350")))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessage("Pune already has a box rate from Mumbai for this customer.");
+        View kolhapur = service.create(command(CUSTOMER, KOLHAPUR, PUNE, "320"));
+        assertThatThrownBy(() -> service.update(kolhapur.id(), command(CUSTOMER, MUMBAI, PUNE, "320")))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessage("Pune already has a box rate from Mumbai for this customer.");
+        assertThat(table).hasSize(2);
+    }
+
+    @Test
+    void createRequiresFromDistrict() {
+        assertThatThrownBy(() -> service.create(command(CUSTOMER, null, PUNE, "300")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A From district is required.");
+        assertThatThrownBy(() -> service.upsert(command(CUSTOMER, null, PUNE, "300")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A From district is required.");
+        assertThatThrownBy(() -> service.create(command(CUSTOMER, UUID.randomUUID(), PUNE, "300")))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("No such district");
+        UUID closed = UUID.randomUUID();
+        when(districtLookup.findDistrict(closed))
+                .thenReturn(Optional.of(new DistrictLookupPort.DistrictRef(closed, "OLD", "Old", false)));
+        assertThatThrownBy(() -> service.create(command(CUSTOMER, closed, PUNE, "300")))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("District OLD is inactive and cannot be used as a From district.");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void listFiltersByFromDistrict() {
+        service.create(command(CUSTOMER, KOLHAPUR, PUNE, "300"));
+        service.create(command(CUSTOMER, KOLHAPUR, GOA, "350"));
+        service.create(command(CUSTOMER, MUMBAI, PUNE, "200"));
+        service.create(command(OTHER_CUSTOMER, MUMBAI, GOA, "400"));
+
+        assertThat(service.list(CUSTOMER, MUMBAI)).extracting(View::fromDistrictName, View::districtName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Mumbai", "Pune"));
+        assertThat(service.list(CUSTOMER, KOLHAPUR)).extracting(View::districtName)
+                .containsExactly("North Goa", "Pune");
+        assertThat(service.list(CUSTOMER, null)).extracting(View::fromDistrictName, View::districtName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Kolhapur", "North Goa"),
+                        org.assertj.core.groups.Tuple.tuple("Kolhapur", "Pune"),
+                        org.assertj.core.groups.Tuple.tuple("Mumbai", "Pune"));
+    }
+
+    @Test
+    void legacyRowWithoutFromIsListedButNotDuplicateOfNew() {
+        CustomerBoxRate legacy = CustomerBoxRate.builder().customerId(CUSTOMER).districtId(PUNE)
+                .ratePerBox(new BigDecimal("300")).status(ZoneStatus.ACTIVE).build();
+        legacy.setId(UUID.randomUUID());
+        table.add(legacy);
+
+        View created = service.create(command(CUSTOMER, KOLHAPUR, PUNE, "320"));
+
+        assertThat(created.fromDistrictId()).isEqualTo(KOLHAPUR);
+        assertThat(service.list(CUSTOMER, null)).extracting(View::fromDistrictId, View::fromDistrictName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(KOLHAPUR, "Kolhapur"),
+                        org.assertj.core.groups.Tuple.tuple(null, null));
+        assertThat(service.list(CUSTOMER, KOLHAPUR)).extracting(View::id).containsExactly(created.id());
+        service.deactivate(legacy.getId());
+        assertThat(service.activate(legacy.getId()).status()).isEqualTo("ACTIVE");
     }
 }

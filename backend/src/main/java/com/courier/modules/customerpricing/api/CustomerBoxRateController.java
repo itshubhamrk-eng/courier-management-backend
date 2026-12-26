@@ -37,20 +37,22 @@ import java.util.UUID;
 @RequestMapping("/api/v1/customer-box-rates")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@Tag(name = "Customer Box Rates", description = "Per-box rate per destination district of TBB customers")
+@Tag(name = "Customer Box Rates", description = "Per-box rate from a district to a destination district of TBB customers")
 public class CustomerBoxRateController {
 
     private final CustomerBoxRateService service;
     private final CustomerBoxRateExcelImportService importService;
 
     @GetMapping
-    @Operation(summary = "List a customer's box rates")
-    public ApiResponse<List<BoxRateResponse>> list(@RequestParam UUID customerId) {
-        return ApiResponse.success(service.list(customerId).stream().map(this::toResponse).toList());
+    @Operation(summary = "List a customer's box rates", description = "Only the rates from fromDistrictId when "
+            + "given; otherwise all of them, including rows with no From district.")
+    public ApiResponse<List<BoxRateResponse>> list(@RequestParam UUID customerId,
+                                                   @RequestParam(required = false) UUID fromDistrictId) {
+        return ApiResponse.success(service.list(customerId, fromDistrictId).stream().map(this::toResponse).toList());
     }
 
     @PostMapping
-    @Operation(summary = "Add a box rate", description = "One live row per customer and district. ODA defaults "
+    @Operation(summary = "Add a box rate", description = "One live row per customer, From and To district. ODA defaults "
             + "to applicable at 250.")
     public ResponseEntity<ApiResponse<BoxRateResponse>> create(@Valid @RequestBody SaveRequest request) {
         View created = service.create(toCommand(request));
@@ -97,27 +99,30 @@ public class CustomerBoxRateController {
     @Operation(summary = "Preview a box rate Excel import", description = "Validates every row against the "
             + "customer's rate list without writing anything.")
     public ApiResponse<ImportResult> previewImport(@RequestParam("file") MultipartFile file,
-                                                   @RequestParam UUID customerId) {
-        return ApiResponse.success(importService.preview(customerId, file), "Import preview ready");
+                                                   @RequestParam UUID customerId,
+                                                   @RequestParam UUID fromDistrictId) {
+        return ApiResponse.success(importService.preview(customerId, fromDistrictId, file), "Import preview ready");
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Import box rates from Excel", description = "Creates or updates one rate per district. "
+    @Operation(summary = "Import box rates from Excel", description = "Creates or updates one rate per To district, from the chosen From district. "
             + "Never deletes; a district that fails does not block the others.")
     public ApiResponse<ImportResult> commitImport(@RequestParam("file") MultipartFile file,
-                                                  @RequestParam UUID customerId) {
-        ImportResult result = importService.importRates(customerId, file);
+                                                  @RequestParam UUID customerId,
+                                                  @RequestParam UUID fromDistrictId) {
+        ImportResult result = importService.importRates(customerId, fromDistrictId, file);
         return ApiResponse.success(result, "Import complete: %d district(s) saved, %d row(s) failed"
                 .formatted(result.okDistricts(), result.failedRows()));
     }
 
     private static SaveCommand toCommand(SaveRequest r) {
-        return new SaveCommand(r.customerId(), r.districtId(), r.ratePerBox(), r.odaApplicable(),
-                r.odaCharge(), r.version());
+        return new SaveCommand(r.customerId(), r.fromDistrictId(), r.districtId(), r.ratePerBox(),
+                r.odaApplicable(), r.odaCharge(), r.version());
     }
 
     private BoxRateResponse toResponse(View v) {
-        return new BoxRateResponse(v.id(), v.customerId(), v.districtId(), v.districtName(), v.stateName(),
-                v.ratePerBox(), v.odaApplicable(), v.odaCharge(), v.status(), v.version());
+        return new BoxRateResponse(v.id(), v.customerId(), v.fromDistrictId(), v.fromDistrictName(), v.districtId(),
+                v.districtName(), v.stateName(), v.ratePerBox(), v.odaApplicable(), v.odaCharge(), v.status(),
+                v.version());
     }
 }

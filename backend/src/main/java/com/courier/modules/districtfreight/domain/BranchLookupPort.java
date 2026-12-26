@@ -21,9 +21,16 @@ import java.util.UUID;
  */
 public interface BranchLookupPort {
 
-    /** {@code branchType} is the company module's type name, e.g. {@code CP}. */
+    /** {@code branchType} is the company module's type name, e.g. {@code CP}. {@code postalCode} is
+     *  the branch's own pincode, if set. */
     record BranchRef(UUID branchId, String branchCode, String branchName, boolean active,
-                     String branchType, BranchRateLevel rateLevel, UUID homeDistrictId) {
+                     String branchType, BranchRateLevel rateLevel, UUID homeDistrictId, String postalCode) {
+
+        /** Without a postal code. */
+        public BranchRef(UUID branchId, String branchCode, String branchName, boolean active,
+                         String branchType, BranchRateLevel rateLevel, UUID homeDistrictId) {
+            this(branchId, branchCode, branchName, active, branchType, rateLevel, homeDistrictId, null);
+        }
     }
 
     Optional<BranchRef> findBranch(UUID branchId, UUID companyId);

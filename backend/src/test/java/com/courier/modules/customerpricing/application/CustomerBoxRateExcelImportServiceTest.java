@@ -61,6 +61,8 @@ class CustomerBoxRateExcelImportServiceTest {
     private static final UUID SOUTH_GOA = UUID.randomUUID();
     private static final UUID NORTH_GOA = UUID.randomUUID();
     private static final UUID PUNE = UUID.randomUUID();
+    private static final UUID KOLHAPUR = UUID.randomUUID();
+    private static final UUID MUMBAI = UUID.randomUUID();
 
     private static final Object[] JOCKEY_HEADER =
             {"Sr. No.", "Location1", "Locality", "City", "Pin Code", "Rate Per Box"};
@@ -90,6 +92,8 @@ class CustomerBoxRateExcelImportServiceTest {
         stubDistrict(SOUTH_GOA, "South Goa");
         stubDistrict(NORTH_GOA, "North Goa");
         stubDistrict(PUNE, "Pune");
+        stubDistrict(KOLHAPUR, "Kolhapur");
+        stubDistrict(MUMBAI, "Mumbai");
         stubPincode("403601", SOUTH_GOA, "South Goa");
         stubPincode("403801", SOUTH_GOA, "South Goa");
         stubPincode("403206", NORTH_GOA, "North Goa");
@@ -104,12 +108,10 @@ class CustomerBoxRateExcelImportServiceTest {
             }
             return row;
         });
-        when(repository.lockByCustomerAndDistrict(any(), any(), any())).thenAnswer(i -> table.stream()
-                .filter(r -> r.getCustomerId().equals(i.getArgument(1)) && r.getDistrictId().equals(i.getArgument(2)))
-                .toList());
-        when(repository.findByCustomerAndDistrict(any(), any(), any())).thenAnswer(i -> table.stream()
-                .filter(r -> r.getCustomerId().equals(i.getArgument(1)) && r.getDistrictId().equals(i.getArgument(2)))
-                .findFirst());
+        when(repository.lockByCustomerAndDistricts(any(), any(), any(), any())).thenAnswer(i -> matching(
+                i.getArgument(1), i.getArgument(2), i.getArgument(3)).toList());
+        when(repository.findByCustomerAndDistricts(any(), any(), any(), any())).thenAnswer(i -> matching(
+                i.getArgument(1), i.getArgument(2), i.getArgument(3)).findFirst());
     }
 
     @AfterEach
@@ -119,7 +121,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void jockeyShapedSheetImports() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(JOCKEY_HEADER,
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(JOCKEY_HEADER,
                 new Object[] {1, "Margao-Salcete ( Mens )", "Margao", " South Goa", 403601, 350},
                 new Object[] {1, "Kadamba Plateau", "Panaji", "North Goa", 403206, 350},
                 new Object[] {1, "Chogm Road", "Porvorim", "North Goa", 403521, 350}));
@@ -138,7 +140,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void headersMatchInAnyCaseAndSpacingAndTextCellsResolve() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(
                 new Object[] {" PIN ", "rate per box"},
                 new Object[] {"403601.0", "₹ 1,350.00"}));
 
@@ -152,14 +154,14 @@ class CustomerBoxRateExcelImportServiceTest {
         MultipartFile file = styled(sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, 350}), "\"Rs.\" #,##0.00");
 
-        assertThat(importService.importRates(CUSTOMER, file).failedRows()).isZero();
+        assertThat(importService.importRates(CUSTOMER, KOLHAPUR, file).failedRows()).isZero();
         assertThat(table).singleElement()
                 .satisfies(r -> assertThat(r.getRatePerBox()).isEqualByComparingTo("350"));
     }
 
     @Test
     void districtColumnWinsOverPinCode() {
-        importService.importRates(CUSTOMER, sheet(new Object[] {"District", "Pin Code", "Rate Per Box"},
+        importService.importRates(CUSTOMER, KOLHAPUR, sheet(new Object[] {"District", "Pin Code", "Rate Per Box"},
                 new Object[] {"pune", 403601, 400}));
 
         assertThat(table).singleElement().satisfies(r -> assertThat(r.getDistrictId()).isEqualTo(PUNE));
@@ -167,7 +169,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void conflictingRatesInOneDistrictFailThatDistrictOnly() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, 250},
                 new Object[] {403206, 300},
                 new Object[] {403801, 300},
@@ -185,7 +187,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void oneBadRowFailsItsWholeDistrict() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, "300/-"},
                 new Object[] {403206, 300},
                 new Object[] {403801, 250},
@@ -202,7 +204,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void goodRowsListEveryBadRowOfTheirDistrict() {
-        ImportResult result = importService.preview(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.preview(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, 250},
                 new Object[] {403601, "Rs 300/-"},
                 new Object[] {403801, 0}));
@@ -213,7 +215,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void nonNumericAndNonPositiveRatesGetDifferentMessages() {
-        ImportResult result = importService.preview(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.preview(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, "Rs 300/-"},
                 new Object[] {403206, -5},
                 new Object[] {411001, 0}));
@@ -226,7 +228,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void unknownPincodeIsRowError() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {999999, 250},
                 new Object[] {403601, 250}));
 
@@ -238,7 +240,7 @@ class CustomerBoxRateExcelImportServiceTest {
     @Test
     void badRowsEachGetTheirOwnMessage() {
         when(districtLookup.findDistrictByName("Twin")).thenThrow(new BusinessRuleException("ambiguous Twin"));
-        ImportResult result = importService.importRates(CUSTOMER, sheet(
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(
                 new Object[] {"District", "Pin Code", "Rate Per Box", "ODA Applicable", "ODA Charge"},
                 new Object[] {"Atlantis", null, 250, null, null},
                 new Object[] {null, null, 250, null, null},
@@ -272,9 +274,9 @@ class CustomerBoxRateExcelImportServiceTest {
         when(pincodeLookup.findByPincode("411001")).thenReturn(Optional.of(coverage("411001", PUNE, "Pune", false)));
         MultipartFile file = sheet(new Object[] {"Pin Code", "Rate Per Box"}, new Object[] {411001, 250});
 
-        assertThat(importService.preview(CUSTOMER, file).rows()).extracting(RowResult::status)
+        assertThat(importService.preview(CUSTOMER, KOLHAPUR, file).rows()).extracting(RowResult::status)
                 .containsExactly("ERROR");
-        assertThat(importService.importRates(CUSTOMER, file).rows()).extracting(RowResult::status)
+        assertThat(importService.importRates(CUSTOMER, KOLHAPUR, file).rows()).extracting(RowResult::status)
                 .containsExactly("ERROR");
         assertThat(table).isEmpty();
     }
@@ -282,10 +284,10 @@ class CustomerBoxRateExcelImportServiceTest {
     @Test
     void odaColumnsAreSavedAndBlankCellsKeepWhatIsOnFile() {
         Object[] header = {"Pin Code", "Rate Per Box", "ODA Applicable", "ODA Charge"};
-        importService.importRates(CUSTOMER, sheet(header,
+        importService.importRates(CUSTOMER, KOLHAPUR, sheet(header,
                 new Object[] {403601, 250, "No", 100},
                 new Object[] {403801, 250, null, null}));
-        importService.importRates(CUSTOMER, sheet(header, new Object[] {403601, 260, null, null}));
+        importService.importRates(CUSTOMER, KOLHAPUR, sheet(header, new Object[] {403601, 260, null, null}));
 
         assertThat(table).singleElement().satisfies(r -> {
             assertThat(r.getRatePerBox()).isEqualByComparingTo("260");
@@ -296,7 +298,7 @@ class CustomerBoxRateExcelImportServiceTest {
 
     @Test
     void differentOdaSettingsInOneDistrictFailThatDistrict() {
-        ImportResult result = importService.importRates(CUSTOMER, sheet(
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(
                 new Object[] {"Pin Code", "Rate Per Box", "ODA Applicable"},
                 new Object[] {403601, 250, "Yes"},
                 new Object[] {403801, 250, "No"}));
@@ -311,7 +313,7 @@ class CustomerBoxRateExcelImportServiceTest {
         CustomerBoxRate southGoa = existing(SOUTH_GOA, "250");
         CustomerBoxRate northGoa = existing(NORTH_GOA, "300");
 
-        ImportResult result = importService.importRates(CUSTOMER,
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR,
                 sheet(new Object[] {"District", "Rate Per Box"}, new Object[] {"South Goa", 280}));
 
         assertThat(result.rows()).extracting(RowResult::status, RowResult::message)
@@ -327,7 +329,7 @@ class CustomerBoxRateExcelImportServiceTest {
         CustomerBoxRate row = existing(SOUTH_GOA, "250");
         row.deactivate();
 
-        ImportResult result = importService.importRates(CUSTOMER,
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR,
                 sheet(new Object[] {"District", "Rate Per Box"}, new Object[] {"South Goa", 280}));
 
         assertThat(result.rows()).extracting(RowResult::status, RowResult::message)
@@ -340,7 +342,7 @@ class CustomerBoxRateExcelImportServiceTest {
     void previewWritesNothing() {
         CustomerBoxRate row = existing(SOUTH_GOA, "250");
 
-        ImportResult result = importService.preview(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.preview(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, 280},
                 new Object[] {403206, 300}));
 
@@ -357,7 +359,7 @@ class CustomerBoxRateExcelImportServiceTest {
                 .doAnswer(i -> i.getArgument(0))
                 .when(repository).saveAndFlush(any());
 
-        ImportResult result = importService.importRates(CUSTOMER,
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR,
                 sheet(new Object[] {"Pin Code", "Rate Per Box"}, new Object[] {403601, 250}));
 
         assertThat(result.rows()).extracting(RowResult::status).containsExactly("CREATED");
@@ -371,7 +373,7 @@ class CustomerBoxRateExcelImportServiceTest {
                 .doAnswer(i -> i.getArgument(0))
                 .when(repository).saveAndFlush(any());
 
-        ImportResult result = importService.importRates(CUSTOMER, sheet(new Object[] {"Pin Code", "Rate Per Box"},
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR, sheet(new Object[] {"Pin Code", "Rate Per Box"},
                 new Object[] {403601, 250},
                 new Object[] {403206, 300}));
 
@@ -388,7 +390,7 @@ class CustomerBoxRateExcelImportServiceTest {
     void missingRateColumnRejected() {
         MultipartFile file = sheet(new Object[] {"Pin Code", "City"}, new Object[] {403601, "Margao"});
 
-        assertThatThrownBy(() -> importService.preview(CUSTOMER, file))
+        assertThatThrownBy(() -> importService.preview(CUSTOMER, KOLHAPUR, file))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("The sheet needs a Rate Per Box column and a Pin Code or District column.");
     }
@@ -397,10 +399,10 @@ class CustomerBoxRateExcelImportServiceTest {
     void individualCustomerAndUnreadableFileAreRefused() {
         MultipartFile file = sheet(new Object[] {"Pin Code", "Rate Per Box"}, new Object[] {403601, 250});
 
-        assertThatThrownBy(() -> importService.preview(INDIVIDUAL, file))
+        assertThatThrownBy(() -> importService.preview(INDIVIDUAL, KOLHAPUR, file))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Box rates are for TBB customers; Asha is an individual customer.");
-        assertThatThrownBy(() -> importService.preview(CUSTOMER,
+        assertThatThrownBy(() -> importService.preview(CUSTOMER, KOLHAPUR,
                 new MockMultipartFile("file", "x.xlsx", null, "not excel".getBytes())))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageStartingWith("Could not read the Excel file");
@@ -421,8 +423,19 @@ class CustomerBoxRateExcelImportServiceTest {
         return org.assertj.core.groups.Tuple.tuple(values);
     }
 
+    /** Like SQL: a null From district (= NULL) matches no row. */
+    private java.util.stream.Stream<CustomerBoxRate> matching(UUID customer, UUID from, UUID to) {
+        return table.stream().filter(r -> r.getCustomerId().equals(customer) && from != null
+                && from.equals(r.getFromDistrictId()) && r.getDistrictId().equals(to));
+    }
+
+    /** From Kolhapur. */
     private CustomerBoxRate existing(UUID district, String rate) {
-        CustomerBoxRate row = CustomerBoxRate.builder().customerId(CUSTOMER).districtId(district)
+        return existing(KOLHAPUR, district, rate);
+    }
+
+    private CustomerBoxRate existing(UUID from, UUID district, String rate) {
+        CustomerBoxRate row = CustomerBoxRate.builder().customerId(CUSTOMER).fromDistrictId(from).districtId(district)
                 .ratePerBox(new BigDecimal(rate)).build();
         table.add(row);
         return row;
@@ -489,5 +502,72 @@ class CustomerBoxRateExcelImportServiceTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         workbook.write(out);
         return new MockMultipartFile("file", "rates.xlsx", null, out.toByteArray());
+    }
+
+    // ------------------------------------------------------------------ From district
+
+    @Test
+    void importSavesUnderChosenFromDistrict() {
+        ImportResult result = importService.importRates(CUSTOMER, MUMBAI,
+                sheet(new Object[] {"Pin Code", "Rate Per Box"}, new Object[] {403601, 250}));
+
+        assertThat(result.rows()).extracting(RowResult::status).containsExactly("CREATED");
+        assertThat(table).singleElement().satisfies(r -> {
+            assertThat(r.getFromDistrictId()).isEqualTo(MUMBAI);
+            assertThat(r.getDistrictId()).isEqualTo(SOUTH_GOA);
+        });
+    }
+
+    @Test
+    void previewRejectsUnknownFromDistrict() {
+        UUID unknown = UUID.randomUUID();
+        MultipartFile unreadable = new MockMultipartFile("file", "x.xlsx", null, "not excel".getBytes());
+
+        // Checked before the file is read.
+        assertThatThrownBy(() -> importService.preview(CUSTOMER, unknown, unreadable))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("From district is not on file.");
+        assertThatThrownBy(() -> importService.importRates(CUSTOMER, unknown, unreadable))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("From district is not on file.");
+        assertThatThrownBy(() -> importService.preview(CUSTOMER, null, unreadable))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("A From district is required.");
+        UUID closed = UUID.randomUUID();
+        when(districtLookup.findDistrict(closed))
+                .thenReturn(Optional.of(new DistrictLookupPort.DistrictRef(closed, "OLD", "Old", false)));
+        assertThatThrownBy(() -> importService.preview(CUSTOMER, closed, unreadable))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("District OLD is inactive and cannot be used as a From district.");
+        assertThat(table).isEmpty();
+    }
+
+    @Test
+    void reuploadForOtherFromDistrictDoesNotTouchFirst() {
+        CustomerBoxRate fromKolhapur = existing(KOLHAPUR, SOUTH_GOA, "250");
+
+        ImportResult preview = importService.preview(CUSTOMER, MUMBAI,
+                sheet(new Object[] {"District", "Rate Per Box"}, new Object[] {"South Goa", 280}));
+        ImportResult result = importService.importRates(CUSTOMER, MUMBAI,
+                sheet(new Object[] {"District", "Rate Per Box"}, new Object[] {"South Goa", 280}));
+
+        assertThat(preview.rows()).extracting(RowResult::status).containsExactly("OK");
+        assertThat(result.rows()).extracting(RowResult::status).containsExactly("CREATED");
+        assertThat(table).hasSize(2);
+        assertThat(fromKolhapur.getRatePerBox()).isEqualByComparingTo("250");
+        assertThat(table.get(1).getFromDistrictId()).isEqualTo(MUMBAI);
+        assertThat(table.get(1).getRatePerBox()).isEqualByComparingTo("280");
+    }
+
+    @Test
+    void legacyRowWithoutFromIsNotUpdatedByAnUpload() {
+        CustomerBoxRate legacy = existing(null, SOUTH_GOA, "250");
+
+        ImportResult result = importService.importRates(CUSTOMER, KOLHAPUR,
+                sheet(new Object[] {"District", "Rate Per Box"}, new Object[] {"South Goa", 280}));
+
+        assertThat(result.rows()).extracting(RowResult::status).containsExactly("CREATED");
+        assertThat(legacy.getRatePerBox()).isEqualByComparingTo("250");
+        assertThat(table).hasSize(2);
     }
 }

@@ -22,8 +22,9 @@ import java.math.RoundingMode;
 import java.util.UUID;
 
 /**
- * A per-box customer's rate for one destination District, with the same ODA rule as
- * District Level Freight. At most one live row per customer + district (service-enforced).
+ * A per-box customer's rate from one District to one destination District, with the same ODA
+ * rule as District Level Freight. At most one live row per customer + From + To district
+ * (service-enforced). Rows saved before From districts existed have a null From and never price.
  */
 @Entity
 @Getter
@@ -45,6 +46,12 @@ public class CustomerBoxRate extends CompanyOwnedEntity {
     @Column(name = "customer_id", columnDefinition = "BINARY(16)", nullable = false, updatable = false)
     private UUID customerId;
 
+    /** The booking branch's district. Null only on rows saved before From districts existed. */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "from_district_id", columnDefinition = "BINARY(16)")
+    private UUID fromDistrictId;
+
+    /** The destination (To) district. */
     @JdbcTypeCode(SqlTypes.BINARY)
     @Column(name = "district_id", columnDefinition = "BINARY(16)", nullable = false)
     private UUID districtId;

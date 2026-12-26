@@ -40,6 +40,7 @@ class CustomerBoxRateRepositoryTest {
     private static final UUID COMPANY = TimeOrderedUuid.generate();
     private static final UUID OTHER_COMPANY = TimeOrderedUuid.generate();
     private static final UUID CUSTOMER = TimeOrderedUuid.generate();
+    private static final UUID FROM = TimeOrderedUuid.generate();
 
     @Autowired
     private CustomerBoxRateRepository repository;
@@ -54,7 +55,7 @@ class CustomerBoxRateRepositoryTest {
         UUID district = TimeOrderedUuid.generate();
         CustomerBoxRate saved = save(COMPANY, district, "300", ZoneStatus.ACTIVE, false);
 
-        assertThat(repository.findActive(COMPANY, CUSTOMER, district))
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district))
                 .get().extracting(CustomerBoxRate::getId).isEqualTo(saved.getId());
     }
 
@@ -63,7 +64,7 @@ class CustomerBoxRateRepositoryTest {
         UUID district = TimeOrderedUuid.generate();
         save(COMPANY, district, "300", ZoneStatus.INACTIVE, false);
 
-        assertThat(repository.findActive(COMPANY, CUSTOMER, district)).isEmpty();
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district)).isEmpty();
     }
 
     @Test
@@ -71,7 +72,7 @@ class CustomerBoxRateRepositoryTest {
         UUID district = TimeOrderedUuid.generate();
         save(COMPANY, district, "300", ZoneStatus.ACTIVE, true);
 
-        assertThat(repository.findActive(COMPANY, CUSTOMER, district)).isEmpty();
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district)).isEmpty();
     }
 
     @Test
@@ -80,7 +81,7 @@ class CustomerBoxRateRepositoryTest {
         save(COMPANY, district, "250", ZoneStatus.ACTIVE, true);
         CustomerBoxRate live = save(COMPANY, district, "300", ZoneStatus.ACTIVE, false);
 
-        assertThat(repository.findActive(COMPANY, CUSTOMER, district))
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district))
                 .get().extracting(CustomerBoxRate::getId).isEqualTo(live.getId());
     }
 
@@ -89,17 +90,23 @@ class CustomerBoxRateRepositoryTest {
         UUID district = TimeOrderedUuid.generate();
         save(OTHER_COMPANY, district, "300", ZoneStatus.ACTIVE, false);
 
-        assertThat(repository.findActive(COMPANY, CUSTOMER, district)).isEmpty();
-        assertThat(repository.findActive(OTHER_COMPANY, TimeOrderedUuid.generate(), district)).isEmpty();
-        assertThat(repository.findActive(OTHER_COMPANY, CUSTOMER, district)).isPresent();
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district)).isEmpty();
+        assertThat(repository.findActive(OTHER_COMPANY, TimeOrderedUuid.generate(), FROM, district)).isEmpty();
+        assertThat(repository.findActive(OTHER_COMPANY, CUSTOMER, FROM, district)).isPresent();
     }
 
     private CustomerBoxRate save(UUID companyId, UUID districtId, String rate, ZoneStatus status,
                                  boolean deleted) {
+        return save(companyId, FROM, districtId, rate, status, deleted);
+    }
+
+    private CustomerBoxRate save(UUID companyId, UUID fromDistrictId, UUID districtId, String rate,
+                                 ZoneStatus status, boolean deleted) {
         CompanyContext.setCompanyId(companyId);
         try {
             CustomerBoxRate row = CustomerBoxRate.builder()
                     .customerId(CUSTOMER)
+                    .fromDistrictId(fromDistrictId)
                     .districtId(districtId)
                     .ratePerBox(new BigDecimal(rate))
                     .status(status)
@@ -111,5 +118,35 @@ class CustomerBoxRateRepositoryTest {
         } finally {
             CompanyContext.clear();
         }
+    }
+
+    @Test
+    void twoRowsToOneDistrictFromDifferentDistrictsAreEachFoundByTheirOwnFrom() {
+        UUID district = TimeOrderedUuid.generate();
+        UUID otherFrom = TimeOrderedUuid.generate();
+        CustomerBoxRate fromFrom = save(COMPANY, FROM, district, "300", ZoneStatus.ACTIVE, false);
+        CustomerBoxRate fromOther = save(COMPANY, otherFrom, district, "200", ZoneStatus.ACTIVE, false);
+
+        assertThat(repository.findActive(COMPANY, CUSTOMER, FROM, district))
+                .get().extracting(CustomerBoxRate::getId).isEqualTo(fromFrom.getId());
+        assertThat(repository.findActive(COMPANY, CUSTOMER, otherFrom, district))
+                .get().extracting(CustomerBoxRate::getId).isEqualTo(fromOther.getId());
+        assertThat(repository.findByCustomerAndDistricts(COMPANY, CUSTOMER, otherFrom, district))
+                .get().extracting(CustomerBoxRate::getId).isEqualTo(fromOther.getId());
+        assertThat(repository.lockByCustomerAndDistricts(COMPANY, CUSTOMER, FROM, district))
+                .extracting(CustomerBoxRate::getId).containsExactly(fromFrom.getId());
+        assertThat(repository.findByCustomerAndFromDistrict(COMPANY, CUSTOMER, otherFrom))
+                .extracting(CustomerBoxRate::getId).containsExactly(fromOther.getId());
+    }
+
+    @Test
+    void legacyRowWithoutFromIsNeverMatchedByANullFrom() {
+        UUID district = TimeOrderedUuid.generate();
+        save(COMPANY, null, district, "300", ZoneStatus.ACTIVE, false);
+
+        assertThat(repository.findActive(COMPANY, CUSTOMER, null, district)).isEmpty();
+        assertThat(repository.lockByCustomerAndDistricts(COMPANY, CUSTOMER, null, district)).isEmpty();
+        assertThat(repository.findByCustomer(COMPANY, CUSTOMER))
+                .anySatisfy(r -> assertThat(r.getFromDistrictId()).isNull());
     }
 }
