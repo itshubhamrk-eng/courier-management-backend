@@ -1,0 +1,288 @@
+package com.courier.modules.customerpricing.application;
+
+import com.courier.modules.customer.application.CustomerService;
+import com.courier.modules.customer.domain.Customer;
+import com.courier.modules.customer.domain.CustomerType;
+import com.courier.modules.customerpricing.domain.CustomerBoxRate;
+import com.courier.modules.customerpricing.domain.CustomerBoxRateRepository;
+import com.courier.modules.districtfreight.domain.DistrictLookupPort;
+import com.courier.modules.master.application.DistrictService;
+import com.courier.modules.master.application.StateService;
+import com.courier.modules.master.domain.District;
+import com.courier.shared.audit.application.AuditService;
+import com.courier.shared.audit.domain.AuditAction;
+import com.courier.shared.company.CompanyContext;
+import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.exception.DuplicateResourceException;
+import com.courier.shared.exception.ResourceNotFoundException;
+import com.courier.shared.security.Roles;
+import com.courier.shared.security.SecurityUtils;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Box rate use cases. The table has no unique key (rows are soft-deleted and kept), so every
+ * write that could make a second live row for a customer + district first locks the customer
+ * row, then looks for the other row with a locking read.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
+
+    private static final String ENTITY = "CustomerBoxRate";
+    private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
+    private static final String READ = "isAuthenticated()";
+
+    private final CustomerBoxRateRepository repository;
+    private final CustomerService customerService;
+    private final DistrictLookupPort districtLookup;
+    private final DistrictService districtService;
+    private final StateService stateService;
+    private final AuditService auditService;
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE')")
+    public View create(SaveCommand c) {
+        UUID companyId = requireCompany();
+        Customer customer = requireBusinessCustomer(c.customerId());
+        DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
+        lockCustomer(companyId, customer.getId());
+        requireDistrictFree(companyId, customer.getId(), district, null);
+
+        CustomerBoxRate row = newRow(customer.getId(), district.districtId());
+        apply(row, c, true);
+        return view(save(row), new Names());
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    public View update(UUID id, SaveCommand c) {
+        UUID companyId = requireCompany();
+        CustomerBoxRate row = load(id, companyId);
+        if (!row.getCustomerId().equals(c.customerId())) {
+            throw new BusinessRuleException("A box rate cannot be moved to another customer.");
+        }
+        if (c.expectedVersion() != null && !Objects.equals(row.getVersion(), c.expectedVersion())) {
+            throw new ObjectOptimisticLockingFailureException(CustomerBoxRate.class, row.getId());
+        }
+        requireBusinessCustomer(row.getCustomerId());
+        DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
+        lockCustomer(companyId, row.getCustomerId());
+        requireDistrictFree(companyId, row.getCustomerId(), district, row.getId());
+
+        row.setDistrictId(district.districtId());
+        apply(row, c, true);
+        return view(save(row), new Names());
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE') or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    public UpsertOutcome upsert(SaveCommand c) {
+        UUID companyId = requireCompany();
+        Customer customer = requireBusinessCustomer(c.customerId());
+        DistrictLookupPort.DistrictRef district = requireDistrict(c.districtId());
+        lockCustomer(companyId, customer.getId());
+
+        Optional<CustomerBoxRate> existing = repository
+                .lockByCustomerAndDistrict(companyId, customer.getId(), district.districtId())
+                .stream().findFirst();
+        CustomerBoxRate row = existing.orElseGet(() -> newRow(customer.getId(), district.districtId()));
+        apply(row, c, false);
+        save(row);
+        return existing.isPresent() ? UpsertOutcome.UPDATED : UpsertOutcome.CREATED;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READ)
+    public List<View> list(UUID customerId) {
+        UUID companyId = requireCompany();
+        Customer customer = customerService.getById(customerId);
+        Names names = new Names();
+        return repository.findByCustomer(companyId, customer.getId()).stream()
+                .map(r -> view(r, names))
+                .sorted(Comparator.comparing(View::districtName,
+                        Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_DELETE')")
+    public void delete(UUID id) {
+        UUID companyId = requireCompany();
+        CustomerBoxRate row = load(id, companyId);
+        row.softDelete(SecurityUtils.getCurrentUserId().orElse(null));
+        repository.saveAndFlush(row);
+        log.info("Customer box rate {} deleted in company {} by {}", id, companyId, actor());
+        audit(AuditAction.CUSTOMER_BOX_RATE_DELETED, row);
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    public View activate(UUID id) {
+        UUID companyId = requireCompany();
+        CustomerBoxRate row = load(id, companyId);
+        if (row.isActive()) {
+            return view(row, new Names());
+        }
+        DistrictLookupPort.DistrictRef district = requireDistrict(row.getDistrictId());
+        lockCustomer(companyId, row.getCustomerId());
+        requireDistrictFree(companyId, row.getCustomerId(), district, row.getId());
+        row.activate();
+        CustomerBoxRate saved = repository.saveAndFlush(row);
+        audit(AuditAction.CUSTOMER_BOX_RATE_ACTIVATED, saved);
+        return view(saved, new Names());
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    public View deactivate(UUID id) {
+        CustomerBoxRate row = load(id, requireCompany());
+        if (!row.isActive()) {
+            return view(row, new Names());
+        }
+        row.deactivate();
+        CustomerBoxRate saved = repository.saveAndFlush(row);
+        audit(AuditAction.CUSTOMER_BOX_RATE_DEACTIVATED, saved);
+        return view(saved, new Names());
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static CustomerBoxRate newRow(UUID customerId, UUID districtId) {
+        return CustomerBoxRate.builder().customerId(customerId).districtId(districtId).build();
+    }
+
+    /** @param defaultOda whether a null ODA field resets to the default rather than keeping the row's value */
+    private static void apply(CustomerBoxRate row, SaveCommand c, boolean defaultOda) {
+        row.setRatePerBox(c.ratePerBox());
+        if (c.odaApplicable() != null || defaultOda) {
+            row.setOdaApplicable(c.odaApplicable() == null || c.odaApplicable());
+        }
+        if (c.odaCharge() != null) {
+            row.setOdaCharge(c.odaCharge());
+        } else if (defaultOda) {
+            row.setOdaCharge(CustomerBoxRate.DEFAULT_ODA_CHARGE);
+        }
+        row.applyInvariants();
+    }
+
+    /** Flushes before auditing: recording switches the company binding (see PricingZoneServiceImpl.activate). */
+    private CustomerBoxRate save(CustomerBoxRate row) {
+        CustomerBoxRate saved = repository.saveAndFlush(row);
+        log.info("Customer box rate {} saved for customer {} by {}", saved.getId(), saved.getCustomerId(), actor());
+        audit(AuditAction.CUSTOMER_BOX_RATE_SAVED, saved);
+        return saved;
+    }
+
+    private void audit(AuditAction action, CustomerBoxRate row) {
+        auditService.record(action, ENTITY, row.getId(), Map.of(
+                "customerId", row.getCustomerId().toString(),
+                "districtId", row.getDistrictId().toString(),
+                "ratePerBox", row.getRatePerBox().toPlainString()));
+    }
+
+    private Customer requireBusinessCustomer(UUID customerId) {
+        if (customerId == null) {
+            throw new BusinessRuleException("A customer is required.");
+        }
+        Customer customer = customerService.getById(customerId);
+        if (customer.getCustomerType() != CustomerType.BUSINESS) {
+            throw new BusinessRuleException("Box rates are for TBB customers; %s is an individual customer."
+                    .formatted(customer.displayName()));
+        }
+        return customer;
+    }
+
+    private DistrictLookupPort.DistrictRef requireDistrict(UUID districtId) {
+        if (districtId == null) {
+            throw new BusinessRuleException("A destination district is required.");
+        }
+        DistrictLookupPort.DistrictRef district = districtLookup.findDistrict(districtId)
+                .orElseThrow(() -> new BusinessRuleException("No such district: " + districtId));
+        if (!district.active()) {
+            throw new BusinessRuleException(
+                    "District %s is inactive and cannot be used as a destination.".formatted(district.code()));
+        }
+        return district;
+    }
+
+    private void lockCustomer(UUID companyId, UUID customerId) {
+        repository.lockCustomer(companyId, customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", customerId));
+    }
+
+    private void requireDistrictFree(UUID companyId, UUID customerId,
+                                     DistrictLookupPort.DistrictRef district, UUID excludeId) {
+        boolean taken = repository.lockByCustomerAndDistrict(companyId, customerId, district.districtId())
+                .stream().anyMatch(r -> !r.getId().equals(excludeId));
+        if (taken) {
+            throw new DuplicateResourceException(
+                    "%s already has a box rate for this customer.".formatted(district.name()));
+        }
+    }
+
+    private CustomerBoxRate load(UUID id, UUID companyId) {
+        return repository.findByIdWithinCompany(id, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, id));
+    }
+
+    private View view(CustomerBoxRate r, Names names) {
+        Optional<District> district = names.district(r.getDistrictId());
+        return new View(r.getId(), r.getCustomerId(), r.getDistrictId(),
+                district.map(District::getName).orElse(null),
+                district.map(d -> names.state(d.getStateId())).orElse(null),
+                r.getRatePerBox(), r.isOdaApplicable(), r.getOdaCharge(), r.getStatus().name(), r.getVersion());
+    }
+
+    /** Per-call memo, so a list does not look the same state up once per row. */
+    private final class Names {
+        private final Map<UUID, String> states = new HashMap<>();
+
+        Optional<District> district(UUID id) {
+            try {
+                return Optional.of(districtService.getById(id));
+            } catch (ResourceNotFoundException e) {
+                return Optional.empty();
+            }
+        }
+
+        String state(UUID id) {
+            return states.computeIfAbsent(id, k -> {
+                try {
+                    return stateService.getById(k).getName();
+                } catch (ResourceNotFoundException e) {
+                    return null;
+                }
+            });
+        }
+    }
+
+    private UUID requireCompany() {
+        return CompanyContext.getCompanyId().orElseThrow(() -> new BusinessRuleException(
+                "No company is bound to this request. Box rates belong to a company."));
+    }
+
+    private String actor() {
+        return SecurityUtils.getCurrentUserId().map(UUID::toString).orElse("system");
+    }
+}
