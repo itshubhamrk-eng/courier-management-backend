@@ -45,3 +45,12 @@ Some business (TBB) customers, e.g. Jockey, pay a fixed amount **per box**, diff
 - Flyway version: V201 (main and every remote branch stop at V200 on 2026-12-26); re-check before merge.
 - Exact screen layout, copying the District Level Freight screens.
 - Tests: per-box freight, ODA, missing district rate, zero boxes, PER_KG unchanged; upload with Jockey-style columns, unknown pincode, conflicting district rates, re-upload; customer rate type; frontend list, upload preview and booking summary label.
+
+## Addendum 2026-12-26: rates are From district -> To district
+
+User: "this rate should be from a district, should select district, and then upload xlsx".
+- A box rate row is customer + **From district** + To district + rate per box (+ ODA, status). One live row per customer + From + To.
+- Box Rates page: pick customer, then **From district**, then upload the sheet (or add rows by hand). The sheet is unchanged: Pin Code / District gives the To district. Upload, preview, conflict and re-upload rules apply per customer + From district.
+- Booking: From district = the booking branch's district — its `home_district_id` when set, else the district of the branch's postal code (pincode master). A branch with neither: 422 "Branch <code> has no district. Set its pincode before booking per-box customers."
+- No row for the pair: 422 "No box rate for <customer> from <from district> to <to district>. Add it under Customer Box Rates before booking."
+- Existing rows from before this change keep from_district_id NULL and never price; the page shows "From: not set" so the admin re-enters them (my call; prod has no rows yet, V201 not deployed).
