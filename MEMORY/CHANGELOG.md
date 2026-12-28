@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-28 — CP box rates
+
+- A CP branch now has a Rate type: Per Kg (default) or Per Box. Only a company admin may change it, and only a CP can be Per Box.
+- New CP Box Rates screen: the CP's rate per box to each district, with ODA (default Yes, 250), added one by one or by Excel upload.
+- Booking order: a picked business customer keeps the customer's own rules; else a Per Box CP prices boxes x its box rate to the destination district (+ ODA on an ODA pin); else the per-kg flow as before.
+- No fallback: a district with no box rate is refused at a Per Box CP, never priced from District Level Freight or the home district.
+- The mobile app is not changed.
+- Backend restart needed (V204).
+
 ## 2026-12-26 — Box rates are From district to To district
 
 - Customer box rates are now From district -> To district: pick the customer and the From district on Box Rates, then upload the sheet; booking uses the booking branch's district (home district, else its pincode's district).
