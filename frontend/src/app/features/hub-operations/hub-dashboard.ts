@@ -8,6 +8,7 @@ import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatisticCard } from '@shared/components/statistic-card/statistic-card';
+import { TrackBox } from '@features/shipment-movement/components/track-box';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -23,14 +24,15 @@ const isoDate = (d: Date): string =>
 /**
  * Hub Dashboard — the nine figures `HubOperationsService.dashboard()` returns, plus the
  * quick actions the spec asks for (In Scan / Sort / Create Manifest Creation / Out Scan /
- * Dispatch / Exceptions). Scoped to the signed-in user's own hub branch, the same
+ * Dispatch / Exceptions), and a Track Shipment box that opens each result in a new tab.
+ * Scoped to the signed-in user's own hub branch, the same
  * "no picker, my own branch" pattern every other Hub Operations screen uses.
  */
 @Component({
   selector: 'app-hub-dashboard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActAsBranch, UiCard, UiButton, StatisticCard],
+  imports: [ActAsBranch, UiCard, UiButton, StatisticCard, TrackBox],
   template: `
     <div class="page">
       <header class="page__head">
@@ -40,6 +42,10 @@ const isoDate = (d: Date): string =>
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
         </div>
       </header>
+
+      <app-card title="Track Shipment" subtitle="Each shipment opens in a new tab — this box stays here for the next one.">
+        <app-track-box [showPrint]="false" [openInNewTab]="true" />
+      </app-card>
 
       @if (!myBranchId) {
         <app-card><p class="empty">{{ acting.canAct() ? 'Pick a branch or hub above.' : 'No hub assigned — ask an admin.' }}</p></app-card>

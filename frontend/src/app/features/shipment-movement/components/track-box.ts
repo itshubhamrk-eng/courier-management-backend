@@ -10,7 +10,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 /** One box, AWB (Tracking No.) or Shipment No.; resolves to the shipment and navigates
  *  straight to its full details view (`ShipmentView`, `/shipments/:id`) — that page shows
  *  Timeline and Charges inline itself, so there's nothing to duplicate here. Shared by the
- *  Track page and the Dashboard. */
+ *  Track page, the Dashboard and the Hub Dashboard. */
 @Component({
   selector: 'app-track-box',
   standalone: true,
@@ -49,6 +49,10 @@ export class TrackBox {
   /** Print Labels / Thermal Label / Shipment Copy buttons. Off on the dashboard, on in the Track page. */
   readonly showPrint = input(true);
 
+  /** Open the found shipment in a new browser tab and clear the box, so this page stays ready
+   *  for the next Shipment No. (Hub Dashboard, Track page). Off: navigate in this tab. */
+  readonly openInNewTab = input(false);
+
   readonly searching = signal(false);
   readonly notFound = signal(false);
   readonly lastQuery = signal('');
@@ -69,15 +73,26 @@ export class TrackBox {
     this.searching.set(true);
     this.notFound.set(false);
     this.lastQuery.set(raw);
+    // Opened now, while the click still counts as the user's: a tab opened after the lookup
+    // answers is blocked as a popup. Null when the browser blocks it anyway -> same tab.
+    const tab = this.openInNewTab() ? window.open('', '_blank') : null;
 
     // Exact lookup (AWB, shipment no. or package id) rather than the list search, so Track
     // works for every signed-in user, not just those holding SHIPMENT_READ.
     this.shipmentService.getByTrackingNumber(raw).subscribe({
       next: (shipment) => {
         this.searching.set(false);
-        this.router.navigate(['/shipments', shipment.id], print ? { queryParams: { [print]: value } } : {});
+        const commands = ['/shipments', shipment.id];
+        const extras = print ? { queryParams: { [print]: value } } : {};
+        if (tab) {
+          tab.location.href = this.router.serializeUrl(this.router.createUrlTree(commands, extras));
+          this.searchControl.setValue('');
+        } else {
+          this.router.navigate(commands, extras);
+        }
       },
       error: (e: HttpErrorResponse) => {
+        tab?.close();
         this.searching.set(false);
         this.notFound.set(true);
         if (e.status !== 404) this.notify.error(e.error?.message ?? 'Track failed.');

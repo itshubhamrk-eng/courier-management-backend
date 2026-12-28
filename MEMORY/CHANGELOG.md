@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-28 — Hub Dashboard: Track Shipment, opens in a new tab
+
+- Hub Dashboard has a Track Shipment box at the top (shown even before a hub is picked).
+- Tracking from the Hub Dashboard or the Track page opens the shipment in a new browser tab and clears the box, so the same page can track the next one. If the browser blocks the new tab, it opens in the same tab as before.
+- The Track page keeps the old same-tab behaviour when opened with `?q=` (AI assistant hand-off), since a tab opened without a click is blocked.
+- `TrackBox` input `openInNewTab` (default off; the main Dashboard is unchanged). Frontend only, no backend change.
+
 ## 2026-12-28 — CP box rates
 
 - A CP branch now has a Rate type: Per Kg (default) or Per Box. Only a company admin may change it, and only a CP can be Per Box.

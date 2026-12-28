@@ -19,11 +19,11 @@ import { TrackBox } from './components/track-box';
     <div class="page">
       <header class="page__head" data-tour="track-head">
         <div><h1 class="text-h1">Track Shipment</h1>
-          <p class="text-caption">Enter a Shipment No. to open its full details.</p></div>
+          <p class="text-caption">Enter a Shipment No. — its full details open in a new tab, so you can track the next one here.</p></div>
       </header>
 
       <app-card title="Track">
-        <app-track-box [initialQuery]="initialQuery()" />
+        <app-track-box [initialQuery]="initialQuery()" [openInNewTab]="!initialQuery()" />
       </app-card>
     </div>
   `
