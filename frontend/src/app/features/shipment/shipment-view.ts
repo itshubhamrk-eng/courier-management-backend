@@ -21,6 +21,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { ShipmentResponse, ShipmentCharge, TimelineStep, ShipmentDrs, ShipmentStatusHistoryEntry, CANCELLABLE_STATUSES, Manifest, ShipmentEwayBillInfo, PaymentModeChange, PaymentModeTarget, EwayBillCancelReason, EWAY_BILL_CANCEL_REASONS } from '@core/models/shipment.model';
+import { ShipmentKeyDetails } from './components/shipment-key-details';
 import { TrackingCard } from './components/tracking-card';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCommunicationCard } from '@features/communication/components/shipment-communication-card';
@@ -66,7 +67,7 @@ const TIMELINE_ICONS: Record<string, string> = {
   selector: 'app-shipment-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard,
+  imports: [DecimalPipe, DatePipe, RouterLink, MatIconModule, UiCard, UiLoader, UiButton, TrackingCard, ShipmentKeyDetails,
     ChargeSummary, ShipmentCommunicationCard, ShipmentBusCrossingCard, ShipmentHistoryCard],
   template: `
     @if (loading()) {
@@ -80,6 +81,8 @@ const TIMELINE_ICONS: Record<string, string> = {
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
                            [fromCity]="shipment()!.fromCity ?? null" [toCity]="shipment()!.toCity ?? null" />
+
+        <app-shipment-key-details [shipment]="shipment()!" [bookingBranch]="bookingBranchName()" />
 
         @if (paymentMode(); as pm) {
           @if (pm.changed) {
@@ -117,20 +120,6 @@ const TIMELINE_ICONS: Record<string, string> = {
           @if (can().cancel && cancellable()) {
             <app-button variant="danger" icon="cancel" (pressed)="cancel()">Cancel</app-button>
           }
-        </div>
-
-        <div class="sv__grid-parties">
-          <app-card title="Sender">
-            <p class="sv__name">{{ shipment()!.senderName }}</p>
-            <p class="sv__sub">{{ shipment()!.senderContact }}</p>
-            <p class="sv__sub">{{ shipment()!.senderAddress }}</p>
-          </app-card>
-
-          <app-card title="Receiver">
-            <p class="sv__name">{{ shipment()!.receiverName }}</p>
-            <p class="sv__sub">{{ shipment()!.receiverContact }}</p>
-            <p class="sv__sub">{{ shipment()!.receiverAddress }}</p>
-          </app-card>
         </div>
 
         <div class="sv__grid2">
@@ -459,7 +448,6 @@ const TIMELINE_ICONS: Record<string, string> = {
     .sv__link:hover { color:var(--brand-600); }
     .sv__link mat-icon { font-size:21px; width:18px; height:18px; }
     .sv__spacer { flex:1; }
-    .sv__grid-parties { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; align-items:start; }
     .tl { display:flex; flex-direction:column; }
     .tl__row { display:flex; gap:14px; align-items:flex-start; padding:10px 4px; position:relative; }
@@ -472,8 +460,6 @@ const TIMELINE_ICONS: Record<string, string> = {
     .tl__pending { font-style:italic; }
     .sv__grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid app-card:nth-child(3) { grid-column:1 / -1; }
-    .sv__name { margin:0; font:600 18px var(--font-sans); color:var(--content-fg); }
-    .sv__sub { margin:4px 0 0; font:400 16px var(--font-sans); color:var(--content-muted); }
     .kv { display:grid; grid-template-columns:160px 1fr; gap:10px 16px; margin:0; }
     .kv dt { font:500 16px var(--font-sans); color:var(--content-muted); }
     .kv dd { font:600 17px var(--font-sans); color:var(--content-fg); margin:0; }
@@ -515,7 +501,7 @@ const TIMELINE_ICONS: Record<string, string> = {
     .rel__row:last-child { border-bottom:0; }
     .rel__row:hover .rel__title { color:var(--brand-600); }
     .rel__title { font:500 16px var(--font-sans); }
-    @media (max-width:860px){ .sv__grid-parties { grid-template-columns:minmax(0,1fr); } .sv__grid { grid-template-columns:minmax(0,1fr); } .sv__grid app-card:nth-child(3) { grid-column:auto; } .sv__grid2 { grid-template-columns:minmax(0,1fr); } }
+    @media (max-width:860px){ .sv__grid { grid-template-columns:minmax(0,1fr); } .sv__grid app-card:nth-child(3) { grid-column:auto; } .sv__grid2 { grid-template-columns:minmax(0,1fr); } }
   `]
 })
 export class ShipmentView implements OnInit {
@@ -824,6 +810,8 @@ export class ShipmentView implements OnInit {
 
   timelineIcon(status: string): string { return TIMELINE_ICONS[status] ?? 'circle'; }
 
+  /** Empty, not the raw id, until the branch list arrives or when the branch is inactive. */
+  bookingBranchName(): string { return this.branchOptions().find((o) => o.value === this.shipment()?.bookingBranchId)?.label ?? ''; }
   branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   serviceTypeLabel(id: string): string { return this.serviceTypeOptions().find((o) => o.value === id)?.label ?? id; }
   packageTypeLabel(id: string | null | undefined): string { return this.packageTypeOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }

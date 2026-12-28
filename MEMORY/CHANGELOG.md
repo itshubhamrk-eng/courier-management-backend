@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-28 — Tracked shipment: key details in one card at the top
+
+- Tracking a shipment (and opening any shipment) now shows one card right under the status: booking branch name, sender and receiver with mobile and full address, quantity and weight. Chargeable weight shows only when it differs from the actual weight.
+- New `ShipmentKeyDetails` component on the shipment page; it replaces the separate Sender and Receiver cards. The rest of the page is unchanged. The public no-login tracking page still shows no mobile numbers or addresses.
+- Frontend only.
+
 ## 2026-12-28 — Hub Dashboard: Track Shipment, opens in a new tab
 
 - Hub Dashboard has a Track Shipment box at the top (shown even before a hub is picked).
