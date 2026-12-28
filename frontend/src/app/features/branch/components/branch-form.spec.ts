@@ -160,7 +160,7 @@ describe('BranchForm — CP rate level and home district', () => {
     const inputs = Array.from(
       (t.fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('.rate input'),
       (i) => [i.value, i.disabled]);
-    expect(inputs).toEqual([['District (home district rates)', true], ['Nagpur', true]]);
+    expect(inputs).toEqual([['Per Kg', true], ['District (home district rates)', true], ['Nagpur', true]]);
     const body = t.submit()!;
     expect('rateLevel' in body).toBe(false);
     expect('homeDistrictId' in body).toBe(false);
@@ -220,5 +220,42 @@ describe('BranchForm — CP rate level and home district', () => {
     t.patch({ postalCode: '411001' });
     expect(t.control('homeDistrictId').value).toBeNull();
     expect(t.submit()).toBeDefined();
+  });
+
+  it('rate type select shows only for a CP', () => {
+    const t = setup();
+    t.patch({ ...basics, branchType: 'HUB' });
+    expect(t.labels()).not.toContain('Rate type');
+    t.patch(basics);
+    expect(t.labels()).toContain('Rate type');
+  });
+
+  it('rate type defaults to PER_KG and is sent', () => {
+    const t = setup();
+    t.patch(basics);
+    expect(t.submit()!['rateType']).toBe('PER_KG');
+    t.patch({ rateType: 'PER_BOX' });
+    expect(t.submit()!['rateType']).toBe('PER_BOX');
+  });
+
+  it('switching the type away from CP resets the rate type to PER_KG', () => {
+    const t = setup();
+    t.patch({ ...basics, rateType: 'PER_BOX' });
+    t.patch({ branchType: 'BRANCH' });
+    expect(t.control('rateType').value).toBe('PER_KG');
+    expect(t.submit()!['rateType']).toBe('PER_KG');
+  });
+
+  it('loads the saved rate type on edit and sends it back', () => {
+    const t = setup({ branch: { ...existing, rateType: 'PER_BOX' } });
+    expect(t.control('rateType').value).toBe('PER_BOX');
+    expect(t.submit()!['rateType']).toBe('PER_BOX');
+  });
+
+  it('rate type is read-only for a non-admin and never sent', () => {
+    const t = setup({ admin: false, branch: { ...existing, rateType: 'PER_BOX' } });
+    expect(t.control('rateType').disabled).toBe(true);
+    expect(t.control('rateType').value).toBe('PER_BOX');
+    expect('rateType' in t.submit()!).toBe(false);
   });
 });

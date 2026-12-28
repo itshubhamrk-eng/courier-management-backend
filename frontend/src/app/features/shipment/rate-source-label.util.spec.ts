@@ -25,6 +25,10 @@ describe('boxRateLabel', () => {
     expect(boxRateLabel({ rateSource: 'CUSTOMER_BOX', boxes: 3, ratePerBox: 300 })).toBe('3 box(es) × ₹300');
   });
 
+  it('CP_BOX gives the same label as CUSTOMER_BOX', () => {
+    expect(boxRateLabel({ rateSource: 'CP_BOX', boxes: 3, ratePerBox: 150 })).toBe('3 box(es) × ₹150');
+  });
+
   it('is null for every other source', () => {
     for (const rateSource of ['STATION_DISTRICT', 'DISTRICT_STATE', 'CUSTOMER_ZONE', 'MANUAL', undefined] as const) {
       expect(boxRateLabel({ rateSource })).toBeNull();

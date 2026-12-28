@@ -1,7 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { Observable, Subject, of } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -11,6 +11,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { CustomerRateType } from '@core/models/customer.model';
 import { BusDepotService } from '@features/bus-depot/bus-depot.service';
 import { BusCrossingEditor } from '@features/bus-depot/bus-crossing-editor';
+import { BranchService } from '@features/branch/branch.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { CustomerService } from '@features/customer/customer.service';
@@ -36,6 +37,10 @@ const BOX_RESULT = {
   rateSource: 'CUSTOMER_BOX', boxes: 3, ratePerBox: 300, baseFreight: 900, odaCharge: 0,
   totalFreight: 900, chargeableWeight: 10, destinationCityName: 'Nagpur'
 };
+const CP_BOX_RESULT = {
+  rateSource: 'CP_BOX', boxes: 3, ratePerBox: 150, baseFreight: 450, odaCharge: 0,
+  totalFreight: 450, chargeableWeight: 10, destinationCityName: 'Nagpur'
+};
 const KG_RESULT = {
   rateSource: 'STATION_DISTRICT', ratePerKg: 12, baseFreight: 120, odaCharge: 0,
   totalFreight: 120, chargeableWeight: 10, destinationCityName: 'Nagpur'
@@ -55,6 +60,9 @@ interface Screen {
 
 describe('Booking screens — a per-box TBB customer', () => {
   let calculate: Mock<(r: unknown) => Observable<object>>;
+  /** The booking branch's own record; a per-kg CP unless a test says otherwise. */
+  let bookingBranch: Observable<object>;
+  beforeEach(() => { bookingBranch = of({ id: 'b1', branchType: 'CP', rateType: 'PER_KG' }); });
 
   function create<T>(type: Type<T>, rateType: CustomerRateType = 'PER_BOX', result: object = BOX_RESULT,
       customerRecord?: Observable<object>) {
@@ -86,7 +94,8 @@ describe('Booking screens — a per-box TBB customer', () => {
         { provide: PickupService, useValue: {} },
         { provide: BusDepotService, useValue: {} },
         { provide: ShipmentPrintDataService, useValue: {} },
-        { provide: FreightCalculationService, useValue: { calculate: (r: unknown) => calculate(r) } }
+        { provide: FreightCalculationService, useValue: { calculate: (r: unknown) => calculate(r) } },
+        { provide: BranchService, useValue: { getSilently: () => bookingBranch } }
       ]
     }).overrideComponent(type as Type<unknown>, {
       remove: { imports: [ActAsBranch, ItemEntryGrid, ChargeSummary, VoiceMicButton, UiAutocomplete, UiSelect,
@@ -183,4 +192,65 @@ describe('Booking screens — a per-box TBB customer', () => {
       expect(summary.freightEditable).toBeFalsy();
     });
   }
+
+  describe('a walk-in booking at a per-box CP', () => {
+    it('Consignment Booking prices per box without asking for a Rate/KG', () => {
+      bookingBranch = of({ id: 'b1', branchType: 'CP', rateType: 'PER_BOX' });
+      const { fixture, screen, settle, fillLane, el } = create(ConsignmentBooking as Type<ShipmentCreate>, 'PER_KG', CP_BOX_RESULT);
+      screen.form.get('serviceTypeId').setValue('s1');
+      screen.form.get('paymentModeId').setValue('p1');
+      screen.onPackages(3);
+      fillLane();
+      settle();
+      fixture.detectChanges();
+
+      expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({
+        businessCustomerId: null, manualRatePerKg: null, numberOfPackages: 3 }));
+      expect(el.textContent).toContain('3 box(es) × ₹150');
+      expect(el.textContent).not.toContain('Rate / KG');
+      const summary = el.querySelector('app-charge-summary') as unknown as { freightEditable?: boolean };
+      expect(summary.freightEditable).toBeFalsy();
+    });
+
+    it('Consignment Booking still asks a per-kg CP for the Rate/KG', () => {
+      const { fixture, settle, fillLane, el } = create(ConsignmentBooking as Type<ShipmentCreate>, 'PER_KG', KG_RESULT);
+      fillLane();
+      settle();
+      fixture.detectChanges();
+
+      expect(calculate).not.toHaveBeenCalled();
+      expect(el.textContent).toContain('Rate / KG');
+    });
+
+    it('Consignment Booking learns the CP is per box from the freight result when the branch cannot be read', () => {
+      bookingBranch = throwError(() => new Error('404'));
+      const { fixture, screen, settle, fillLane, el } = create(ConsignmentBooking as Type<ShipmentCreate>, 'PER_KG', CP_BOX_RESULT);
+      (screen as unknown as { manualRatePerKg: { set(v: number): void } }).manualRatePerKg.set(50);
+      fillLane();
+      settle();
+      fixture.detectChanges();
+      expect(el.textContent).toContain('3 box(es) × ₹150');
+      expect(el.textContent).not.toContain('Rate / KG');
+
+      screen.onPackages(4);
+      settle();
+      expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({ manualRatePerKg: null, numberOfPackages: 4 }));
+    });
+
+    it('Shipment Booking recalculates when packages change and offers no Rate/KG edit', () => {
+      bookingBranch = of({ id: 'b1', branchType: 'CP', rateType: 'PER_BOX' });
+      const { fixture, screen, settle, fillLane, el } = create(ShipmentCreate, 'PER_KG', CP_BOX_RESULT);
+      fillLane();
+      settle();
+      fixture.detectChanges();
+      expect(el.textContent).toContain('3 box(es) × ₹150');
+      expect(el.querySelector('.factor-input')).toBeNull();
+      calculate.mockClear();
+
+      screen.onPackages(5);
+      settle();
+      expect(calculate).toHaveBeenCalledTimes(1);
+      expect(calculate).toHaveBeenLastCalledWith(expect.objectContaining({ numberOfPackages: 5 }));
+    });
+  });
 });

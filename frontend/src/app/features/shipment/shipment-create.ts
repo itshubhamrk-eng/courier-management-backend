@@ -40,6 +40,7 @@ import { VoiceMicButton } from './components/voice-mic-button';
 import { ShipmentService } from './shipment.service';
 import { EwayBillService } from './eway-bill.service';
 import { PickupService } from '@features/pdp/pickup.service';
+import { BranchService } from '@features/branch/branch.service';
 import { declaredValueFromItems } from './declared-value.util';
 import { FreightCalculationService } from './freight-calculation.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
@@ -929,6 +930,11 @@ export class ShipmentCreate implements OnInit {
   protected readonly zoneExtraCharges = signal(0);
   /** The picked TBB customer's pricing basis: a per-box freight moves with the package count. */
   private businessRateType: CustomerRateType | null = null;
+  private readonly branchService = inject(BranchService);
+  /** The booking branch is a per-box CP: with no TBB customer its freight is boxes × its CP box
+   *  rate (rateSource CP_BOX), so there is no Rate/KG to type or raise. Read from the branch's own
+   *  `rateType`; a CP_BOX freight result also sets it, for when the branch record cannot be read. */
+  protected readonly bookingBranchPerBox = signal(false);
   protected readonly businessPickupCtl = new FormControl<string>('', { nonNullable: true });
   private businessPickupAddresses: CustomerAddress[] = [];
   protected readonly senderSuggestions = signal<Customer[]>([]);
@@ -1230,6 +1236,8 @@ export class ShipmentCreate implements OnInit {
     ).subscribe((outcome) => {
       this.freightCalcLoading.set(false);
       if (outcome.ok) {
+        // Learnt from the answer, not re-run: this result is already the per-box price.
+        if (outcome.data.rateSource === 'CP_BOX') this.bookingBranchPerBox.set(true);
         this.freightCalc.set(outcome.data);
         this.freightCalcError.set(null);
         this.applyZoneExtraCharges(outcome.data.customerExtraCharges ?? 0);
@@ -1405,6 +1413,19 @@ export class ShipmentCreate implements OnInit {
       if (mine?.gstPercentage != null) this.myBranchGstPercentage.set(mine.gstPercentage);
       if (mine?.city) this.myBranchCity.set(mine.city);
     });
+    this.setBookingBranchPerBox(false);
+    if (!branchId) return;
+    // Silent: a miss only leaves the screen per kg until a CP_BOX freight result says otherwise.
+    this.branchService.getSilently(branchId).pipe(catchError(() => of(null))).subscribe((branch) => {
+      if (this.myBranchId === branchId) this.setBookingBranchPerBox(branch?.rateType === 'PER_BOX');
+    });
+  }
+
+  /** A change re-runs the freight: Consignment Booking's typed Rate/KG comes and goes with it. */
+  private setBookingBranchPerBox(perBox: boolean): void {
+    if (this.bookingBranchPerBox() === perBox) return;
+    this.bookingBranchPerBox.set(perBox);
+    this.scheduleFreightCalc();
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
@@ -1650,8 +1671,9 @@ export class ShipmentCreate implements OnInit {
   protected onPackages(count: number): void {
     const changed = this.c('numberOfPackages').value !== count;
     this.form.get('numberOfPackages')?.setValue(count, { emitEvent: false });
-    // The shown result covers the moment before the customer's own rate type has loaded.
-    if (changed && (this.businessRateType === 'PER_BOX' || this.freightCalc()?.rateSource === 'CUSTOMER_BOX')) {
+    // The shown result covers the moment before the customer's (or CP's) own rate type has loaded.
+    const perBoxCp = !this.selectedBusinessCustomer() && this.bookingBranchPerBox();
+    if (changed && (this.businessRateType === 'PER_BOX' || perBoxCp || !!boxRateLabel(this.freightCalc() ?? {}))) {
       this.scheduleFreightCalc();
     }
   }

@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { map } from 'rxjs/operators';
-import { ApiService } from '@core/services/api.service';
+import { HttpContext } from '@angular/common/http';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
   AddBranchPincodesResult, Branch, BranchPincode, BranchResponse, CreateBranchRequest,
@@ -30,6 +31,10 @@ export class BranchService {
   // ---- reads ----------------------------------------------------------------
   list(query: PageQuery) { return this.api.page<Branch>(API.branches, query); }
   get(id: string) { return this.api.get<BranchResponse>(`${API.branches}/${id}`); }
+  /** {@link get} without the global error toast: for a lookup whose caller handles a miss itself. */
+  getSilently(id: string) {
+    return this.api.get<BranchResponse>(`${API.branches}/${id}`, undefined, new HttpContext().set(SILENT_ERRORS, true));
+  }
 
   // ---- writes ---------------------------------------------------------------
   create(body: CreateBranchRequest) { return this.api.post<BranchResponse>(API.branches, body); }

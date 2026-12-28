@@ -184,4 +184,11 @@ describe('NAVIGATION — District to District Freight', () => {
     expect(leaf('district-to-district-freight').route).toBe('/district-to-district-freight');
     expect(leaf('district-to-district-freight').roles).toEqual(leaf('district-level-freight').roles);
   });
+
+  it('CP Box Rates sits right after District to District Freight, company admin only', () => {
+    const ids = NAVIGATION.find((n) => n.id === 'rate-master')!.children!.map((c) => c.id);
+    expect(ids.indexOf('cp-box-rates')).toBe(ids.indexOf('district-to-district-freight') + 1);
+    expect(leaf('cp-box-rates')).toMatchObject({ title: 'CP Box Rates', icon: 'inventory_2', route: '/cp-box-rates' });
+    expect(leaf('cp-box-rates').roles).toEqual(['COMPANY_ADMIN']);
+  });
 });

@@ -90,7 +90,11 @@ const FOV_LINE = 'FOV';
           <p class="hint">CFT {{ cft }} kg / cu ft — CFT weight = cubic feet × {{ cft }}; the higher of actual and CFT weight is charged.</p>
         }
         @if (!selectedBusinessCustomer()) {
-          <p class="hint">No TBB customer picked: choose PAID, TOPAY or COD, fill the Consignor Details and enter the Rate / KG under Charges Summary.</p>
+          @if (bookingBranchPerBox()) {
+            <p class="hint">No TBB customer picked: choose PAID, TOPAY or COD and fill the Consignor Details. This CP is priced per box from its CP Box Rates.</p>
+          } @else {
+            <p class="hint">No TBB customer picked: choose PAID, TOPAY or COD, fill the Consignor Details and enter the Rate / KG under Charges Summary.</p>
+          }
         }
 
         <div class="stack gap-top">
@@ -642,7 +646,8 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
     });
   });
 
-  protected override usesManualRate(): boolean { return !this.selectedBusinessCustomer(); }
+  /** A walk-in types its Rate/KG — except at a per-box CP, priced boxes × its CP box rate. */
+  protected override usesManualRate(): boolean { return !this.selectedBusinessCustomer() && !this.bookingBranchPerBox(); }
 
   /** A picked TBB customer books as TBB/CREDIT here, whatever their own default mode. */
   protected override customerModeCodes(): string[] { return ['TBB']; }

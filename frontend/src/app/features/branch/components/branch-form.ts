@@ -13,7 +13,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import {
-  BranchRateLevel, BranchResponse, BranchType, BRANCH_TYPES,
+  BranchRateLevel, BranchRateType, BranchResponse, BranchType, BRANCH_TYPES,
   BranchUserRequest, CreateBranchRequest, UpdateBranchRequest
 } from '@core/models/branch.model';
 import { BranchService, GeographyOption, Lookup } from '../branch.service';
@@ -44,6 +44,10 @@ const DAY_OPTS: SelectOption[] = DAYS.map((d) => ({ value: d, label: d }));
 const RATE_LEVEL_OPTS: SelectOption[] = [
   { value: 'SELF', label: 'Self (own rates)' },
   { value: 'DISTRICT', label: 'District (home district rates)' }
+];
+const RATE_TYPE_OPTS: SelectOption[] = [
+  { value: 'PER_KG', label: 'Per Kg' },
+  { value: 'PER_BOX', label: 'Per Box' }
 ];
 const PINCODE = /^[0-9]{6}$/;
 
@@ -99,8 +103,9 @@ function emailish(control: AbstractControl): ValidationErrors | null {
 
       @if (isCp()) {
         <app-card class="rate" title="Rates"
-                  subtitle="District level prices with this CP's own rates first, then its home district's rates.">
+                  subtitle="Per Box prices walk-in bookings from CP Box Rates. Per Kg uses District level prices: this CP's own rates first, then its home district's rates.">
           <div class="grid">
+            <app-select [control]="c('rateType')" label="Rate type" [options]="rateTypes" />
             <app-select [control]="c('rateLevel')" label="Rate level" [options]="rateLevels" />
             @if (isAdmin) {
               <app-select [control]="c('homeStateId')" label="Home state" [options]="homeStateOpts()"
@@ -306,6 +311,8 @@ export class BranchForm {
   protected readonly cityOpts = computed(() => toOptions(this.cities()));
 
   protected readonly rateLevels = RATE_LEVEL_OPTS;
+  /** Per Box prices the CP's walk-in bookings from its CP Box Rates (see /cp-box-rates). */
+  protected readonly rateTypes = RATE_TYPE_OPTS;
   protected readonly homeStateOpts = signal<SelectOption[]>([]);
   protected readonly homeDistrictOpts = signal<SelectOption[]>([]);
   /** Bumped on every form change (and hydrate, which emits nothing) for the readers below. */
@@ -358,8 +365,12 @@ export class BranchForm {
 
   private wireRateFields(): void {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.revision.update((n) => n + 1));
+    // Only a CP can be priced per box, so any other type goes back to per kg.
+    this.c('branchType').valueChanges.pipe(takeUntilDestroyed()).subscribe((type) => {
+      if (type !== 'CP' && this.c('rateType').value !== 'PER_KG') this.c('rateType').setValue('PER_KG');
+    });
     if (!this.isAdmin) {
-      ['rateLevel', 'homeStateId', 'homeDistrictId'].forEach((n) => this.c(n).disable());
+      ['rateType', 'rateLevel', 'homeStateId', 'homeDistrictId'].forEach((n) => this.c(n).disable());
       return;
     }
     // Unscoped geography is capped at 100 rows, so districts are listed one state at a time.
@@ -504,7 +515,8 @@ export class BranchForm {
       deliveryCommissionRatePerKg: b.deliveryCommissionRatePerKg,
       deliveryCommissionMinWeightKg: b.deliveryCommissionMinWeightKg,
       odaChargeAmount: b.odaChargeAmount ?? 0,
-      rateLevel: b.rateLevel ?? 'SELF', homeDistrictId: b.homeDistrictId ?? null
+      rateLevel: b.rateLevel ?? 'SELF', homeDistrictId: b.homeDistrictId ?? null,
+      rateType: b.rateType ?? 'PER_KG'
     }, { emitEvent: false });
     this.form.markAsPristine();
     this.hydrated.set(true);
@@ -555,6 +567,7 @@ export class BranchForm {
       deliveryCommissionMinWeightKg: [10, [Validators.required, Validators.min(0)]],
       odaChargeAmount: [150, [Validators.required, Validators.min(0)]],
       // CP only; homeStateId just narrows the district list and is never sent.
+      rateType: ['PER_KG' as BranchRateType],
       rateLevel: ['SELF' as BranchRateLevel],
       homeStateId: [null as string | null],
       homeDistrictId: [null as string | null],
@@ -601,7 +614,9 @@ export class BranchForm {
       odaChargeAmount: Number(v.odaChargeAmount),
       ...(this.isAdmin && v.branchType === 'CP'
         ? { rateLevel: v.rateLevel as BranchRateLevel, homeDistrictId: v.homeDistrictId as string | null }
-        : {})
+        : {}),
+      // Admin only (null on a non-admin's save keeps the stored one); a non-CP is always per kg.
+      ...(this.isAdmin ? { rateType: (v.branchType === 'CP' ? v.rateType : 'PER_KG') as BranchRateType } : {})
     };
 
     if (this.isCreate()) {

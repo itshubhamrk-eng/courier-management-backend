@@ -445,6 +445,11 @@ export const routes: Routes = [
         path: 'district-level-freight/:id/edit', title: 'Edit District Level Freight Rate', canActivate: [roleGuard], data: { roles: [AppRole.COMPANY_ADMIN] },
         loadComponent: () => import('@features/district-level-freight/district-freight-edit').then((m) => m.DistrictFreightEdit)
       },
+      // CP Box Rates — the rate per box of a per-box CP; company admin only (writes are too).
+      {
+        path: 'cp-box-rates', title: 'CP Box Rates', canActivate: [roleGuard], data: { roles: COMPANY_ONLY },
+        loadComponent: () => import('@features/district-level-freight/cp-box-rates').then((m) => m.CpBoxRates)
+      },
       // District to District Freight — no view page: a company admin's row click opens edit.
       {
         path: 'district-to-district-freight', title: 'District to District Freight', canActivate: [roleGuard], data: { roles: RATE_READERS },

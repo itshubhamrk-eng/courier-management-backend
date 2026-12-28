@@ -16,6 +16,10 @@ export const BRANCH_TYPES: BranchType[] = ['CP', 'BRANCH', 'HUB', 'PICKUP_DELIVE
  *  District to District rates. Every other branch type is always SELF. */
 export type BranchRateLevel = 'SELF' | 'DISTRICT';
 
+/** How a branch's walk-in bookings are priced: by weight, or per box from its CP Box Rates.
+ *  Only a CP can be PER_BOX; every other branch type is always PER_KG. */
+export type BranchRateType = 'PER_KG' | 'PER_BOX';
+
 /**
  * List projection — mirrors backend `BranchSummaryResponse` (GET /branches). Compact: it
  * carries `managerId` (a UUID, resolved to a name via the users lookup) and only the two
@@ -102,6 +106,7 @@ export interface BranchResponse {
   rateLevel?: BranchRateLevel;
   homeDistrictId?: string | null;
   homeDistrictName?: string | null;
+  rateType?: BranchRateType;
   /** Only on the create response — never on a read. See BranchUserResponse. */
   branchUser?: BranchUserResponse | null;
 }
@@ -198,6 +203,8 @@ export interface CreateBranchRequest {
   /** CP only; COMPANY_ADMIN only. */
   rateLevel?: BranchRateLevel | null;
   homeDistrictId?: string | null;
+  /** CP only can be PER_BOX; COMPANY_ADMIN only. */
+  rateType?: BranchRateType | null;
   /** Optional; a branch always gets a user, this only says who it is. */
   branchUser?: BranchUserRequest | null;
 }
@@ -252,6 +259,8 @@ export interface UpdateBranchRequest {
   rateLevel?: BranchRateLevel | null;
   /** Omitted or null keeps the stored value; it cannot be cleared. */
   homeDistrictId?: string | null;
+  /** COMPANY_ADMIN only; only a CP can be PER_BOX. Omitted or null keeps the stored value. */
+  rateType?: BranchRateType | null;
 }
 
 /** Advanced-filter criteria for GET /branches. All optional; merged into the page query. */

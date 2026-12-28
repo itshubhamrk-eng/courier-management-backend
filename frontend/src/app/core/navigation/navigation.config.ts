@@ -175,7 +175,9 @@ export const NAVIGATION: NavNode[] = [
       // module has no permission-catalogue rows yet, same as Freight Factor above.
       { id: 'district-level-freight', title: 'District Level Freight', icon: 'map', route: '/district-level-freight', roles: COMPANY_AND_BRANCH },
       // Rates from a District to a District or State; id matches the V200 menu row's code.
-      { id: 'district-to-district-freight', title: 'District to District Freight', icon: 'alt_route', route: '/district-to-district-freight', roles: COMPANY_AND_BRANCH }
+      { id: 'district-to-district-freight', title: 'District to District Freight', icon: 'alt_route', route: '/district-to-district-freight', roles: COMPANY_AND_BRANCH },
+      // Rate per box of a per-box CP to each destination district; company admin only.
+      { id: 'cp-box-rates', title: 'CP Box Rates', icon: 'inventory_2', route: '/cp-box-rates', roles: COMPANY_ONLY }
     ]
   },
 

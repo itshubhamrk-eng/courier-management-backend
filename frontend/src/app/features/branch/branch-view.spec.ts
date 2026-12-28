@@ -46,4 +46,17 @@ describe('BranchView — CP rate level', () => {
     const shown = rows({ branchType: 'HUB', rateLevel: 'SELF' });
     expect(shown.filter((r) => r.startsWith('Rate level') || r.startsWith('Home district'))).toEqual([]);
   });
+
+  it('shows the rate type for a per-box CP', () => {
+    expect(rows({ branchType: 'CP', rateType: 'PER_BOX' })).toContain('Rate type: Per Box');
+  });
+
+  it('shows Per Kg for a per-kg CP', () => {
+    expect(rows({ branchType: 'CP', rateType: 'PER_KG' })).toContain('Rate type: Per Kg');
+  });
+
+  it('hides the rate type for other branch types', () => {
+    const shown = rows({ branchType: 'BRANCH', rateType: 'PER_KG' });
+    expect(shown.filter((r) => r.startsWith('Rate type'))).toEqual([]);
+  });
 });
