@@ -57,7 +57,8 @@ public interface FreightCalculationService {
      * {@code numberOfPackages x} its box rate to the destination district (plus that rate's
      * ODA), never from zones or District Level Freight; weight does not change the price. It
      * is refused when the box count is missing or below one, or when the customer has no
-     * ACTIVE box rate for the district. Every other booking ignores {@code numberOfPackages}.
+     * ACTIVE box rate for the district. A booking with no TBB customer at a per-box CP is priced
+     * the same way from the CP's box rate. Every other booking ignores {@code numberOfPackages}.
      *
      * @param numberOfPackages the booking's box count; callers pricing an existing shipment
      *        pass its stored (or edited) count
@@ -69,8 +70,10 @@ public interface FreightCalculationService {
     /**
      * Freight at a Rate/KG the desk typed (Consignment Booking with no TBB customer): the same
      * branch and destination checks, the destination's district / city / ODA, but no District
-     * Level Freight rate is required — if the lane has one, only its ODA charge is used.
+     * Level Freight rate is required — if the lane has one, only its ODA charge is used. A per-box
+     * CP has no Rate/KG: the typed one is ignored and its CP box rate prices {@code numberOfPackages}.
      */
     FreightCalculationResult calculateManual(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
-                                             BigDecimal chargeableWeight, BigDecimal ratePerKg);
+                                             BigDecimal chargeableWeight, BigDecimal ratePerKg,
+                                             Integer numberOfPackages);
 }

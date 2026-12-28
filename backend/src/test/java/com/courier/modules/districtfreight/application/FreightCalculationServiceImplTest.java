@@ -1,10 +1,13 @@
 package com.courier.modules.districtfreight.application;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
+import com.courier.modules.districtfreight.domain.CpBoxRate;
+import com.courier.modules.districtfreight.domain.CpBoxRateRepository;
 import com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
@@ -69,6 +72,7 @@ class FreightCalculationServiceImplTest {
     @Mock private DistrictToDistrictFreightRepository d2dRepository;
     @Mock private CustomerBoxRateLookupPort boxRates;
     @Mock private DistrictLookupPort districtLookup;
+    @Mock private CpBoxRateRepository cpBoxRates;
 
     private FreightCalculationServiceImpl service;
 
@@ -85,7 +89,8 @@ class FreightCalculationServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new FreightCalculationServiceImpl(repository, branchLookup, coverageLookup,
-                zoneService, zoneRateService, d2dRepository, boxRates, districtLookup);
+                zoneService, zoneRateService, d2dRepository, boxRates, districtLookup,
+                cpBoxRates);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -273,7 +278,7 @@ class FreightCalculationServiceImplTest {
                 .thenReturn(Optional.empty());
 
         FreightCalculationResult result = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
-                new BigDecimal("15"), new BigDecimal("12.5"));
+                new BigDecimal("15"), new BigDecimal("12.5"), null);
 
         assertThat(result.weightSlabLabel()).isEqualTo("Manual rate");
         assertThat(result.ratePerKg()).isEqualByComparingTo("12.50");
@@ -290,7 +295,7 @@ class FreightCalculationServiceImplTest {
                 .thenReturn(Optional.of(row()));
 
         FreightCalculationResult result = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
-                new BigDecimal("20"), new BigDecimal("5"));
+                new BigDecimal("20"), new BigDecimal("5"), null);
 
         assertThat(result.baseFreight()).isEqualByComparingTo("100.00");
         assertThat(result.odaCharge()).isEqualByComparingTo("250.00");
@@ -301,7 +306,7 @@ class FreightCalculationServiceImplTest {
     @DisplayName("manual Rate/KG must be greater than zero")
     void manualRateMustBePositive() {
         assertThatThrownBy(() -> service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
-                new BigDecimal("15"), BigDecimal.ZERO))
+                new BigDecimal("15"), BigDecimal.ZERO, null))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessageContaining("Rate/KG");
     }
@@ -760,7 +765,7 @@ class FreightCalculationServiceImplTest {
         stubD2dDistrict(d2dRow());
 
         FreightCalculationResult r = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
-                new BigDecimal("20"), new BigDecimal("5"));
+                new BigDecimal("20"), new BigDecimal("5"), null);
 
         assertThat(r.rateSource()).isEqualTo(FreightRateSource.MANUAL);
         assertThat(r.matchedFreightId()).isNull();
@@ -1042,5 +1047,154 @@ class FreightCalculationServiceImplTest {
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("No box rate for Jockey from Kolhapur to Pune. Add it under Customer Box Rates before booking.");
         verify(boxRates, never()).findActive(eq(COMPANY), eq(CUSTOMER), isNull(), any());
+    }
+
+    // ------------------------------------------------------------------ per-box CPs
+
+    private static final UUID CP_BOX_ROW = UUID.randomUUID();
+    private static final String NO_CP_RATE =
+            "No box rate for CP CP-STR to Nagpur. Add it under CP Box Rates before booking.";
+
+    private void bookFromCp(BranchRateType rateType, boolean destinationOda) {
+        when(branchLookup.findBranch(eq(BRANCH), eq(COMPANY))).thenReturn(Optional.of(
+                new BranchLookupPort.BranchRef(BRANCH, "CP-STR", "Satara CP", true, "CP", BranchRateLevel.SELF,
+                        null, null, rateType)));
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(
+                new PincodeCoverageLookupPort.CoverageRef(PINCODE, DESTINATION_PINCODE, true, destinationOda,
+                        DISTRICT, "NAG", "Nagpur", true, "Nagpur", CITY)));
+    }
+
+    private void cpRate(String odaCharge) {
+        CpBoxRate rate = CpBoxRate.builder().branchId(BRANCH).districtId(DISTRICT)
+                .ratePerBox(new BigDecimal("150.0000")).odaApplicable(true)
+                .odaCharge(new BigDecimal(odaCharge)).build();
+        rate.setId(CP_BOX_ROW);
+        when(cpBoxRates.findActive(COMPANY, BRANCH, DISTRICT)).thenReturn(Optional.of(rate));
+    }
+
+    private FreightCalculationResult bookBoxes(Integer boxes) {
+        return service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"), null, null, boxes);
+    }
+
+    @Test
+    @DisplayName("a per-box CP charges boxes x its rate to the destination district")
+    void perBoxCpPricesBoxesTimesRate() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+        cpRate("250.0000");
+
+        FreightCalculationResult r = bookBoxes(3);
+
+        assertThat(r.baseFreight()).isEqualByComparingTo("450.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("450.00");
+        assertThat(r.odaApplicable()).isFalse();
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CP_BOX);
+        assertThat(r.boxes()).isEqualTo(3);
+        assertThat(r.ratePerBox()).isEqualByComparingTo("150");
+        assertThat(r.ratePerKg()).isNull();
+        assertThat(r.matchedFreightId()).isEqualTo(CP_BOX_ROW);
+        assertThat(r.weightSlabLabel()).isEqualTo("3 boxes x ₹150");
+        verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository, boxRates);
+    }
+
+    @Test
+    @DisplayName("ODA is added when both the CP rate and the destination are ODA")
+    void perBoxCpAddsOdaWhenBothOda() {
+        bookFromCp(BranchRateType.PER_BOX, true);
+        cpRate("350.0000");
+
+        FreightCalculationResult r = bookBoxes(3);
+
+        assertThat(r.odaApplicable()).isTrue();
+        assertThat(r.odaCharge()).isEqualByComparingTo("350.00");
+        assertThat(r.totalFreight()).isEqualByComparingTo("800.00");
+    }
+
+    @Test
+    @DisplayName("a per-box CP with no rate is refused; District Level Freight is never a fallback")
+    void perBoxCpWithoutRateIsRefused() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+
+        assertThatThrownBy(() -> bookBoxes(3)).isInstanceOf(BusinessRuleException.class).hasMessage(NO_CP_RATE);
+        verifyNoInteractions(repository, d2dRepository);
+    }
+
+    @Test
+    @DisplayName("an inactive CP rate does not price")
+    void perBoxCpInactiveRateIsRefused() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+        // findActive filters on status, so an inactive row comes back empty.
+        when(cpBoxRates.findActive(COMPANY, BRANCH, DISTRICT)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookBoxes(3)).isInstanceOf(BusinessRuleException.class).hasMessage(NO_CP_RATE);
+        verifyNoInteractions(repository, d2dRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"NULL", "0"}, nullValues = "NULL")
+    @DisplayName("a per-box CP needs at least one box")
+    void perBoxCpWithoutBoxesIsRefused(Integer boxes) {
+        bookFromCp(BranchRateType.PER_BOX, false);
+        cpRate("250.0000");
+
+        assertThatThrownBy(() -> bookBoxes(boxes)).isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Enter the number of boxes.");
+    }
+
+    @Test
+    @DisplayName("a business customer at a per-box CP is priced by the customer's own rules")
+    void customerPickedAtPerBoxCpUsesCustomerRules() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+        when(boxRates.perBoxCustomerName(COMPANY, CUSTOMER)).thenReturn(Optional.empty());
+        when(zoneService.resolve(CUSTOMER, DISTRICT, CITY)).thenReturn(Optional.of(
+                new PricingZoneView(null, "Acme", java.util.List.of(), true)));
+        BigDecimal zero = BigDecimal.ZERO;
+        when(zoneRateService.calculate(any())).thenReturn(new ZoneRateService.Quote(UUID.randomUUID(), "Zone A",
+                new BigDecimal("20"), new BigDecimal("20"), new BigDecimal("6.00"), new BigDecimal("120.00"),
+                zero, zero, zero, zero, zero, zero, new BigDecimal("120.00")));
+
+        FreightCalculationResult r = service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
+                CUSTOMER, null, 3);
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CUSTOMER_ZONE);
+        assertThat(r.baseFreight()).isEqualByComparingTo("120.00");
+        verifyNoInteractions(cpBoxRates);
+    }
+
+    @Test
+    @DisplayName("a per-kg CP is priced from District Level Freight as before")
+    void perKgCpUnchanged() {
+        bookFromCp(BranchRateType.PER_KG, false);
+        when(repository.findByCompanyIdAndBranchIdAndDistrictId(COMPANY, BRANCH, DISTRICT))
+                .thenReturn(Optional.of(row()));
+
+        FreightCalculationResult r = bookBoxes(3);
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.STATION_DISTRICT);
+        assertThat(r.baseFreight()).isEqualByComparingTo("170.00");
+        verifyNoInteractions(cpBoxRates);
+    }
+
+    @Test
+    @DisplayName("a typed Rate/KG (Consignment Booking) never turns a per-box CP booking into per kg")
+    void typedRateAtPerBoxCpStillPricesPerBox() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+        cpRate("250.0000");
+
+        FreightCalculationResult r = service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("20"), new BigDecimal("5"), 3);
+
+        assertThat(r.rateSource()).isEqualTo(FreightRateSource.CP_BOX);
+        assertThat(r.totalFreight()).isEqualByComparingTo("450.00");
+    }
+
+    @Test
+    @DisplayName("a typed Rate/KG does not price a per-box CP lane that has no box rate")
+    void typedRateAtPerBoxCpWithoutRateIsRefused() {
+        bookFromCp(BranchRateType.PER_BOX, false);
+
+        assertThatThrownBy(() -> service.calculateManual(BRANCH, DESTINATION_PINCODE, null,
+                new BigDecimal("20"), new BigDecimal("5"), 3))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(NO_CP_RATE);
+        verifyNoInteractions(repository, d2dRepository);
     }
 }

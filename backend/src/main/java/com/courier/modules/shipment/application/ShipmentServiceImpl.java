@@ -10,7 +10,6 @@ import com.courier.modules.crossing.application.CrossingService;
 import com.courier.modules.customer.application.CustomerService;
 import com.courier.modules.districtfreight.application.FreightCalculationResult;
 import com.courier.modules.districtfreight.application.FreightCalculationService;
-import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.ewaybill.application.EwayBillService;
 import com.courier.modules.finance.application.WalletService;
 import com.courier.modules.finance.domain.Wallet;
@@ -512,7 +511,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         boolean manualRate = command.businessCustomerId() == null && command.manualRatePerKg() != null;
         FreightCalculationResult freightCalc = manualRate
                 ? freightCalculationService.calculateManual(command.bookingBranchId(), command.deliveryPincode(),
-                        command.destinationAreaId(), weight.chargeableWeight(), command.manualRatePerKg())
+                        command.destinationAreaId(), weight.chargeableWeight(), command.manualRatePerKg(),
+                        command.numberOfPackages())
                 : freightCalculationService.calculate(
                         command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
                         weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue(),
@@ -3674,15 +3674,15 @@ public class ShipmentServiceImpl implements ShipmentService {
                 throw e;
             }
             return freightCalculationService.calculateManual(bookingBranchId, deliveryPincode, destinationAreaId,
-                    chargeableWeight, ratePerKg);
+                    chargeableWeight, ratePerKg, numberOfPackages);
         }
     }
 
     /** {@code freightCalc.baseFreight()} unless the operator typed a Rate/KG (or a Freight,
-     *  sent as its Rate/KG) — higher or lower than the matched slab's own rate. A per-box
-     *  customer's freight is boxes x its box rate whatever Rate/KG was typed. */
+     *  sent as its Rate/KG) — higher or lower than the matched slab's own rate. Per-box freight
+     *  (customer or CP) is boxes x the box rate whatever Rate/KG was typed. */
     private static BigDecimal effectiveFreight(FreightCalculationResult freightCalc, BigDecimal ratePerKgOverride) {
-        if (ratePerKgOverride == null || freightCalc.rateSource() == FreightRateSource.CUSTOMER_BOX) {
+        if (ratePerKgOverride == null || freightCalc.rateSource().isPerBox()) {
             return freightCalc.baseFreight();
         }
         return ratePerKgOverride.multiply(freightCalc.chargeableWeight())
@@ -3910,7 +3910,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         // Never kept for a per-box charge: it was ignored, and would reprice the shipment if
         // the customer later went back to per kg.
         charge.setRatePerKgOverride(
-                freightCalc.rateSource() == FreightRateSource.CUSTOMER_BOX ? null : ratePerKgOverride);
+                freightCalc.rateSource().isPerBox() ? null : ratePerKgOverride);
     }
 
     /** True when a TBB Customer's own pricing zone priced this booking (not District Level

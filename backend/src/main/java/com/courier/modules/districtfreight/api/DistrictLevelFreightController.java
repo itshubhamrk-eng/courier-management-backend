@@ -89,7 +89,7 @@ public class DistrictLevelFreightController {
         if (request.manualRatePerKg() != null && request.businessCustomerId() == null) {
             return ApiResponse.success(mapper.toResponse(freightCalculationService.calculateManual(
                     request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
-                    request.chargeableWeight(), request.manualRatePerKg())));
+                    request.chargeableWeight(), request.manualRatePerKg(), request.numberOfPackages())));
         }
         return ApiResponse.success(mapper.toResponse(freightCalculationService.calculate(
                 request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),

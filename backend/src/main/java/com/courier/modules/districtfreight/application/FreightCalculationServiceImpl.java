@@ -1,10 +1,13 @@
 package com.courier.modules.districtfreight.application;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.customerpricing.application.PricingZoneService;
 import com.courier.modules.customerpricing.application.PricingZoneView;
 import com.courier.modules.customerpricing.application.ZoneRateService;
 import com.courier.modules.districtfreight.domain.BranchLookupPort;
+import com.courier.modules.districtfreight.domain.CpBoxRate;
+import com.courier.modules.districtfreight.domain.CpBoxRateRepository;
 import com.courier.modules.districtfreight.domain.CustomerBoxRateLookupPort;
 import com.courier.modules.districtfreight.domain.DistrictFreightLevel;
 import com.courier.modules.districtfreight.domain.DistrictFreightStatus;
@@ -39,7 +42,8 @@ import java.util.function.Function;
  * DistrictLevelFreightRepository#findByCompanyIdAndBranchIdAndDistrictId} -&gt; {@link
  * DistrictLevelFreight#matchWeightSlab} -&gt; Base Freight -&gt; ODA check -&gt; Total
  * Freight. A CP on the District rate level with no rate of its own falls back to its home
- * district's District to District rate ({@link #findRate}). Every failure throws {@link BusinessRuleException} with a message fit to show
+ * district's District to District rate ({@link #findRate}). A per-box CP skips all of that: with
+ * no TBB customer picked it is priced only from its CP box rate ({@link #priceFromCpBoxRate}). Every failure throws {@link BusinessRuleException} with a message fit to show
  * the booking clerk directly — never a silent fallback to some other freight source.
  */
 @Service
@@ -57,6 +61,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     private final DistrictToDistrictFreightRepository d2dRepository;
     private final CustomerBoxRateLookupPort boxRates;
     private final DistrictLookupPort districtLookup;
+    private final CpBoxRateRepository cpBoxRates;
 
     @Override
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
@@ -117,6 +122,10 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                     + "and make sure that zone has a rate.").formatted(coverage.districtName()));
         }
 
+        if (branch.rateType() == BranchRateType.PER_BOX) {
+            return priceFromCpBoxRate(companyId, branch, coverage, chargeableWeight, numberOfPackages);
+        }
+
         PricedRow freight = findRate(companyId, branch, coverage)
                 .orElseThrow(() -> new BusinessRuleException(
                         "No District Level Freight configuration exists for %s -> %s%s. "
@@ -150,7 +159,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
     @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     public FreightCalculationResult calculateManual(UUID bookingBranchId, String destinationPincode,
                                                     UUID destinationAreaId, BigDecimal chargeableWeight,
-                                                    BigDecimal ratePerKg) {
+                                                    BigDecimal ratePerKg, Integer numberOfPackages) {
         UUID companyId = requireCompany();
         if (ratePerKg == null || ratePerKg.signum() <= 0) {
             throw new BusinessRuleException("Enter the Rate/KG for this booking.");
@@ -178,6 +187,10 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                                 .formatted(destinationPincode)));
         if (!coverage.serviceable()) {
             throw new BusinessRuleException("Pincode %s is not serviceable.".formatted(coverage.pincodeCode()));
+        }
+        // A per-box CP has no Rate/KG, so the typed one is ignored.
+        if (branch.rateType() == BranchRateType.PER_BOX) {
+            return priceFromCpBoxRate(companyId, branch, coverage, chargeableWeight, numberOfPackages);
         }
         // The lane's ODA charge still applies when the lane is set up; its rate does not.
         Optional<PricedRow> lane = findRate(companyId, branch, coverage);
@@ -245,29 +258,56 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                                                       BranchLookupPort.BranchRef branch,
                                                       PincodeCoverageLookupPort.CoverageRef coverage,
                                                       BigDecimal chargeableWeight, Integer numberOfPackages) {
-        if (numberOfPackages == null || numberOfPackages < 1) {
-            throw new BusinessRuleException("Enter the number of boxes.");
-        }
+        requireBoxes(numberOfPackages);
         FromDistrict from = fromDistrict(branch);
         CustomerBoxRateLookupPort.BoxRateRef rate = boxRates
                 .findActive(companyId, customerId, from.districtId(), coverage.districtId())
                 .orElseThrow(() -> new BusinessRuleException(
                         "No box rate for %s from %s to %s. Add it under Customer Box Rates before booking."
                                 .formatted(customerName, from.name(), coverage.districtName())));
-        BigDecimal baseFreight = rate.ratePerBox().multiply(BigDecimal.valueOf(numberOfPackages))
+        return boxResult(rate.id(), rate.ratePerBox(), rate.odaApplicable(), rate.odaCharge(),
+                FreightRateSource.CUSTOMER_BOX, branch, coverage, chargeableWeight, numberOfPackages);
+    }
+
+    /** A per-box CP with no TBB customer: boxes x its box rate to the destination district, plus
+     *  that rate's ODA when the destination is ODA too. No box rate means no price — never
+     *  District Level Freight or the home district's rate. */
+    private FreightCalculationResult priceFromCpBoxRate(UUID companyId, BranchLookupPort.BranchRef branch,
+                                                        PincodeCoverageLookupPort.CoverageRef coverage,
+                                                        BigDecimal chargeableWeight, Integer numberOfPackages) {
+        requireBoxes(numberOfPackages);
+        CpBoxRate rate = cpBoxRates.findActive(companyId, branch.branchId(), coverage.districtId())
+                .orElseThrow(() -> new BusinessRuleException(
+                        "No box rate for CP %s to %s. Add it under CP Box Rates before booking."
+                                .formatted(branch.branchCode(), coverage.districtName())));
+        return boxResult(rate.getId(), rate.getRatePerBox(), rate.isOdaApplicable(), rate.getOdaCharge(),
+                FreightRateSource.CP_BOX, branch, coverage, chargeableWeight, numberOfPackages);
+    }
+
+    private static void requireBoxes(Integer numberOfPackages) {
+        if (numberOfPackages == null || numberOfPackages < 1) {
+            throw new BusinessRuleException("Enter the number of boxes.");
+        }
+    }
+
+    private static FreightCalculationResult boxResult(UUID rateId, BigDecimal ratePerBox, boolean rowOdaApplicable,
+                                                      BigDecimal rowOdaCharge, FreightRateSource source,
+                                                      BranchLookupPort.BranchRef branch,
+                                                      PincodeCoverageLookupPort.CoverageRef coverage,
+                                                      BigDecimal chargeableWeight, int numberOfPackages) {
+        BigDecimal baseFreight = ratePerBox.multiply(BigDecimal.valueOf(numberOfPackages))
                 .setScale(MONEY_SCALE, RoundingMode.HALF_UP);
-        boolean odaApplies = rate.odaApplicable() && coverage.odaApplicable();
+        boolean odaApplies = rowOdaApplicable && coverage.odaApplicable();
         BigDecimal odaCharge = odaApplies
-                ? rate.odaCharge().setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+                ? rowOdaCharge.setScale(MONEY_SCALE, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
         String label = "%d %s x ₹%s".formatted(numberOfPackages, numberOfPackages == 1 ? "box" : "boxes",
-                rate.ratePerBox().stripTrailingZeros().toPlainString());
-        return new FreightCalculationResult(rate.id(), branch.branchId(), branch.branchCode(), branch.branchName(),
+                ratePerBox.stripTrailingZeros().toPlainString());
+        return new FreightCalculationResult(rateId, branch.branchId(), branch.branchCode(), branch.branchName(),
                 coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
                 coverage.pincodeCode(), coverage.cityName(), chargeableWeight, label, null, baseFreight,
                 odaApplies, odaCharge, baseFreight.add(odaCharge), null, BigDecimal.ZERO,
-                DistrictFreightLevel.DISTRICT, coverage.stateName(), null, FreightRateSource.CUSTOMER_BOX,
-                numberOfPackages, rate.ratePerBox());
+                DistrictFreightLevel.DISTRICT, coverage.stateName(), null, source, numberOfPackages, ratePerBox);
     }
 
     private record FromDistrict(UUID districtId, String name) {

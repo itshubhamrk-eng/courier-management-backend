@@ -45,9 +45,9 @@ public record FreightCalculationResult(
         CustomerChargeBreakup customerCharges,
         /** Which rate table priced this booking. */
         FreightRateSource rateSource,
-        /** Boxes charged — set only when {@code rateSource} is {@code CUSTOMER_BOX}. */
+        /** Boxes charged — set only for a per-box source ({@code FreightRateSource.isPerBox()}). */
         Integer boxes,
-        /** The customer's rate per box — set only when {@code rateSource} is {@code CUSTOMER_BOX}. */
+        /** The rate per box — set only for a per-box source ({@code FreightRateSource.isPerBox()}). */
         BigDecimal ratePerBox
 ) {
     /** The zone rate card's non-freight lines, each on its own (their sum is

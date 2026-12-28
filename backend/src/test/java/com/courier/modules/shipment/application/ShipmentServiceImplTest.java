@@ -1246,6 +1246,21 @@ class ShipmentServiceImplTest {
         return copy;
     }
 
+    @Test
+    @DisplayName("a per-box CP booking ignores and does not store a typed Rate/KG")
+    void cpBoxBookingIgnoresRatePerKg() throws Exception {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(withComponent(perBoxResult(new BigDecimal("100.00")), "rateSource",
+                        com.courier.modules.districtfreight.domain.FreightRateSource.CP_BOX));
+
+        service.create(commandWithRatePerKgOverride(new BigDecimal("25.00")));
+
+        org.mockito.ArgumentCaptor<ShipmentCharge> captor = org.mockito.ArgumentCaptor.forClass(ShipmentCharge.class);
+        verify(chargeRepository).save(captor.capture());
+        assertThat(captor.getValue().getFreight()).isEqualByComparingTo("100.00");
+        assertThat(captor.getValue().getRatePerKgOverride()).isNull();
+    }
+
     private static FreightCalculationResult perBoxResult(BigDecimal baseFreight) {
         return new FreightCalculationResult(UUID.randomUUID(), BOOKING_BRANCH, "PUNE", "Pune Hub",
                 UUID.randomUUID(), "PUN", "Pune", UUID.randomUUID(), DELIVERY_PINCODE, "Pune",

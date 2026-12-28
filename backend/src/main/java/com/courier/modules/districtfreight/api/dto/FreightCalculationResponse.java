@@ -42,9 +42,9 @@ public record FreightCalculationResponse(
         FreightRateSource rateSource,
         @Schema(description = "The CP's home district name — set only when rateSource is DISTRICT_*")
         String fromDistrictName,
-        @Schema(description = "Boxes charged — set only when rateSource is CUSTOMER_BOX")
+        @Schema(description = "Boxes charged — set only when rateSource is CUSTOMER_BOX or CP_BOX")
         Integer boxes,
-        @Schema(description = "The customer's rate per box — set only when rateSource is CUSTOMER_BOX")
+        @Schema(description = "The customer's or CP's rate per box — set only when rateSource is CUSTOMER_BOX or CP_BOX")
         BigDecimal ratePerBox
 ) {
 }
