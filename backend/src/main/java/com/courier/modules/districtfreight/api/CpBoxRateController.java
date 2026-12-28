@@ -1,0 +1,123 @@
+package com.courier.modules.districtfreight.api;
+
+import com.courier.modules.districtfreight.api.CpBoxRateDtos.BoxRateResponse;
+import com.courier.modules.districtfreight.api.CpBoxRateDtos.SaveRequest;
+import com.courier.modules.districtfreight.application.CpBoxRateExcelImportService;
+import com.courier.modules.districtfreight.application.CpBoxRateExcelImportService.ImportResult;
+import com.courier.modules.districtfreight.application.CpBoxRateService;
+import com.courier.modules.districtfreight.application.CpBoxRateService.SaveCommand;
+import com.courier.modules.districtfreight.application.CpBoxRateService.View;
+import com.courier.shared.api.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Per-box CP rate lists. Permissions are enforced on the service; reads are any authenticated user. */
+@RestController
+@RequestMapping("/api/v1/cp-box-rates")
+@RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "CP Box Rates", description = "Per-box rate of a CP branch to a destination district")
+public class CpBoxRateController {
+
+    private final CpBoxRateService service;
+    private final CpBoxRateExcelImportService importService;
+
+    @GetMapping
+    @Operation(summary = "List a CP's box rates")
+    public ApiResponse<List<BoxRateResponse>> list(@RequestParam UUID branchId) {
+        return ApiResponse.success(service.list(branchId).stream().map(this::toResponse).toList());
+    }
+
+    @PostMapping
+    @Operation(summary = "Add a box rate", description = "One live row per CP and district. ODA defaults "
+            + "to applicable at 250.")
+    public ResponseEntity<ApiResponse<BoxRateResponse>> create(@Valid @RequestBody SaveRequest request) {
+        View created = service.create(toCommand(request));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(toResponse(created), "Box rate added"));
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "Update a box rate")
+    public ApiResponse<BoxRateResponse> update(@PathVariable UUID id, @Valid @RequestBody SaveRequest request) {
+        return ApiResponse.success(toResponse(service.update(id, toCommand(request))), "Box rate saved");
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a box rate")
+    public ApiResponse<Void> delete(@PathVariable UUID id) {
+        service.delete(id);
+        return ApiResponse.success("Box rate deleted");
+    }
+
+    @PatchMapping("/{id}/activate")
+    @Operation(summary = "Activate a box rate")
+    public ApiResponse<BoxRateResponse> activate(@PathVariable UUID id) {
+        return ApiResponse.success(toResponse(service.activate(id)), "Box rate activated");
+    }
+
+    @PatchMapping("/{id}/deactivate")
+    @Operation(summary = "Deactivate a box rate")
+    public ApiResponse<BoxRateResponse> deactivate(@PathVariable UUID id) {
+        return ApiResponse.success(toResponse(service.deactivate(id)), "Box rate deactivated");
+    }
+
+    @GetMapping("/template")
+    @Operation(summary = "Download the box rate import template")
+    public ResponseEntity<byte[]> template() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cp-box-rates-template.xlsx\"")
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importService.template());
+    }
+
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Preview a box rate Excel import", description = "Validates every row against the "
+            + "CP's rate list without writing anything.")
+    public ApiResponse<ImportResult> previewImport(@RequestParam("file") MultipartFile file,
+                                                   @RequestParam UUID branchId) {
+        return ApiResponse.success(importService.preview(branchId, file), "Import preview ready");
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Import box rates from Excel", description = "Creates or updates one rate per district. "
+            + "Never deletes; a district that fails does not block the others.")
+    public ApiResponse<ImportResult> commitImport(@RequestParam("file") MultipartFile file,
+                                                  @RequestParam UUID branchId) {
+        ImportResult result = importService.importRates(branchId, file);
+        return ApiResponse.success(result, "Import complete: %d district(s) saved, %d row(s) failed"
+                .formatted(result.okDistricts(), result.failedRows()));
+    }
+
+    private static SaveCommand toCommand(SaveRequest r) {
+        return new SaveCommand(r.branchId(), r.districtId(), r.ratePerBox(), r.odaApplicable(), r.odaCharge(),
+                r.version());
+    }
+
+    private BoxRateResponse toResponse(View v) {
+        return new BoxRateResponse(v.id(), v.branchId(), v.districtId(), v.districtName(), v.stateName(),
+                v.ratePerBox(), v.odaApplicable(), v.odaCharge(), v.status(), v.version());
+    }
+}
