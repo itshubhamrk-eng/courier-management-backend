@@ -11,6 +11,7 @@ import com.courier.modules.company.application.geocoding.GeocodingPort;
 import com.courier.modules.company.domain.Branch;
 import com.courier.modules.company.domain.BranchCriteria;
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.company.domain.BranchRepository;
 import com.courier.modules.company.domain.BranchSpecifications;
 import com.courier.modules.company.domain.BranchStatus;
@@ -102,6 +103,7 @@ public class BranchServiceImpl implements BranchService {
         }
         RateSetup rate = resolveRateSetup(BranchRateLevel.SELF, null,
                 command.branchType(), command.rateLevel(), command.homeDistrictId());
+        BranchRateType rateType = resolveRateType(BranchRateType.PER_KG, command.branchType(), command.rateType());
 
         Branch branch = Branch.builder()
                 .branchCode(code)
@@ -109,6 +111,7 @@ public class BranchServiceImpl implements BranchService {
                 .branchType(command.branchType())
                 .rateLevel(rate.level())
                 .homeDistrictId(rate.homeDistrictId())
+                .rateType(rateType)
                 .status(BranchStatus.ACTIVE)
                 .email(command.email())
                 .mobile(command.mobile())
@@ -338,6 +341,7 @@ public class BranchServiceImpl implements BranchService {
         requireCodeAvailable(companyId, code, id);
         RateSetup rate = resolveRateSetup(branch.getRateLevel(), branch.getHomeDistrictId(),
                 command.branchType(), command.rateLevel(), command.homeDistrictId());
+        BranchRateType rateType = resolveRateType(branch.getRateType(), command.branchType(), command.rateType());
 
         Map<String, Object> before = snapshot(branch);
 
@@ -346,6 +350,7 @@ public class BranchServiceImpl implements BranchService {
         branch.setBranchType(command.branchType());
         branch.setRateLevel(rate.level());
         branch.setHomeDistrictId(rate.homeDistrictId());
+        branch.setRateType(rateType);
         branch.setEmail(command.email());
         branch.setMobile(command.mobile());
         branch.setAlternateMobile(command.alternateMobile());
@@ -445,6 +450,27 @@ public class BranchServiceImpl implements BranchService {
             throw new BusinessRuleException("Choose the home district first.");
         }
         return new RateSetup(level, home);
+    }
+
+    /**
+     * The rate type to store, by the same rules as the rate level: null keeps the current one,
+     * only a company admin may change it, and only a CP can be PER_BOX.
+     */
+    private BranchRateType resolveRateType(BranchRateType current, BranchType type, BranchRateType requested) {
+        boolean changes = requested != null && requested != current;
+        // Retyping a per box CP drops it to PER_KG, which is a rate type change too.
+        boolean dropsToPerKg = type != BranchType.CP && current == BranchRateType.PER_BOX;
+        if ((changes || dropsToPerKg)
+                && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
+            throw new ForbiddenException("Only a company admin may change the rate type.");
+        }
+        if (type != BranchType.CP) {
+            if (changes && requested == BranchRateType.PER_BOX) {
+                throw new BusinessRuleException("Only a CP branch can be priced per box.");
+            }
+            return BranchRateType.PER_KG;
+        }
+        return requested != null ? requested : current;
     }
 
     // -------------------------------------------------------------------- reads
@@ -860,6 +886,7 @@ public class BranchServiceImpl implements BranchService {
         v.put("odaChargeAmount", String.valueOf(b.getOdaChargeAmount()));
         v.put("rateLevel", String.valueOf(b.getRateLevel()));
         v.put("homeDistrictId", String.valueOf(b.getHomeDistrictId()));
+        v.put("rateType", String.valueOf(b.getRateType()));
         return v;
     }
 

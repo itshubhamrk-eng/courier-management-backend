@@ -1,6 +1,7 @@
 package com.courier.modules.company.api.dto;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.company.domain.BranchStatus;
 import com.courier.modules.company.domain.BranchType;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -43,6 +44,7 @@ public record BranchResponse(
         @Schema(description = "Admin approval: this CP branch may transfer shipments directly to another CP")
         boolean directTransferAllowed,
 
-        BranchRateLevel rateLevel, UUID homeDistrictId, String homeDistrictName
+        BranchRateLevel rateLevel, UUID homeDistrictId, String homeDistrictName,
+        BranchRateType rateType
 ) {
 }

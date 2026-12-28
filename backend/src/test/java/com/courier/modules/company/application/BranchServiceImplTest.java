@@ -8,6 +8,7 @@ import com.courier.modules.company.application.command.UpdateBranchCommand;
 import com.courier.modules.company.application.geocoding.GeocodingPort;
 import com.courier.modules.company.domain.Branch;
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.company.domain.BranchRepository;
 import com.courier.modules.company.domain.BranchStatus;
 import com.courier.modules.company.domain.BranchType;
@@ -165,7 +166,7 @@ class BranchServiceImplTest {
                 null, null, null, null, "Pune", null, null, "411001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, branchUser);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, branchUser);
     }
 
     private Branch existing(String code) {
@@ -376,7 +377,7 @@ class BranchServiceImplTest {
                 null, null, null, null, "Pune", null, null, "411001",
                 new BigDecimal("18.0"), new BigDecimal("73.0"), null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
         service.create(command);
 
@@ -390,7 +391,7 @@ class BranchServiceImplTest {
                 null, null, null, null, null, null, null, "Mumbai", null, null, "400001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, version);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, version);
     }
 
     @Test
@@ -433,7 +434,7 @@ class BranchServiceImplTest {
                 null, null, null, null, null, null, null, "Mumbai", null, null, "400001",
                 new BigDecimal("21.0"), new BigDecimal("79.0"), null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, 2L);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, 2L);
 
         service.update(b.getId(), command);
 
@@ -695,20 +696,30 @@ class BranchServiceImplTest {
     }
 
     private CreateBranchCommand rateCreate(BranchType type, BranchRateLevel level, UUID home) {
+        return rateCreate(type, level, home, null);
+    }
+
+    private CreateBranchCommand rateCreate(BranchType type, BranchRateLevel level, UUID home,
+                                           BranchRateType rateType) {
         return new CreateBranchCommand("PUNE_CP", "Pune CP", type,
                 null, null, null, null,
                 null, null, null, null, "Pune", null, null, "411001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, level, home, null);
+                null, null, null, null, null, null, null, null, null, null, level, home, rateType, null);
     }
 
     private UpdateBranchCommand rateUpdate(BranchType type, BranchRateLevel level, UUID home) {
+        return rateUpdate(type, level, home, null);
+    }
+
+    private UpdateBranchCommand rateUpdate(BranchType type, BranchRateLevel level, UUID home,
+                                           BranchRateType rateType) {
         return new UpdateBranchCommand("PUNE_MAIN", "Pune Main", type,
                 null, null, null, null, null, null, null, "Pune", null, null, "411001",
                 null, null, null, null, null,
                 null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, level, home, 2L);
+                null, null, null, null, null, null, null, null, null, null, level, home, rateType, 2L);
     }
 
     @Test
@@ -911,5 +922,101 @@ class BranchServiceImplTest {
 
         assertThat(saved.getBranchType()).isEqualTo(BranchType.BRANCH);
         assertThat(saved.getRateLevel()).isEqualTo(BranchRateLevel.SELF);
+    }
+
+    // --------------------------------------------------------------- rate type
+
+    private Branch storedRateType(BranchType type, BranchRateType rateType) {
+        Branch b = stored(type, BranchRateLevel.SELF, null);
+        b.setRateType(rateType);
+        return b;
+    }
+
+    @Test
+    @DisplayName("an admin creates a per box CP")
+    void createCpPerBoxStoresRateType() {
+        Branch saved = service.create(rateCreate(BranchType.CP, null, null, BranchRateType.PER_BOX)).branch();
+
+        assertThat(saved.getRateType()).isEqualTo(BranchRateType.PER_BOX);
+    }
+
+    @Test
+    @DisplayName("create without a rate type is per kg")
+    void createWithoutRateTypeIsPerKg() {
+        Branch saved = service.create(rateCreate(BranchType.CP, null, null, null)).branch();
+
+        assertThat(saved.getRateType()).isEqualTo(BranchRateType.PER_KG);
+    }
+
+    @Test
+    @DisplayName("only a CP can be per box, on create and update")
+    void nonCpCannotBePerBox() {
+        assertThatThrownBy(() -> service.create(
+                rateCreate(BranchType.HUB, null, null, BranchRateType.PER_BOX)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Only a CP branch can be priced per box.");
+
+        Branch b = storedRateType(BranchType.HUB, BranchRateType.PER_KG);
+        assertThatThrownBy(() -> service.update(b.getId(),
+                rateUpdate(BranchType.HUB, null, null, BranchRateType.PER_BOX)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Only a CP branch can be priced per box.");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("only a company admin changes the rate type")
+    void onlyAdminChangesRateType() {
+        Branch b = storedRateType(BranchType.CP, BranchRateType.PER_KG);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        assertThatThrownBy(() -> service.update(b.getId(),
+                rateUpdate(BranchType.CP, null, null, BranchRateType.PER_BOX)))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only a company admin may change the rate type.");
+        assertThatThrownBy(() -> service.create(
+                rateCreate(BranchType.CP, null, null, BranchRateType.PER_BOX)))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only a company admin may change the rate type.");
+        assertThat(b.getRateType()).isEqualTo(BranchRateType.PER_KG);
+        verify(repository, never()).save(any());
+
+        assertThatCode(() -> service.update(b.getId(),
+                rateUpdate(BranchType.CP, null, null, BranchRateType.PER_KG))).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a branch manager cannot retype a per box CP, since that would change its rate type")
+    void nonAdminCannotRetypePerBoxCp() {
+        Branch b = storedRateType(BranchType.CP, BranchRateType.PER_BOX);
+        planted(CALLER, Roles.BRANCH_MANAGER);
+
+        assertThatThrownBy(() -> service.update(b.getId(), rateUpdate(BranchType.BRANCH, null, null, null)))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessage("Only a company admin may change the rate type.");
+        assertThat(b.getBranchType()).isEqualTo(BranchType.CP);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("update keeps the rate type when the request omits it")
+    void updateWithNullRateTypeKeepsIt() {
+        Branch b = storedRateType(BranchType.CP, BranchRateType.PER_BOX);
+
+        Branch saved = service.update(b.getId(), rateUpdate(BranchType.CP, null, null, null));
+
+        assertThat(saved.getRateType()).isEqualTo(BranchRateType.PER_BOX);
+    }
+
+    @Test
+    @DisplayName("changing a per box CP to another type drops it to per kg, even if the form resends PER_BOX")
+    void retypingPerBoxCpDropsToPerKg() {
+        for (BranchRateType sent : new BranchRateType[]{null, BranchRateType.PER_BOX}) {
+            Branch b = storedRateType(BranchType.CP, BranchRateType.PER_BOX);
+
+            Branch saved = service.update(b.getId(), rateUpdate(BranchType.HUB, null, null, sent));
+
+            assertThat(saved.getRateType()).isEqualTo(BranchRateType.PER_KG);
+        }
     }
 }

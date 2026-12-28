@@ -37,7 +37,7 @@ public class BranchMapper {
                 r.commissionOnBasicFreight(), r.companyServiceChargePercentage(),
                 r.drsChargePerQty(),
                 r.deliveryCommissionRatePerKg(), r.deliveryCommissionMinWeightKg(), r.odaChargeAmount(),
-                r.rateLevel(), r.homeDistrictId(),
+                r.rateLevel(), r.homeDistrictId(), r.rateType(),
                 toCommand(r.branchUser()));
     }
 
@@ -60,7 +60,7 @@ public class BranchMapper {
                 r.commissionOnBasicFreight(), r.companyServiceChargePercentage(),
                 r.drsChargePerQty(),
                 r.deliveryCommissionRatePerKg(), r.deliveryCommissionMinWeightKg(), r.odaChargeAmount(),
-                r.rateLevel(), r.homeDistrictId(),
+                r.rateLevel(), r.homeDistrictId(), r.rateType(),
                 r.version());
     }
 
@@ -101,7 +101,7 @@ public class BranchMapper {
                         created.temporaryPassword(), created.assignedAsManager(),
                         created.branchManagerRoleId(), created.branchManagerRoleCode()),
                 branch.branchUserName(), branch.directTransferAllowed(),
-                branch.rateLevel(), branch.homeDistrictId(), branch.homeDistrictName());
+                branch.rateLevel(), branch.homeDistrictId(), branch.homeDistrictName(), branch.rateType());
     }
 
     public BranchResponse toResponse(Branch b) {
@@ -123,7 +123,7 @@ public class BranchMapper {
                 b.getCreatedBy(), b.getCreatedAt(), b.getUpdatedBy(), b.getUpdatedAt(), b.getVersion(),
                 null, userNames.forBranch(b.getId()), b.isDirectTransferAllowed(),
                 b.getRateLevel(), b.getHomeDistrictId(),
-                homeDistricts.nameOf(b.getHomeDistrictId()).orElse(null));
+                homeDistricts.nameOf(b.getHomeDistrictId()).orElse(null), b.getRateType());
     }
 
     public BranchSummaryResponse toSummary(Branch b) {

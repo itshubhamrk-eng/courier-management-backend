@@ -271,6 +271,13 @@ public class Branch extends CompanyOwnedEntity {
     @Column(name = "home_district_id", columnDefinition = "BINARY(16)")
     private UUID homeDistrictId;
 
+    /** {@code PER_BOX} prices this CP's bookings from its box rates. Other branch types are PER_KG. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "rate_type", nullable = false, length = 10)
+    @Builder.Default
+    private BranchRateType rateType = BranchRateType.PER_KG;
+
     // ---------------------------------------------------------------- behaviour
 
     public static String normaliseCode(String code) {

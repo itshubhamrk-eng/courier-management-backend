@@ -1,6 +1,7 @@
 package com.courier.modules.districtfreight.domain;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,7 +25,15 @@ public interface BranchLookupPort {
     /** {@code branchType} is the company module's type name, e.g. {@code CP}. {@code postalCode} is
      *  the branch's own pincode, if set. */
     record BranchRef(UUID branchId, String branchCode, String branchName, boolean active,
-                     String branchType, BranchRateLevel rateLevel, UUID homeDistrictId, String postalCode) {
+                     String branchType, BranchRateLevel rateLevel, UUID homeDistrictId, String postalCode,
+                     BranchRateType rateType) {
+
+        /** Priced per kg. */
+        public BranchRef(UUID branchId, String branchCode, String branchName, boolean active,
+                         String branchType, BranchRateLevel rateLevel, UUID homeDistrictId, String postalCode) {
+            this(branchId, branchCode, branchName, active, branchType, rateLevel, homeDistrictId, postalCode,
+                    BranchRateType.PER_KG);
+        }
 
         /** Without a postal code. */
         public BranchRef(UUID branchId, String branchCode, String branchName, boolean active,

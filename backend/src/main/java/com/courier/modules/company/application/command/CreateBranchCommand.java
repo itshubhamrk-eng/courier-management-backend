@@ -1,6 +1,7 @@
 package com.courier.modules.company.application.command;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.company.domain.BranchType;
 
 import java.math.BigDecimal;
@@ -32,6 +33,7 @@ public record CreateBranchCommand(
         BigDecimal deliveryCommissionRatePerKg, BigDecimal deliveryCommissionMinWeightKg,
         BigDecimal odaChargeAmount,
         BranchRateLevel rateLevel, UUID homeDistrictId,
+        BranchRateType rateType,
         NewBranchUser branchUser
 ) {
 

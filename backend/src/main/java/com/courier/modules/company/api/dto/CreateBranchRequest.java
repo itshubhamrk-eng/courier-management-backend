@@ -1,6 +1,7 @@
 package com.courier.modules.company.api.dto;
 
 import com.courier.modules.company.domain.BranchRateLevel;
+import com.courier.modules.company.domain.BranchRateType;
 import com.courier.modules.company.domain.BranchType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -114,6 +115,8 @@ public record CreateBranchRequest(
         BranchRateLevel rateLevel,
         @Schema(description = "District master id. Only a company admin may change it. Optional.")
         UUID homeDistrictId,
+        @Schema(description = "PER_BOX prices a CP branch per box. Only a company admin may change it. Omit for PER_KG.")
+        BranchRateType rateType,
 
         @Valid
         @Schema(description = "The branch's login account. Omit to have one derived from "
