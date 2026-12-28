@@ -518,6 +518,15 @@ public class BranchServiceImpl implements BranchService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public boolean isPerBoxBranch(UUID branchId) {
+        return repository.findByIdWithinCompany(branchId, CompanyContext.requireCompanyId())
+                .map(b -> b.getRateType() == com.courier.modules.company.domain.BranchRateType.PER_BOX)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public boolean instantCommissionOf(UUID branchId) {
         return repository.findByIdWithinCompany(branchId, CompanyContext.requireCompanyId())
                 .map(Branch::isInstantCommission)

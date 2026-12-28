@@ -45,8 +45,9 @@ public record ShipmentChargeResponse(
         BigDecimal appliedFreightFactor,
         @Schema(description = "DOD/COD Ch., typed at booking. GST-free, added straight into netAmount.")
         BigDecimal dodCodCharge,
-        @Schema(description = "True on GET charges when the shipment's customer is charged per "
-                + "box now, so a Rate/KG does not apply.")
+        @Schema(description = "True on GET charges when the shipment is priced per box now (its "
+                + "customer is charged per box, or it has no customer and its booking branch is a "
+                + "per-box CP), so a Rate/KG does not apply.")
         boolean perBoxCustomer
 ) {
     @Schema(name = "ApplicableChargeLine")

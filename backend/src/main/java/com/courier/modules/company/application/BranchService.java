@@ -80,6 +80,10 @@ public interface BranchService {
      *  #instantCommissionOf}); false for a branch id absent from the caller's company. */
     boolean isHubBranch(UUID branchId);
 
+    /** True when the branch is priced per box. Not visibility-gated (same shape as {@link
+     *  #instantCommissionOf}); false for a branch id absent from the caller's company. */
+    boolean isPerBoxBranch(UUID branchId);
+
     Page<Branch> search(BranchCriteria criteria, Pageable pageable);
 
     /**

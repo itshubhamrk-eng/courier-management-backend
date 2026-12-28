@@ -1208,7 +1208,7 @@ class ShipmentServiceImplTest {
 
         assertThatThrownBy(() -> service.updateRatePerKg(existing.getId(), 0L, new BigDecimal("30"), null))
                 .isInstanceOf(BusinessRuleException.class)
-                .hasMessage("Rate per KG does not apply to a per-box customer.");
+                .hasMessage("Rate per KG does not apply to a per-box booking.");
 
         verify(chargeRepository, never()).save(any());
         verify(auditService, never()).record(any(), any(), any(), any());
@@ -1230,6 +1230,48 @@ class ShipmentServiceImplTest {
 
         when(boxRates.perBoxCustomerName(COMPANY, customerId)).thenReturn(Optional.of("Jockey"));
         assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isTrue();
+    }
+
+    @Test
+    @DisplayName("charges say per box for a no-customer shipment booked at a per-box CP")
+    void chargesFlagPerBoxCp() {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(ShipmentCharge.builder().freight(BigDecimal.TEN).build()));
+
+        assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isFalse();
+
+        when(branchService.isPerBoxBranch(existing.getBookingBranchId())).thenReturn(true);
+        assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isTrue();
+
+        // A picked customer is priced by its own rules, whatever the CP's rate type.
+        existing.setBusinessCustomerId(UUID.randomUUID());
+        assertThat(service.getCharges(existing.getId()).perBoxCustomer()).isFalse();
+    }
+
+    @Test
+    @DisplayName("an admin Rate/KG on a per-box CP shipment is refused and not audited")
+    void adminRatePerKgRefusedForCpBox() throws Exception {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(withComponent(perBoxResult(new BigDecimal("100.00")), "rateSource",
+                        com.courier.modules.districtfreight.domain.FreightRateSource.CP_BOX));
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY))
+                .thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> service.updateRatePerKg(existing.getId(), 0L, new BigDecimal("30"), null))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Rate per KG does not apply to a per-box booking.");
+
+        verify(chargeRepository, never()).save(any());
+        verify(auditService, never()).record(any(), any(), any(), any());
     }
 
     /** {@code c} with one record component replaced — every other component copied as is. */

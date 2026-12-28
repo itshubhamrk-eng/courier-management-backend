@@ -808,7 +808,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         ShipmentCharge recalculated = recalculateAtRate(shipment, stored, companyId, ratePerKg, w[0], w[1]);
         // copyCharge drops the typed rate only when the freight was priced per box.
         if (ratePerKg != null && recalculated.getRatePerKgOverride() == null) {
-            throw new BusinessRuleException("Rate per KG does not apply to a per-box customer.");
+            throw new BusinessRuleException("Rate per KG does not apply to a per-box booking.");
         }
         Map<String, Object> before = snapshot(shipment, stored);
         PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
@@ -1671,10 +1671,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                         shipment.getActualWeight(), shipment.getNumberOfPackages(),
                         shipment.getBookingBranchId(), shipment.getDeliveryBranchId(), charge.getFreight());
 
-        boolean perBoxCustomer = shipment.getBusinessCustomerId() != null
-                && boxRates.perBoxCustomerName(companyId, shipment.getBusinessCustomerId()).isPresent();
+        // Keeps its wire name, but also covers a per-box CP's own (no customer) booking. The charge
+        // does not store its rate source, so this asks how the booking would be priced now.
+        boolean perBoxPriced = shipment.getBusinessCustomerId() != null
+                ? boxRates.perBoxCustomerName(companyId, shipment.getBusinessCustomerId()).isPresent()
+                : branchService.isPerBoxBranch(shipment.getBookingBranchId());
         return new ShipmentCharges(charge, resolveRouteCode(charge), resolveRateCode(charge), applicableChargeLines,
-                perBoxCustomer);
+                perBoxPriced);
     }
 
     @Override

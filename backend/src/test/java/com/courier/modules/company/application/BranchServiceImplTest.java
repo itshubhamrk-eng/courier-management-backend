@@ -386,6 +386,19 @@ class BranchServiceImplTest {
 
     // ------------------------------------------------------------------- update
 
+    @Test
+    @DisplayName("isPerBoxBranch is true only for a branch of this company priced per box")
+    void perBoxBranchFollowsRateType() {
+        UUID id = UUID.randomUUID();
+        Branch branch = existing("CP-STR");
+        when(repository.findByIdWithinCompany(id, TENANT)).thenReturn(Optional.of(branch));
+
+        assertThat(service.isPerBoxBranch(id)).isFalse();
+        branch.setRateType(BranchRateType.PER_BOX);
+        assertThat(service.isPerBoxBranch(id)).isTrue();
+        assertThat(service.isPerBoxBranch(UUID.randomUUID())).isFalse();
+    }
+
     private UpdateBranchCommand updateCommand(String name, Long version) {
         return new UpdateBranchCommand("PUNE_MAIN", name, BranchType.BRANCH,
                 null, null, null, null, null, null, null, "Mumbai", null, null, "400001",

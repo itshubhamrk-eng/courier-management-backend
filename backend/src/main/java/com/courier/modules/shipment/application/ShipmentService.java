@@ -329,7 +329,7 @@ public interface ShipmentService {
                                    applicableChargeLines,
                            boolean perBoxCustomer) {
 
-        /** A preview, where nothing asks whether the customer is per box. */
+        /** A preview, where nothing asks whether the shipment is priced per box. */
         public ShipmentCharges(com.courier.modules.shipment.domain.ShipmentCharge charge,
                         String matchedRouteCode, String matchedRateCode,
                         java.util.List<com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator.Line>
