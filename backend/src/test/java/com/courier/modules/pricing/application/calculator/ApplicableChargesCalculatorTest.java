@@ -7,6 +7,7 @@ import com.courier.modules.charge.domain.ChargeSettingRepository;
 import com.courier.modules.charge.domain.ChargeSlabType;
 import com.courier.modules.charge.domain.ChargeStatus;
 import com.courier.modules.charge.domain.ChargeType;
+import com.courier.modules.charge.domain.ChargeWaiverRepository;
 import com.courier.modules.charge.domain.ChargeValueType;
 import com.courier.modules.charge.domain.CommissionType;
 import com.courier.modules.pricing.application.PricingContext;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** The Hamali-style "sum every active charge for this service type/weight" calculator.
@@ -47,6 +49,7 @@ class ApplicableChargesCalculatorTest {
 
     @Mock private ChargeRepository chargeRepository;
     @Mock private ChargeSettingRepository chargeSettingRepository;
+    @Mock private ChargeWaiverRepository chargeWaiverRepository;
 
     private ApplicableChargesCalculator calculator;
     // Every stubbed setting across stubSettings() calls, filtered per-invocation the same
@@ -56,7 +59,8 @@ class ApplicableChargesCalculatorTest {
 
     @BeforeEach
     void setUp() {
-        calculator = new ApplicableChargesCalculator(chargeRepository, chargeSettingRepository);
+        calculator = new ApplicableChargesCalculator(chargeRepository, chargeSettingRepository,
+                chargeWaiverRepository);
         CompanyContext.setCompanyId(COMPANY);
         lenient().when(chargeSettingRepository.findByCompanyIdAndChargeIdInAndStatus(
                 eq(COMPANY), anyCollection(), eq(ChargeStatus.ACTIVE)))
@@ -176,7 +180,71 @@ class ApplicableChargesCalculatorTest {
         assertThat(calculator.calculate(context(new BigDecimal("10.000")))).isEqualByComparingTo("0.00");
     }
 
+    @Test
+    @DisplayName("a charge waived for the booking branch is left off; the others still apply")
+    void waivedChargeIsSkippedForItsBookingBranch() {
+        UUID branch = UUID.randomUUID();
+        stubDocketAndHamali(branch);
+
+        assertThat(resolveFor(branch, UUID.randomUUID()))
+                .extracting(ApplicableChargesCalculator.Line::chargeName).containsExactly("Hamali");
+    }
+
+    @Test
+    @DisplayName("a waiver only counts for the booking branch, never the delivery branch")
+    void otherBookingBranchStillPays() {
+        UUID waivedBranch = UUID.randomUUID();
+        stubDocketAndHamali(waivedBranch);
+
+        assertThat(resolveFor(UUID.randomUUID(), waivedBranch))
+                .extracting(ApplicableChargesCalculator.Line::chargeName)
+                .containsExactly("Docket Charge", "Hamali");
+    }
+
+    @Test
+    @DisplayName("with no booking branch every charge applies and no waiver is looked up")
+    void noBookingBranchAppliesEverything() {
+        stubDocketAndHamali(UUID.randomUUID());
+
+        assertThat(resolveFor(null, UUID.randomUUID())).hasSize(2);
+        verifyNoInteractions(chargeWaiverRepository);
+    }
+
+    @Test
+    @DisplayName("every charge waived prices nothing")
+    void allChargesWaived() {
+        UUID branch = UUID.randomUUID();
+        UUID docketId = UUID.randomUUID();
+        stubCharges(charge(docketId, "Docket Charge"));
+        stubSettings(docketId, factor("10", ChargeValueType.AMOUNT));
+        when(chargeWaiverRepository.findWaivedChargeIds(COMPANY, branch)).thenReturn(List.of(docketId));
+
+        assertThat(resolveFor(branch, UUID.randomUUID())).isEmpty();
+    }
+
     // ---------------------------------------------------------------- fixtures
+
+    private void stubDocketAndHamali(UUID branchWaivingDocket) {
+        UUID docketId = UUID.randomUUID();
+        UUID hamaliId = UUID.randomUUID();
+        stubCharges(charge(docketId, "Docket Charge"), charge(hamaliId, "Hamali"));
+        stubSettings(docketId, factor("10", ChargeValueType.AMOUNT));
+        stubSettings(hamaliId, factor("5", ChargeValueType.AMOUNT));
+        when(chargeWaiverRepository.findWaivedChargeIds(COMPANY, branchWaivingDocket))
+                .thenReturn(List.of(docketId));
+    }
+
+    private List<ApplicableChargesCalculator.Line> resolveFor(UUID bookingBranchId, UUID deliveryBranchId) {
+        BigDecimal weight = new BigDecimal("10.000");
+        return calculator.resolve(PricingTestSupport.SERVICE_TYPE, weight, weight, 1,
+                bookingBranchId, deliveryBranchId, BigDecimal.ZERO);
+    }
+
+    private Charge charge(UUID id, String name) {
+        Charge charge = charge(id);
+        charge.setChargeName(name);
+        return charge;
+    }
 
     private PricingContext context(BigDecimal chargeableWeight) {
         PricingContext ctx = PricingTestSupport.contextWithCandidates(

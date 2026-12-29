@@ -9,6 +9,7 @@ import com.courier.modules.charge.domain.ChargeSlabType;
 import com.courier.modules.charge.domain.ChargeSpecifications;
 import com.courier.modules.charge.domain.ChargeStatus;
 import com.courier.modules.charge.domain.ChargeValueType;
+import com.courier.modules.charge.domain.ChargeWaiverRepository;
 import com.courier.modules.pricing.application.PricingContext;
 import com.courier.modules.pricing.domain.ChargeType;
 import com.courier.shared.company.CompanyContext;
@@ -31,6 +32,9 @@ import java.util.stream.Collectors;
  * route's distance, a {@code FACTOR} setting always contributes its flat/percentage
  * value. At most one setting per charge applies (the {@code charge} module's own overlap
  * validation guarantees no two ACTIVE settings under one charge cover the same band).
+ *
+ * <p>A charge waived for the <em>booking</em> branch ({@code ChargeWaiver}) is left off; the
+ * delivery branch plays no part in that.
  *
  * <p>Reads the {@code charge} module's repositories directly, bypassing
  * {@code ChargeServiceImpl}/{@code ChargeSettingServiceImpl}'s {@code COMPANY_ADMIN}-only
@@ -64,6 +68,7 @@ public class ApplicableChargesCalculator implements ChargeCalculator {
 
     private final ChargeRepository chargeRepository;
     private final ChargeSettingRepository chargeSettingRepository;
+    private final ChargeWaiverRepository chargeWaiverRepository;
 
     @Override
     public ChargeType type() {
@@ -118,6 +123,10 @@ public class ApplicableChargesCalculator implements ChargeCalculator {
         UUID companyId = CompanyContext.requireCompanyId();
         List<Charge> charges = chargeRepository.findAll(ChargeSpecifications.matching(
                 new ChargeCriteria(Set.of(serviceTypeId), Set.of(ChargeStatus.ACTIVE), null)));
+        if (bookingBranchId != null && !charges.isEmpty()) {
+            Set<UUID> waived = Set.copyOf(chargeWaiverRepository.findWaivedChargeIds(companyId, bookingBranchId));
+            charges = charges.stream().filter(c -> !waived.contains(c.getId())).toList();
+        }
         if (charges.isEmpty()) {
             return List.of();
         }
