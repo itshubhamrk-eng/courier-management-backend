@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-29 — Charges not applied, per branch (V205)
+
+- New table `charge_waivers` (V205). A company admin can pick, on a branch's page ("Charges not applied" card), which company Charges (e.g. Docket Charge) are left off bookings made at that branch. Every other branch still pays them.
+- `ApplicableChargesCalculator.resolve` skips charges waived for the booking branch (preview, booking and shipment charge lines).
+- API: `GET /api/v1/charges/waivers?branchId=` (admin or CHARGE_READ), `PUT` same path with `{chargeIds}` (company admin only).
+- Charge lines on old shipments are recomputed live, so adding a waiver also drops that line from the branch's old shipments when viewed, and re-rating one reprices it without the charge.
+
 ## 2026-12-28 — Tracked shipment: key details in one card at the top
 
 - Tracking a shipment (and opening any shipment) now shows one card right under the status: booking branch name, sender and receiver with mobile and full address, quantity and weight. Chargeable weight shows only when it differs from the actual weight.
