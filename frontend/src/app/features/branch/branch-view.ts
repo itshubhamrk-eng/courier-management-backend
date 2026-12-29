@@ -16,6 +16,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BranchSummaryCard } from './components/branch-summary-card';
 import { AssignManagerDialog } from './components/assign-manager-dialog';
+import { BranchChargeWaivers } from './components/branch-charge-waivers';
 import { BranchService, Lookup } from './branch.service';
 
 const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -26,7 +27,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   selector: 'app-branch-view',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, BranchSummaryCard],
+  imports: [DatePipe, MatMenuModule, MatIconModule, UiCard, UiLoader, UiButton, BranchSummaryCard,
+    BranchChargeWaivers],
   template: `
     <div class="page">
       @if (loading()) {
@@ -131,6 +133,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
             </app-card>
           }
 
+          @if (can().readCharges) { <app-branch-charge-waivers [branchId]="branch()!.id" /> }
+
           <app-card title="Audit">
             <dl class="kv">
               <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd>
@@ -186,7 +190,9 @@ export class BranchView implements OnInit {
   readonly can = computed(() => ({
     update: this.perms.canAccess({ roles: UPDATERS, permissions: ['BRANCH_UPDATE'] }),
     delete: this.perms.canAccess({ roles: WRITERS, permissions: ['BRANCH_DELETE'] }),
-    approveTransfer: this.perms.canAccess({ roles: WRITERS })
+    approveTransfer: this.perms.canAccess({ roles: WRITERS }),
+    // Same readers as the charges themselves: the admin, or anyone granted CHARGE_READ.
+    readCharges: this.perms.canAccess({ roles: WRITERS }) || this.perms.canAccess({ permissions: ['CHARGE_READ'] })
   }));
   readonly transferSaving = signal(false);
   readonly hasMenu = computed(() => { const c = this.can(); return c.update || c.delete; });

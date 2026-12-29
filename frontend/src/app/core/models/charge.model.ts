@@ -67,6 +67,12 @@ export interface ChargeResponse {
   version: number;
 }
 
+/** A charge left off one branch's bookings — GET/PUT /charges/waivers. */
+export interface ChargeWaiver {
+  chargeId: string;
+  chargeName: string;
+}
+
 /** Body of POST /charges — mirrors backend `CreateChargeRequest`. */
 export interface CreateChargeRequest {
   chargeName: string;

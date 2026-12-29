@@ -10,6 +10,8 @@ import { NotificationService } from '@core/services/notification.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BranchView } from './branch-view';
 import { BranchService } from './branch.service';
+import { ChargeService } from '@features/charges/charge.service';
+import { MasterDataService } from '@features/masters/master-data.service';
 
 describe('BranchView — CP rate level', () => {
   function rows(branch: object): string[] {
@@ -58,5 +60,44 @@ describe('BranchView — CP rate level', () => {
   it('hides the rate type for other branch types', () => {
     const shown = rows({ branchType: 'BRANCH', rateType: 'PER_KG' });
     expect(shown.filter((r) => r.startsWith('Rate type'))).toEqual([]);
+  });
+});
+
+describe('BranchView — charges not applied', () => {
+  function card(canAccess: (req: { roles?: string[]; permissions?: string[] }) => boolean): Element | null {
+    TestBed.configureTestingModule({
+      imports: [BranchView],
+      providers: [
+        provideNoopAnimations(),
+        { provide: BranchService, useValue: {
+          get: () => of({ id: 'b-1', branchName: 'Pune CP', branchType: 'CP', status: 'ACTIVE' }),
+          managers: () => of([])
+        } },
+        { provide: ChargeService, useValue: { waivers: () => of([]), list: () => of({ content: [] }) } },
+        { provide: MasterDataService, useValue: { options: () => of([]) } },
+        { provide: PermissionService, useValue: { canAccess } },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: {} },
+        { provide: DialogService, useValue: {} },
+        { provide: MatDialog, useValue: {} },
+        { provide: Router, useValue: {} },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'b-1' } } } }
+      ]
+    });
+    const fixture = TestBed.createComponent(BranchView);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('app-branch-charge-waivers');
+  }
+
+  it('shows the card to someone who can read charges', () => {
+    expect(card((req) => !!req.permissions?.includes('CHARGE_READ'))).not.toBeNull();
+  });
+
+  it('shows the card to a company admin', () => {
+    expect(card((req) => !req.permissions && !!req.roles?.includes('COMPANY_ADMIN'))).not.toBeNull();
+  });
+
+  it('hides it from everyone else, who may not read charges', () => {
+    expect(card(() => false)).toBeNull();
   });
 });

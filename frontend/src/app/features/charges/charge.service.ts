@@ -4,7 +4,7 @@ import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import {
   Charge, ChargeResponse, CreateChargeRequest, UpdateChargeRequest,
-  ChargeSetting, CreateChargeSettingRequest, UpdateChargeSettingRequest
+  ChargeSetting, CreateChargeSettingRequest, UpdateChargeSettingRequest, ChargeWaiver
 } from '@core/models/charge.model';
 
 /**
@@ -31,6 +31,15 @@ export class ChargeService {
   // ---- charge lifecycle (idempotent) ---------------------------------------------
   activate(id: string) { return this.api.patch<ChargeResponse>(`${API.charges}/${id}/activate`, {}); }
   deactivate(id: string) { return this.api.patch<ChargeResponse>(`${API.charges}/${id}/deactivate`, {}); }
+
+  // ---- per-branch waivers ---------------------------------------------------------
+  waivers(branchId: string) {
+    return this.api.get<ChargeWaiver[]>(API.chargeWaivers, { branchId });
+  }
+  /** Replaces the branch's whole waived set. */
+  saveWaivers(branchId: string, chargeIds: string[]) {
+    return this.api.put<ChargeWaiver[]>(`${API.chargeWaivers}?branchId=${branchId}`, { chargeIds });
+  }
 
   // ---- charge setting reads -------------------------------------------------------
   listSettings(chargeId: string) {

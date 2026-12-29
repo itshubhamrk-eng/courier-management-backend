@@ -64,6 +64,8 @@ export const API = {
   /** Charge & Charge Settings — standalone pricing/commission configuration, scoped to
    *  one Service Type per charge. Not yet wired into Shipment Booking. */
   charges: '/charges',
+  /** The charges one branch does not pay (`?branchId=`). */
+  chargeWaivers: '/charges/waivers',
   chargeSettings: (chargeId: string) => `/charges/${chargeId}/settings`,
   shipments: '/shipments',
   shortShipmentReport: '/reports/short-shipments',
