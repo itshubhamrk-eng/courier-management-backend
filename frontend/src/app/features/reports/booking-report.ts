@@ -19,8 +19,7 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
+import { dateRange, exportReportXlsx, filterLines, formatDate, num, words } from '@shared/utils/report-export.util';
 
 /**
  * Booking Report — every shipment booked in the date range/branch/status the filter picks,
@@ -41,7 +40,7 @@ import { localIsoDate } from '@shared/utils/date.util';
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -205,7 +204,8 @@ export class BookingReport implements OnInit {
   protected isTbb(id: string | null | undefined): boolean { return isTbbLabel(this.paymentModeLabel(id as string)); }
   protected paymentModeLabel(id: string | null | undefined): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  /** Every booking the filters match (`ALL_ROWS` fetches page by page), as .xlsx. */
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -214,19 +214,40 @@ export class BookingReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
-      'destinationPincode', 'destinationCity', 'destinationDistrict',
-      'sender', 'senderContact', 'receiver', 'receiverContact', 'paymentMode', 'quantity', 'chargeableWeight', 'netAmount',
-      'totalCommission', 'commissionOnBasicFreight', 'branchCommissionOnOtherAmount',
-      'companyCommissionOnBasicFreight', 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
-      r.deliveryPincode ?? '', r.toCity ?? '', r.toDistrict ?? '',
-      r.senderName, r.senderContact, r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
-      r.numberOfPackages ?? '', r.chargeableWeight, this.isTbb(r.paymentModeId) ? 'Credit' : (r.netAmount ?? ''),
-      r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
-      r.companyCommissionOnBasicFreight ?? '', r.status]);
-    downloadCsv(`booking-report-${localIsoDate()}.csv`, header, lines, [13, 14, 15, 16, 17, 18]);
+    const f = this.filterRequest();
+    exportReportXlsx<Shipment>({
+      filename: 'booking-report', title: 'Booking Report',
+      filters: filterLines([
+        ['Booked', dateRange(f.bookingDateFrom, f.bookingDateTo)],
+        ['Booking Branch', f.bookingBranchId ? this.branchLabel(f.bookingBranchId) : undefined],
+        ['Delivery Branch', f.deliveryBranchId ? this.branchLabel(f.deliveryBranchId) : undefined],
+        ['Status', (f.status ?? []).map(words)],
+        ['Customer', f.parentCustomerId ? 'selected customer' : undefined]
+      ]),
+      columns: [
+        { header: 'Shipment No.', value: (r) => r.shipmentNumber },
+        { header: 'Booked', value: (r) => formatDate(r.bookingDate) },
+        { header: 'Sender', value: (r) => r.senderName },
+        { header: 'Sender Contact', value: (r) => r.senderContact },
+        { header: 'Booking Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+        { header: 'Receiver', value: (r) => r.receiverName },
+        { header: 'Receiver Contact', value: (r) => r.receiverContact },
+        { header: 'Delivery Branch', value: (r) => this.branchLabel(r.deliveryBranchId) },
+        { header: 'To City', value: (r) => r.toCity ?? '' },
+        { header: 'To District', value: (r) => r.toDistrict ?? '' },
+        { header: 'Pincode', value: (r) => r.deliveryPincode ?? '' },
+        { header: 'Weight (kg)', value: (r) => num(r.chargeableWeight), total: true },
+        { header: 'Qty', value: (r) => num(r.numberOfPackages), total: true },
+        { header: 'Amount', value: (r) => this.isTbb(r.paymentModeId) ? 'Credit' : num(r.netAmount), total: true },
+        { header: 'Payment Mode', value: (r) => this.paymentModeLabel(r.paymentModeId) },
+        { header: 'Commission', value: (r) => num(r.totalCommission), total: true },
+        { header: 'Freight Commission', value: (r) => num(r.commissionOnBasicFreight), total: true },
+        { header: 'Other Commission', value: (r) => num(r.branchCommissionOnOtherAmount), total: true },
+        { header: 'Company Commission', value: (r) => num(r.companyCommissionOnBasicFreight), total: true },
+        { header: 'Status', value: (r) => words(r.status) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} booking(s).`);
   }
 }

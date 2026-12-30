@@ -4,7 +4,8 @@ import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Manifest, ManifestSummaryStats } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { NotificationService } from '@core/services/notification.service';
 import { TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
@@ -15,6 +16,7 @@ import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { Lookup } from '@features/users/user.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { exportReportXlsx, filterLines, formatDate, num } from '@shared/utils/report-export.util';
 
 /**
  * Manifest Finalization Report — every dispatched manifest, company-wide for a
@@ -34,7 +36,10 @@ import { branchLabel } from '@shared/utils/branch-label.util';
       <header class="page__head">
         <div><h1 class="text-h1">Manifest Finalization Report</h1>
           <p class="text-caption">{{ page().totalElements }} Manifest Finalization(s) {{ myBranchId ? 'at your branch' : 'across the company' }}.</p></div>
-        <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+        <div class="page__actions">
+          <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
+        </div>
       </header>
 
       <div class="stats">
@@ -70,6 +75,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
   `,
   styles: [`
     .page__head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+    .page__actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
     .stat { display:flex; flex-direction:column; gap:4px; padding:12px 18px; min-width:150px;
       background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--r-field); }
@@ -87,10 +93,12 @@ export class ThcReport implements OnInit {
   private readonly manifestService = inject(ManifestService);
   private readonly vehicleService = inject(VehicleService);
   private readonly movementService = inject(ShipmentMovementService);
+  private readonly notify = inject(NotificationService);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
   protected readonly loading = signal(true);
+  protected readonly exporting = signal(false);
   protected readonly page = signal<Page<Manifest>>(emptyPage<Manifest>());
   protected readonly summary = signal<ManifestSummaryStats | null>(null);
 
@@ -124,11 +132,15 @@ export class ThcReport implements OnInit {
     this.load();
   }
 
+  private params(size?: number): PageQuery {
+    const params: PageQuery = { ...this.query, ...(size ? { page: 0, size } : {}), dispatched: true };
+    if (this.myBranchId) params['bookingBranchId'] = this.myBranchId;
+    return params;
+  }
+
   load(): void {
     this.loading.set(true);
-    const params: PageQuery = { ...this.query, dispatched: true };
-    if (this.myBranchId) params['bookingBranchId'] = this.myBranchId;
-    this.manifestService.list(params).subscribe({
+    this.manifestService.list(this.params()).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => { this.page.set(emptyPage<Manifest>()); this.loading.set(false); }
     });
@@ -147,6 +159,35 @@ export class ThcReport implements OnInit {
 
   protected tripExpenseTotal(m: Manifest): number {
     return (m.fuelCost ?? 0) + (m.driverAdvance ?? 0) + (m.tollAmount ?? 0) + (m.otherAmount ?? 0) + (m.hireCharge ?? 0);
+  }
+
+  /** Every dispatched manifest in scope (`ALL_ROWS` fetches page by page), as .xlsx. */
+  exportExcel(): void {
+    this.exporting.set(true);
+    this.manifestService.list(this.params(ALL_ROWS)).subscribe({
+      next: (p) => {
+        exportReportXlsx<Manifest>({
+          filename: 'manifest-finalization-report', title: 'Manifest Finalization Report',
+          filters: filterLines([['Booking Branch', this.myBranchId ? this.branchLabel(this.myBranchId) : 'All branches']]),
+          columns: [
+            { header: 'Manifest Finalization No.', value: (m) => m.manifestNumber },
+            { header: 'Booking Branch', value: (m) => this.branchLabel(m.bookingBranchId) },
+            { header: 'Delivery Branch', value: (m) => m.deliveryBranchId ? this.branchLabel(m.deliveryBranchId) : '' },
+            { header: 'Vehicle', value: (m) => this.vehicleLabel(m.vehicleId) },
+            { header: 'Driver', value: (m) => this.driverLabel(m) },
+            { header: 'Shipments', value: (m) => num(m.shipmentCount), total: true },
+            { header: 'Weight (kg)', value: (m) => num(m.totalWeight), total: true },
+            { header: 'Packages', value: (m) => num(m.totalPackages), total: true },
+            { header: 'Trip Expenses', value: (m) => this.tripExpenseTotal(m), total: true },
+            { header: 'Dispatched', value: (m) => formatDate(m.dispatchedAt) }
+          ],
+          rows: p.content
+        });
+        this.exporting.set(false);
+        this.notify.info(`Exported ${p.content.length} manifest(s).`);
+      },
+      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+    });
   }
 
   view(m: Manifest): void {
