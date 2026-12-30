@@ -3,12 +3,16 @@ package com.courier.modules.manifest.domain;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
 public final class ManifestSpecifications {
 
     private static final char LIKE_ESCAPE = '\\';
+    /** Report dates are India business days, the same zone {@code BookingSummaryServiceImpl} uses. */
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Kolkata");
 
     private ManifestSpecifications() {
     }
@@ -33,6 +37,14 @@ public final class ManifestSpecifications {
             }
             if (safe.flowType() != null) {
                 predicates.add(cb.equal(root.get("flowType"), safe.flowType()));
+            }
+            if (safe.createdFrom() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.<Instant>get("createdAt"),
+                        safe.createdFrom().atStartOfDay(BUSINESS_ZONE).toInstant()));
+            }
+            if (safe.createdTo() != null) {
+                predicates.add(cb.lessThan(root.<Instant>get("createdAt"),
+                        safe.createdTo().plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant()));
             }
             if (safe.search() != null && !safe.search().isBlank()) {
                 String pattern = "%" + escapeLike(safe.search().trim().toLowerCase()) + "%";

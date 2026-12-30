@@ -40,7 +40,7 @@ public class ManifestMapper {
     public ManifestCriteria toCriteria(ManifestSearchRequest r) {
         ManifestSearchRequest safe = r == null ? ManifestSearchRequest.empty() : r;
         return new ManifestCriteria(safe.status(), safe.bookingBranchId(), safe.deliveryBranchId(), safe.search(), safe.flowType(),
-                Boolean.TRUE.equals(safe.dispatched()));
+                Boolean.TRUE.equals(safe.dispatched()), safe.createdFrom(), safe.createdTo());
     }
 
     public ManifestResponse toResponse(Manifest m, ManifestShipmentAggregate aggregate) {
