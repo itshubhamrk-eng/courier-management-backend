@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Every report exports Excel (.xlsx), all rows
+
+- Every report page now has an **Export Excel** button that writes a real `.xlsx` (no more CSV on reports): Booking, Shipment Summary, Delivery, Commission, Commission Credit, Branch Commission Detail, DRS Report, DRS Detail, Manifest Finalization, Branch Performance, Finance, Vendor Audit, Customer, Shipment Exceptions, Cancelled Orders, Short Shipments, E-Way Bill Monitor, Bulk Shipment Tracking, Hub Reports (all 3 tabs), Wallet Recharge Report and Wallet Transactions. New buttons on DRS Report, DRS Detail, Manifest Finalization and Branch Commission Detail (they had none).
+- The file holds every row matching the filters, never just the page on screen: paged reports fetch with `size: ALL_ROWS` (page by page, 100 at a time); reports whose list loads whole (DRS, Commission, Commission Credit, Branch Performance, Finance, Vendor Audit, Bulk Tracking) export that whole list. Shipment Summary now uses `ALL_ROWS` instead of its own loop.
+- Each sheet: report name, the filters in force (dates as dd-MM-yyyy), a "Generated" stamp, the table's headers, numbers as numbers, and a bold Total row for amounts/weights/counts. New shared helper `shared/utils/report-export.util.ts` (`exportReportXlsx`), built on `xlsx-export.util.ts`; spec helper `xlsx-capture.testing.ts`.
+- Known server limits (not changed): DRS Report with no From/To reads only the last 30 days (`ShipmentServiceImpl.listDrs`); Bulk Shipment Tracking accepts at most 200 numbers per search (`BulkTrackRequest`). The CSV util stays for non-report pages.
+- Frontend only; no backend restart.
+
 ## 2026-12-30 — Hub managers generate DRS at their hub (V207)
 
 - HUB_MANAGER now holds the same eight `DELIVERY_*` grants as BRANCH_MANAGER (`DefaultRoleCatalog`); V207 adds them to every existing active HUB_MANAGER role that lacks them (same shape as V132; a deliberately removed grant stays removed). Hub managers must log in again to pick up the grants.
