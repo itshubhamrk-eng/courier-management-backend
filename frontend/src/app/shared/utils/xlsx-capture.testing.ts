@@ -48,9 +48,18 @@ export function captureDownload(): CapturedDownload {
     sheet,
     rows: async () => {
       const xml = await sheet();
-      return Array.from(xml.matchAll(/<row r="\d+">(.*?)<\/row>/g)).map((m) =>
-        Array.from(m[1].matchAll(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>)/g))
-          .map((c) => (c[1] ?? c[2] ?? '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')));
+      const colIndex = (ref: string) => ref.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+      const unesc = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+      // Empty cells are not written, so place each value by its column letter; gaps become ''.
+      return Array.from(xml.matchAll(/<row r="\d+">(.*?)<\/row>/g)).map((m) => {
+        const line: string[] = [];
+        for (const c of m[1].matchAll(/<c r="([A-Z]+)\d+"[^>]*?(?:\/>|>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>)/g)) {
+          const at = colIndex(c[1]);
+          while (line.length < at) { line.push(''); }
+          line[at] = unesc(c[2] ?? c[3] ?? '');
+        }
+        return line;
+      });
     }
   };
 }

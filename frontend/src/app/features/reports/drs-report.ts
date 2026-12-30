@@ -11,6 +11,8 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { Lookup } from '@features/users/user.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { dateRange, exportReportXlsx, filterLines, formatDate, num } from '@shared/utils/report-export.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * DRS Report — one row per DRS "run" (delivery user + delivery branch + calendar day),
@@ -43,6 +45,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
             Pending only
           </label>
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
+          <app-button variant="stroked" icon="download" [disabled]="loading()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -80,6 +83,7 @@ export class DrsReport implements OnInit {
   private readonly router = inject(Router);
   private readonly masters = inject(MasterDataService);
   private readonly movementService = inject(ShipmentMovementService);
+  private readonly notify = inject(NotificationService);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
@@ -146,6 +150,33 @@ export class DrsReport implements OnInit {
   protected userContact(r: DrsSummary): string {
     if (r.deliveryPersonName) return r.deliveryPersonMobile || '—';
     return r.deliveryUserId ? (this.userContacts().get(r.deliveryUserId)?.mobile ?? '—') : '—';
+  }
+
+  /** Every DRS run on screen — the list is loaded whole (not paged), so this is all of it. */
+  exportExcel(): void {
+    const rows = this.visibleRows();
+    exportReportXlsx<DrsSummary>({
+      filename: 'drs-report', title: 'DRS Report',
+      filters: filterLines([
+        ['Date', dateRange(this.from(), this.to()) ?? 'Last 30 days'],
+        ['Branch', this.myBranchId ? this.branchLabel(this.myBranchId) : undefined],
+        ['Show', this.pendingOnly() ? 'Pending only' : 'All runs']
+      ]),
+      columns: [
+        { header: 'DRS No.', value: (r) => r.drsNumber ?? '' },
+        { header: 'Employee', value: (r) => this.userLabel(r) },
+        { header: 'Contact No.', value: (r) => this.userContact(r) },
+        { header: 'From Branch', value: (r) => this.branchLabel(r.deliveryBranchId) },
+        { header: 'Vendor', value: (r) => r.vendorId ? this.branchLabel(r.vendorId) : '' },
+        { header: 'Date', value: (r) => formatDate(r.runDate) },
+        { header: 'Shipments', value: (r) => num(r.shipmentCount), total: true },
+        { header: 'Delivered', value: (r) => num(r.deliveredCount), total: true },
+        { header: 'Pending', value: (r) => num(r.pendingCount), total: true },
+        { header: 'Prints', value: (r) => r.drsNumber ? (this.printCounts()[r.drsNumber] ?? 0) : '' }
+      ],
+      rows
+    });
+    this.notify.info(`Exported ${rows.length} DRS run(s).`);
   }
 
   view(r: DrsSummary): void {
