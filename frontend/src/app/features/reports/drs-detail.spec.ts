@@ -10,10 +10,11 @@ import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { captureDownload, XLSX_TYPE } from '@shared/utils/xlsx-capture.testing';
 import { DrsDetailPage } from './drs-detail';
 
 describe('DrsDetailPage', () => {
-  it('shows the DRS details with totals, and one card per shipment', () => {
+  it('shows the DRS details with totals, one card per shipment, and exports every shipment to Excel', async () => {
     const ship = (n: string, over = {}) => ({
       shipmentId: n, shipmentNumber: n, trackingNumber: n, receiverName: `To ${n}`, receiverAddress: 'A', receiverContact: '1',
       paymentModeId: 'p', netAmount: 100, status: 'OUT_FOR_DELIVERY', numberOfPackages: 2, actualWeight: 2.5, ...over
@@ -47,5 +48,15 @@ describe('DrsDetailPage', () => {
       Shipments: '2', Delivered: '1', 'Total qty': '3', 'Total weight': '5 kg', 'Total amount': '₹200'
     });
     expect(Array.from(el.querySelectorAll('.ship h3')).map((h) => h.textContent)).toEqual(['S1', 'S2']);
+
+    const dl = captureDownload();
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Export Excel'))!.click();
+    expect(dl.type()).toBe(XLSX_TYPE);
+    expect(dl.filename()).toMatch(/^drs-DRS1-.*\.xlsx$/);
+    const rows = await dl.rows();
+    expect(rows[0]).toEqual(['DRS Detail']);
+    expect(rows.filter((r) => r[0] === 'S1' || r[0] === 'S2')).toHaveLength(2);
+    expect(rows[rows.length - 1].slice(0, 8)).toEqual(['Total', '', '', '', '3', '5', '', '200']);
+    vi.restoreAllMocks();
   });
 });

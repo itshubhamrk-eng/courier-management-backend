@@ -3,7 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
-import { DrsDetail } from '@core/models/shipment.model';
+import { DrsDetail, DrsShipmentRow } from '@core/models/shipment.model';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -23,6 +23,7 @@ import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
 
 /** DRS Report's detail page — every shipment on one DRS run (delivery user + delivery
  *  branch + calendar day), the same fields Out For Delivery's Print DRS renders. */
@@ -45,6 +46,9 @@ import { ALL_ROWS } from '@core/models/page.model';
               <app-button variant="stroked" icon="history" (pressed)="history()">Print History</app-button>
             }
             <app-button variant="stroked" icon="manage_search" (pressed)="activity()">Activity Timeline</app-button>
+          }
+          @if (detail()) {
+            <app-button variant="stroked" icon="download" (pressed)="exportExcel()">Export Excel</app-button>
           }
           <app-button variant="stroked" icon="arrow_back" (pressed)="back()">Back</app-button>
         </div>
@@ -202,6 +206,37 @@ export class DrsDetailPage implements OnInit {
   }
   protected branchLabel(id: string): string { return this.branches().get(id) ?? id; }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
+
+  /** Every shipment on this DRS run, with the run's details above the table. */
+  exportExcel(): void {
+    const d = this.detail();
+    if (!d) return;
+    exportReportXlsx<DrsShipmentRow>({
+      filename: `drs-${d.drsNumber || d.runDate}`, title: 'DRS Detail',
+      filters: [
+        `DRS no.: ${d.drsNumber || '—'}`, `Date: ${formatDate(d.runDate)}`,
+        `Driver: ${this.userLabel(d)} (${this.userContact(d)})`, `Vehicle: ${this.vehicleLabel(d)}`,
+        `Vehicle charge: ${d.hireCharge ?? '—'}`, `Vendor: ${d.vendorId ? this.branchLabel(d.vendorId) : '—'}`,
+        `From branch: ${d.deliveryBranchId ? this.branchLabel(d.deliveryBranchId) : '—'}`
+      ],
+      columns: [
+        { header: 'Shipment No.', value: (s) => s.shipmentNumber },
+        { header: 'Receiver', value: (s) => s.receiverName },
+        { header: 'Contact', value: (s) => s.receiverContact },
+        { header: 'Address', value: (s) => s.receiverAddress ?? '' },
+        { header: 'Qty', value: (s) => num(s.numberOfPackages), total: true },
+        { header: 'Actual weight (kg)', value: (s) => num(s.actualWeight), total: true },
+        { header: 'Payment', value: (s) => this.paymentModeLabel(s.paymentModeId) },
+        { header: 'Amount', value: (s) => num(s.netAmount), total: true },
+        { header: 'From', value: (s) => s.fromCity ?? '' },
+        { header: 'To', value: (s) => s.toCity ?? '' },
+        { header: 'E-Way Bill', value: (s) => s.ewayBillNumber ?? '' },
+        { header: 'Status', value: (s) => words(s.status) },
+        { header: 'Delivered at', value: (s) => formatDateTime(s.deliveredAt) }
+      ],
+      rows: d.shipments
+    });
+  }
 
   /** Reprints this DRS exactly as Out For Delivery printed it, and logs who reprinted it. */
   protected reprint(): void {
