@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Hub managers generate DRS at their hub (V207)
+
+- HUB_MANAGER now holds the same eight `DELIVERY_*` grants as BRANCH_MANAGER (`DefaultRoleCatalog`); V207 adds them to every existing active HUB_MANAGER role that lacks them (same shape as V132; a deliberately removed grant stays removed). Hub managers must log in again to pick up the grants.
+- A hub login's sidebar (fixed hub-desk menu) now shows Pending Delivery, Generate DRS and Delivery under Operations, once each. The DRS page already listed a hub's own shipments: delivered by the hub, received at the hub with no delivery branch, and company-wide Direct shipments.
+- `POST /shipment-movement/out-for-delivery` now refuses, per shipment, one a branch or hub login does not hold ("not at your branch"): delivery branch is another branch, or it waits at another hub. Company admins and users with no branch are not limited; Direct shipments stay company-wide.
+- POD photo storing on the Delivery page (`PodVerificationService.verify`) also lets in `DELIVERY_DELIVER` holders, so a hub manager can close a delivery. Approve/reject stay company admin only.
+- Backend restart needed (V207).
+
 ## 2026-12-30 — Hub Reports: received, booked and manifests created at a hub (V206)
 
 - Hub Operations > Reports is now its own page (was the Booking Report) with three tabs: Shipments Received at Hub, Shipments Booked at Hub, Manifests Created at Hub. Each has From/To dates (default today), a search box, a paged table, totals and an Export of every filtered row.
