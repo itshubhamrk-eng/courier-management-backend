@@ -884,6 +884,82 @@ class ShipmentMovementServiceImplTest {
         assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.OUT_FOR_DELIVERY);
     }
 
+    // ------------------------------------------------- assignOutForDelivery: hub manager scope
+
+    private static final UUID HUB = UUID.randomUUID();
+
+    /** Signs a HUB_MANAGER in, staffed at {@link #HUB}. */
+    private void signedInAtHub() {
+        AuthenticatedUser principal = new AuthenticatedUser(
+                CALLER, COMPANY, "hub@test.com", Set.of(Roles.HUB_MANAGER), "jti");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.authorities()));
+        com.courier.modules.company.domain.User me =
+                org.mockito.Mockito.mock(com.courier.modules.company.domain.User.class);
+        when(me.getBranchId()).thenReturn(HUB);
+        when(userService.getCurrent()).thenReturn(me);
+        when(deliveryAssignmentRepository.findByShipmentIdWithinCompany(any(), any())).thenReturn(Optional.empty());
+        when(deliveryAssignmentRepository.save(any(DeliveryAssignment.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private Shipment stored(Shipment shipment) {
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(Optional.of(shipment));
+        return shipment;
+    }
+
+    @Test
+    @DisplayName("a hub manager puts a shipment its hub delivers on a DRS")
+    void hubManagerAssignsOwnHubShipment() {
+        signedInAtHub();
+        Shipment shipment = stored(shipment(ShipmentStatus.IN_SCAN));
+        shipment.setDeliveryBranchId(HUB);
+
+        var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
+
+        assertThat(result.successCount()).isEqualTo(1);
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.OUT_FOR_DELIVERY);
+    }
+
+    @Test
+    @DisplayName("a hub manager delivers straight from the hub a shipment received there with no delivery branch")
+    void hubManagerAssignsShipmentReceivedAtHub() {
+        signedInAtHub();
+        Shipment shipment = stored(shipment(ShipmentStatus.READY_FOR_MANIFEST));
+        shipment.setDeliveryBranchId(null);
+        shipment.setCurrentLocationId(HUB);
+
+        var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
+
+        assertThat(result.successCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a hub manager cannot put another branch's shipment on its DRS")
+    void hubManagerRefusedOtherBranchShipment() {
+        signedInAtHub();
+        Shipment shipment = stored(shipment(ShipmentStatus.IN_SCAN)); // delivery branch DELIVERY_BRANCH
+
+        var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
+
+        assertThat(result.failureCount()).isEqualTo(1);
+        assertThat(result.results().get(0).message()).contains("not at your branch");
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.IN_SCAN);
+    }
+
+    @Test
+    @DisplayName("a hub manager cannot deliver a shipment waiting at another hub")
+    void hubManagerRefusedShipmentAtAnotherHub() {
+        signedInAtHub();
+        Shipment shipment = stored(shipment(ShipmentStatus.READY_FOR_MANIFEST));
+        shipment.setDeliveryBranchId(null);
+        shipment.setCurrentLocationId(CROSSING_BRANCH);
+
+        var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
+
+        assertThat(result.failureCount()).isEqualTo(1);
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.READY_FOR_MANIFEST);
+    }
+
     // -------------------------------------------------------------------- deliver
 
     @Test

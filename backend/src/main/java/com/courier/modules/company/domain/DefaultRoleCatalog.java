@@ -201,6 +201,10 @@ public final class DefaultRoleCatalog {
                             "SHIPMENT_READ","SHIPMENT_SEARCH", "SHIPMENT_UPDATE", "SHIPMENT_ASSIGN",
                             "TRACKING_CREATE","TRACKING_READ",
                             "MANIFEST_CREATE","MANIFEST_READ","MANIFEST_UPDATE","MANIFEST_DISPATCH",
+                            // Generate DRS at the hub, then close it out — the same delivery
+                            // grants as BRANCH_MANAGER (2026-12-30; existing roles: V207).
+                            "DELIVERY_READ", "DELIVERY_SEARCH", "DELIVERY_CREATE", "DELIVERY_UPDATE",
+                            "DELIVERY_ASSIGN", "DELIVERY_DISPATCH", "DELIVERY_DELIVER", "DELIVERY_UPLOAD",
                             "REPORT_READ","DASHBOARD_READ")),
 
             // The counter desk, and the whole of the booking flow: search a customer by

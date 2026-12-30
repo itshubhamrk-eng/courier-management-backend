@@ -92,6 +92,16 @@ class DefaultRoleCatalogTest {
     }
 
     @Test
+    @DisplayName("HUB_MANAGER runs a DRS at its hub with the same delivery grants as a branch manager")
+    void hubManagerHasBranchManagerDeliveryGrants() {
+        Set<String> branchDelivery = definition("BRANCH_MANAGER").permissions().stream()
+                .filter(code -> code.startsWith("DELIVERY_")).collect(java.util.stream.Collectors.toSet());
+
+        assertThat(branchDelivery).contains("DELIVERY_ASSIGN", "DELIVERY_UPDATE", "DELIVERY_DELIVER");
+        assertThat(definition("HUB_MANAGER").permissions()).containsAll(branchDelivery);
+    }
+
+    @Test
     @DisplayName("FINANCE_USER changes money but not operations")
     void financeIsScoped() {
         Set<String> finance = definition("FINANCE_USER").permissions();

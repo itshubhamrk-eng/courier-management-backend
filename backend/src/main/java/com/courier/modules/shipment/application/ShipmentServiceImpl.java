@@ -2301,10 +2301,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
 
         String drsNumber = nextDrsNumber(companyId);
+        UUID ownBranchId = callerOwnBranchId();
         List<MovementOutcome> outcomes = new ArrayList<>();
         for (UUID shipmentId : shipmentIds) {
             outcomes.add(assignOneOutForDelivery(companyId, shipmentId, deliveryUserId, name, mobile, drsNumber,
-                    vehicleId, fuelCost, deliveryCharge));
+                    vehicleId, fuelCost, deliveryCharge, ownBranchId));
         }
         return new BulkMovementResult(outcomes, drsNumber);
     }
@@ -2365,9 +2366,19 @@ public class ShipmentServiceImpl implements ShipmentService {
         return perDrs.values().stream().reduce(BigDecimal::add).orElse(null);
     }
 
+    /** The branch (or hub) a branch-bound caller works at; null for a company/platform admin
+     *  or a user with no branch, who may act for any branch — same rule as {@link #ownBranchScope}. */
+    private UUID callerOwnBranchId() {
+        com.courier.shared.security.AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
+        if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)) {
+            return null;
+        }
+        return userService.getCurrent().getBranchId();
+    }
+
     private MovementOutcome assignOneOutForDelivery(UUID companyId, UUID shipmentId, UUID deliveryUserId,
                                                       String personName, String personMobile, String drsNumber, UUID vehicleId, BigDecimal fuelCost,
-                                                      BigDecimal deliveryCharge) {
+                                                      BigDecimal deliveryCharge, UUID ownBranchId) {
         Shipment shipment = shipmentRepository.findByIdWithinCompany(shipmentId, companyId).orElse(null);
         if (shipment == null) {
             return new MovementOutcome(shipmentId.toString(), false, "No such shipment.");
@@ -2381,6 +2392,16 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (shipment.getStatus() != ShipmentStatus.IN_SCAN && !atHubUnassigned) {
             return new MovementOutcome(shipment.getShipmentNumber(), false,
                     "Cannot be assigned — currently " + shipment.getStatus() + ".");
+        }
+        // A branch or hub login puts only its own shipments on its DRS — the ones Generate DRS
+        // lists for it: delivered by its branch, or received at its hub with no delivery branch.
+        // A Direct shipment (IN_SCAN, no delivery branch) is company-wide, as the page shows it.
+        if (ownBranchId != null) {
+            UUID heldBy = atHubUnassigned ? shipment.getCurrentLocationId() : shipment.getDeliveryBranchId();
+            if (heldBy != null && !heldBy.equals(ownBranchId)) {
+                return new MovementOutcome(shipment.getShipmentNumber(), false,
+                        "Cannot be assigned — not at your branch.");
+            }
         }
 
         DeliveryAssignment assignment = deliveryAssignmentRepository
