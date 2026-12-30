@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Hub logins see Dashboard, Reports, Out Scan, Dispatch, Exceptions
+
+- `navigation.service.ts` `HUB_MENU`: a hub login's short menu now also lists Hub Dashboard, Reports, Out Scan, Dispatch and Exceptions (they were allowed but cut by the hub-desk list). Menu ticks and permissions still decide each one.
+- Spec: `navigation.service.spec.ts` (new hub-menu test; the old "no Out Scan/Dispatch" expectation updated).
+
 ## 2026-12-30 — Every report exports Excel (.xlsx), all rows
 
 - Every report page now has an **Export Excel** button that writes a real `.xlsx` (no more CSV on reports): Booking, Shipment Summary, Delivery, Commission, Commission Credit, Branch Commission Detail, DRS Report, DRS Detail, Manifest Finalization, Branch Performance, Finance, Vendor Audit, Customer, Shipment Exceptions, Cancelled Orders, Short Shipments, E-Way Bill Monitor, Bulk Shipment Tracking, Hub Reports (all 3 tabs), Wallet Recharge Report and Wallet Transactions. New buttons on DRS Report, DRS Detail, Manifest Finalization and Branch Commission Detail (they had none).
