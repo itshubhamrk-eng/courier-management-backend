@@ -33,8 +33,12 @@ import java.util.UUID;
 @AllArgsConstructor
 @Table(
         name = "shipment_status_history",
-        indexes = @Index(name = "idx_shipment_status_history_shipment",
-                columnList = "company_id, shipment_id, changed_at"))
+        indexes = {
+                @Index(name = "idx_shipment_status_history_shipment",
+                        columnList = "company_id, shipment_id, changed_at"),
+                @Index(name = "idx_shipment_status_history_branch",
+                        columnList = "company_id, branch_id, changed_at")
+        })
 @Filter(name = CompanyOwnedEntity.COMPANY_FILTER, condition = "company_id = :companyId")
 @SQLRestriction("deleted = false")
 public class ShipmentStatusHistory extends CompanyOwnedEntity {
