@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { dateRange, exportReportXlsx, filterLines, formatDateTime, num } from '@shared/utils/report-export.util';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
@@ -11,11 +12,9 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
-import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
-import { localIsoDate } from '@shared/utils/date.util';
 import { FinanceAccessService } from './finance-access';
 
 /** Same gate as the Recharge button on Branch Wallet. */
@@ -55,7 +54,7 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
             <app-button icon="add_card" [loading]="opening()" (pressed)="recharge()">Recharge</app-button>
           }
           @if (finance.access().exportRechargeReport) {
-            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
           }
         </div>
       </header>
@@ -265,7 +264,7 @@ export class WalletRechargeReport implements OnInit {
   label(s: RechargeAttemptStatus): string { return s.charAt(0) + s.slice(1).toLowerCase(); }
   money(n: number): string { return formatMoney(n); }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.rechargeAttempts(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -274,16 +273,34 @@ export class WalletRechargeReport implements OnInit {
   }
 
   private download(rows: RechargeAttempt[]): void {
-    const header = ['createdAt', 'branchCode', 'branchName', 'transactionNo', 'mode', 'amount', 'status',
-      'failureReason', 'gatewayOrderId', 'gatewayPaymentId', 'settledAt', 'lastCheckedAt', 'recordedBy',
-      'bankSettlementStatus', 'bankSettlementId', 'bankSettlementUtr', 'bankSettledAt'];
-    const lines = rows.map((a) => [
-      a.createdAt, a.branchCode ?? '', a.branchName ?? '', a.transactionNo, a.mode, a.amount, a.status,
-      a.failureReason ?? '', a.gatewayOrderId ?? '', a.gatewayPaymentId ?? '', a.settledAt ?? '', a.lastCheckedAt ?? '', a.recordedByName ?? '',
-      a.bankSettlementStatus ?? '', a.bankSettlementId ?? '', a.bankSettlementUtr ?? '', a.bankSettledAt ?? ''
-    ]);
-    // amount is column index 5.
-    downloadCsv(`wallet-recharge-report-${localIsoDate()}.csv`, header, lines, [5]);
+    exportReportXlsx<RechargeAttempt>({
+      filename: 'wallet-recharge-report', title: 'Wallet Recharge Report',
+      filters: filterLines([
+        ['Date', dateRange(this.fromDate(), this.toDate())],
+        ['Status', this.status() ? this.label(this.status()!) : undefined],
+        ['Mode', this.mode() ? (this.mode() === 'ONLINE' ? 'Razorpay' : 'Manual') : undefined]
+      ]),
+      columns: [
+        { header: 'Started', value: (a) => formatDateTime(a.createdAt) },
+        { header: 'Branch Code', value: (a) => a.branchCode ?? '' },
+        { header: 'Branch', value: (a) => a.branchName ?? '' },
+        { header: 'Transaction No', value: (a) => a.transactionNo },
+        { header: 'Mode', value: (a) => a.mode === 'ONLINE' ? 'Razorpay' : 'Manual' },
+        { header: 'Amount', value: (a) => num(a.amount), total: true },
+        { header: 'Status', value: (a) => this.label(a.status) },
+        { header: 'Reason / Remarks', value: (a) => a.failureReason ?? '' },
+        { header: 'Gateway Order', value: (a) => a.gatewayOrderId ?? '' },
+        { header: 'Payment Id', value: (a) => a.gatewayPaymentId ?? '' },
+        { header: 'Recorded By', value: (a) => a.recordedByName ?? '' },
+        { header: 'Settled', value: (a) => formatDateTime(a.settledAt) },
+        { header: 'Last Checked', value: (a) => formatDateTime(a.lastCheckedAt) },
+        { header: 'Bank Settlement', value: (a) => a.bankSettlementStatus ?? '' },
+        { header: 'Bank Settlement Id', value: (a) => a.bankSettlementId ?? '' },
+        { header: 'Bank UTR', value: (a) => a.bankSettlementUtr ?? '' },
+        { header: 'Bank Settled At', value: (a) => formatDateTime(a.bankSettledAt) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} attempt(s).`);
   }
 }

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { dateRange, exportReportXlsx, filterLines, formatDateTime, num } from '@shared/utils/report-export.util';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map } from 'rxjs/operators';
 import { Subscription, of } from 'rxjs';
@@ -16,14 +17,12 @@ import { SortState } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { UiButton } from '@shared/components/ui-button/ui-button';
-import { downloadCsv } from '@shared/utils/csv-export.util';
 import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { WalletBranchPicker } from './components/wallet-branch-picker';
 import { TransactionTable } from './components/transaction-table';
 import { TransactionFilter } from './components/transaction-filter';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
-import { localIsoDate } from '@shared/utils/date.util';
 import { FinanceAccessService } from './finance-access';
 
 
@@ -51,7 +50,7 @@ import { FinanceAccessService } from './finance-access';
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
           @if (finance.access().exportTransactions) {
-            <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="needsBranch()" (pressed)="exportCsv()">Export</app-button>
+            <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="needsBranch()" (pressed)="exportExcel()">Export Excel</app-button>
           }
         </div>
       </header>
@@ -169,7 +168,7 @@ export class WalletTransactions implements OnInit {
     else this.notify.error('Wallet not loaded yet.');
   }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.transactions(this.buildQuery(this.branchId(), ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -178,13 +177,28 @@ export class WalletTransactions implements OnInit {
   }
 
   private download(rows: WalletTransaction[]): void {
-    const header = ['createdAt', 'transactionNo', 'transactionType', 'subTransactionType', 'amount', 'balanceAfter', 'referenceId', 'paymentGateway'];
-    const lines = rows.map((t) => [
-      t.createdAt, t.transactionNo, t.transactionType, subTypeLabel(t.subTransactionType), t.amount, t.balanceAfter,
-      t.referenceId, t.paymentGateway ?? ''
-    ]);
-    // balanceAfter (index 5) is a running balance, not additive — excluded from the total.
-    downloadCsv(`wallet-transactions-${localIsoDate()}.csv`, header, lines, [4]);
+    const f = this.filters();
+    exportReportXlsx<WalletTransaction>({
+      filename: 'wallet-transactions', title: 'Wallet Transactions',
+      filters: filterLines([
+        ['Branch', this.wallet()?.branchName],
+        ['Date', dateRange(f.fromDate, f.toDate)],
+        ['Type', f.transactionType ?? []], ['Sub Type', (f.subTransactionType ?? []).map((x) => subTypeLabel(x))],
+        ['Reference', f.referenceId]
+      ]),
+      // Balance After is a running balance, not additive — left out of the Total row.
+      columns: [
+        { header: 'Date', value: (t) => formatDateTime(t.createdAt) },
+        { header: 'Transaction No', value: (t) => t.transactionNo },
+        { header: 'Type', value: (t) => t.transactionType },
+        { header: 'Sub Type', value: (t) => subTypeLabel(t.subTransactionType) },
+        { header: 'Amount', value: (t) => num(t.amount), total: true },
+        { header: 'Balance After', value: (t) => num(t.balanceAfter) },
+        { header: 'Reference', value: (t) => t.referenceId ?? '' },
+        { header: 'Payment Gateway', value: (t) => t.paymentGateway ?? '' }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} transaction(s).`);
   }
 }
