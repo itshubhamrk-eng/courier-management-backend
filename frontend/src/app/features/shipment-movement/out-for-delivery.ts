@@ -29,7 +29,8 @@ import { Shipment, MovementOutcome } from '@core/models/shipment.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 
-/** Generate DRS — one worklist on the left, the DRS being built on the right.
+/** Generate DRS — two steps: tick shipments on the worklist (a bar at the bottom of the screen
+ *  keeps the count and **Next: driver details** in view), then the DRS form replaces the list.
  *  **Worklist**: every shipment that can go on a DRS from here, in a single list: the
  *  branch's IN_SCAN shipments, a hub's own received stock when the branch is a hub, and
  *  Direct Company Delivery shipments (no delivery branch, so company-wide), tagged "Direct".
@@ -59,6 +60,7 @@ import { ALL_ROWS } from '@core/models/page.model';
       </header>
 
       <div class="desk">
+        @if (step() === 'pick' && !outcomes().length) {
         <section class="app-card list" aria-label="Shipments waiting for DRS">
           <div class="scanbar">
             <div class="scanwrap">
@@ -109,7 +111,13 @@ import { ALL_ROWS } from '@core/models/page.model';
             }
           }
         </section>
-
+        @if (selectedIds().size) {
+          <div class="nextbar" role="region" aria-label="Selected shipments">
+            <span class="nextbar__sum"><strong>{{ selectedIds().size }} shipment{{ selectedIds().size === 1 ? '' : 's' }}</strong> · {{ totalWeight() }}</span>
+            <app-button icon="arrow_forward" (pressed)="step.set('details')">Next: driver details</app-button>
+          </div>
+        }
+        } @else {
         <aside class="app-card panel" aria-label="This DRS">
           @if (outcomes().length) {
             <div class="df" role="status">
@@ -131,6 +139,7 @@ import { ALL_ROWS } from '@core/models/page.model';
             </div>
           } @else {
             <form [formGroup]="form" (ngSubmit)="assign()" class="df">
+              <button type="button" class="link back" (click)="step.set('pick')">← Back to shipments</button>
               <h2 class="text-h3">This DRS</h2>
               <div class="totals">
                 <div><span class="num">{{ selectedIds().size }}</span><span class="sub">shipments</span></div>
@@ -162,16 +171,20 @@ import { ALL_ROWS } from '@core/models/page.model';
             </form>
           }
         </aside>
+        }
       </div>
     </div>
   `,
   styles: [`
     .head-actions { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
     .desk { display:flex; flex-wrap:wrap; align-items:flex-start; gap:20px; }
-    .list { flex:999 1 540px; min-width:0; }
-    .panel { flex:1 1 300px; min-width:0; padding:20px; }
-    /* Side by side only: stays in view beside a long list, scrolling by itself when taller than the screen. */
-    @media (min-width:1100px) { .panel { position:sticky; top:16px; max-height:calc(100vh - 190px); box-sizing:border-box; overflow-y:auto; } }
+    .list { flex:1 1 100%; min-width:0; padding-bottom:72px; }
+    .panel { flex:0 1 560px; min-width:0; padding:20px; margin:0 auto; }
+    /* Step 1 → 2: stays at the bottom of the screen while the list scrolls, so Next is never at the end of 300 rows. */
+    .nextbar { position:sticky; bottom:12px; flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
+      margin-top:-60px; padding:10px 16px; border-radius:var(--r-card); background:var(--surface); box-shadow:0 4px 18px rgba(0,0,0,.18); border:1px solid var(--surface-border); }
+    .nextbar__sum { font:400 17px var(--font-sans); color:var(--content-fg); }
+    .back { margin-top:0; }
     .scanbar { display:flex; gap:8px; padding:16px; }
     .scanwrap { position:relative; flex:1; min-width:0; }
     .scan { width:100%; height:50px; box-sizing:border-box; padding:0 16px; border:2px solid var(--content-fg); border-radius:var(--r-field); background:var(--surface); font:500 17px var(--font-sans); color:var(--content-fg); }
@@ -236,6 +249,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly loadFailed = signal(false);
   private loadSub: Subscription | null = null;
   readonly assigning = signal(false);
+  /** Two steps: tick shipments, then Next opens the driver form in place of the list. */
+  readonly step = signal<'pick' | 'details'>('pick');
   readonly shipments = signal<Shipment[]>([]);
   readonly userOptions = signal<SelectOption[]>([]);
   readonly vehicleOptions = signal<SelectOption[]>([]);
@@ -420,6 +435,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.loading.set(true);
     this.loadFailed.set(false);
     this.selectedIds.set(new Set());
+    this.step.set('pick');
     const page = { page: 0, size: ALL_ROWS };
     const queries = [
       ...(id ? [{ ...page, deliveryBranchId: id, status: 'IN_SCAN' }] : []),
@@ -442,6 +458,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
   startNext(): void {
     if (this.successCount()) this.form.reset();
     this.outcomes.set([]);
+    this.step.set('pick');
   }
 
   /** Ticking a filtered row finishes that search, exactly like scanning it: the box is cleared

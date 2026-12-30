@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Generate DRS in two steps: pick shipments, then driver details
+
+- `out-for-delivery.ts`: the list is full width; once a shipment is ticked a bar fixed at the bottom of the screen shows the count, total weight and **Next: driver details** (no scrolling to the end of a long list). Next swaps the list for the DRS form (driver, contact, vehicle, vendor, Generate DRS) with "← Back to shipments" (ticks kept). After a DRS, Start next DRS returns to the list.
+- Spec: `out-for-delivery.spec.ts`.
+
 ## 2026-12-30 — Print Manifest / Print DRS on the shipment timeline
 
 - `shipment-view.ts`: the Timeline's Manifest step has Print Manifest (latest leg) and its DRS step Print DRS, shown once the shipment has a manifest / DRS. On request, these replace the Print DRS / Print Manifest buttons on the Track box (`track-box.ts`), which are removed; `?print=drs|manifest` still works on the shipment page.

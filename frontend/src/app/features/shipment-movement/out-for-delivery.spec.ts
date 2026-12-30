@@ -108,7 +108,7 @@ describe('OutForDelivery (Generate DRS)', () => {
     tickAll(f);
     f.detectChanges();
     expect(c.totalWeight()).toBe('12.7 kg');
-    const panel = f.nativeElement.querySelector('.panel').textContent;
+    const panel = f.nativeElement.querySelector('.nextbar').textContent;
     expect(panel).toContain('12.7 kg');
     expect(panel).not.toContain('cash to collect');
     c.toggleOne('DIR1');
@@ -224,11 +224,42 @@ describe('OutForDelivery (Generate DRS)', () => {
     expect(c.form.value.hireCharge).toBeNull();
   });
 
+  const toDetails = (f: ReturnType<typeof create>) => {
+    f.componentInstance.toggleOne('OWN1');
+    f.detectChanges();
+    (f.nativeElement.querySelector('.nextbar button') as HTMLButtonElement).click();
+    f.detectChanges();
+    return f;
+  };
+
+  it('starts on the shipment list: no driver form, and no Next bar until a shipment is ticked', () => {
+    const f = create();
+    expect(f.nativeElement.querySelector('.panel')).toBeNull();
+    expect(f.nativeElement.querySelector('.nextbar')).toBeNull();
+    f.componentInstance.toggleOne('OWN1');
+    f.detectChanges();
+    const bar = f.nativeElement.querySelector('.nextbar') as HTMLElement;
+    expect(bar.textContent).toContain('1 shipment');
+    expect(bar.textContent).toContain('Next: driver details');
+  });
+
+  it('Next shows the driver form in place of the list; Back returns with the ticks kept', () => {
+    const f = toDetails(create());
+    expect(f.nativeElement.querySelector('.list')).toBeNull();
+    const panel = f.nativeElement.querySelector('.panel') as HTMLElement;
+    expect(panel.textContent).toContain('Driver name');
+    expect(panel.textContent).toContain('Generate DRS (1)');
+    (panel.querySelector('.back') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.panel')).toBeNull();
+    expect(f.componentInstance.isSelected('OWN1')).toBe(true);
+  });
+
   it('offers Add vehicle only to users the backend lets add one', () => {
-    expect(create().nativeElement.textContent).toContain('Add vehicle');
+    expect(toDetails(create()).nativeElement.textContent).toContain('Add vehicle');
     TestBed.resetTestingModule();
     roles.set(['DELIVERY_OPERATOR']);
-    expect(create().nativeElement.textContent).not.toContain('Add vehicle');
+    expect(toDetails(create()).nativeElement.textContent).not.toContain('Add vehicle');
   });
 
   it('shows the result in the panel, then clears the driver for the next DRS', () => {
@@ -247,7 +278,8 @@ describe('OutForDelivery (Generate DRS)', () => {
     expect(panel.textContent).toContain('DRS1');
     c.startNext();
     f.detectChanges();
-    expect(panel.textContent).toContain('Select shipments first');
+    expect(f.nativeElement.querySelector('.panel')).toBeNull();
+    expect(f.nativeElement.querySelector('.list')).not.toBeNull();
     expect(c.form.value.deliveryPersonName).toBeNull();
   });
 });
