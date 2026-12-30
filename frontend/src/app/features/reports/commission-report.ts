@@ -11,7 +11,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { exportReportXlsx, num } from '@shared/utils/report-export.util';
 import { currentMonth, monthLabel, monthRange } from './commission-month.util';
 
 /**
@@ -34,7 +34,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
           <label class="month">Month
             <input type="month" [value]="month()" [max]="maxMonth" (change)="onMonth($any($event.target).value)" />
           </label>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -144,16 +144,25 @@ export class CommissionReport implements OnInit {
 
   protected branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  protected exportCsv(): void {
+  /** Every branch row for the month (the summary is not paged), as .xlsx. */
+  protected exportExcel(): void {
     this.exporting.set(true);
     this.service.commissionSummary(this.request()).subscribe({
       next: (rows) => {
-        const header = ['branch', 'shipmentCount', 'totalNetAmount', 'commissionOnBasicFreight',
-          'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'totalCommission'];
-        const lines = rows.map((r) => [this.branchLabel(r.bookingBranchId), r.shipmentCount,
-          r.totalNetAmount, r.commissionOnBasicFreight, r.branchCommissionOnOtherAmount,
-          r.companyCommissionOnBasicFreight, r.totalCommission]);
-        downloadCsv(`commission-report-${this.month()}.csv`, header, lines, [1, 2, 3, 4, 5, 6]);
+        exportReportXlsx<BranchCommissionSummary>({
+          filename: `commission-report-${this.month()}`, title: 'Commission Report',
+          filters: [`Month: ${monthLabel(this.month())}`, ...(this.myBranchId ? [`Branch: ${this.branchLabel(this.myBranchId)}`] : [])],
+          columns: [
+            { header: 'Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+            { header: 'Shipments', value: (r) => num(r.shipmentCount), total: true },
+            { header: 'Amount', value: (r) => num(r.totalNetAmount), total: true },
+            { header: 'Commission on Basic Freight', value: (r) => num(r.commissionOnBasicFreight), total: true },
+            { header: 'Branch Commission on Other Amount', value: (r) => num(r.branchCommissionOnOtherAmount), total: true },
+            { header: 'Company Commission on Basic Freight', value: (r) => num(r.companyCommissionOnBasicFreight), total: true },
+            { header: 'Total Commission', value: (r) => num(r.totalCommission), total: true }
+          ],
+          rows
+        });
         this.notify.info(`Exported ${rows.length} branch row(s).`);
         this.exporting.set(false);
       },

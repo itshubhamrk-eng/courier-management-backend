@@ -4,7 +4,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { AuthService } from '@core/auth/auth.service';
 import { BranchCommissionSummary, Shipment } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { NotificationService } from '@core/services/notification.service';
+import { exportReportXlsx, formatDate, num } from '@shared/utils/report-export.util';
 import { SortState, TableColumn, UiTable } from '@shared/components/ui-table/ui-table';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -28,6 +30,7 @@ import { currentMonth, monthLabel, monthRange } from './commission-month.util';
         <div><h1 class="text-h1">{{ branchName() }}</h1>
           <p class="text-caption">Commission for {{ label() }}</p></div>
         <div class="page__actions">
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
           @if (!myBranchId) { <app-button variant="stroked" icon="arrow_back" (pressed)="back()">All branches</app-button> }
         </div>
       </header>
@@ -80,6 +83,7 @@ export class CommissionBranchDetail implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly notify = inject(NotificationService);
 
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
   private branchId = '';
@@ -87,6 +91,7 @@ export class CommissionBranchDetail implements OnInit {
   protected readonly label = computed(() => monthLabel(this.month()));
   protected readonly branchName = signal('Branch');
   protected readonly loading = signal(true);
+  protected readonly exporting = signal(false);
   protected readonly page = signal<Page<Shipment>>(emptyPage<Shipment>());
   protected readonly sort = signal<SortState | null>({ active: 'bookingDate', direction: 'desc' });
   private readonly summary = signal<BranchCommissionSummary | null>(null);
@@ -121,15 +126,45 @@ export class CommissionBranchDetail implements OnInit {
     this.load();
   }
 
-  private load(): void {
+  private buildQuery(size?: number): PageQuery {
     const { from, to } = monthRange(this.month());
-    this.loading.set(true);
-    this.service.list({
-      ...this.query, status: excludingCancelled(undefined) as unknown as string,
+    return {
+      ...this.query, ...(size ? { page: 0, size } : {}), status: excludingCancelled(undefined) as unknown as string,
       bookingBranchId: this.branchId, bookingDateFrom: from, bookingDateTo: to
-    }).subscribe({
+    };
+  }
+
+  private load(): void {
+    this.loading.set(true);
+    this.service.list(this.buildQuery()).subscribe({
       next: (p) => { this.page.set(p); this.loading.set(false); },
       error: () => this.loading.set(false)
+    });
+  }
+
+  /** Every shipment this branch booked in the month (`ALL_ROWS` fetches page by page), as .xlsx. */
+  exportExcel(): void {
+    this.exporting.set(true);
+    this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
+      next: (p) => {
+        exportReportXlsx<Shipment>({
+          filename: `commission-${this.month()}-${this.branchName()}`, title: 'Branch Commission Detail',
+          filters: [`Branch: ${this.branchName()}`, `Month: ${this.label()}`],
+          columns: [
+            { header: 'Shipment No.', value: (x) => x.shipmentNumber },
+            { header: 'Booking Date', value: (x) => formatDate(x.bookingDate) },
+            { header: 'Amount', value: (x) => num(x.netAmount), total: true },
+            { header: 'Commission on Basic Freight', value: (x) => num(x.commissionOnBasicFreight), total: true },
+            { header: 'Branch Commission on Other Amount', value: (x) => num(x.branchCommissionOnOtherAmount), total: true },
+            { header: 'Company Commission on Basic Freight', value: (x) => num(x.companyCommissionOnBasicFreight), total: true },
+            { header: 'Total Commission', value: (x) => num(x.totalCommission), total: true }
+          ],
+          rows: p.content
+        });
+        this.exporting.set(false);
+        this.notify.info(`Exported ${p.content.length} shipment(s).`);
+      },
+      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
 

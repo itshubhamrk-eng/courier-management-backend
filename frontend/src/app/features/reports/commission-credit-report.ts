@@ -12,7 +12,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
 import { currentMonth, monthLabel, monthRange } from './commission-month.util';
 
 type Filter = 'ALL' | 'CREDITED' | 'PENDING';
@@ -37,7 +37,7 @@ type Filter = 'ALL' | 'CREDITED' | 'PENDING';
             <input type="month" [value]="month()" [max]="maxMonth" (change)="onMonth($any($event.target).value)" />
           </label>
           <app-select-value class="month" label="Show" [value]="filter()" [options]="filterOptions" (valueChange)="filter.set($any($event))" />
-          <app-button variant="stroked" icon="download" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -176,12 +176,26 @@ export class CommissionCreditReport implements OnInit {
 
   protected branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  protected exportCsv(): void {
+  /** Every row the State filter shows — the ledger loads whole (not paged) — as .xlsx. */
+  protected exportExcel(): void {
     const rows = this.visible();
-    downloadCsv(`commission-credit-${this.month()}.csv`,
-      ['shipment', 'shipmentDate', 'branch', 'payment', 'status', 'commission', 'state', 'creditedAt', 'awaiting'],
-      rows.map((r) => [r.shipmentNumber, r.bookingDate, this.branchLabel(r.bookingBranchId), r.paymentModeName, r.status,
-        r.commission, r.credited ? 'Credited' : 'Pending', r.creditedAt ?? '', r.awaiting ?? '']), [5]);
+    exportReportXlsx<CommissionLedgerRow>({
+      filename: `commission-credit-${this.month()}`, title: 'Commission Credit Report',
+      filters: [`Month: ${this.label()}`, `State: ${this.filterOptions.find((o) => o.value === this.filter())?.label}`,
+        ...(this.myBranchId ? [`Branch: ${this.branchLabel(this.myBranchId)}`] : [])],
+      columns: [
+        { header: 'Shipment', value: (r) => r.shipmentNumber },
+        { header: 'Shipment Date', value: (r) => formatDate(r.bookingDate) },
+        { header: 'Booking Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+        { header: 'Payment', value: (r) => r.paymentModeName ?? '' },
+        { header: 'Status', value: (r) => words(r.status) },
+        { header: 'Commission', value: (r) => num(r.commission), total: true },
+        { header: 'State', value: (r) => r.credited ? 'Credited' : 'Pending' },
+        { header: 'Credited At', value: (r) => formatDateTime(r.creditedAt) },
+        { header: 'Waiting For', value: (r) => r.awaiting ?? '' }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }
