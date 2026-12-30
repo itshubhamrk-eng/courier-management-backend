@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Print DRS / Print Manifest from a tracked shipment
+
+- Track box (Track page, Hub Dashboard): new **Print DRS** and **Print Manifest** buttons beside the label/copy prints. They open the shipment with `?print=drs` / `?print=manifest`; the shipment page prints once its manifest legs and DRS have loaded, then drops the param. Manifest = the latest leg. No DRS / no manifest gives "Not on a DRS yet." / "Not on a manifest yet."
+- Shipment page: each row of the Manifest Creation / Finalization table has its own **Print Manifest** (that leg's Manifest Creation sheet, every shipment on it); the DRS card has **Print DRS** (the whole run — delivery person + delivery branch + day — the same sheet DRS Report reprints). Both are logged in print history like the original prints.
+- New `shipment-movement/shipment-doc-print.service.ts`; Manifest Creation's sheet moved unchanged into `loading-sheet-print.util.ts` so both pages print the same document.
+- Known server limits (not changed): `GET /manifests/{id}/shipments` lists only shipments still attached to that manifest — a leg already received at a crossing hub prints without the shipments that moved on; it also needs MANIFEST_READ plus SHIPMENT_READ or REPORT_READ and shows a branch login only its own shipments. The legs table itself needs MANIFEST_READ (unchanged).
+- Specs: `shipment-view.spec.ts`, `track-box.spec.ts`, `shipment-doc-print.service.spec.ts`. Frontend only; no backend restart.
+
 ## 2026-12-30 — Hub login menu: Generate DRS under Hub Operations, own Reports menu
 
 - `navigation.service.ts`: for a hub login, Generate DRS (`out-for-delivery`) moves from Operations to Hub Operations, and a Reports menu shows Hub Reports (moved out of Hub Operations), DRS Report and Manifest Finalization Report. Same menu ids, so role and user ticks still decide each one.

@@ -42,6 +42,7 @@ import { FollowUp } from '@core/models/follow-up.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { ShipmentDocPrintService } from '@features/shipment-movement/shipment-doc-print.service';
 import { canEditShipment } from './shipment-edit-rules.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
@@ -222,7 +223,8 @@ const TIMELINE_ICONS: Record<string, string> = {
                       <td>{{ d.receivedAt ? (d.receivedAt | date: 'dd MMM yyyy, h:mm a') : 'Pending' }}</td>
                       <td>{{ d.vehicle || '—' }}</td>
                       <td>{{ d.driver ? d.driver.name + (d.driver.mobile !== '—' ? ' · ' + d.driver.mobile : '') : '—' }}</td>
-                      <td>
+                      <td class="mt__actions">
+                        <app-button variant="text" icon="print" (pressed)="printManifest(d.manifest)">Print Manifest</app-button>
                         <a class="sv__link" [routerLink]="['/movement/trip-hire-challan']" [queryParams]="{ manifestNumber: d.manifest.manifestNumber }">
                           <mat-icon>outbound</mat-icon> Manifest Finalization</a>
                       </td>
@@ -243,7 +245,7 @@ const TIMELINE_ICONS: Record<string, string> = {
                 <thead>
                   <tr>
                     <th>DRS No.</th><th>Status</th><th>Created</th><th>Delivered</th>
-                    <th>Delivery Person</th><th>Vehicle</th><th>Received By</th>
+                    <th>Delivery Person</th><th>Vehicle</th><th>Received By</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -255,6 +257,7 @@ const TIMELINE_ICONS: Record<string, string> = {
                     <td>{{ drsUser() ? drsUser()!.name + (drsUser()!.mobile !== '—' ? ' · ' + drsUser()!.mobile : '') : '—' }}</td>
                     <td>{{ drsVehicle() || '—' }}</td>
                     <td>{{ r.receiverName || '—' }}</td>
+                    <td><app-button variant="text" icon="print" (pressed)="printDrs()">Print DRS</app-button></td>
                   </tr>
                 </tbody>
               </table>
@@ -440,6 +443,7 @@ const TIMELINE_ICONS: Record<string, string> = {
     .mt td { padding:12px; border-bottom:1px solid var(--surface-border); color:var(--content-fg); white-space:nowrap; }
     .mt tbody tr:last-child td { border-bottom:0; }
     .mt__strong { font-weight:600; }
+    .mt__actions { display:flex; align-items:center; gap:8px; white-space:nowrap; }
     .mt .tag { margin-left:0; background:var(--brand-100); color:var(--brand-700); }
     .sv { display:flex; flex-direction:column; gap:16px; }
     .sv__actions { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
@@ -547,6 +551,7 @@ export class ShipmentView implements OnInit {
   readonly drs = signal<ShipmentDrs | null>(null);
   readonly drsUser = signal<{ name: string; mobile: string } | null>(null);
   readonly drsVehicle = signal<string | null>(null);
+  private readonly docPrint = inject(ShipmentDocPrintService);
 
   private readonly branchOptions = signal<SelectOption[]>([]);
   private readonly serviceTypeOptions = signal<SelectOption[]>([]);
@@ -682,8 +687,37 @@ export class ShipmentView implements OnInit {
     }
   }
 
+  /** `?print=drs` / `?print=manifest` (Track page's Print DRS / Print Manifest): print once the
+   *  manifest legs and DRS have loaded. */
+  private wantPrint: 'drs' | 'manifest' | null = null;
+  private runPendingPrint(): void {
+    const want = this.wantPrint;
+    if (!want) return;
+    this.wantPrint = null;
+    // Drop the query param so a refresh / Back doesn't reprint.
+    this.router.navigate([], { queryParams: { print: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    if (want === 'drs') this.printDrs(); else this.printManifest();
+  }
+
+  /** This shipment's DRS run — every shipment on it, as DRS Report reprints it. */
+  printDrs(): void {
+    const r = this.drs();
+    if (!r) { this.notify.error('Not on a DRS yet.'); return; }
+    this.docPrint.printDrs(r, this.drsUser()?.name ?? r.deliveryPersonName ?? '—');
+  }
+
+  /** One manifest leg's sheet (as Manifest Creation prints it); no leg given = the latest one. */
+  printManifest(m?: Manifest): void {
+    const leg = m ?? [...this.movementDocs()]
+      .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '')).at(-1)?.manifest;
+    if (!leg) { this.notify.error('Not on a manifest yet.'); return; }
+    this.docPrint.printManifest(leg);
+  }
+
   ngOnInit(): void {
     this.id = this.route.snapshot.paramMap.get('id') ?? '';
+    const printParam = this.route.snapshot.queryParamMap.get('print');
+    this.wantPrint = printParam === 'drs' || printParam === 'manifest' ? printParam : null;
     const labelsParam = this.route.snapshot.queryParamMap.get('labels');
     this.wantLabels = labelsParam === '1' || labelsParam === 'mobile';
     this.wantMobileLabels = labelsParam === 'mobile';
@@ -710,7 +744,7 @@ export class ShipmentView implements OnInit {
         this.loadMovement(s.manifestId ?? null);
         this.labelsPartReady();
       },
-      error: () => { this.shipment.set(null); this.loading.set(false); this.wantLabels = false; }
+      error: () => { this.shipment.set(null); this.loading.set(false); this.wantLabels = false; this.wantPrint = null; }
     });
   }
 
@@ -803,6 +837,7 @@ export class ShipmentView implements OnInit {
           })));
           this.drsVehicle.set(drs?.vehicleId ? vNames.get(drs.vehicleId) ?? null : null);
           this.loadingMovement.set(false);
+          this.runPendingPrint();
         });
       });
     });

@@ -1,7 +1,7 @@
 import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
@@ -17,6 +17,7 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { ShipmentDocPrintService } from '@features/shipment-movement/shipment-doc-print.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentHistoryCard } from './components/shipment-history-card';
@@ -57,6 +58,7 @@ describe('ShipmentView — Rate/KG field', () => {
         { provide: EwayBillActionsService, useValue: {} },
         { provide: CompanyProfileService, useValue: {} },
         { provide: ShipmentPrintDataService, useValue: {} },
+        { provide: ShipmentDocPrintService, useValue: {} },
         { provide: BreadcrumbService, useValue: { set: vi.fn() } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: DialogService, useValue: {} },
@@ -79,5 +81,116 @@ describe('ShipmentView — Rate/KG field', () => {
     const editor = render(true);
     expect(editor).toContain('Weight (kg)');
     expect(editor).not.toContain('Rate/KG');
+  });
+});
+
+/** Tracked shipment → print the DRS it went out on and any manifest leg it travelled on. */
+describe('ShipmentView — Print DRS / Print Manifest', () => {
+  const printDrs = vi.fn();
+  const printManifest = vi.fn();
+  const navigate = vi.fn();
+  const notifyError = vi.fn();
+
+  const LEG1 = { id: 'm1', manifestNumber: 'MF-1', status: 'COMPLETED', createdAt: '2026-12-27T08:00:00Z' };
+  const LEG2 = { id: 'm2', manifestNumber: 'MF-2', status: 'DISPATCHED', createdAt: '2026-12-28T08:00:00Z' };
+  const DRS = { drsNumber: 'DRS-5', deliveryBranchId: 'b2', deliveryUserId: 'u1', status: 'OUT_FOR_DELIVERY', assignedAt: '2026-12-29T08:00:00Z' };
+
+  function render(opts: { print?: string | null; drs?: unknown; legs?: unknown[] }) {
+    printDrs.mockReset(); printManifest.mockReset(); navigate.mockReset(); notifyError.mockReset();
+    navigate.mockResolvedValue(true);
+    const legs = opts.legs ?? [];
+    TestBed.configureTestingModule({
+      imports: [ShipmentView],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: {
+          paramMap: { get: () => 's1' },
+          queryParamMap: { get: (k: string) => k === 'print' ? opts.print ?? null : null }
+        } } },
+        { provide: ShipmentService, useValue: {
+          get: () => of({ ...SHIPMENT, manifestId: null }), timeline: () => of([]),
+          history: () => of(legs.map((m) => ({ manifestId: (m as { id: string }).id, status: 'MANIFEST_CREATED', changedAt: (m as { createdAt: string }).createdAt }))),
+          deliveryRun: () => of(opts.drs ?? null),
+          paymentModeChange: () => of(null), charges: () => of({ freight: 900 })
+        } },
+        { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
+        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true } },
+        { provide: MasterDataService, useValue: { options: () => of([]) } },
+        { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: ShipmentMovementService, useValue: { userDirectory: () => of(new Map([['u1', { name: 'Ravi', mobile: '99' }]])) } },
+        { provide: ManifestService, useValue: { get: (id: string) => of(legs.find((m) => (m as { id: string }).id === id)) } },
+        { provide: VehicleService, useValue: {} },
+        { provide: EwayBillService, useValue: {} },
+        { provide: EwayBillActionsService, useValue: {} },
+        { provide: CompanyProfileService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+        { provide: ShipmentDocPrintService, useValue: { printDrs, printManifest } },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: notifyError, info: vi.fn(), warn: vi.fn() } },
+        { provide: DialogService, useValue: {} },
+        { provide: MatDialog, useValue: {} }
+      ]
+    }).overrideComponent(ShipmentView, {
+      remove: { imports: [ShipmentHistoryCard, TrackingCard, ShipmentBusCrossingCard, ShipmentCommunicationCard, ChargeSummary] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+    });
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockImplementation(navigate);
+    const fixture = TestBed.createComponent(ShipmentView);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function button(el: HTMLElement, label: string): HTMLElement[] {
+    return Array.from(el.querySelectorAll('app-button'))
+      .filter((b) => b.querySelector('span')?.textContent?.trim() === label) as HTMLElement[];
+  }
+
+  it('Print DRS in the DRS card prints that run, with its delivery person', () => {
+    const f = render({ drs: DRS });
+    const [b] = button(f.nativeElement, 'Print DRS');
+    b.querySelector('button')!.click();
+    expect(printDrs).toHaveBeenCalledWith(DRS, 'Ravi');
+  });
+
+  it('each manifest leg row has its own Print Manifest', () => {
+    const f = render({ legs: [LEG1, LEG2] });
+    const buttons = button(f.nativeElement, 'Print Manifest');
+    expect(buttons.length).toBe(2);
+    buttons[0].querySelector('button')!.click();
+    expect(printManifest).toHaveBeenCalledWith(LEG1);
+  });
+
+  it('shows no print buttons when there is no manifest or DRS', () => {
+    const f = render({});
+    expect(button(f.nativeElement, 'Print DRS').length).toBe(0);
+    expect(button(f.nativeElement, 'Print Manifest').length).toBe(0);
+  });
+
+  it('?print=drs prints the DRS once and drops the param', () => {
+    render({ print: 'drs', drs: DRS });
+    expect(printDrs).toHaveBeenCalledTimes(1);
+    expect(printDrs).toHaveBeenCalledWith(DRS, 'Ravi');
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { print: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  });
+
+  it('?print=manifest prints the latest leg once and drops the param', () => {
+    render({ print: 'manifest', legs: [LEG1, LEG2] });
+    expect(printManifest).toHaveBeenCalledTimes(1);
+    expect(printManifest).toHaveBeenCalledWith(LEG2);
+    expect(navigate).toHaveBeenCalledWith([], { queryParams: { print: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  });
+
+  it('?print=drs with no DRS says so', () => {
+    render({ print: 'drs' });
+    expect(printDrs).not.toHaveBeenCalled();
+    expect(notifyError).toHaveBeenCalledWith('Not on a DRS yet.');
+  });
+
+  it('?print=manifest with no manifest says so', () => {
+    render({ print: 'manifest' });
+    expect(printManifest).not.toHaveBeenCalled();
+    expect(notifyError).toHaveBeenCalledWith('Not on a manifest yet.');
   });
 });
