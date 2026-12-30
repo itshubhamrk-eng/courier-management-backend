@@ -1,4 +1,5 @@
 import { FormControl } from '@angular/forms';
+import { dateRange, exportReportXlsx, filterLines, formatDateTime, num } from '@shared/utils/report-export.util';
 import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
@@ -14,8 +15,6 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from './short-shipment.util';
 
 /**
@@ -53,7 +52,7 @@ import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from '
               <option value="RECEIVED">Received later</option>
             </select>
           </label>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -168,7 +167,7 @@ export class ShortShipmentReport implements OnInit {
 
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.api.page<ShortShipmentRow>(API.shortShipmentReport, this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -177,12 +176,28 @@ export class ShortShipmentReport implements OnInit {
   }
 
   private download(rows: ShortShipmentRow[]): void {
-    const header = ['receivedShortOn', 'manifest', 'fromBranch', 'receivingBranch', 'shipmentNumber',
-      'packagesScanned', 'packagesTotal', 'ticket', 'status', 'receivedAt'];
-    const lines = rows.map((r) => [r.reportedAt, r.manifestNumber ?? '', this.branchLabel(r.fromBranchId ?? r.bookingBranchId),
-      this.branchLabel(r.receivingBranchId), r.shipmentNumber ?? '',
-      r.packagesScanned ?? '', r.packagesTotal ?? '', r.ticketNumber ?? '', shortStatus(r), r.receivedAt ?? '']);
-    downloadCsv(`short-shipment-report-${localIsoDate()}.csv`, header, lines, [6, 7]);
+    exportReportXlsx<ShortShipmentRow>({
+      filename: 'short-shipment-report', title: 'Short Shipment Report',
+      filters: filterLines([
+        ['Received short', dateRange(this.from(), this.to())],
+        ['Status', this.status() === 'ALL' ? undefined : this.status()],
+        ['Branch', this.branchId() ? this.branchLabel(this.branchId()) : undefined],
+        ['Customer', ParentCustomerPicker.filterValue(this.parentCtl.value) ? 'selected customer' : undefined]
+      ]),
+      columns: [
+        { header: 'Received Short On', value: (r) => formatDateTime(r.reportedAt) },
+        { header: 'Manifest', value: (r) => r.manifestNumber ?? '' },
+        { header: 'From Branch', value: (r) => this.branchLabel(r.fromBranchId ?? r.bookingBranchId) },
+        { header: 'Receiving Branch', value: (r) => this.branchLabel(r.receivingBranchId) },
+        { header: 'Shipment No.', value: (r) => r.shipmentNumber ?? '' },
+        { header: 'Packages Scanned', value: (r) => num(r.packagesScanned), total: true },
+        { header: 'Packages Total', value: (r) => num(r.packagesTotal), total: true },
+        { header: 'Ticket', value: (r) => r.ticketNumber ?? '' },
+        { header: 'Status', value: (r) => shortStatus(r) },
+        { header: 'Received At', value: (r) => formatDateTime(r.receivedAt) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} short shipment(s).`);
   }
 }

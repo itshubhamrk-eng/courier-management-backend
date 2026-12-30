@@ -1,4 +1,5 @@
 import { FormControl } from '@angular/forms';
+import { dateRange, exportReportXlsx, filterLines, formatDate, num, words } from '@shared/utils/report-export.util';
 import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -16,8 +17,6 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Cancelled Orders Report — the only report that lists `CANCELLED` shipments; every other
@@ -39,7 +38,7 @@ const CANCELLED_STATUSES = ['CANCELLED'] as const;
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
           <app-parent-customer-picker class="pcp" [control]="parentCtl" />
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -173,7 +172,7 @@ export class CancelledOrdersReport implements OnInit {
 
   protected branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -182,13 +181,30 @@ export class CancelledOrdersReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'bookingBranch', 'deliveryBranch',
-      'sender', 'senderContact', 'receiver', 'receiverContact', 'quantity', 'chargeableWeight', 'netAmount', 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate,
-      this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
-      r.senderName, r.senderContact, r.receiverName, r.receiverContact,
-      r.numberOfPackages ?? '', r.chargeableWeight, r.netAmount ?? '', r.status]);
-    downloadCsv(`cancelled-orders-report-${localIsoDate()}.csv`, header, lines, [9, 10]);
+    const f = this.filterRequest();
+    exportReportXlsx<Shipment>({
+      filename: 'cancelled-orders-report', title: 'Cancelled Orders Report',
+      filters: filterLines([
+        ['Booked', dateRange(f.bookingDateFrom, f.bookingDateTo)],
+        ['Booking Branch', f.bookingBranchId ? this.branchLabel(f.bookingBranchId) : undefined],
+        ['Customer', f.parentCustomerId ? 'selected customer' : undefined]
+      ]),
+      columns: [
+        { header: 'Shipment No.', value: (r) => r.shipmentNumber },
+        { header: 'Booking Date', value: (r) => formatDate(r.bookingDate) },
+        { header: 'Booking Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+        { header: 'Delivery Branch', value: (r) => this.branchLabel(r.deliveryBranchId) },
+        { header: 'Sender', value: (r) => r.senderName },
+        { header: 'Sender Contact', value: (r) => r.senderContact },
+        { header: 'Receiver', value: (r) => r.receiverName },
+        { header: 'Receiver Contact', value: (r) => r.receiverContact },
+        { header: 'Qty', value: (r) => num(r.numberOfPackages), total: true },
+        { header: 'Chargeable Wt. (kg)', value: (r) => num(r.chargeableWeight), total: true },
+        { header: 'Amount', value: (r) => num(r.netAmount), total: true },
+        { header: 'Status', value: (r) => words(r.status) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }
 }

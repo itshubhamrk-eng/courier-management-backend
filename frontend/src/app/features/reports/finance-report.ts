@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { exportReportXlsx, num } from '@shared/utils/report-export.util';
 import { DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -8,9 +9,7 @@ import { TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchWalletService } from '@features/branch-wallet/branch-wallet.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
-import { localIsoDate } from '@shared/utils/date.util';
 import { FinanceAccessService } from '@features/branch-wallet/finance-access';
 
 /**
@@ -32,7 +31,7 @@ import { FinanceAccessService } from '@features/branch-wallet/finance-access';
         <div class="page__actions">
           <app-button variant="stroked" icon="refresh" (pressed)="load()">Refresh</app-button>
           @if (!ownScope() && canExport()) {
-            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+            <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
           }
         </div>
       </header>
@@ -150,7 +149,7 @@ export class FinanceReport implements OnInit {
     if (!this.ownScope()) this.router.navigate(['/finance/branch-wallet'], { queryParams: { branchId: w.branchId } });
   }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.companySummary().subscribe({
       next: (rows) => { this.download(rows); this.exporting.set(false); },
@@ -159,11 +158,20 @@ export class FinanceReport implements OnInit {
   }
 
   private download(rows: WalletSummary[]): void {
-    const header = ['branch', 'branchCode', 'availableBalance', 'todayCredit', 'todayDebit',
-      'totalCredit', 'totalDebit', 'transactionCount'];
-    const lines = rows.map((r) => [r.branchName, r.branchCode, r.availableBalance, r.todayCredit,
-      r.todayDebit, r.totalCredit, r.totalDebit, r.transactionCount]);
-    downloadCsv(`finance-report-${localIsoDate()}.csv`, header, lines, [2, 3, 4, 5, 6, 7]);
+    exportReportXlsx<WalletSummary>({
+      filename: 'finance-report', title: 'Finance Report', filters: ['Branch wallets'],
+      columns: [
+        { header: 'Branch', value: (r) => r.branchName ?? '' },
+        { header: 'Code', value: (r) => r.branchCode ?? '' },
+        { header: 'Balance', value: (r) => num(r.availableBalance), total: true },
+        { header: "Today's Credit", value: (r) => num(r.todayCredit), total: true },
+        { header: "Today's Debit", value: (r) => num(r.todayDebit), total: true },
+        { header: 'Lifetime Credit', value: (r) => num(r.totalCredit), total: true },
+        { header: 'Lifetime Debit', value: (r) => num(r.totalDebit), total: true },
+        { header: 'Entries', value: (r) => num(r.transactionCount), total: true }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }
 }

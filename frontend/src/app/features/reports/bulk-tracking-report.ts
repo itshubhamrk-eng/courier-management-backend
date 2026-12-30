@@ -1,4 +1,5 @@
 import { FormControl } from '@angular/forms';
+import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
 import { ParentCustomerPicker } from '@shared/components/parent-customer-picker/parent-customer-picker';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -13,8 +14,6 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 const MAX_NUMBERS = 200;
 
@@ -57,7 +56,7 @@ const MAX_NUMBERS = 200;
         </div>
 
         <div class="results-head">
-          <app-button variant="stroked" icon="download" [disabled]="!rows.length" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [disabled]="!rows.length" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
 
         <app-table [columns]="columns" [rows]="rows" [loading]="loading()" [idKey]="'number'"
@@ -177,22 +176,32 @@ export class BulkTrackingReport implements OnInit {
     if (r.found && r.shipment) this.router.navigate(['/shipments', r.shipment.id]);
   }
 
-  exportCsv(): void {
+  /** Every entered number, found or not (results are all on the page already), as .xlsx. */
+  exportExcel(): void {
     const rows = this.results() ?? [];
-    const header = ['enteredNumber', 'found', 'shipmentNumber', 'bookingDate',
-      'bookingBranch', 'deliveryBranch', 'currentLocation', 'sender', 'receiver', 'quantity', 'chargeableWeight',
-      'netAmount', 'receivedDate', 'deliveryDate', 'status'];
-    const lines = rows.map((r) => [
-      r.number, r.found ? 'Yes' : 'No',
-      r.shipment?.shipmentNumber ?? '', r.shipment?.bookingDate ?? '',
-      r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '',
-      r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '',
-      r.shipment && r.shipment.status !== 'DELIVERED' ? 'Stock at ' + this.branchLabel(r.shipment.currentLocationId ?? '') : '',
-      r.shipment?.senderName ?? '', r.shipment?.receiverName ?? '',
-      r.shipment?.numberOfPackages ?? '', r.shipment?.chargeableWeight ?? '', r.shipment?.netAmount ?? '',
-      r.shipment?.receivedAt ?? '', r.shipment?.deliveredAt ?? '', r.shipment?.status ?? ''
-    ]);
-    downloadCsv(`bulk-shipment-tracking-${localIsoDate()}.csv`, header, lines, [10, 11]);
+    exportReportXlsx<BulkTrackRow>({
+      filename: 'bulk-shipment-tracking', title: 'Bulk Shipment Tracking',
+      filters: [`Numbers entered: ${rows.length}`, `Found: ${this.foundCount()}`],
+      columns: [
+        { header: 'Entered Number', value: (r) => r.number },
+        { header: 'Found', value: (r) => r.found ? 'Yes' : 'No' },
+        { header: 'Shipment No.', value: (r) => r.shipment?.shipmentNumber ?? '' },
+        { header: 'Booking Date', value: (r) => formatDate(r.shipment?.bookingDate) },
+        { header: 'Booking Branch', value: (r) => r.shipment ? this.branchLabel(r.shipment.bookingBranchId) : '' },
+        { header: 'Delivery Branch', value: (r) => r.shipment ? this.branchLabel(r.shipment.deliveryBranchId) : '' },
+        { header: 'Current Location', value: (r) => r.shipment && r.shipment.status !== 'DELIVERED'
+          ? 'Stock at ' + this.branchLabel(r.shipment.currentLocationId ?? '') : '' },
+        { header: 'Sender', value: (r) => r.shipment?.senderName ?? '' },
+        { header: 'Receiver', value: (r) => r.shipment?.receiverName ?? '' },
+        { header: 'Qty', value: (r) => num(r.shipment?.numberOfPackages), total: true },
+        { header: 'Chargeable Wt. (kg)', value: (r) => num(r.shipment?.chargeableWeight), total: true },
+        { header: 'Amount', value: (r) => num(r.shipment?.netAmount), total: true },
+        { header: 'Received Date', value: (r) => formatDateTime(r.shipment?.receivedAt) },
+        { header: 'Delivery Date', value: (r) => formatDateTime(r.shipment?.deliveredAt) },
+        { header: 'Status', value: (r) => r.found ? words(r.shipment?.status) : 'Not Found' }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} row(s).`);
   }
 }

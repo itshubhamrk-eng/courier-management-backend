@@ -1,4 +1,5 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
+import { dateRange, exportReportXlsx, filterLines, formatDateTime, num, words } from '@shared/utils/report-export.util';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
@@ -19,8 +20,6 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 /** The delivery-flow statuses a Delivery Report opens on — same worklist the delivery
  *  desk itself works off (see delivery.ts), plus DELIVERED/RETURNED as terminal outcomes.
@@ -48,7 +47,7 @@ const DEFAULT_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELI
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -201,7 +200,7 @@ export class DeliveryReport implements OnInit {
   protected isTbb(id: string | null | undefined): boolean { return isTbbLabel(this.paymentModeLabel(id as string)); }
   protected paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -210,15 +209,33 @@ export class DeliveryReport implements OnInit {
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'deliveryBranch', 'receiver', 'receiverContact',
-      'paymentMode', 'quantity', 'netAmount', 'totalCommission', 'commissionOnBasicFreight',
-      'branchCommissionOnOtherAmount', 'companyCommissionOnBasicFreight', 'status', 'deliveredAt'];
-    const lines = rows.map((r) => [r.shipmentNumber, this.branchLabel(r.deliveryBranchId),
-      r.receiverName, r.receiverContact, this.paymentModeLabel(r.paymentModeId),
-      r.numberOfPackages ?? '', this.isTbb(r.paymentModeId) ? 'Credit' : (r.netAmount ?? ''), r.totalCommission ?? '', r.commissionOnBasicFreight ?? '',
-      r.branchCommissionOnOtherAmount ?? '', r.companyCommissionOnBasicFreight ?? '',
-      r.status, r.deliveredAt ?? '']);
-    downloadCsv(`delivery-report-${localIsoDate()}.csv`, header, lines, [6, 7, 8, 9, 10]);
+    const f = this.filterRequest();
+    exportReportXlsx<Shipment>({
+      filename: 'delivery-report', title: 'Delivery Report',
+      filters: filterLines([
+        ['Delivered', dateRange(f.deliveredDateFrom, f.deliveredDateTo)],
+        ['Booking Branch', f.bookingBranchId ? this.branchLabel(f.bookingBranchId) : undefined],
+        ['Delivery Branch', f.deliveryBranchId ? this.branchLabel(f.deliveryBranchId) : undefined],
+        ['Status', (f.status ?? []).map(words)],
+        ['Customer', f.parentCustomerId ? 'selected customer' : undefined]
+      ]),
+      columns: [
+        { header: 'Shipment No.', value: (r) => r.shipmentNumber },
+        { header: 'Delivery Branch', value: (r) => this.branchLabel(r.deliveryBranchId) },
+        { header: 'Receiver', value: (r) => r.receiverName },
+        { header: 'Receiver Contact', value: (r) => r.receiverContact },
+        { header: 'Payment Mode', value: (r) => this.paymentModeLabel(r.paymentModeId) },
+        { header: 'Qty', value: (r) => num(r.numberOfPackages), total: true },
+        { header: 'Amount', value: (r) => this.isTbb(r.paymentModeId) ? 'Credit' : num(r.netAmount), total: true },
+        { header: 'Commission', value: (r) => num(r.totalCommission), total: true },
+        { header: 'Freight Commission', value: (r) => num(r.commissionOnBasicFreight), total: true },
+        { header: 'Other Commission', value: (r) => num(r.branchCommissionOnOtherAmount), total: true },
+        { header: 'Company Commission', value: (r) => num(r.companyCommissionOnBasicFreight), total: true },
+        { header: 'Status', value: (r) => words(r.status) },
+        { header: 'Delivered At', value: (r) => formatDateTime(r.deliveredAt) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} delivery record(s).`);
   }
 }

@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { dateRange, exportReportXlsx, filterLines, formatDate, num, words } from '@shared/utils/report-export.util';
 import { Router } from '@angular/router';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { AuthService } from '@core/auth/auth.service';
 import { Shipment, ShipmentSearchRequest } from '@core/models/shipment.model';
-import { Page, PageQuery, emptyPage } from '@core/models/page.model';
+import { ALL_ROWS, Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { SortState, TableColumn } from '@shared/components/ui-table/ui-table';
 import { UiTable } from '@shared/components/ui-table/ui-table';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
@@ -16,9 +17,6 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { EMPTY, expand, map, reduce } from 'rxjs';
-import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Shipment Summary Report — a compact seven-column view (shipment no, booking date, from/to
@@ -39,7 +37,7 @@ import { localIsoDate } from '@shared/utils/date.util';
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -103,6 +101,7 @@ export class ShipmentSummaryReport implements OnInit {
   protected readonly myBranchId = this.auth.user()?.branchId ?? null;
 
   protected readonly paymentModeOptions = signal<SelectOption[]>([]);
+  private readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly loading = signal(true);
   protected readonly exporting = signal(false);
   protected readonly filterOpen = signal(false);
@@ -132,6 +131,7 @@ export class ShipmentSummaryReport implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Reports' }, { label: 'Shipment Summary Report' }]);
     this.masters.options('payment-modes').subscribe((o) => this.paymentModeOptions.set(o));
+    this.masters.options('branches').subscribe((o) => this.branchOptions.set(o));
     this.load();
   }
 
@@ -173,26 +173,44 @@ export class ShipmentSummaryReport implements OnInit {
 
   view(s: Shipment): void { this.router.navigate(['/shipments', s.id]); }
 
+  private branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id; }
   protected paymentModeLabel(id: string | null | undefined): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? '—'; }
 
   /** Exports every page of the current filter (100 per request), not only the visible one. */
-  exportCsv(): void {
+  /** Every shipment the filters match (`ALL_ROWS` fetches page by page), as .xlsx. */
+  exportExcel(): void {
     this.exporting.set(true);
-    this.service.list(this.buildQuery(0, 100)).pipe(
-      expand((p) => p.page + 1 < p.totalPages ? this.service.list(this.buildQuery(p.page + 1, 100)) : EMPTY),
-      map((p) => p.content),
-      reduce((all, rows) => all.concat(rows), [] as Shipment[])
-    ).subscribe({
-      next: (rows) => { this.download(rows); this.exporting.set(false); },
+    this.service.list(this.buildQuery(0, ALL_ROWS)).subscribe({
+      next: (p) => { this.download(p.content); this.exporting.set(false); },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
 
   private download(rows: Shipment[]): void {
-    const header = ['shipmentNumber', 'bookingDate', 'fromCity', 'toCity', 'receiver', 'paymentMode', 'quantity', 'status'];
-    const lines = rows.map((r) => [r.shipmentNumber, r.bookingDate, r.fromCity ?? '', r.toCity ?? '',
-      r.receiverName, this.paymentModeLabel(r.paymentModeId), r.numberOfPackages ?? '', r.status]);
-    downloadCsv(`shipment-summary-report-${localIsoDate()}.csv`, header, lines);
+    const q = this.buildQuery(0, ALL_ROWS);
+    exportReportXlsx<Shipment>({
+      filename: 'shipment-summary-report', title: 'Shipment Summary Report',
+      filters: filterLines([
+        ['Booked', dateRange(q['bookingDateFrom'] as string, q['bookingDateTo'] as string)],
+        ['Booking Branch', q['bookingBranchId'] ? this.branchLabel(q['bookingBranchId'] as string) : undefined],
+        ['Delivery Branch', q['deliveryBranchId'] ? this.branchLabel(q['deliveryBranchId'] as string) : undefined],
+        ['Status', ((this.filters().status ?? []) as string[]).map(words)],
+        ['Payment Mode', q['paymentModeId'] ? this.paymentModeLabel(q['paymentModeId'] as string) : undefined],
+        ['Search', q['search']], ['To City', q['toCity']],
+        ['Customer', q['parentCustomerId'] ? 'selected customer' : undefined]
+      ]),
+      columns: [
+        { header: 'Shipment No.', value: (r) => r.shipmentNumber },
+        { header: 'Booking Date', value: (r) => formatDate(r.bookingDate) },
+        { header: 'From City', value: (r) => r.fromCity ?? '' },
+        { header: 'To City', value: (r) => r.toCity ?? '' },
+        { header: 'Receiver', value: (r) => r.receiverName },
+        { header: 'Payment Mode', value: (r) => this.paymentModeLabel(r.paymentModeId) },
+        { header: 'Qty', value: (r) => num(r.numberOfPackages), total: true },
+        { header: 'Status', value: (r) => words(r.status) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} shipment(s).`);
   }
 }

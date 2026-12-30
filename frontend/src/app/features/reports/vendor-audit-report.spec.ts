@@ -8,6 +8,7 @@ import { VendorAuditRow, BranchSendStatus, SendOutcome } from '@core/models/ship
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { ShipmentService } from '../shipment/shipment.service';
+import { captureDownload, XLSX_TYPE } from '@shared/utils/xlsx-capture.testing';
 import { VendorAuditReport } from './vendor-audit-report';
 
 const row = (over: Partial<VendorAuditRow> = {}): VendorAuditRow => ({
@@ -63,17 +64,18 @@ describe('VendorAuditReport wallet columns', () => {
     expect(cells.slice(-6, -2)).toEqual(['—', '—', '—', '—']);
   });
 
-  it('adds the four wallet columns to the CSV export', async () => {
-    let blob: Blob | undefined;
-    vi.spyOn(URL, 'createObjectURL').mockImplementation((b: Blob | MediaSource) => { blob = b as Blob; return 'blob:x'; });
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    open([row()]);
-    fixture.componentInstance.exportCsv();
-    const lines = (await blob!.text()).replace('\uFEFF', '').split('\n');
-    const header = lines[0].split(',').map((h) => h.replace(/"/g, ''));
-    expect(header.slice(-4)).toEqual(['openingBalance', 'rechargeCount', 'drsChargeCredited', 'closingBalance']);
-    expect(lines[1].split(',').slice(-4).map((c) => c.replace(/"/g, ''))).toEqual(['100', '2', '50', '250']);
+  it('exports every branch row to Excel, wallet columns included, with a Total row', async () => {
+    const dl = captureDownload();
+    open([row(), row({ branchId: 'b-2' })]);
+    fixture.componentInstance.exportExcel();
+    expect(dl.type()).toBe(XLSX_TYPE);
+    expect(dl.filename()).toMatch(/^vendor-audit-report-.*\.xlsx$/);
+    const rows = await dl.rows();
+    const header = rows.find((r) => r[0] === 'Branch')!;
+    expect(header.slice(-4)).toEqual(['Opening Balance', 'Recharges', 'DRS Charge Credited', 'Closing Balance']);
+    expect(rows.find((r) => r[0] === 'Pune')!.slice(-4)).toEqual(['100', '2', '50', '250']);
+    expect(rows[rows.length - 1][0]).toBe('Total');
+    expect(rows[rows.length - 1].slice(-4)).toEqual(['200', '4', '100', '500']);
   });
 });
 

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { dateRange, exportReportXlsx, filterLines, num } from '@shared/utils/report-export.util';
 import { DecimalPipe } from '@angular/common';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -12,8 +13,6 @@ import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { apiMessage } from '@features/communication/api-error';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Vendor Audit Report — one row per company branch (booking-side or delivery-side), the
@@ -38,7 +37,7 @@ import { localIsoDate } from '@shared/utils/date.util';
         <div class="page__actions">
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
           <span [title]="datesSet() ? '' : dateHint">
             <app-button variant="stroked" icon="send" [loading]="sendingAll()"
                         [disabled]="!datesSet()" (pressed)="sendAll()">Send to all branches</app-button>
@@ -321,7 +320,7 @@ export class VendorAuditReport implements OnInit {
 
   protected branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     try {
       this.download(this.rows());
@@ -331,17 +330,32 @@ export class VendorAuditReport implements OnInit {
   }
 
   private download(rows: VendorAuditRow[]): void {
-    const header = ['branch', 'paidOrderCount', 'paidOrderQuantity', 'paidOrderAmount',
-      'topayOrderCount', 'topayOrderQuantity', 'topayOrderAmount', 'paidCommission', 'deliveryCommission',
-      'totalBookedOrderCount', 'totalDeliveredOrderCount', 'bookingTotalCommission', 'deliveryTotalCommission',
-      'odaCharges', 'otherCharges', 'openingBalance', 'rechargeCount', 'drsChargeCredited', 'closingBalance'];
-    const lines = rows.map((r) => [this.branchLabel(r.branchId), r.paidOrderCount, r.paidOrderQuantity,
-      r.paidOrderAmount, r.topayOrderCount, r.topayOrderQuantity, r.topayOrderAmount, r.paidCommission,
-      r.deliveryCommission, r.totalBookedOrderCount, r.totalDeliveredOrderCount, r.bookingTotalCommission,
-      r.deliveryTotalCommission, r.odaCharges, r.otherCharges,
-      r.openingBalance, r.rechargeCount, r.drsChargeCredited, r.closingBalance]);
-    downloadCsv(`vendor-audit-report-${localIsoDate()}.csv`, header, lines,
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    exportReportXlsx<VendorAuditRow>({
+      filename: 'vendor-audit-report', title: 'Vendor Audit Report',
+      filters: filterLines([['Date', dateRange(this.from(), this.to())]]),
+      columns: [
+        { header: 'Branch', value: (r) => this.branchLabel(r.branchId) },
+        { header: 'Paid Count', value: (r) => num(r.paidOrderCount), total: true },
+        { header: 'Paid Qty', value: (r) => num(r.paidOrderQuantity), total: true },
+        { header: 'Paid Amount', value: (r) => num(r.paidOrderAmount), total: true },
+        { header: 'To-Pay Count', value: (r) => num(r.topayOrderCount), total: true },
+        { header: 'To-Pay Qty', value: (r) => num(r.topayOrderQuantity), total: true },
+        { header: 'To-Pay Amount', value: (r) => num(r.topayOrderAmount), total: true },
+        { header: 'Commission on Paid', value: (r) => num(r.paidCommission), total: true },
+        { header: 'Commission on Delivered', value: (r) => num(r.deliveryCommission), total: true },
+        { header: 'Total Booked', value: (r) => num(r.totalBookedOrderCount), total: true },
+        { header: 'Total Delivered', value: (r) => num(r.totalDeliveredOrderCount), total: true },
+        { header: 'Booking Total Commission', value: (r) => num(r.bookingTotalCommission), total: true },
+        { header: 'Delivery Total Commission', value: (r) => num(r.deliveryTotalCommission), total: true },
+        { header: 'ODA Charges', value: (r) => num(r.odaCharges), total: true },
+        { header: 'Other Charges', value: (r) => num(r.otherCharges), total: true },
+        { header: 'Opening Balance', value: (r) => num(r.openingBalance), total: true },
+        { header: 'Recharges', value: (r) => num(r.rechargeCount), total: true },
+        { header: 'DRS Charge Credited', value: (r) => num(r.drsChargeCredited), total: true },
+        { header: 'Closing Balance', value: (r) => num(r.closingBalance), total: true }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }
 }

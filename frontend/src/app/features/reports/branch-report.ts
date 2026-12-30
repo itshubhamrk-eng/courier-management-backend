@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { dateRange, exportReportXlsx, filterLines, num } from '@shared/utils/report-export.util';
 import { DecimalPipe } from '@angular/common';
 import { forkJoin } from 'rxjs';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
@@ -12,8 +13,6 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 interface BranchRow extends BranchPerformanceSummary {
   totalCommission: number;
@@ -39,7 +38,7 @@ interface BranchRow extends BranchPerformanceSummary {
         <div class="page__actions">
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -151,7 +150,7 @@ export class BranchReport implements OnInit {
 
   protected branchLabel(id: string): string { return this.branchOptions().find((o) => o.value === id)?.label ?? '—'; }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     try {
       this.download(this.rows());
@@ -161,13 +160,21 @@ export class BranchReport implements OnInit {
   }
 
   private download(rows: BranchRow[]): void {
-    const header = ['branch', 'shipmentCount', 'deliveredCount', 'inTransitCount', 'returnedCount',
-      'totalChargeableWeight', 'totalNetAmount', 'totalCommission'];
-    const lines = rows.map((r) => [this.branchLabel(r.bookingBranchId), r.shipmentCount, r.deliveredCount,
-      r.inTransitCount, r.returnedCount, r.totalChargeableWeight, r.totalNetAmount,
-      r.totalCommission]);
-    downloadCsv(`branch-performance-report-${localIsoDate()}.csv`, header, lines,
-      [1, 2, 3, 4, 5, 6, 7]);
+    exportReportXlsx<BranchRow>({
+      filename: 'branch-performance-report', title: 'Branch Performance Report',
+      filters: filterLines([['Booked', dateRange(this.from(), this.to())]]),
+      columns: [
+        { header: 'Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+        { header: 'Shipments', value: (r) => num(r.shipmentCount), total: true },
+        { header: 'Delivered', value: (r) => num(r.deliveredCount), total: true },
+        { header: 'In Transit', value: (r) => num(r.inTransitCount), total: true },
+        { header: 'Returned', value: (r) => num(r.returnedCount), total: true },
+        { header: 'Weight (kg)', value: (r) => num(r.totalChargeableWeight), total: true },
+        { header: 'Amount', value: (r) => num(r.totalNetAmount), total: true },
+        { header: 'Total Commission', value: (r) => num(r.totalCommission), total: true }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} branch row(s).`);
   }
 }

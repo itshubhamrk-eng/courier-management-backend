@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { exportReportXlsx, filterLines, formatDate, words } from '@shared/utils/report-export.util';
 import { DatePipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -14,8 +15,6 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { CustomerFilter } from '../customer/components/customer-filter';
 import { CustomerStatusBadge } from '../customer/components/customer-status-badge';
 import { CustomerService } from '../customer/customer.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 
 /**
  * Customer Report — read-only (no create/edit/activate — Customer List already owns
@@ -38,7 +37,7 @@ import { localIsoDate } from '@shared/utils/date.util';
           <app-button variant="stroked" icon="filter_list" (pressed)="filterOpen.set(true)">
             Filters@if (activeFilters()) { <span class="fbadge">{{ activeFilters() }}</span> }
           </app-button>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -168,7 +167,7 @@ export class CustomerReport implements OnInit {
 
   view(c: Customer): void { this.router.navigate(['/customers', c.id]); }
 
-  exportCsv(): void {
+  exportExcel(): void {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
@@ -177,10 +176,24 @@ export class CustomerReport implements OnInit {
   }
 
   private download(rows: Customer[]): void {
-    const header = ['customerCode', 'displayName', 'customerType', 'mobile', 'email', 'status', 'createdDate'];
-    const lines = rows.map((r) => [r.customerCode, r.displayName, r.customerType, r.mobile, r.email,
-      r.status, r.createdDate]);
-    downloadCsv(`customer-report-${localIsoDate()}.csv`, header, lines);
+    const f = this.filters();
+    exportReportXlsx<Customer>({
+      filename: 'customer-report', title: 'Customer Report',
+      filters: filterLines([
+        ['Type', (f.customerType ?? []).map(words)], ['Status', (f.status ?? []).map(words)],
+        ['Parent customer', f.parentCustomerId ? 'selected' : undefined]
+      ]),
+      columns: [
+        { header: 'Code', value: (r) => r.customerCode },
+        { header: 'Name', value: (r) => r.displayName },
+        { header: 'Type', value: (r) => r.customerType === 'INDIVIDUAL' ? 'Individual' : 'Business' },
+        { header: 'Mobile', value: (r) => r.mobile },
+        { header: 'Email', value: (r) => r.email ?? '' },
+        { header: 'Status', value: (r) => words(r.status) },
+        { header: 'Created', value: (r) => formatDate(r.createdDate) }
+      ],
+      rows
+    });
     this.notify.info(`Exported ${rows.length} customer(s).`);
   }
 }

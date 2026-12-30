@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { exportReportXlsx, formatDateTime, words } from '@shared/utils/report-export.util';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
@@ -12,8 +13,6 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { EwayBillActionsService } from '@features/shipment/eway-bill-actions.service';
 import { EwayBillService } from '@features/shipment/eway-bill.service';
-import { downloadCsv } from '@shared/utils/csv-export.util';
-import { localIsoDate } from '@shared/utils/date.util';
 import { EWAY_BILL_ACTION_LABELS, EwayBillAction, EwayBillMonitorRow, MONITOR_VIEWS, MonitorView, actionsFor, nextTryText, validityText } from './eway-bill-monitor.util';
 
 /**
@@ -39,7 +38,7 @@ import { EWAY_BILL_ACTION_LABELS, EwayBillAction, EwayBillMonitorRow, MONITOR_VI
               </select>
             </label>
           }
-          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -191,19 +190,35 @@ export class EwayBillMonitor implements OnInit {
     });
   }
 
-  protected exportCsv(): void {
+  /** Every bill in this view (`ALL_ROWS` fetches page by page), as .xlsx. The bill number is
+   *  text, so Excel keeps all 12 digits. */
+  protected exportExcel(): void {
     this.exporting.set(true);
     this.bills.monitor(this.query(ALL_ROWS)).subscribe({
       next: (p) => {
-        // ="…" keeps Excel from turning a 12-digit number into 1.23E+11.
-        downloadCsv(`eway-bill-monitor-${this.view().toLowerCase()}-${localIsoDate()}.csv`,
-          ['shipmentNumber', 'shipmentStatus', 'sender', 'branch', 'ewayBillNumber', 'testBill', 'status', 'validUntil', 'nextRetryAt', 'reason'],
-          p.content.map((r) => [r.shipmentNumber, r.shipmentStatus, r.consignorName ?? '', this.branchLabel(r.bookingBranchId),
-            r.ewayBillNumber ? `="${r.ewayBillNumber}"` : '', r.testBill ? 'TEST' : '', r.status, r.validUntil ?? '', r.nextRetryAt ?? '', r.lastError ?? '']));
+        exportReportXlsx<EwayBillMonitorRow>({
+          filename: `eway-bill-monitor-${this.view().toLowerCase()}`, title: 'E-Way Bill Monitor',
+          filters: [`View: ${MONITOR_VIEWS.find((v) => v.value === this.view())?.label ?? this.view()}`,
+            ...(this.branchId() ? [`Branch: ${this.branchLabel(this.branchId())}`] : [])],
+          columns: [
+            { header: 'Shipment', value: (r) => r.shipmentNumber },
+            { header: 'Shipment Status', value: (r) => words(r.shipmentStatus) },
+            { header: 'Sender', value: (r) => r.consignorName ?? '' },
+            { header: 'Branch', value: (r) => this.branchLabel(r.bookingBranchId) },
+            { header: 'E-Way Bill No.', value: (r) => r.ewayBillNumber ?? '' },
+            { header: 'Test Bill', value: (r) => r.testBill ? 'TEST' : '' },
+            { header: 'Status', value: (r) => words(r.status) },
+            { header: 'Validity', value: (r) => formatDateTime(r.validUntil) },
+            { header: 'Next Try', value: (r) => formatDateTime(r.nextRetryAt) },
+            { header: 'Reason', value: (r) => r.lastError ?? '' }
+          ],
+          rows: p.content
+        });
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} E-Way Bill(s).`);
       },
       error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
     });
   }
+
 }
