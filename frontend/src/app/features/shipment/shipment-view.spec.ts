@@ -95,7 +95,7 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
   const LEG2 = { id: 'm2', manifestNumber: 'MF-2', status: 'DISPATCHED', createdAt: '2026-12-28T08:00:00Z' };
   const DRS = { drsNumber: 'DRS-5', deliveryBranchId: 'b2', deliveryUserId: 'u1', status: 'OUT_FOR_DELIVERY', assignedAt: '2026-12-29T08:00:00Z' };
 
-  function render(opts: { print?: string | null; drs?: unknown; legs?: unknown[] }) {
+  function render(opts: { print?: string | null; drs?: unknown; legs?: unknown[]; steps?: unknown[] }) {
     printDrs.mockReset(); printManifest.mockReset(); navigate.mockReset(); notifyError.mockReset();
     navigate.mockResolvedValue(true);
     const legs = opts.legs ?? [];
@@ -108,7 +108,7 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
           queryParamMap: { get: (k: string) => k === 'print' ? opts.print ?? null : null }
         } } },
         { provide: ShipmentService, useValue: {
-          get: () => of({ ...SHIPMENT, manifestId: null }), timeline: () => of([]),
+          get: () => of({ ...SHIPMENT, manifestId: null }), timeline: () => of(opts.steps ?? []),
           history: () => of(legs.map((m) => ({ manifestId: (m as { id: string }).id, status: 'MANIFEST_CREATED', changedAt: (m as { createdAt: string }).createdAt }))),
           deliveryRun: () => of(opts.drs ?? null),
           paymentModeChange: () => of(null), charges: () => of({ freight: 900 })
@@ -186,6 +186,34 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
     render({ print: 'drs' });
     expect(printDrs).not.toHaveBeenCalled();
     expect(notifyError).toHaveBeenCalledWith('Not on a DRS yet.');
+  });
+
+  const STEPS = [
+    { status: 'MANIFEST_CREATED', label: 'Manifest Creation Created', completed: true, changedAt: '2026-12-28T08:00:00Z' },
+    { status: 'OUT_FOR_DELIVERY', label: 'DRS', completed: true, changedAt: '2026-12-29T08:00:00Z' }
+  ];
+  function timelineButton(el: HTMLElement, label: string): HTMLElement[] {
+    return button(el.querySelector('.tl') as HTMLElement, label);
+  }
+
+  it('Timeline: Print Manifest on the manifest step prints the latest leg', () => {
+    const f = render({ legs: [LEG1, LEG2], steps: STEPS });
+    const [b] = timelineButton(f.nativeElement, 'Print Manifest');
+    b.querySelector('button')!.click();
+    expect(printManifest).toHaveBeenCalledWith(LEG2);
+  });
+
+  it('Timeline: Print DRS on the DRS step prints that run', () => {
+    const f = render({ drs: DRS, steps: STEPS });
+    const [b] = timelineButton(f.nativeElement, 'Print DRS');
+    b.querySelector('button')!.click();
+    expect(printDrs).toHaveBeenCalledWith(DRS, 'Ravi');
+  });
+
+  it('Timeline: no print buttons when the shipment has no manifest or DRS yet', () => {
+    const f = render({ steps: STEPS });
+    expect(timelineButton(f.nativeElement, 'Print Manifest').length).toBe(0);
+    expect(timelineButton(f.nativeElement, 'Print DRS').length).toBe(0);
   });
 
   it('?print=manifest with no manifest says so', () => {

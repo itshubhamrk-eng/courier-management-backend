@@ -140,6 +140,11 @@ const TIMELINE_ICONS: Record<string, string> = {
                         <span class="text-caption tl__pending">Pending</span>
                       }
                     </div>
+                    @if (step.status === 'MANIFEST_CREATED' && movementDocs().length) {
+                      <app-button class="tl__print" variant="text" icon="print" (pressed)="printManifest()">Print Manifest</app-button>
+                    } @else if (step.status === 'OUT_FOR_DELIVERY' && drs()) {
+                      <app-button class="tl__print" variant="text" icon="print" (pressed)="printDrs()">Print DRS</app-button>
+                    }
                   </div>
                 }
               </div>
@@ -462,6 +467,7 @@ const TIMELINE_ICONS: Record<string, string> = {
     .tl__body strong { font:600 17px var(--font-sans); color:var(--content-fg); }
     .tl__row:not(.tl__row--done) .tl__body strong { color:var(--content-muted); }
     .tl__pending { font-style:italic; }
+    .tl__print { margin-left:auto; align-self:center; }
     .sv__grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
     .sv__grid app-card:nth-child(3) { grid-column:1 / -1; }
     .kv { display:grid; grid-template-columns:160px 1fr; gap:10px 16px; margin:0; }

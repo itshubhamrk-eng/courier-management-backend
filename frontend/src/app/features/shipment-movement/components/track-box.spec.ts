@@ -74,18 +74,12 @@ describe('TrackBox', () => {
     f.componentInstance.track();
     expect(navigate).toHaveBeenCalledWith(['/shipments', 's1'], {});
   });
-  it.each([
-    ['Print DRS', 'drs'],
-    ['Print Manifest', 'manifest']
-  ])('%s opens the shipment with ?print=%s', (label, param) => {
+  it('has no Print DRS / Print Manifest (they sit on the shipment timeline)', () => {
     const f = create(false);
-    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    getByTrackingNumber.mockReturnValue(of({ id: 's1' }));
-    f.componentInstance.searchControl.setValue('SHP-1');
-    const button = Array.from((f.nativeElement as HTMLElement).querySelectorAll('app-button'))
-      .find((b) => b.querySelector('span')?.textContent?.trim() === label) as HTMLElement;
-    expect(button).toBeTruthy();
-    button.querySelector('button')!.click();
-    expect(navigate).toHaveBeenCalledWith(['/shipments', 's1'], { queryParams: { print: param } });
+    const labels = Array.from((f.nativeElement as HTMLElement).querySelectorAll('app-button'))
+      .map((b) => b.querySelector('span')?.textContent?.trim());
+    expect(labels).not.toContain('Print DRS');
+    expect(labels).not.toContain('Print Manifest');
   });
+
 });

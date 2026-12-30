@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Print Manifest / Print DRS on the shipment timeline
+
+- `shipment-view.ts`: the Timeline's Manifest step has Print Manifest (latest leg) and its DRS step Print DRS, shown once the shipment has a manifest / DRS. On request, these replace the Print DRS / Print Manifest buttons on the Track box (`track-box.ts`), which are removed; `?print=drs|manifest` still works on the shipment page.
+- Specs: `shipment-view.spec.ts`, `track-box.spec.ts`.
+
 ## 2026-12-30 — Branch labels: no person name for hubs or when it repeats the branch name
 
 - `branch-label.util.ts` `branchLabel`/`branchOption` (and the Act-as-branch picker hint): a hub shows only `Name (CODE)`; a branch whose person's name equals the branch name (e.g. vendor "Ritesh Solapurkar") shows it once. CPs and other vendors keep `· Person`. On request: hide "ASHWORT ALFRED" (Pune hub) and the doubled "Ritesh Solapurkar".

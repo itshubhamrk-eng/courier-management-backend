@@ -24,8 +24,6 @@ import { ShipmentService } from '@features/shipment/shipment.service';
         <app-button icon="label" variant="stroked" [loading]="searching()" (pressed)="track('labels')">Print Labels (A4)</app-button>
         <app-button icon="label" variant="stroked" [loading]="searching()" (pressed)="track('labels', 'mobile')">Thermal Label Print</app-button>
         <app-button icon="print" variant="stroked" [loading]="searching()" (pressed)="track('copy')">Shipment Copy</app-button>
-        <app-button icon="print" variant="stroked" [loading]="searching()" (pressed)="track('print', 'drs')">Print DRS</app-button>
-        <app-button icon="print" variant="stroked" [loading]="searching()" (pressed)="track('print', 'manifest')">Print Manifest</app-button>
       }
     </div>
     @if (notFound()) {
@@ -48,7 +46,7 @@ export class TrackBox {
    *  typed into the box. */
   readonly initialQuery = input<string | null>(null);
 
-  /** Print Labels / Thermal Label / Shipment Copy / Print DRS / Print Manifest buttons. Off on the dashboard, on in the Track page. */
+  /** Print Labels / Thermal Label / Shipment Copy buttons. Off on the dashboard, on in the Track page. */
   readonly showPrint = input(true);
 
   /** Open the found shipment in a new browser tab and clear the box, so this page stays ready
