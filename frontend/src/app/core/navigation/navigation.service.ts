@@ -32,14 +32,20 @@ const HUB_HIDDEN = new Set(['branch-wallet', 'wallet-transactions', 'topup-reque
 /** A hub login works only the hub desk: book, track a shipment, receive manifests (scanning every
  *  label), see the shipments at the hub, build a manifest by scanning every label, then dispatch it
  *  with driver and vehicle; and deliver from the hub as a branch does (Pending Delivery, Generate
- *  DRS, Delivery — under Operations, shown by the DELIVERY_* grants). Plus, on request
- *  (2026-12-30), the hub's Dashboard, Reports, Out Scan, Dispatch and Exceptions. These leaves
- *  and nothing else: not the Operations manifest screens CP logins use. */
+ *  DRS, Delivery — shown by the DELIVERY_* grants; Generate DRS sits under Hub Operations, see
+ *  HUB_DRS). These leaves and nothing else: not Out Scan or Dispatch, and not the Operations
+ *  manifest screens CP logins use. */
 const HUB_MENU = new Set([
   'quick-booking', 'consignment-booking', 'track', 'hub-in-scan', 'hub-shipments', 'hub-load-sheet', 'hub-manifest-dispatch',
   'pending-delivery', 'out-for-delivery', 'delivery',
-  'hub-dashboard', 'hub-reports', 'hub-out-scan', 'hub-dispatch', 'hub-exceptions'
+  // Reports menu for a hub login (2026-12-30): Hub Reports, Manifest Finalization, DRS.
+  'hub-reports', 'thc-report', 'drs-report'
 ]);
+/** On request (2026-12-30): a hub login finds Generate DRS under Hub Operations, not Operations.
+ *  Same menu id, so the role's and user's ticks still decide it. */
+const HUB_DRS = { id: 'out-for-delivery', group: 'hub-operations' };
+/** ...and Hub Reports in the Reports menu, first, beside the Manifest and DRS reports. */
+const HUB_REPORTS = { id: 'hub-reports', group: 'reports', title: 'Hub Reports' };
 /** ...with Instant Booking, then Consignment Booking, at the very top of its menu. */
 const HUB_TOP = ['quick-booking', 'consignment-booking'];
 
@@ -52,6 +58,24 @@ const ALWAYS_HIDDEN = new Set(['business-booking']);
 /** Moves visible leaves out of their groups to the top of the menu, in the order given. */
 function liftAllToTop(tree: NavNode[], ids: string[]): NavNode[] {
   return [...ids].reverse().reduce((t, id) => liftToTop(t, id), tree);
+}
+
+/** Moves a visible leaf into another group (appended last); prunes a group it leaves empty.
+ *  No-op when the leaf or the target group is not visible. */
+function moveLeafInto(tree: NavNode[], id: string, groupId: string, opts: { first?: boolean; title?: string } = {}): NavNode[] {
+  if (!tree.some((n) => n.id === groupId && n.children?.length)) return tree;
+  let found: NavNode | undefined;
+  const rest = tree
+    .map((n): NavNode | null => {
+      if (!n.children?.length || n.id === groupId) return n;
+      const kids = n.children.filter((c) => (c.id === id && !c.children?.length ? ((found = c), false) : true));
+      return kids.length ? { ...n, children: kids } : null;
+    })
+    .filter((n): n is NavNode => n !== null);
+  if (!found) return tree;
+  const leaf = opts.title ? { ...found, title: opts.title } : found;
+  return rest.map((n) => (n.id === groupId
+    ? { ...n, children: opts.first ? [leaf, ...n.children!] : [...n.children!, leaf] } : n));
 }
 
 /** Moves a visible leaf out of its group to the top of the menu; prunes a group it leaves empty. */
@@ -96,7 +120,10 @@ export class NavigationService {
   /** The visible, permission-filtered, order-sorted menu tree. */
   readonly menu = computed<NavNode[]>(() => {
     const tree = this.filter(this.override() ?? NAVIGATION);
-    return this.hubDeskOnly() ? liftAllToTop(tree, HUB_TOP) : tree;
+    if (!this.hubDeskOnly()) return tree;
+    const moved = moveLeafInto(moveLeafInto(tree, HUB_DRS.id, HUB_DRS.group),
+      HUB_REPORTS.id, HUB_REPORTS.group, { first: true, title: HUB_REPORTS.title });
+    return liftAllToTop(moved, HUB_TOP);
   });
 
   /** Cut the menu down to the hub desk? Not for a custom role: its menus were ticked by an

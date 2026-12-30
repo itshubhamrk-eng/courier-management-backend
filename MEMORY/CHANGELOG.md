@@ -6,10 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
-## 2026-12-30 — Hub logins see Dashboard, Reports, Out Scan, Dispatch, Exceptions
+## 2026-12-30 — Hub login menu: Generate DRS under Hub Operations, own Reports menu
 
-- `navigation.service.ts` `HUB_MENU`: a hub login's short menu now also lists Hub Dashboard, Reports, Out Scan, Dispatch and Exceptions (they were allowed but cut by the hub-desk list). Menu ticks and permissions still decide each one.
-- Spec: `navigation.service.spec.ts` (new hub-menu test; the old "no Out Scan/Dispatch" expectation updated).
+- `navigation.service.ts`: for a hub login, Generate DRS (`out-for-delivery`) moves from Operations to Hub Operations, and a Reports menu shows Hub Reports (moved out of Hub Operations), DRS Report and Manifest Finalization Report. Same menu ids, so role and user ticks still decide each one.
+- Reverts 5d35594's extra hub items (Hub Dashboard, Out Scan, Dispatch, Exceptions) — the user wanted only Generate DRS added under Hub Operations.
+- Spec: `navigation.service.spec.ts`.
 
 ## 2026-12-30 — Every report exports Excel (.xlsx), all rows
 

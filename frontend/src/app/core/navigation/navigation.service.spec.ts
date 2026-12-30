@@ -218,11 +218,11 @@ describe('NavigationService hub login', () => {
   };
   const dash: NavNode = { id: 'dashboard', title: 'Dashboard', icon: 'd', route: '/dashboard', order: 1 };
 
-  it('shows Quick Booking on top, then the hub receive, shipments-at-hub, create, dispatch, out scan and dispatch screens', () => {
+  it('shows Quick Booking on top, then the hub receive, shipments-at-hub, create and dispatch screens', () => {
     const nav = build({ drives: false, hub: true });
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
     expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'operations', 'hub-operations']);
-    expect(nav.menu()[2].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-shipments', 'hub-load-sheet', 'hub-manifest-dispatch', 'hub-out-scan', 'hub-dispatch']);
+    expect(nav.menu()[2].children!.map((n) => n.id)).toEqual(['hub-in-scan', 'hub-shipments', 'hub-load-sheet', 'hub-manifest-dispatch']);
   });
 
   it('keeps the full menu for other logins', () => {
@@ -239,24 +239,28 @@ describe('NavigationService hub login', () => {
     expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'consignment-booking', 'operations', 'hub-operations']);
   });
 
-  it('shows a hub manager the DRS screens once, under Operations', () => {
-    const delivery = ['DELIVERY_ASSIGN', 'DELIVERY_DELIVER'];
+  it('shows a hub manager Generate DRS under Hub Operations, once', () => {
+    const delivery = ['DELIVERY_ASSIGN', 'DELIVERY_DELIVER', 'HUB_READ', 'HUB_OUT_SCAN', 'HUB_DISPATCH', 'HUB_EXCEPTION_MANAGE', 'REPORT_READ'];
     const nav = build({ drives: false, hub: true, roles: ['HUB_MANAGER'], permissions: delivery });
     nav.resetMenu(); // the real sidebar configuration
-    const drs = ['pending-delivery', 'out-for-delivery', 'delivery'];
-    const shown = leaves(nav).filter((id) => drs.includes(id));
-    expect(shown).toEqual(drs);
+    const hubOps = nav.menu().find((n) => n.id === 'hub-operations')!;
     const ops = nav.menu().find((n) => n.id === 'operations')!;
-    expect(ops.children!.map((n) => n.id)).toEqual(expect.arrayContaining(drs));
+    expect(hubOps.children!.map((n) => n.id)).toContain('out-for-delivery');
+    expect(ops.children!.map((n) => n.id)).not.toContain('out-for-delivery');
+    expect(leaves(nav).filter((id) => id === 'out-for-delivery')).toHaveLength(1);
+    // Nothing else added to the hub desk (Hub Reports lives in the Reports menu).
+    for (const id of ['hub-dashboard', 'hub-out-scan', 'hub-dispatch', 'hub-exceptions']) {
+      expect(leaves(nav)).not.toContain(id);
+    }
   });
 
-  it('shows a hub manager the Hub Dashboard, Reports, Out Scan, Dispatch and Exceptions', () => {
-    const hubPerms = ['HUB_READ', 'HUB_OUT_SCAN', 'HUB_DISPATCH', 'HUB_EXCEPTION_MANAGE', 'REPORT_READ'];
-    const nav = build({ drives: false, hub: true, roles: ['HUB_MANAGER'], permissions: hubPerms });
+  it('gives a hub manager its own Reports menu: Hub Reports, Manifest Finalization Report, DRS Report', () => {
+    const nav = build({ drives: false, hub: true, roles: ['HUB_MANAGER'], permissions: ['REPORT_READ', 'HUB_READ'] });
     nav.resetMenu(); // the real sidebar configuration
-    const hubOps = nav.menu().find((n) => n.id === 'hub-operations')!;
-    expect(hubOps.children!.map((n) => n.id)).toEqual(
-      expect.arrayContaining(['hub-dashboard', 'hub-reports', 'hub-out-scan', 'hub-dispatch', 'hub-exceptions']));
+    const reports = nav.menu().find((n) => n.id === 'reports')!;
+    expect(reports.children!.map((n) => n.id)).toEqual(['hub-reports', 'drs-report', 'thc-report']);
+    const hubOps = nav.menu().find((n) => n.id === 'hub-operations');
+    expect(hubOps?.children?.map((n) => n.id) ?? []).not.toContain('hub-reports');
   });
 
   it('keeps the DRS screens from a hub login without the delivery grants', () => {
