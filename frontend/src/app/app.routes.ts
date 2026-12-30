@@ -809,11 +809,10 @@ export const routes: Routes = [
         path: 'hub-operations/exceptions', title: 'Hub Exceptions', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
         loadComponent: () => import('@features/hub-operations/exceptions').then((m) => m.HubExceptions)
       },
-      // Reports: reuses the Booking Report as-is (it already scopes to the caller's own
-      // branch, and a hub is a branch) rather than building a parallel report screen.
+      // Hub Reports: received at, booked at and manifests created at one hub (a hub login's own).
       {
         path: 'hub-operations/reports', title: 'Hub Reports', canActivate: [roleGuard], data: { roles: HUB_WRITERS },
-        loadComponent: () => import('@features/reports/booking-report').then((m) => m.BookingReport)
+        loadComponent: () => import('@features/hub-operations/hub-reports').then((m) => m.HubReports)
       },
       {
         path: 'finance/branch-wallet', title: 'Branch Wallet', canActivate: [tickGuard], data: { roles: WALLET_VIEWERS, tick: { menu: 'branch-wallet', action: 'READ' } },

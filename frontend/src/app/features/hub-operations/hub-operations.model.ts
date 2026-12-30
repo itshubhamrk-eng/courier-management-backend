@@ -67,3 +67,27 @@ export interface HubDashboardStats {
   pendingExceptions: number;
   todaysLoadSheets: number;
 }
+
+/** Mirrors backend `HubReceivedRow` — one receive scan at a hub (Hub Reports, "Received" tab). */
+export interface HubReceivedRow {
+  receivedAt: string;
+  shipmentId: string;
+  shipmentNumber: string;
+  trackingNumber?: string | null;
+  manifestId?: string | null;
+  manifestNumber?: string | null;
+  /** The branch that dispatched it here. */
+  fromBranchId?: string | null;
+  toCity?: string | null;
+  deliveryBranchId?: string | null;
+  boxes?: number | null;
+  weight?: number | null;
+  receivedById?: string | null;
+  receivedByName?: string | null;
+}
+
+/** Mirrors backend `HubReceivedTotals` — over every filtered row, summed in the database. */
+export interface HubReceivedTotals { count: number; boxes: number; weight: number; }
+
+/** Filters shared by the received list, its totals and its export. Dates are `yyyy-MM-dd`. */
+export interface HubReportFilter { hubBranchId?: string; from?: string; to?: string; search?: string; }

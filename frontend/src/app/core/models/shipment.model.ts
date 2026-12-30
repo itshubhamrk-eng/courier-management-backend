@@ -1019,6 +1019,10 @@ export interface ManifestSearchRequest {
   search?: string;
   /** Only manifests of this flow; omit for both. */
   flowType?: FlowType;
+  /** Created on or after this day (`yyyy-MM-dd`, India time). */
+  createdFrom?: string;
+  /** Created on or before this day (`yyyy-MM-dd`, India time). */
+  createdTo?: string;
 }
 
 export type VehicleType = 'BIKE' | 'SCOOTER' | 'AUTO' | 'VAN' | 'PICKUP' | 'TRUCK' | 'TEMPO' | 'OTHER';

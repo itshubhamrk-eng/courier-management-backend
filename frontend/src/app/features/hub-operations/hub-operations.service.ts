@@ -4,7 +4,7 @@ import { API } from '@core/config/api-endpoints';
 import { PageQuery } from '@core/models/page.model';
 import { MovementOutcome } from '@core/models/shipment.model';
 import {
-  ExceptionSearchRequest, HubDashboardStats, HubException, OutScanRequest,
+  ExceptionSearchRequest, HubDashboardStats, HubException, HubReceivedRow, HubReceivedTotals, HubReportFilter, OutScanRequest,
   RaiseExceptionRequest, ResolveExceptionRequest
 } from './hub-operations.model';
 
@@ -36,5 +36,14 @@ export class HubOperationsService {
 
   dashboard(hubBranchId: string) {
     return this.api.get<HubDashboardStats>(`${API.hubOperations}/dashboard`, { hubBranchId });
+  }
+
+  /** Hub Reports — one row per receive scan at the hub. A hub login always gets its own hub. */
+  receivedReport(query: PageQuery & HubReportFilter) {
+    return this.api.page<HubReceivedRow>(`${API.hubOperations}/reports/received`, query);
+  }
+
+  receivedSummary(filter: HubReportFilter) {
+    return this.api.get<HubReceivedTotals>(`${API.hubOperations}/reports/received/summary`, { ...filter });
   }
 }
