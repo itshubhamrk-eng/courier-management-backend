@@ -17,7 +17,7 @@ import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiSearch } from '@shared/components/ui-search/ui-search';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
-import { downloadCsv } from '@shared/utils/csv-export.util';
+import { dateRange, exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
@@ -48,7 +48,7 @@ export type HubReportTab = 'received' | 'booked' | 'manifests';
           }
           <label class="dfld">From <input type="date" [value]="from()" (change)="onFrom($event)" /></label>
           <label class="dfld">To <input type="date" [value]="to()" (change)="onTo($event)" /></label>
-          <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="!hubId()" (pressed)="exportCsv()">Export</app-button>
+          <app-button variant="stroked" icon="download" [loading]="exporting()" [disabled]="!hubId()" (pressed)="exportExcel()">Export Excel</app-button>
         </div>
       </header>
 
@@ -340,39 +340,67 @@ export class HubReports implements OnInit {
     return s.netAmount != null ? `₹${Number(s.netAmount).toFixed(2)}` : '—';
   }
 
-  /** Every row the filters match, fetched page by page (`ALL_ROWS`), never one page of 100. */
-  exportCsv(): void {
+  /** Every row the filters match, fetched page by page (`ALL_ROWS`), never one page of 100,
+   *  written as .xlsx for the open tab. */
+  exportExcel(): void {
     if (!this.hubId()) return;
     this.exporting.set(true);
     const fail = () => { this.exporting.set(false); this.notify.error('Export failed.'); };
     const stamp = `${this.from()}-to-${this.to()}`;
+    const filters = [`Hub: ${this.hubName(this.hubId())}`, `Date: ${dateRange(this.from(), this.to()) ?? 'any'}`,
+      ...(this.search() ? [`Search: ${this.search()}`] : [])];
+    const title = this.tabs.find((t) => t.key === this.tab())!.label;
     switch (this.tab()) {
       case 'received':
         this.receivedQuery(ALL_ROWS).subscribe({ next: (p) => {
-          downloadCsv(`hub-received-${stamp}.csv`,
-            ['Received', 'Shipment No.', 'AWB', 'Manifest No.', 'From Branch', 'Destination', 'Delivery Branch', 'Boxes', 'Weight (kg)', 'Received By'],
-            p.content.map((r) => [r.receivedAt, r.shipmentNumber, r.trackingNumber ?? '', r.manifestNumber ?? '',
-              this.hubName(r.fromBranchId), r.toCity ?? '', this.hubName(r.deliveryBranchId), r.boxes ?? '', r.weight ?? '',
-              r.receivedByName ?? '']), [7, 8]);
+          exportReportXlsx<HubReceivedRow>({ filename: `hub-received-${stamp}`, title, filters, sheet: 'Received', rows: p.content,
+            columns: [
+              { header: 'Received', value: (r) => formatDateTime(r.receivedAt) },
+              { header: 'Shipment No.', value: (r) => r.shipmentNumber },
+              { header: 'AWB', value: (r) => r.trackingNumber ?? '' },
+              { header: 'Manifest No.', value: (r) => r.manifestNumber ?? '' },
+              { header: 'From Branch', value: (r) => this.hubName(r.fromBranchId) },
+              { header: 'Destination', value: (r) => r.toCity ?? '' },
+              { header: 'Delivery Branch', value: (r) => this.hubName(r.deliveryBranchId) },
+              { header: 'Boxes', value: (r) => num(r.boxes), total: true },
+              { header: 'Weight (kg)', value: (r) => num(r.weight), total: true },
+              { header: 'Received By', value: (r) => r.receivedByName ?? '' }
+            ] });
           this.exported(p.content.length);
         }, error: fail });
         break;
       case 'booked':
         this.bookedQuery(ALL_ROWS).subscribe({ next: (p) => {
-          downloadCsv(`hub-booked-${stamp}.csv`,
-            ['Date', 'Shipment No.', 'Consignor', 'Consignee', 'Destination', 'Delivery Branch', 'Boxes', 'Weight (kg)', 'Payment Type', 'Amount', 'Status'],
-            p.content.map((s) => [s.bookingDate, s.shipmentNumber, s.senderName, s.receiverName, s.toCity ?? '',
-              this.hubName(s.deliveryBranchId), s.numberOfPackages ?? '', s.chargeableWeight, this.paymentModeLabel(s.paymentModeId),
-              isTbbLabel(this.paymentModeLabel(s.paymentModeId)) ? 'Credit' : (s.netAmount ?? ''), s.status]), [6, 7, 9]);
+          exportReportXlsx<Shipment>({ filename: `hub-booked-${stamp}`, title, filters, sheet: 'Booked', rows: p.content,
+            columns: [
+              { header: 'Date', value: (s) => formatDate(s.bookingDate) },
+              { header: 'Shipment No.', value: (s) => s.shipmentNumber },
+              { header: 'Consignor', value: (s) => s.senderName },
+              { header: 'Consignee', value: (s) => s.receiverName },
+              { header: 'Destination', value: (s) => s.toCity ?? '' },
+              { header: 'Delivery Branch', value: (s) => this.hubName(s.deliveryBranchId) },
+              { header: 'Boxes', value: (s) => num(s.numberOfPackages), total: true },
+              { header: 'Weight (kg)', value: (s) => num(s.chargeableWeight), total: true },
+              { header: 'Payment Type', value: (s) => this.paymentModeLabel(s.paymentModeId) },
+              { header: 'Amount', value: (s) => isTbbLabel(this.paymentModeLabel(s.paymentModeId)) ? 'Credit' : num(s.netAmount), total: true },
+              { header: 'Status', value: (s) => words(s.status) }
+            ] });
           this.exported(p.content.length);
         }, error: fail });
         break;
       case 'manifests':
         this.manifestQuery(ALL_ROWS).subscribe({ next: (p) => {
-          downloadCsv(`hub-manifests-${stamp}.csv`,
-            ['Created', 'Manifest No.', 'To Branch', 'Shipments', 'Boxes', 'Weight (kg)', 'Status', 'Dispatched'],
-            p.content.map((m) => [m.createdAt ?? '', m.manifestNumber, this.hubName(m.deliveryBranchId), m.shipmentCount,
-              m.totalPackages, m.totalWeight, m.status, m.dispatchedAt ?? '']), [3, 4, 5]);
+          exportReportXlsx<Manifest>({ filename: `hub-manifests-${stamp}`, title, filters, sheet: 'Manifests', rows: p.content,
+            columns: [
+              { header: 'Created', value: (m) => formatDateTime(m.createdAt) },
+              { header: 'Manifest No.', value: (m) => m.manifestNumber },
+              { header: 'To Branch', value: (m) => this.hubName(m.deliveryBranchId) },
+              { header: 'Shipments', value: (m) => num(m.shipmentCount), total: true },
+              { header: 'Boxes', value: (m) => num(m.totalPackages), total: true },
+              { header: 'Weight (kg)', value: (m) => num(m.totalWeight), total: true },
+              { header: 'Status', value: (m) => words(m.status) },
+              { header: 'Dispatched', value: (m) => formatDateTime(m.dispatchedAt) }
+            ] });
           this.exported(p.content.length);
         }, error: fail });
         break;

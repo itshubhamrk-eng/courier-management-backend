@@ -12,6 +12,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { localIsoDate } from '@shared/utils/date.util';
 import { HubOperationsService } from './hub-operations.service';
+import { captureDownload, XLSX_TYPE } from '@shared/utils/xlsx-capture.testing';
 import { HubReports } from './hub-reports';
 
 const page = <T>(content: T[]) => of({ content, page: 0, size: 20, totalElements: content.length, totalPages: 1,
@@ -106,18 +107,25 @@ describe('HubReports', () => {
     expect(manifestSummary).toHaveBeenLastCalledWith(expect.objectContaining({ bookingBranchId: 'hub1', createdTo: '2026-12-30' }));
   });
 
-  it('export asks for every filtered row, not one page', () => {
-    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
-    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  it('export asks for every filtered row, not one page, and writes .xlsx', async () => {
+    const dl = captureDownload();
     const p = create('hub1').componentInstance;
-    p.exportCsv();
+    p.exportExcel();
     expect(receivedReport).toHaveBeenLastCalledWith(expect.objectContaining({ size: ALL_ROWS, page: 0, hubBranchId: 'hub1' }));
+    expect(dl.type()).toBe(XLSX_TYPE);
+    expect(dl.filename()).toMatch(/^hub-received-.*\.xlsx$/);
+    const rows = await dl.rows();
+    expect(rows[0]).toEqual(['Shipments Received at Hub']);
+    expect(rows.find((r) => r[1] === 'SHP-1')!.slice(7, 10)).toEqual(['2', '3', 'Ravi']);
+    expect(rows[rows.length - 1][0]).toBe('Total');
     p.selectTab('booked');
-    p.exportCsv();
+    p.exportExcel();
     expect(shipmentList).toHaveBeenLastCalledWith(expect.objectContaining({ size: ALL_ROWS, bookingBranchId: 'hub1' }));
+    expect(dl.filename()).toMatch(/^hub-booked-.*\.xlsx$/);
     p.selectTab('manifests');
-    p.exportCsv();
+    p.exportExcel();
     expect(manifestList).toHaveBeenLastCalledWith(expect.objectContaining({ size: ALL_ROWS, bookingBranchId: 'hub1' }));
+    expect(dl.filename()).toMatch(/^hub-manifests-.*\.xlsx$/);
+    vi.restoreAllMocks();
   });
 });
