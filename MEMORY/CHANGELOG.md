@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Hub Reports: received, booked and manifests created at a hub (V206)
+
+- Hub Operations > Reports is now its own page (was the Booking Report) with three tabs: Shipments Received at Hub, Shipments Booked at Hub, Manifests Created at Hub. Each has From/To dates (default today), a search box, a paged table, totals and an Export of every filtered row.
+- A hub login always sees its own hub; the server enforces it (any other hub id it sends is ignored). A login with no branch of its own (company admin) picks a hub from the hubs list.
+- Received = one row per receive scan at the hub (a dispatched shipment in-scanned there, final branch or crossing hop), with manifest, sending branch, boxes, weight and who received it. API: `GET /api/v1/hub-operations/reports/received` and `/received/summary` (`hubBranchId`, `from`, `to`, `search`); totals are summed in the database. Dates are India days.
+- Booked reuses `GET /shipments` (booking branch = hub, booking date in range, cancelled left out). Manifests reuses `GET /manifests` with new optional `createdFrom`/`createdTo` (India days) on the list and `/summary`.
+- V206 adds index `idx_shipment_status_history_branch (company_id, branch_id, changed_at)`. Backend restart needed.
+
 ## 2026-12-29 — Charges not applied, per branch (V205)
 
 - New table `charge_waivers` (V205). A company admin can pick, on a branch's page ("Charges not applied" card), which company Charges (e.g. Docket Charge) are left off bookings made at that branch. Every other branch still pays them.
