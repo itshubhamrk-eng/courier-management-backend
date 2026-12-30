@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.courier.modules.company.application.UserServiceImpl;
 import com.courier.modules.company.domain.DefaultRoleCatalog;
+import com.courier.modules.pod.application.PodVerificationServiceImpl;
 import com.courier.modules.shipment.application.ShipmentServiceImpl;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -26,7 +27,8 @@ import org.springframework.security.util.SimpleMethodInvocation;
  */
 class HubManagerDrsAccessTest {
 
-    private static final List<Class<?>> SERVICES = List.of(ShipmentServiceImpl.class, UserServiceImpl.class);
+    private static final List<Class<?>> SERVICES = List.of(ShipmentServiceImpl.class, UserServiceImpl.class,
+            PodVerificationServiceImpl.class);
 
     @ParameterizedTest
     @CsvSource({
@@ -36,9 +38,17 @@ class HubManagerDrsAccessTest {
             "ShipmentServiceImpl, deliver", "ShipmentServiceImpl, recordFailedDelivery",
             "ShipmentServiceImpl, uploadPodFile", "ShipmentServiceImpl, attachPodAsset",
             "ShipmentServiceImpl, listDrs", "ShipmentServiceImpl, getDrsDetail",
-            "UserServiceImpl, search"})
+            "UserServiceImpl, search",
+            // Delivery stores the POD photo before closing the shipment.
+            "PodVerificationServiceImpl, verify"})
     void hubManagerMayRunTheDrs(String service, String method) {
         assertThat(allowed(service, method, hubManagerGrants())).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PodVerificationServiceImpl, review", "ShipmentServiceImpl, overrideStatus"})
+    void companyLevelDecisionsStayClosed(String service, String method) {
+        assertThat(allowed(service, method, hubManagerGrants())).isFalse();
     }
 
     @Test

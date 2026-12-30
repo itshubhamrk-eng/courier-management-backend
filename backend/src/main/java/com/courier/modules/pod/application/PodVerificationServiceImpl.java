@@ -67,7 +67,9 @@ public class PodVerificationServiceImpl implements PodVerificationService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITERS + " or hasAuthority('" + MobileOperations.AUTHORITY + "')")
+    // DELIVERY_DELIVER: whoever closes deliveries on the Delivery page stores the POD photo
+    // first — a hub manager delivering from its hub, as well as the WRITERS roles.
+    @PreAuthorize(WRITERS + " or hasAuthority('DELIVERY_DELIVER') or hasAuthority('" + MobileOperations.AUTHORITY + "')")
     public PodVerification verify(UUID shipmentId, VerifyPodCommand command) {
         UUID companyId = requireCompany();
         Shipment shipment = shipmentService.getById(shipmentId);
