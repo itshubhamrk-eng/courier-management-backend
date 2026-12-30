@@ -239,6 +239,23 @@ describe('NavigationService hub login', () => {
     expect(nav.menu().map((n) => n.id)).toEqual(['quick-booking', 'consignment-booking', 'operations', 'hub-operations']);
   });
 
+  it('shows a hub manager the DRS screens once, under Operations', () => {
+    const delivery = ['DELIVERY_ASSIGN', 'DELIVERY_DELIVER'];
+    const nav = build({ drives: false, hub: true, roles: ['HUB_MANAGER'], permissions: delivery });
+    nav.resetMenu(); // the real sidebar configuration
+    const drs = ['pending-delivery', 'out-for-delivery', 'delivery'];
+    const shown = leaves(nav).filter((id) => drs.includes(id));
+    expect(shown).toEqual(drs);
+    const ops = nav.menu().find((n) => n.id === 'operations')!;
+    expect(ops.children!.map((n) => n.id)).toEqual(expect.arrayContaining(drs));
+  });
+
+  it('keeps the DRS screens from a hub login without the delivery grants', () => {
+    const nav = build({ drives: false, hub: true, roles: ['HUB_MANAGER'], permissions: [] });
+    nav.resetMenu();
+    expect(leaves(nav)).not.toContain('out-for-delivery');
+  });
+
   it('shows Track Shipment to a hub login', () => {
     const nav = build({ drives: false, hub: true });
     nav.setMenuFromApi(flat([dash, ops, hubOps]));
