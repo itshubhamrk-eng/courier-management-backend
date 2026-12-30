@@ -1,14 +1,24 @@
 /** The one place a branch/CP is turned into display text: `Name (CODE) · First Last`, the last
- *  part being the branch's own user (its BRANCH_MANAGER account) when the API supplied one. */
+ *  part being the branch's own user (its BRANCH_MANAGER account) when the API supplied one.
+ *  Left off (on request, 2026-12-30) for a hub, and when it only repeats the branch name. */
 export interface BranchLabelSource {
   branchName: string;
   branchCode: string;
+  branchType?: string | null;
   branchUserName?: string | null;
 }
 
 export function branchLabel(b: BranchLabelSource): string {
   const base = `${b.branchName} (${b.branchCode})`;
-  return b.branchUserName ? `${base} · ${b.branchUserName}` : base;
+  const person = shownPerson(b);
+  return person ? `${base} · ${person}` : base;
+}
+
+/** The branch's own user, unless the branch is a hub or the name just repeats the branch's. */
+export function shownPerson(b: BranchLabelSource): string | null {
+  const person = b.branchUserName?.trim();
+  if (!person || b.branchType === 'HUB') return null;
+  return person.toLowerCase() === b.branchName.trim().toLowerCase() ? null : person;
 }
 
 /** A vendor (Pickup-Delivery Partner) is stored as a branch of this type. */
@@ -36,6 +46,6 @@ export function branchOption(b: BranchLabelSource & { id: string; branchType?: s
     { value: string; label: string; hint?: string | null; hidden?: boolean } {
   // "Name (CODE)" in the box; the branch's own user is the muted second line in the list.
   const label = branchLabel({ ...b, branchUserName: null });
-  const hint = b.branchUserName || null;
+  const hint = shownPerson(b);
   return isPickableBranch(b) ? { value: b.id, label, hint } : { value: b.id, label, hint, hidden: true };
 }

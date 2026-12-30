@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-30 — Branch labels: no person name for hubs or when it repeats the branch name
+
+- `branch-label.util.ts` `branchLabel`/`branchOption` (and the Act-as-branch picker hint): a hub shows only `Name (CODE)`; a branch whose person's name equals the branch name (e.g. vendor "Ritesh Solapurkar") shows it once. CPs and other vendors keep `· Person`. On request: hide "ASHWORT ALFRED" (Pune hub) and the doubled "Ritesh Solapurkar".
+- Spec: `branch-label.util.spec.ts`.
+
 ## 2026-12-30 — Print DRS / Print Manifest from a tracked shipment
 
 - Track box (Track page, Hub Dashboard): new **Print DRS** and **Print Manifest** buttons beside the label/copy prints. They open the shipment with `?print=drs` / `?print=manifest`; the shipment page prints once its manifest legs and DRS have loaded, then drops the param. Manifest = the latest leg. No DRS / no manifest gives "Not on a DRS yet." / "Not on a manifest yet."

@@ -29,3 +29,20 @@ describe('branch-label.util', () => {
   });
 
 });
+
+describe('branchLabel — person name hidden for hubs and repeats', () => {
+  it('leaves the person off a hub', () => {
+    expect(branchLabel({ branchName: 'PUNE', branchCode: 'HB-PUN', branchType: 'HUB', branchUserName: 'ASHWORT ALFRED' }))
+      .toBe('PUNE (HB-PUN)');
+  });
+
+  it('leaves the person off when it repeats the branch name', () => {
+    expect(branchLabel({ branchName: 'Ritesh Solapurkar', branchCode: 'VND-RITESH-SOLAPURKAR', branchType: 'PICKUP_DELIVERY_PARTNER', branchUserName: ' ritesh solapurkar ' }))
+      .toBe('Ritesh Solapurkar (VND-RITESH-SOLAPURKAR)');
+  });
+
+  it('still shows the person of a CP', () => {
+    expect(branchLabel({ branchName: 'AKLUJ', branchCode: 'CP-AKLJ', branchType: 'CP', branchUserName: 'Sudarshan Desai' }))
+      .toBe('AKLUJ (CP-AKLJ) · Sudarshan Desai');
+  });
+});
