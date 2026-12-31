@@ -11,6 +11,7 @@ import com.courier.shared.audit.application.AuditService;
 import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.exception.CustomerRateNotSetException;
 import com.courier.shared.exception.ResourceNotFoundException;
 import com.courier.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -175,8 +176,10 @@ public class ZoneRateServiceImpl implements ZoneRateService {
         log.warn("Customer rate of zone {} deleted in company {} by {}", zone.getId(), companyId, actor());
     }
 
+    /** A missing zone / rate / slab is {@link CustomerRateNotSetException}, and never rolls back the
+     *  caller: a TBB booking with no rate is still booked, as "Rate Not Setup". */
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
     @PreAuthorize(READ)
     public Quote calculate(QuoteCommand q) {
         UUID companyId = requireCompany();
@@ -184,21 +187,21 @@ public class ZoneRateServiceImpl implements ZoneRateService {
             throw new BusinessRuleException("Actual weight must be greater than zero.");
         }
         PricingZoneView zoneView = zoneService.resolve(q.customerId(), q.districtId(), q.cityId())
-                .orElseThrow(() -> new BusinessRuleException(
+                .orElseThrow(() -> new CustomerRateNotSetException(
                         "No active pricing zone of this customer covers that destination."));
         PricingZone zone = zoneView.zone();
         LocalDate date = q.bookingDate() == null ? LocalDate.now() : q.bookingDate();
         ZoneRate rate = rates.findByZone(companyId, zone.getId())
                 .filter(ZoneRate::isActive)
                 .filter(r -> r.coversDate(date))
-                .orElseThrow(() -> new BusinessRuleException(
+                .orElseThrow(() -> new CustomerRateNotSetException(
                         "Zone '%s' has no active rate effective on %s.".formatted(zone.getZoneName(), date)));
 
         BigDecimal chargeable = q.actualWeight().max(rate.getMinChargeableWeight());
         ZoneRateSlab slab = slabs.findByRate(companyId, rate.getId()).stream()
                 .filter(s -> s.covers(chargeable))
                 .findFirst()
-                .orElseThrow(() -> new BusinessRuleException(
+                .orElseThrow(() -> new CustomerRateNotSetException(
                         "No weight slab of zone '%s' covers %s kg.".formatted(zone.getZoneName(),
                                 chargeable.stripTrailingZeros().toPlainString())));
 

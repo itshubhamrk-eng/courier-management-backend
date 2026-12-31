@@ -19,6 +19,7 @@ import com.courier.modules.districtfreight.domain.FreightRateSource;
 import com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
+import com.courier.shared.exception.CustomerRateNotSetException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -117,7 +118,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
             }
             // A TBB customer is priced only from its own rate card: no zone for this
             // destination means no rate, never the walk-in District Level Freight.
-            throw new BusinessRuleException(("Customer rate not set up for %1$s. None of this customer's "
+            throw new CustomerRateNotSetException(("Customer rate not set up for %1$s. None of this customer's "
                     + "pricing zones covers %1$s. Add %1$s to one of its zones under TBB Customer > Pricing Zone, "
                     + "and make sure that zone has a rate.").formatted(coverage.districtName()));
         }
@@ -153,6 +154,34 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
                 coverage.pincodeId(), coverage.pincodeCode(), coverage.cityName(), chargeableWeight, slab.label(),
                 slab.ratePerKg(), baseFreight, odaApplies, odaCharge, totalFreight, null, BigDecimal.ZERO,
                 freight.level(), coverage.stateName(), null, freight.source());
+    }
+
+    @Override
+    @Transactional(readOnly = true, noRollbackFor = BusinessRuleException.class)
+    @PreAuthorize(READ)
+    public FreightCalculationResult unpriced(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
+                                             BigDecimal chargeableWeight, Integer numberOfPackages) {
+        UUID companyId = requireCompany();
+        if (bookingBranchId == null) {
+            throw new BusinessRuleException("A From Station (booking branch) is required to calculate freight.");
+        }
+        if (destinationPincode == null || destinationPincode.isBlank()) {
+            throw new BusinessRuleException("A destination pincode is required to calculate freight.");
+        }
+        BranchLookupPort.BranchRef branch = branchLookup.findBranch(bookingBranchId, companyId)
+                .orElseThrow(() -> new BusinessRuleException("No such booking branch: " + bookingBranchId));
+        PincodeCoverageLookupPort.CoverageRef coverage = (destinationAreaId == null
+                ? coverageLookup.findByPincode(destinationPincode)
+                : coverageLookup.findByPincodeAndArea(destinationPincode, destinationAreaId))
+                .orElseThrow(() -> new BusinessRuleException(
+                        "Pincode %s is not on file or has no resolvable district — cannot calculate freight."
+                                .formatted(destinationPincode)));
+        BigDecimal zero = BigDecimal.ZERO.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
+        return new FreightCalculationResult(null, branch.branchId(), branch.branchCode(), branch.branchName(),
+                coverage.districtId(), coverage.districtCode(), coverage.districtName(), coverage.pincodeId(),
+                coverage.pincodeCode(), coverage.cityName(), chargeableWeight, "Rate not set up", null, zero,
+                false, zero, zero, null, zero, DistrictFreightLevel.DISTRICT, coverage.stateName(), null,
+                FreightRateSource.RATE_NOT_SET, numberOfPackages, null);
     }
 
     @Override
@@ -262,7 +291,7 @@ public class FreightCalculationServiceImpl implements FreightCalculationService 
         FromDistrict from = fromDistrict(branch);
         CustomerBoxRateLookupPort.BoxRateRef rate = boxRates
                 .findActive(companyId, customerId, from.districtId(), coverage.districtId())
-                .orElseThrow(() -> new BusinessRuleException(
+                .orElseThrow(() -> new CustomerRateNotSetException(
                         "No box rate for %s from %s to %s. Add it under Customer Box Rates before booking."
                                 .formatted(customerName, from.name(), coverage.districtName())));
         return boxResult(rate.id(), rate.ratePerBox(), rate.odaApplicable(), rate.odaCharge(),

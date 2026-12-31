@@ -439,7 +439,7 @@ class FreightCalculationServiceImplTest {
 
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"),
                 CUSTOMER, null))
-                .isInstanceOf(BusinessRuleException.class)
+                .isInstanceOf(com.courier.shared.exception.CustomerRateNotSetException.class)
                 .hasMessage("Customer rate not set up for Pune. None of this customer's pricing zones "
                         + "covers Pune. Add Pune to one of its zones under TBB Customer > Pricing Zone, "
                         + "and make sure that zone has a rate.");
@@ -883,9 +883,39 @@ class FreightCalculationServiceImplTest {
 
         assertThatThrownBy(() -> service.calculate(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("50"),
                 CUSTOMER, null, 3))
-                .isInstanceOf(BusinessRuleException.class)
+                .isInstanceOf(com.courier.shared.exception.CustomerRateNotSetException.class)
                 .hasMessage("No box rate for Jockey from Kolhapur to Pune. Add it under Customer Box Rates before booking.");
         verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository);
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: an unpriced result keeps the destination but charges nothing")
+    void unpricedKeepsDestinationWithZeroCharges() {
+        when(coverageLookup.findByPincode(DESTINATION_PINCODE)).thenReturn(Optional.of(withCity()));
+
+        FreightCalculationResult r = service.unpriced(BRANCH, DESTINATION_PINCODE, null, new BigDecimal("20"), 3);
+
+        assertThat(r.districtName()).isEqualTo("Pune");
+        assertThat(r.destinationCityName()).isEqualTo("Pune");
+        assertThat(r.chargeableWeight()).isEqualByComparingTo("20");
+        assertThat(r.baseFreight()).isEqualByComparingTo("0");
+        assertThat(r.odaCharge()).isEqualByComparingTo("0");
+        assertThat(r.totalFreight()).isEqualByComparingTo("0");
+        assertThat(r.customerExtraCharges()).isEqualByComparingTo("0");
+        assertThat(r.customerZoneName()).isNull();
+        assertThat(r.rateSource()).isEqualTo(com.courier.modules.districtfreight.domain.FreightRateSource.RATE_NOT_SET);
+        verifyNoInteractions(zoneService, zoneRateService, repository, d2dRepository, boxRates);
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: calculate lets a CustomerRateNotSetException through without rolling the caller back")
+    void calculateDoesNotRollBackOnMissingRate() throws NoSuchMethodException {
+        var m = FreightCalculationServiceImpl.class.getMethod("calculate", UUID.class, String.class, UUID.class,
+                BigDecimal.class, UUID.class, BigDecimal.class, Integer.class);
+        var tx = m.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertThat(java.util.Arrays.stream(tx.noRollbackFor())
+                .anyMatch(c -> c.isAssignableFrom(com.courier.shared.exception.CustomerRateNotSetException.class)))
+                .isTrue();
     }
 
     @ParameterizedTest

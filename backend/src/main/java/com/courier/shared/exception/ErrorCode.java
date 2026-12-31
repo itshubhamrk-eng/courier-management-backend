@@ -52,6 +52,9 @@ public enum ErrorCode {
     BUSINESS_RULE_VIOLATION(HttpStatus.UNPROCESSABLE_ENTITY, "Business rule violation"),
     INVALID_STATE_TRANSITION(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid state transition"),
     WEAK_PASSWORD(HttpStatus.UNPROCESSABLE_ENTITY, "Password does not meet the security policy"),
+    /** A TBB customer has no rate for this lane (no zone, no active rate, no weight slab, no box
+     *  rate). A TBB booking may still go through as "Rate Not Setup"; anything else is refused. */
+    CUSTOMER_RATE_NOT_SET(HttpStatus.UNPROCESSABLE_ENTITY, "Customer rate not set up"),
 
     // 423 / 429
     ACCOUNT_LOCKED(HttpStatus.LOCKED, "Account is locked"),

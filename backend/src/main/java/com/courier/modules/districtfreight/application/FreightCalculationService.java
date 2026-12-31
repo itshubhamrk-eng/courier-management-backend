@@ -76,4 +76,13 @@ public interface FreightCalculationService {
     FreightCalculationResult calculateManual(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
                                              BigDecimal chargeableWeight, BigDecimal ratePerKg,
                                              Integer numberOfPackages);
+
+    /**
+     * "Rate Not Setup": the destination of a TBB booking whose customer has no rate for the lane
+     * (the calculation above threw {@link com.courier.shared.exception.CustomerRateNotSetException}),
+     * with every charge zero and {@code rateSource} {@code RATE_NOT_SET}. Same branch and pincode
+     * lookups, no rate of any kind consulted.
+     */
+    FreightCalculationResult unpriced(UUID bookingBranchId, String destinationPincode, UUID destinationAreaId,
+                                      BigDecimal chargeableWeight, Integer numberOfPackages);
 }
