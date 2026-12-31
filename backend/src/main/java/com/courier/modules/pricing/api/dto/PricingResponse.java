@@ -28,6 +28,16 @@ public record PricingResponse(
                 + "(matchedRouteId/matchedRateId both null).")
         BigDecimal appliedFreightFactor,
 
-        ChargeBreakup chargeBreakup
+        ChargeBreakup chargeBreakup,
+
+        @Schema(description = "True when a TBB shipment is priced by anyone but Company Admin: "
+                + "weights stay, the matched rate and every amount are null")
+        boolean chargesHidden
 ) {
+
+    /** This quote with its rate and money taken out; weights and the matched route stay. */
+    public PricingResponse withChargesHidden() {
+        return new PricingResponse(bookingBranchId, deliveryBranchId, matchedRouteId, matchedRouteCode,
+                null, null, null, actualWeight, volumetricWeight, chargeableWeight, weightUnit, null, null, true);
+    }
 }

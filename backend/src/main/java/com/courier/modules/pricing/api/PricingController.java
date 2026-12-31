@@ -29,6 +29,7 @@ public class PricingController {
 
     private final PricingEngine pricingEngine;
     private final PricingMapper mapper;
+    private final com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     @PostMapping("/calculate")
     @Operation(summary = "Calculate a shipment's charges", description = "Validates the "
@@ -38,6 +39,9 @@ public class PricingController {
     public ApiResponse<PricingResponse> calculate(@Valid @RequestBody PricingRequest request) {
         var command = mapper.toCommand(request);
         var result = pricingEngine.calculate(command);
-        return ApiResponse.success(mapper.toResponse(command, result), "Price calculated");
+        PricingResponse response = mapper.toResponse(command, result);
+        // Owner's rule 2026-12-31: a TBB shipment's price is shown to Company Admin only.
+        return ApiResponse.success(tbbVisibility.hides(request.paymentModeId()) ? response.withChargesHidden() : response,
+                "Price calculated");
     }
 }

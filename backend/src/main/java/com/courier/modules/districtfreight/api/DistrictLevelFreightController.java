@@ -75,6 +75,7 @@ public class DistrictLevelFreightController {
     private final DistrictLevelFreightMapper mapper;
     private final DistrictLevelFreightExcelImportService importService;
     private final FreightCalculationService freightCalculationService;
+    private final com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     @PostMapping("/calculate")
     @Operation(summary = "Calculate freight for a booking", description = """
@@ -91,10 +92,13 @@ public class DistrictLevelFreightController {
                     request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
                     request.chargeableWeight(), request.manualRatePerKg(), request.numberOfPackages())));
         }
-        return ApiResponse.success(mapper.toResponse(freightCalculationService.calculate(
+        FreightCalculationResponse response = mapper.toResponse(freightCalculationService.calculate(
                 request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
                 request.chargeableWeight(), request.businessCustomerId(), request.declaredValue(),
-                request.numberOfPackages())));
+                request.numberOfPackages()));
+        // Owner's rule 2026-12-31: a TBB customer's freight is shown to Company Admin only.
+        boolean hidden = request.businessCustomerId() != null && !tbbVisibility.callerSeesTbbCharges();
+        return ApiResponse.success(hidden ? response.withChargesHidden() : response);
     }
 
     @PostMapping

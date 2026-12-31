@@ -45,6 +45,17 @@ public record FreightCalculationResponse(
         @Schema(description = "Boxes charged — set only when rateSource is CUSTOMER_BOX or CP_BOX")
         Integer boxes,
         @Schema(description = "The customer's or CP's rate per box — set only when rateSource is CUSTOMER_BOX or CP_BOX")
-        BigDecimal ratePerBox
+        BigDecimal ratePerBox,
+        @Schema(description = "True when a TBB customer's booking is priced by anyone but Company Admin: "
+                + "the lookup still runs, but every rate and amount is null")
+        boolean chargesHidden
 ) {
+
+    /** This result with every rate and amount taken out; the matched district, city and ODA flag stay. */
+    public FreightCalculationResponse withChargesHidden() {
+        return new FreightCalculationResponse(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName,
+                districtId, districtCode, districtName, destinationPincode, destinationCityName, chargeableWeight,
+                weightSlabLabel, null, null, odaApplicable, null, null, customerZoneName, null, rateLevel, stateName,
+                null, rateSource, fromDistrictName, boxes, null, true);
+    }
 }

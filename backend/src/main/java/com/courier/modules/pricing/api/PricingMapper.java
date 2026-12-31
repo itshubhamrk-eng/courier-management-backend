@@ -74,6 +74,6 @@ public class PricingMapper {
                 result.chargeableWeight(),
                 rate == null ? WeightUnit.KG.name() : rate.getWeightUnit().name(),
                 result.appliedFreightFactor(),
-                breakup);
+                breakup, false);
     }
 }
