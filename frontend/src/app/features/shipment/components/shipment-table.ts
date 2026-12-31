@@ -1,4 +1,5 @@
 import { isTbbLabel } from '@core/utils/tbb.util';
+import { RATE_NOT_SET_LABEL } from '@core/utils/rate-not-set.util';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
@@ -56,7 +57,9 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
           <span class="sub">Other {{ s.branchCommissionOnOtherAmount != null ? ('₹' + (s.branchCommissionOnOtherAmount | number: '1.2-2')) : '—' }}</span>
           @if (showCompanyCommission()) { <span class="sub">Company {{ s.companyCommissionOnBasicFreight != null ? ('₹' + (s.companyCommissionOnBasicFreight | number: '1.2-2')) : '—' }}</span> }
         </td>
-        <td><app-shipment-status-badge [status]="s.status" /></td>
+        <td><app-shipment-status-badge [status]="s.status" />
+          @if (s.rateNotSet) { <span class="rate-not-set" title="Booked without a rate — priced automatically once the rate is added">{{ rateNotSetLabel }}</span> }
+        </td>
         <td class="col-actions" (click)="$event.stopPropagation()">
           <button class="kebab" [matMenuTriggerFor]="menu" aria-label="Actions"><mat-icon>more_vert</mat-icon></button>
           <mat-menu #menu="matMenu">
@@ -73,6 +76,8 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
     </app-table>
   `,
   styles: [`
+    .rate-not-set { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; font:600 12px var(--font-sans); white-space:nowrap;
+      color:var(--warning-fg, #92400e); background:var(--warning-bg, #fef3c7); border:1px solid var(--warning, #f59e0b); }
     .mono { font:600 16px var(--font-mono, ui-monospace); color:var(--content-fg); }
     .awb { color:var(--brand-600); }
     .link { text-decoration:none; cursor:pointer; width:fit-content; }
@@ -125,6 +130,8 @@ export class ShipmentTable {
     { key: 'status', header: 'Status', sortable: true },
     { key: 'actions', header: '', width: '56px', align: 'right' }
   ];
+
+  protected readonly rateNotSetLabel = RATE_NOT_SET_LABEL;
 
   readonly allSelected = computed(() => this.rows().length > 0 && this.rows().every((r) => this.selectedIds().has(r.id)));
   toggle(s: Shipment, selected: boolean): void { this.selectionChange.emit({ ids: [s.id], selected }); }

@@ -36,14 +36,14 @@ const EMPTY_PAGE = { content: [] };
 
 /** The admin's weight / rate editor, on a shipment whose customer is or is not charged per box. */
 describe('ShipmentView — Rate/KG field', () => {
-  function render(perBoxCustomer: boolean): string {
+  function render(perBoxCustomer: boolean, shipment: object = SHIPMENT): HTMLElement {
     TestBed.configureTestingModule({
       imports: [ShipmentView],
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 's1' }, queryParamMap: { get: () => null } } } },
         { provide: ShipmentService, useValue: {
-          get: () => of(SHIPMENT), timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
+          get: () => of(shipment), timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
           paymentModeChange: () => of(null), charges: () => of({ freight: 900, perBoxCustomer })
         } },
         { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
@@ -70,15 +70,23 @@ describe('ShipmentView — Rate/KG field', () => {
     });
     const fixture = TestBed.createComponent(ShipmentView);
     fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).querySelector('.rate-edit')!.textContent ?? '';
+    return fixture.nativeElement as HTMLElement;
   }
+  const editorText = (perBox: boolean) => render(perBox).querySelector('.rate-edit')!.textContent ?? '';
 
   it('offers Rate/KG for a per-KG shipment', () => {
-    expect(render(false)).toContain('Rate/KG');
+    expect(editorText(false)).toContain('Rate/KG');
+  });
+
+  it('shows a Rate Not Setup badge only on a shipment booked without a rate', () => {
+    expect(render(false, { ...SHIPMENT, rateNotSet: true }).querySelector('.rate-not-set')?.textContent)
+      .toContain('Rate Not Setup');
+    TestBed.resetTestingModule();
+    expect(render(false).querySelector('.rate-not-set')).toBeNull();
   });
 
   it('hides Rate/KG, but keeps the weight, for a per-box customer', () => {
-    const editor = render(true);
+    const editor = editorText(true);
     expect(editor).toContain('Weight (kg)');
     expect(editor).not.toContain('Rate/KG');
   });
