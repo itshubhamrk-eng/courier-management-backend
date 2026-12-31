@@ -405,6 +405,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .appointmentTimeSlot(command.appointmentTimeSlot())
                 .insuranceApplicable(insuranceApplicable)
                 .deliveryType(deliveryType)
+                .rateNotSet(q.rateNotSet())
+                .rateNotSetSince(q.rateNotSet() ? Instant.now() : null)
                 .build();
         boolean gstRelevant = ewayBillRequired || command.gst() != null || command.ewayBill() != null;
         if (gstRelevant) {
@@ -437,11 +439,13 @@ public class ShipmentServiceImpl implements ShipmentService {
         // A manual-rate booking keeps its typed Rate/KG as the charge's override, so a later
         // edit or recalculation prices it at that rate again (see freightForBooked).
         BigDecimal storedRateOverride = command.businessCustomerId() == null && command.manualRatePerKg() != null
-                ? command.manualRatePerKg().setScale(4, java.math.RoundingMode.HALF_UP) : command.ratePerKgOverride();
-        persistCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
+                ? command.manualRatePerKg().setScale(4, java.math.RoundingMode.HALF_UP) : q.ratePerKgOverride();
+        persistCharges(saved, companyId, priced, otherCharges, q.odaCharge(), bookingBranch, freightCalc,
                 storedRateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
-                command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
-        appendHistory(saved, companyId, null, ShipmentStatus.BOOKED, "Shipment booked");
+                command.invoiceValue(), command.dodCodCharge(), q.insuranceChargeOverride());
+        appendHistory(saved, companyId, null, ShipmentStatus.BOOKED,
+                q.rateNotSet() ? "Shipment booked — Rate Not Setup (customer has no rate for this lane yet)"
+                        : "Shipment booked");
 
         if (crossing) {
             crossingService.createLegs(saved.getId(), command.crossingBranchIds(), command.crossingCharge());
@@ -475,7 +479,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                                 PaymentMode paymentMode, ServiceType serviceType, BigDecimal otherCharges,
                                 BigDecimal appointmentDeliveryCharge, boolean insuranceApplicable,
                                 DeliveryType deliveryType, BigDecimal doorDeliveryCharge, BigDecimal toPayCharge,
-                                BigDecimal netAmount) {
+                                BigDecimal netAmount, boolean rateNotSet, BigDecimal odaCharge,
+                                BigDecimal ratePerKgOverride, BigDecimal insuranceChargeOverride) {
     }
 
     /**
@@ -538,14 +543,32 @@ public class ShipmentServiceImpl implements ShipmentService {
         // is validated. See `FreightCalculationServiceImpl` for the full sequence.
         // Consignment Booking with no TBB customer prices at the Rate/KG the desk typed.
         boolean manualRate = command.businessCustomerId() == null && command.manualRatePerKg() != null;
-        FreightCalculationResult freightCalc = manualRate
-                ? freightCalculationService.calculateManual(command.bookingBranchId(), command.deliveryPincode(),
-                        command.destinationAreaId(), weight.chargeableWeight(), command.manualRatePerKg(),
-                        command.numberOfPackages())
-                : freightCalculationService.calculate(
+        PaymentMode paymentMode = paymentModeService.getById(command.paymentModeId());
+        boolean rateNotSet = false;
+        FreightCalculationResult freightCalc;
+        if (manualRate) {
+            freightCalc = freightCalculationService.calculateManual(command.bookingBranchId(),
+                    command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
+                    command.manualRatePerKg(), command.numberOfPackages());
+        } else {
+            try {
+                freightCalc = freightCalculationService.calculate(
                         command.bookingBranchId(), command.deliveryPincode(), command.destinationAreaId(),
                         weight.chargeableWeight(), command.businessCustomerId(), command.declaredValue(),
                         command.numberOfPackages());
+            } catch (com.courier.shared.exception.CustomerRateNotSetException noRate) {
+                // "Rate Not Setup": only a TBB (credit) booking for a TBB customer may go through
+                // without a rate — booked at zero charges and priced once the rate is added. The
+                // server decides this; no client flag is read. Paid / To Pay / COD still need a rate.
+                if (command.businessCustomerId() == null || !isTbb(paymentMode)) {
+                    throw noRate;
+                }
+                freightCalc = freightCalculationService.unpriced(command.bookingBranchId(),
+                        command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
+                        command.numberOfPackages());
+                rateNotSet = true;
+            }
+        }
 
         // Delivery Branch is no longer picked, decided, or even resolved at booking —
         // Manifest Creation is the only place a shipment's deliveryBranchId gets written, by
@@ -559,26 +582,35 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.packageTypeId(), command.paymentModeId(), weight.chargeableWeight(),
                 command.declaredValue(), bookingDate, command.freightFactorOverride(),
                 weight.actualWeight(), totalQuantity(items));
+        // Rate Not Setup: nothing rate-driven is charged — no freight, ODA, fuel, handling, FOV or
+        // Charges-master lines, and no typed Rate/KG / ODA / FOV (they are rate inputs). The desk's
+        // own Other / Door / Appointment / DOD-COD amounts stay as typed.
+        if (rateNotSet) {
+            priced = unpricedEngineResult(priced);
+        }
+        BigDecimal odaCharge = rateNotSet ? null : command.odaCharge();
+        BigDecimal ratePerKgOverride = rateNotSet ? null : command.ratePerKgOverride();
+        BigDecimal insuranceChargeOverride = rateNotSet ? null : command.insuranceChargeOverride();
 
-        PaymentMode paymentMode = paymentModeService.getById(command.paymentModeId());
         ServiceType serviceType = serviceTypeService.getById(command.serviceTypeId());
 
         BigDecimal otherCharges = otherChargesFor(command, freightCalc);
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
-        boolean insuranceApplicable = Boolean.TRUE.equals(command.insuranceApplicable());
+        boolean insuranceApplicable = !rateNotSet && Boolean.TRUE.equals(command.insuranceApplicable());
         DeliveryType deliveryType = command.deliveryType() == null ? DeliveryType.DOOR : command.deliveryType();
         BigDecimal doorDeliveryCharge = deliveryType == DeliveryType.DOOR && command.doorDeliveryCharge() != null
                 ? command.doorDeliveryCharge() : BigDecimal.ZERO;
         BigDecimal toPayCharge = toPayChargeFor(paymentMode);
-        BigDecimal netAmount = netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
-                freightCalc, command.ratePerKgOverride(), appointmentDeliveryCharge, insuranceApplicable,
-                doorDeliveryCharge, toPayCharge, command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
+        BigDecimal netAmount = netAmountWithOtherCharges(priced, otherCharges, odaCharge, bookingBranch,
+                freightCalc, ratePerKgOverride, appointmentDeliveryCharge, insuranceApplicable,
+                doorDeliveryCharge, toPayCharge, command.invoiceValue(), command.dodCodCharge(), insuranceChargeOverride);
 
         return new BookingQuote(items, weight, bookingDate, crossing, firstCrossingBranch, bookingBranch, flowType,
                 msrtcDeliveryBranchId, manualShipmentNumber, ewayBillRequired, freightCalc, priced, paymentMode,
                 serviceType, otherCharges, appointmentDeliveryCharge, insuranceApplicable, deliveryType,
-                doorDeliveryCharge, toPayCharge, netAmount);
+                doorDeliveryCharge, toPayCharge, netAmount, rateNotSet, odaCharge, ratePerKgOverride,
+                insuranceChargeOverride);
     }
 
     @Override
@@ -587,9 +619,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     public ShipmentPreview preview(CreateShipmentCommand command) {
         UUID companyId = requireCompany();
         BookingQuote q = quote(command, companyId, true);
-        ShipmentCharge charge = toCharge(q.priced(), q.otherCharges(), command.odaCharge(), q.bookingBranch(),
-                q.freightCalc(), command.ratePerKgOverride(), q.appointmentDeliveryCharge(), q.insuranceApplicable(),
-                q.doorDeliveryCharge(), q.toPayCharge(), command.invoiceValue(), command.dodCodCharge(), command.insuranceChargeOverride());
+        ShipmentCharge charge = toCharge(q.priced(), q.otherCharges(), q.odaCharge(), q.bookingBranch(),
+                q.freightCalc(), q.ratePerKgOverride(), q.appointmentDeliveryCharge(), q.insuranceApplicable(),
+                q.doorDeliveryCharge(), q.toPayCharge(), command.invoiceValue(), command.dodCodCharge(), q.insuranceChargeOverride());
         int packages = command.numberOfPackages() == null ? 1 : command.numberOfPackages();
         List<com.courier.modules.pricing.application.calculator.ApplicableChargesCalculator.Line> lines =
                 applicableChargesCalculator.resolve(command.serviceTypeId(), q.weight().chargeableWeight(),
@@ -606,7 +638,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 q.weight().chargeableWeight(), q.freightCalc().destinationCityName(),
                 q.freightCalc().weightSlabLabel(), q.freightCalc().ratePerKg(), q.ewayBillRequired(),
                 walletSufficient, walletAvailable, new ShipmentCharges(charge, resolveRouteCode(charge),
-                        resolveRateCode(charge), lines));
+                        resolveRateCode(charge), lines), q.rateNotSet());
     }
 
     // ------------------------------------------------------------------- update
@@ -3976,6 +4008,21 @@ public class ShipmentServiceImpl implements ShipmentService {
         // the customer later went back to per kg.
         charge.setRatePerKgOverride(
                 freightCalc.rateSource().isPerBox() ? null : ratePerKgOverride);
+    }
+
+    /** A TBB (credit) payment mode — billed to the customer's account, or coded TBB. Same rule as
+     *  {@code PaymentModeRepository.findTbbModeIds}. */
+    static boolean isTbb(PaymentMode mode) {
+        return mode != null && (mode.isRequiresCreditAccount() || "TBB".equalsIgnoreCase(mode.getCode()));
+    }
+
+    /** The Pricing Engine's result with every amount zero (weights and matches kept): a "Rate Not
+     *  Setup" booking charges nothing rate-driven until its customer's rate is added. */
+    static PricingResult unpricedEngineResult(PricingResult priced) {
+        BigDecimal zero = BigDecimal.ZERO;
+        return new PricingResult(priced.matchedRoute(), priced.matchedRate(), priced.actualWeight(),
+                priced.volumetricWeight(), priced.chargeableWeight(), zero, zero, zero, zero, zero, zero,
+                List.of(), zero, zero, zero, zero, null);
     }
 
     /** True when a TBB Customer's own pricing zone priced this booking (not District Level

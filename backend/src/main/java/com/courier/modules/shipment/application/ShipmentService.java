@@ -72,7 +72,17 @@ public interface ShipmentService {
                            java.math.BigDecimal chargeableWeight, String destinationCityName,
                            String weightSlabLabel, java.math.BigDecimal ratePerKg, boolean ewayBillRequired,
                            Boolean walletSufficient, java.math.BigDecimal walletAvailable,
-                           ShipmentCharges charges) {
+                           ShipmentCharges charges, boolean rateNotSet) {
+
+        /** A priced preview (no "Rate Not Setup"). */
+        public ShipmentPreview(java.math.BigDecimal actualWeight, java.math.BigDecimal volumetricWeight,
+                               java.math.BigDecimal chargeableWeight, String destinationCityName,
+                               String weightSlabLabel, java.math.BigDecimal ratePerKg, boolean ewayBillRequired,
+                               Boolean walletSufficient, java.math.BigDecimal walletAvailable,
+                               ShipmentCharges charges) {
+            this(actualWeight, volumetricWeight, chargeableWeight, destinationCityName, weightSlabLabel, ratePerKg,
+                    ewayBillRequired, walletSufficient, walletAvailable, charges, false);
+        }
     }
 
     /**

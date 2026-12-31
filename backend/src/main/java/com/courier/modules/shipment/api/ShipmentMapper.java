@@ -176,7 +176,8 @@ public class ShipmentMapper {
                 items.stream().map(this::toResponse).toList(),
                 s.getInvoiceNumber(), s.getDodText(), s.getCodText(),
                 s.getSenderGstin(), s.getSenderTradeName(), s.getSenderPlace(), s.getSenderStateCode(),
-                s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode());
+                s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode(),
+                s.isRateNotSet());
     }
 
     private String createdByName(Shipment s) {
@@ -254,7 +255,7 @@ public class ShipmentMapper {
                 charge == null ? null : charge.getBranchCommissionOnOtherAmount(),
                 charge == null ? null : charge.getCompanyCommissionOnBasicFreight(),
                 s.getStatus(), deliveredAt, s.getCreatedAt(), s.getVersion(), invoiceNumber, receivedAt,
-                ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight(), false);
+                ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight(), false, s.isRateNotSet());
     }
 
     /** List rows with a TBB shipment's money taken out, for anyone but Company Admin (owner's rule 2026-12-31). */
@@ -297,7 +298,7 @@ public class ShipmentMapper {
         return new com.courier.modules.shipment.api.dto.ShipmentPreviewResponse(
                 p.actualWeight(), p.volumetricWeight(), p.chargeableWeight(), p.destinationCityName(),
                 p.weightSlabLabel(), p.ratePerKg(), p.ewayBillRequired(), p.walletSufficient(),
-                p.walletAvailable(), toResponse(p.charges()), false);
+                p.walletAvailable(), toResponse(p.charges()), false, p.rateNotSet());
     }
 
     public ShipmentStatusHistoryResponse toResponse(ShipmentStatusHistory h) {

@@ -362,6 +362,17 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "legacy_batch_id", columnDefinition = "BINARY(16)", updatable = false)
     private UUID legacyBatchId;
 
+    /** "Rate Not Setup" (V209): a TBB booking whose customer had no rate for the lane, booked at
+     *  zero charges. Cleared by the server once the customer's rate is added and the shipment
+     *  is priced. Never set from a client flag — see {@code ShipmentServiceImpl.quote}. */
+    @Column(name = "rate_not_set", nullable = false)
+    @Builder.Default
+    private boolean rateNotSet = false;
+
+    /** When it was booked without a rate; null once priced (or never pending). */
+    @Column(name = "rate_not_set_since")
+    private Instant rateNotSetSince;
+
     // ---------------------------------------------------------------- behaviour
 
     public boolean isEditable() {

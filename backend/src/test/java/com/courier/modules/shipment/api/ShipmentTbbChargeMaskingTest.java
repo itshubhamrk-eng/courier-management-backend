@@ -162,6 +162,39 @@ class ShipmentTbbChargeMaskingTest {
     }
 
     @Test
+    @DisplayName("Rate Not Setup: rateNotSet stays on the preview even when its money is hidden")
+    void previewKeepsRateNotSetWhenHidden() {
+        signIn(Roles.OPERATOR);
+        CreateShipmentRequest request = mock(CreateShipmentRequest.class);
+        when(request.paymentModeId()).thenReturn(TBB);
+        ShipmentService.ShipmentPreview p = preview();
+        when(service.preview(any())).thenReturn(new ShipmentService.ShipmentPreview(p.actualWeight(),
+                p.volumetricWeight(), p.chargeableWeight(), p.destinationCityName(), p.weightSlabLabel(),
+                p.ratePerKg(), false, null, null, p.charges(), true));
+
+        ShipmentPreviewResponse r = controller.preview(request).data();
+
+        assertThat(r.chargesHidden()).isTrue();
+        assertThat(r.rateNotSet()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: a flagged shipment's list row says rateNotSet, also when its money is hidden")
+    void listRowCarriesRateNotSet() {
+        signIn(Roles.BRANCH_MANAGER);
+        Shipment tbb = shipment(TBB);
+        tbb.setRateNotSet(true);
+        when(service.search(any(), any())).thenReturn(new PageImpl<>(List.of(tbb)));
+        when(service.netAmountsFor(anyList())).thenReturn(Map.of(tbb.getId(), BigDecimal.ZERO));
+        when(service.chargesFor(anyList())).thenReturn(Map.of(tbb.getId(), charge(tbb.getId())));
+
+        ShipmentSummaryResponse row = controller.list(emptySearch(), PageRequest.of(0, 20)).data().content().get(0);
+
+        assertThat(row.chargesHidden()).isTrue();
+        assertThat(row.rateNotSet()).isTrue();
+    }
+
+    @Test
     @DisplayName("Company Admin's TBB booking preview shows the price")
     void previewShownToAdmin() {
         signIn(Roles.COMPANY_ADMIN);

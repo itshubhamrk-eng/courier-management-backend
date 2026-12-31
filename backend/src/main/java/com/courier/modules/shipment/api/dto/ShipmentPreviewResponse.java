@@ -22,13 +22,16 @@ public record ShipmentPreviewResponse(
         ShipmentChargeResponse charges,
         @Schema(description = "True for a TBB booking previewed by anyone but Company Admin: the booking "
                 + "is still priced (and will be stored at that price), but ratePerKg and every charge are null")
-        boolean chargesHidden
+        boolean chargesHidden,
+        @Schema(description = "Rate Not Setup: a TBB booking whose customer has no rate for this lane. Booking "
+                + "goes through at zero charges and is priced automatically once the rate is added")
+        boolean rateNotSet
 ) {
 
     /** This preview with the price taken out; weights, city and E-Way Bill flag stay. */
     public ShipmentPreviewResponse withChargesHidden() {
         return new ShipmentPreviewResponse(actualWeight, volumetricWeight, chargeableWeight, destinationCityName,
                 weightSlabLabel, null, ewayBillRequired, walletSufficient, walletAvailable,
-                charges == null ? null : charges.hidden(), true);
+                charges == null ? null : charges.hidden(), true, rateNotSet);
     }
 }

@@ -49,7 +49,9 @@ public record ShipmentResponse(
         @Schema(description = "Consignor GSTIN; null = unregistered or not given") String senderGstin,
         String senderTradeName, String senderPlace,
         @Schema(description = "Two-digit GST state code") String senderStateCode,
-        String receiverGstin, String receiverTradeName, String receiverPlace, String receiverStateCode
+        String receiverGstin, String receiverTradeName, String receiverPlace, String receiverStateCode,
+        @Schema(description = "Rate Not Setup: a TBB booking whose customer had no rate yet — booked at zero "
+                + "charges, priced automatically once the rate is added") boolean rateNotSet
 ) {
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain

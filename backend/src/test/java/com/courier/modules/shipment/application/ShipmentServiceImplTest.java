@@ -1711,6 +1711,98 @@ class ShipmentServiceImplTest {
                 () -> service.create(msrtcCommand(java.util.UUID.randomUUID(), true)));
     }
 
+    // ------------------------------------------------------------------- Rate Not Setup
+
+    private static final UUID TBB_CUSTOMER = UUID.randomUUID();
+
+    private static PaymentMode tbbMode() {
+        PaymentMode mode = new PaymentMode();
+        mode.setCode("TBB");
+        mode.setRequiresCreditAccount(true);
+        return mode;
+    }
+
+    private static FreightCalculationResult unpricedResult() {
+        return new FreightCalculationResult(null, BOOKING_BRANCH, "PUNE", "Pune Hub", UUID.randomUUID(), "PUN",
+                "Pune", UUID.randomUUID(), DELIVERY_PINCODE, "Pune", new BigDecimal("5.000"), "Rate not set up",
+                null, BigDecimal.ZERO, false, BigDecimal.ZERO, BigDecimal.ZERO, null, BigDecimal.ZERO,
+                com.courier.modules.districtfreight.domain.DistrictFreightLevel.DISTRICT, null, null,
+                com.courier.modules.districtfreight.domain.FreightRateSource.RATE_NOT_SET, 1, null);
+    }
+
+    /** A TBB-customer booking with typed Other Charges, ODA, Rate/KG and FOV. */
+    private static CreateShipmentCommand tbbCommand() {
+        return with(command(), Map.of("businessCustomerId", TBB_CUSTOMER, "otherCharges", new BigDecimal("50"),
+                "odaCharge", new BigDecimal("40"), "ratePerKgOverride", new BigDecimal("9"),
+                "insuranceChargeOverride", new BigDecimal("7")));
+    }
+
+    private void noCustomerRate() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new com.courier.shared.exception.CustomerRateNotSetException("Customer rate not set up for Pune."));
+        when(freightCalculationService.unpriced(any(), any(), any(), any(), any())).thenReturn(unpricedResult());
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: a TBB booking whose customer has no rate is booked at zero charges and flagged")
+    void tbbBookingWithoutRateIsFlagged() {
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(tbbMode());
+        noCustomerRate();
+
+        Shipment created = service.create(tbbCommand());
+
+        assertThat(created.isRateNotSet()).isTrue();
+        assertThat(created.getRateNotSetSince()).isNotNull();
+        ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> charge =
+                ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository).save(charge.capture());
+        var c = charge.getValue();
+        assertThat(c.getFreight()).isEqualByComparingTo("0");
+        assertThat(c.getOdaCharge()).isEqualByComparingTo("0");
+        assertThat(c.getFuelCharge()).isEqualByComparingTo("0");
+        assertThat(c.getHandlingCharge()).isEqualByComparingTo("0");
+        assertThat(c.getInsuranceCharge()).isEqualByComparingTo("0");
+        assertThat(c.getApplicableCharges()).isEqualByComparingTo("0");
+        assertThat(c.getRatePerKgOverride()).isNull();
+        // The desk's own Other Charges stay: they are not part of any rate.
+        assertThat(c.getOtherCharges()).isEqualByComparingTo("50");
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: a non-TBB booking with no customer rate is still refused")
+    void nonTbbWithoutRateIsRefused() {
+        noCustomerRate();
+
+        assertThatThrownBy(() -> service.create(tbbCommand()))
+                .isInstanceOf(com.courier.shared.exception.CustomerRateNotSetException.class);
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: a TBB booking whose rate is found is priced normally, not flagged")
+    void tbbWithRateIsNotFlagged() {
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(tbbMode());
+
+        Shipment created = service.create(tbbCommand());
+
+        assertThat(created.isRateNotSet()).isFalse();
+        assertThat(created.getRateNotSetSince()).isNull();
+        verify(freightCalculationService, never()).unpriced(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: the booking preview succeeds with zero charges and rateNotSet")
+    void previewFlagsRateNotSet() {
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(tbbMode());
+        noCustomerRate();
+
+        ShipmentService.ShipmentPreview preview = service.preview(tbbCommand());
+
+        assertThat(preview.rateNotSet()).isTrue();
+        assertThat(preview.charges().charge().getFreight()).isEqualByComparingTo("0");
+        assertThat(preview.destinationCityName()).isEqualTo("Pune");
+    }
+
     private static CreateShipmentCommand command() {
         return command("Asha Shah", "221B Baker Street, Pune", "9876543210");
     }

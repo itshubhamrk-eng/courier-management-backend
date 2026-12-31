@@ -84,7 +84,9 @@ public class CustomerInvoiceGenerator {
                 String.valueOf(row[2]), BillingFrequency.valueOf(String.valueOf(row[3])));
     }
 
-    /** Every booking of the customer, booked on or before {@code upTo}, not cancelled and not on a live invoice. */
+    /** Every booking of the customer, booked on or before {@code upTo}, not cancelled and not on a live invoice.
+     *  A "Rate Not Setup" booking is held back until its rate is added and it is priced: billed now it
+     *  would go out at zero. */
     @Transactional(readOnly = true)
     public List<Unbilled> unbilled(UUID customerId, LocalDate upTo) {
         UUID company = requireCompany();
@@ -96,6 +98,7 @@ public class CustomerInvoiceGenerator {
                         + "FROM shipments s LEFT JOIN shipment_charges sc ON sc.shipment_id = s.id AND sc.deleted = 0 "
                         + "LEFT JOIN master_payment_modes pm ON pm.id = s.payment_mode_id "
                         + "WHERE s.company_id = :c AND s.deleted = 0 AND s.status <> 'CANCELLED' "
+                        + "AND s.rate_not_set = 0 "
                         + "AND s.sender_contact = :mobile AND s.created_at < :before "
                         + "AND NOT EXISTS (SELECT 1 FROM customer_invoice_lines l WHERE l.shipment_id = s.id AND l.deleted = 0) "
                         + "ORDER BY s.created_at, s.shipment_number")

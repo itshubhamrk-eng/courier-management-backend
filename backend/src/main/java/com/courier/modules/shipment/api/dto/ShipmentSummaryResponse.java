@@ -53,7 +53,9 @@ public record ShipmentSummaryResponse(
         BigDecimal actualWeight,
         /** True when this is a TBB shipment and the caller is not Company Admin: netAmount and
          *  every commission are null. Show them as hidden, never as 0. */
-        boolean chargesHidden
+        boolean chargesHidden,
+        /** Rate Not Setup: booked at zero charges, waiting for the customer's rate. */
+        boolean rateNotSet
 ) {
 
     /** This row with its money taken out — what a non-admin is shown for a TBB shipment. */
@@ -64,6 +66,6 @@ public record ShipmentSummaryResponse(
                 senderName, senderContact, receiverName, receiverContact,
                 chargeableWeight, null, null, null, null, null,
                 status, deliveredAt, createdDate, version, invoiceNumber, receivedAt,
-                ewayBillNumber, numberOfPackages, actualWeight, true);
+                ewayBillNumber, numberOfPackages, actualWeight, true, rateNotSet);
     }
 }
