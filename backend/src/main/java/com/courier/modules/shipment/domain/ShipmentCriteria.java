@@ -44,6 +44,8 @@ import java.util.UUID;
  * @param excludeLegacy    when true, shipments imported from the old software
  *                         ({@code Shipment.legacyImport}) are left out — the POD Review views use
  *                         this so history-only rows never show up as "pending POD upload"
+ * @param rateNotSet       when true, only shipments booked without a customer rate and still
+ *                         waiting for one ({@code Shipment.rateNotSet}) — the Rate Not Setup report
  */
 public record ShipmentCriteria(
         Set<ShipmentStatus> statuses,
@@ -62,8 +64,29 @@ public record ShipmentCriteria(
         Boolean unassignedDeliveryBranch,
         FlowType flowType,
         Boolean excludeLegacy,
-        UUID parentCustomerId
+        UUID parentCustomerId,
+        Boolean rateNotSet
 ) {
+    /** Before the Rate Not Setup report: no rate-not-set filter. */
+    public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
+                            UUID currentLocationId, UUID nextLocationId, UUID manifestId,
+                            LocalDate bookingDateFrom, LocalDate bookingDateTo, LocalDate deliveredDateFrom,
+                            LocalDate deliveredDateTo, UUID paymentModeId, String search, String toCity,
+                            Boolean unassignedDeliveryBranch, FlowType flowType, Boolean excludeLegacy,
+                            UUID parentCustomerId) {
+        this(statuses, bookingBranchId, deliveryBranchId, currentLocationId, nextLocationId, manifestId,
+                bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo, paymentModeId, search,
+                toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentCustomerId, null);
+    }
+
+    /** The same criteria limited to shipments still waiting for a customer rate. */
+    public ShipmentCriteria withRateNotSet() {
+        return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
+                nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentCustomerId,
+                Boolean.TRUE);
+    }
+
     /** Before the parent-customer filter: every customer. */
     public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
                             UUID currentLocationId, UUID nextLocationId, UUID manifestId,
@@ -90,14 +113,14 @@ public record ShipmentCriteria(
     public ShipmentCriteria withoutLegacy() {
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
-                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE, parentCustomerId);
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE, parentCustomerId, rateNotSet);
     }
 
     /** The same criteria limited to one parent business customer and its child customers. */
     public ShipmentCriteria withParentCustomer(UUID parentId) {
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
-                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentId);
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentId, rateNotSet);
     }
 
     /** The original shape, before MSRTC: no flow filter. */
@@ -114,6 +137,6 @@ public record ShipmentCriteria(
 
     public static ShipmentCriteria none() {
         return new ShipmentCriteria(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 }

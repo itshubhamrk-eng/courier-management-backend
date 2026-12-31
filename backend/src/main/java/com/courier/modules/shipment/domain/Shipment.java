@@ -362,6 +362,14 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "legacy_batch_id", columnDefinition = "BINARY(16)", updatable = false)
     private UUID legacyBatchId;
 
+    /** True while a TBB shipment was booked without a customer rate and still waits for one. */
+    @Column(name = "rate_not_set", nullable = false)
+    private boolean rateNotSet;
+
+    /** When the shipment was first flagged as waiting for a rate; null when never flagged. */
+    @Column(name = "rate_not_set_since")
+    private Instant rateNotSetSince;
+
     // ---------------------------------------------------------------- behaviour
 
     public boolean isEditable() {
