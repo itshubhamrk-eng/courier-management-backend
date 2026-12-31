@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-31 — Rate Not Setup: book TBB shipments before the customer has a rate (server)
+
+- A TBB (credit) booking for a TBB customer whose rate card cannot price it (no zone covering the destination, zone with no active rate, no weight slab, per-box customer with no box rate) is booked anyway at zero rate-driven charges and flagged `rate_not_set` / `rate_not_set_since` (V209). The server decides; no client flag. Paid / To Pay / COD with no rate are still refused. Typed Rate/KG, ODA and FOV are dropped on such a booking; the desk's own Other / Door / Appointment / DOD-COD amounts stay.
+- "No rate" is now `CustomerRateNotSetException` (error code `CUSTOMER_RATE_NOT_SET`); `ZoneRateServiceImpl.calculate` no longer marks the booking transaction rollback-only on it.
+- API: `rateNotSet` on `POST /shipments/preview` (also when charges are hidden), `ShipmentResponse`, `ShipmentSummaryResponse`, `POST /district-level-freight/calculate` and `POST /customer-rates/calculate` (the two calculate endpoints answer a TBB customer with no rate with 200, zero money, `rateNotSet: true`). The mobile app (no extra flag) books through the same path.
+- Automatic re-rate: any customer rate change (zone, zone places, zone rate, box rate — by hand, Excel import or copy) publishes `CustomerRatesChanged` once per transaction; after commit `RateNotSetRepricer` prices that company's pending shipments on its own thread, plus a 15-minute safety sweep (`shipment.rate-not-set.sweep-ms`). Each shipment is priced as a fresh TBB booking (freight, ODA, zone extras on top of the desk's Other Charges, GST, commission, wallet re-post), unflagged, and gets a History entry "Rate applied automatically" (amounts in the masked field changes only). Cancelled, invoiced and already-priced shipments are skipped; idempotent.
+- Editing a pending shipment keeps it pending at zero, or prices it (with extras and the rate's ODA) when the rate now exists.
+- Customer invoicing skips pending shipments until they are priced.
+- Menu leaf `rate-not-setup-report` (`/reports/rate-not-setup`) under Reports, granted to every role holding Booking Report (V209). Report endpoint and website screens are built separately.
+
 ## 2026-12-31 — Booking: a TBB customer's own pincode, not the hub's
 
 - Shipment Booking and Consignment Booking: picking a TBB customer now replaces the hub's Pickup Pincode with the customer's own — its default pickup address pincode, else its billing pincode. With none on file the field is kept and the desk is told to check it.
