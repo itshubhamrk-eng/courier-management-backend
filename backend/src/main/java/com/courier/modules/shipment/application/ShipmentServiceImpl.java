@@ -1462,8 +1462,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         Set<UUID> branchIds = new java.util.HashSet<>(byBookingBranch.keySet());
         branchIds.addAll(byDeliveryBranch.keySet());
 
+        // ODA and Other charges are a TBB customer's charges too: left out for a non-admin.
+        java.util.function.Predicate<UUID> tbbHidden = tbbHidden();
         return branchIds.stream().map(branchId -> {
             List<Shipment> booked = byBookingBranch.getOrDefault(branchId, List.of());
+            List<Shipment> bookedShown = booked.stream().filter(s -> !tbbHidden.test(s.getPaymentModeId())).toList();
             List<Shipment> delivered = byDeliveryBranch.getOrDefault(branchId, List.of());
 
             List<Shipment> paid = booked.stream()
@@ -1477,8 +1480,8 @@ public class ShipmentServiceImpl implements ShipmentService {
             BigDecimal topayAmount = sumCharge(topay, charges, ShipmentCharge::getNetAmount);
             BigDecimal paidCommission = sumCharge(paid, charges, ShipmentCharge::getTotalCommission);
             BigDecimal bookingTotalCommission = sumCharge(booked, charges, ShipmentCharge::getTotalCommission);
-            BigDecimal odaCharges = sumCharge(booked, charges, ShipmentCharge::getOdaCharge);
-            BigDecimal otherCharges = sumCharge(booked, charges, ShipmentCharge::getOtherCharges);
+            BigDecimal odaCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOdaCharge);
+            BigDecimal otherCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOtherCharges);
             long cancelledCount = booked.stream()
                     .filter(s -> s.getStatus() == ShipmentStatus.CANCELLED).count();
 
