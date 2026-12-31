@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-31 — TBB customer charges: Company Admin only
+
+Owner's rule: only Company Admin (and platform/super admin) sees any money of a TBB / credit-account shipment; every other role (branch, hub, CP, operator, delivery, customer service, accounts, finance, viewer, custom roles) sees none, on every screen, print, report, export and the mobile app. Enforced on the server.
+
+- One rule: `TbbChargeAccess` (`hasAnyRole COMPANY_ADMIN, SUPER_ADMIN, PLATFORM_ADMIN`) and `TbbChargeVisibility` (TBB modes = `requiresCreditAccount` or code `TBB`; `PaymentModeRepository.findTbbModeIds`).
+- Masked for non-admins (money null, `chargesHidden: true`): `GET /shipments/{id}/charges`, `POST /shipments/preview`, `GET /shipments` list, `POST /shipments/track/bulk`, manifest shipment rows, DRS rows, `POST /pricing/calculate`, `POST /district-level-freight/calculate` (with a business customer), bulk-booking row checks, shipment History (money old/new values dropped). Summaries/dashboard/booking summary/vendor-audit ODA+other leave TBB money out; dashboard top branches/customers revenue null.
+- Locked to Company Admin: TBB zone rates and box rates (and their Excel imports, pricing-zone copy), customer billing/invoices, business-customer dashboard, customer rate calculate. Roles that had `CUSTOMER_BILLING_*`, `CUSTOMER_RATE_*`, `PRICING_ZONE_CREATE` or `CUSTOMER_READ` through custom grants lose these.
+- Booking still saves the right price: a screen that could not see the zone extras sends `addCustomerExtras: true` and the server adds the customer's extras to Other Charges. Edits by non-admins already keep stored charges.
+- Website: booking screens hide the charge block with "shown to Company Admin only"; Instant Booking shows "Credit" and stays bookable; prints treat a hidden charge record as credit; shipment page/list/table/export and dashboard show Credit or "—", never 0. Admin view unchanged. Declared and invoice value stay visible.
+- Left as is: commission ledger and commission figures (branch earnings), vendor-audit paid/to-pay, partner (PDP) billing. No migration.
+- Tests: `TbbChargeVisibilityTest`, `ShipmentTbbChargeMaskingTest`, `PricingTbbMaskingTest`, `DistrictFreightTbbMaskingTest`, `TbbRateAndBillingAccessTest`, `DashboardTbbMaskingTest`, `BookingSummaryTbbMaskingTest`, additions to `ShipmentServiceImplTest`, `ShipmentActivityServiceTest`, `BulkBookingServiceTest`; web `tbb-charges-hidden.spec.ts`, `tbb.util.spec.ts`, `shipment-create.spec.ts`, `company-overview.spec.ts`.
+
 ## 2026-12-31 — MIS Report: new menu and report in the owner's Excel layout
 
 - New top-level menu **MIS Report** (after Reports) with one report, **MIS Report** (`/reports/mis`, `mis-report.ts`): booking dates (default this month so far), customer (business customer with its child customers), branch for admins, Search, Export Excel. One line per booked shipment (cancelled left out), the sample file's 18 columns: Sr No, Booking Date, Awb No, Consignor/Consignee Name, Origin (booking branch city), Location (delivery city), Manifest Location (destination of the last manifest, from the status history), Qty, Actual/Chargeable Weight, Invoice No/Value (declared value when no invoice value), TAT (days booking to delivery), Delivery Date, EDD, POD Status, View POD.
