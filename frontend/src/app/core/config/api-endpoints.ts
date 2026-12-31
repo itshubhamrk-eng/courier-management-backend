@@ -71,6 +71,8 @@ export const API = {
   shortShipmentReport: '/reports/short-shipments',
   /** MIS Report: one line per booked shipment, owner's Excel layout. */
   misReport: '/reports/mis',
+  /** TBB shipments booked while their customer had no rate (priced once it is added). */
+  rateNotSetupReport: '/reports/rate-not-setup',
   /** Public (no-login) Track Shipment — reached from the login screen. Redacted
    *  projection, matched against either tracking or shipment number. */
   publicTrack: (number: string) => `/track/${number}`,

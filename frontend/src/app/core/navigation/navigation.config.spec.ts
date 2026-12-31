@@ -79,6 +79,15 @@ describe('NAVIGATION — branch staff visibility', () => {
     expect(leaf('mis-report').roles).toEqual(leaf('booking-report').roles);
   });
 
+  it('Rate Not Setup sits under Reports right after Booking Report, for Booking Report readers', () => {
+    const kids = NAVIGATION.find((n) => n.id === 'reports')!.children!.map((c) => c.id);
+    expect(kids[kids.indexOf('booking-report') + 1]).toBe('rate-not-setup-report');
+    expect(leaf('rate-not-setup-report').title).toBe('Rate Not Setup');
+    expect(leaf('rate-not-setup-report').route).toBe('/reports/rate-not-setup');
+    expect(leaf('rate-not-setup-report').permission).toBe('REPORT_READ');
+    expect(leaf('rate-not-setup-report').roles).toEqual(leaf('booking-report').roles);
+  });
+
   it('none of the four branch-staff roles reach Administration', () => {
     for (const role of [AppRole.BOOKING_OPERATOR, AppRole.DELIVERY_OPERATOR, AppRole.ACCOUNTS]) {
       expect(leaf('users').roles).not.toContain(role);

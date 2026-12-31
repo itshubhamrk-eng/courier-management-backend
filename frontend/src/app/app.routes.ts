@@ -564,6 +564,10 @@ export const routes: Routes = [
         loadComponent: () => import('@features/reports/cancelled-orders-report').then((m) => m.CancelledOrdersReport)
       },
       {
+        path: 'reports/rate-not-setup', title: 'Rate Not Setup', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
+        loadComponent: () => import('@features/reports/rate-not-setup-report').then((m) => m.RateNotSetupReport)
+      },
+      {
         path: 'reports/mis', title: 'MIS Report', canActivate: [roleGuard], data: { roles: SHIPMENT_READERS },
         loadComponent: () => import('@features/reports/mis-report').then((m) => m.MisReport)
       },

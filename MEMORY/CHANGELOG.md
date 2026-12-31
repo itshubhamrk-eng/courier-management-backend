@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-31 — Website: TBB bookings without a rate ("Rate Not Setup")
+
+- Shipment Booking, Consignment Booking and Instant Booking: when the server answers `rateNotSet` for a TBB (credit) customer, the charges area says "No rate set for this customer on this route — it will be booked as Rate Not Setup and priced automatically once the rate is added." and Save goes through. Shown to admins and non-admins; the TBB charges-hidden note stays as it was.
+- Other payment modes are still blocked when the server finds no rate ("No rate set for this customer on this route…"), Book/Save disabled. Instant Booking shows the service as "Rate Not Setup" (bookable) for TBB.
+- Shipment list and shipment view show a "Rate Not Setup" badge on shipments booked this way (`rateNotSet` on `ShipmentSummaryResponse` / `ShipmentResponse`).
+- New report Reports → Rate Not Setup (`/reports/rate-not-setup`, right after Booking Report, Booking Report readers): booking dates (first of month → today), Customer, Branch for admins; AWB links to the shipment; Days Pending; Export Excel writes every filtered row (`<Company> - Rate Not Setup - <stamp>.xlsx`).
+- Shared texts in `core/utils/rate-not-set.util.ts`. Specs: `rate-not-set.util.spec.ts`, `shipment-create.spec.ts`, `tbb-charges-hidden.spec.ts`, `shipment-view.spec.ts`, `shipment-table.spec.ts`, `rate-not-setup-report.spec.ts`, `navigation.config.spec.ts`.
+
 ## 2026-12-31 — Booking: a TBB customer's own pincode, not the hub's
 
 - Shipment Booking and Consignment Booking: picking a TBB customer now replaces the hub's Pickup Pincode with the customer's own — its default pickup address pincode, else its billing pincode. With none on file the field is kept and the desk is told to check it.
