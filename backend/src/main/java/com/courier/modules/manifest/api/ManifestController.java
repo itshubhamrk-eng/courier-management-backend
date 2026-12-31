@@ -156,7 +156,7 @@ public class ManifestController {
                         deliveredAt.get(s.getId()), invoiceNumbers.get(s.getId()), receivedAt.get(s.getId()),
                         ewayBillNumbers.get(s.getId())))
                 .toList();
-        return ApiResponse.success(summaries);
+        return ApiResponse.success(shipmentMapper.hideTbbMoney(summaries));
     }
 
     @DeleteMapping("/{id}")

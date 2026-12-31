@@ -257,6 +257,12 @@ public class ShipmentMapper {
                 ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight(), false);
     }
 
+    /** List rows with a TBB shipment's money taken out, for anyone but Company Admin (owner's rule 2026-12-31). */
+    public List<ShipmentSummaryResponse> hideTbbMoney(List<ShipmentSummaryResponse> rows) {
+        java.util.function.Predicate<java.util.UUID> hidden = tbbVisibility.hiddenModes();
+        return rows.stream().map(r -> hidden.test(r.paymentModeId()) ? r.withChargesHidden() : r).toList();
+    }
+
     public ShipmentItemResponse toResponse(ShipmentItem i) {
         return new ShipmentItemResponse(
                 i.getId(), i.getItemName(), i.getQuantity(), i.getWeight(),

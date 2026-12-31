@@ -98,6 +98,35 @@ class BulkBookingServiceTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a non-admin checking TBB rows sees no freight; the rows still check and book")
+    void tbbRowsHideMoneyFromNonAdmin() {
+        UUID tbb = UUID.randomUUID();
+        when(mapper.map(any(), eq(ctx), anyBoolean())).thenAnswer(inv -> {
+            CreateShipmentCommand c = command(((BulkRow) inv.getArgument(0)).rowNo());
+            when(c.paymentModeId()).thenReturn(tbb);
+            return new BulkRowMapper.Mapped(c, List.of());
+        });
+        var repo = mock(com.courier.modules.master.domain.PaymentModeRepository.class);
+        when(repo.findTbbModeIds(any())).thenReturn(List.of(tbb));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tbbVisibility",
+                new com.courier.modules.master.application.TbbChargeVisibility(repo));
+        var user = new com.courier.shared.security.AuthenticatedUser(UUID.randomUUID(), UUID.randomUUID(),
+                "op@acme.test", java.util.Set.of(com.courier.shared.security.Roles.OPERATOR), "jti");
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        user, null, user.authorities()));
+        try {
+            BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, List.of(row(2))).get(0);
+
+            assertThat(check.errors()).isEmpty();
+            assertThat(check.freight()).isNull();
+            assertThat(check.netAmount()).isNull();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void previewRefusalMapsToColumn() {
         when(shipments.preview(any())).thenThrow(new BusinessRuleException("Delivery pincode 999999 is not serviceable."));
 

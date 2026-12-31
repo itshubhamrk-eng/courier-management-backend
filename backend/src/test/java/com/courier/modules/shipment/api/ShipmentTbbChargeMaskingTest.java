@@ -176,6 +176,39 @@ class ShipmentTbbChargeMaskingTest {
         assertThat(r.charges().netAmount()).isEqualByComparingTo("590");
     }
 
+    @Test
+    @DisplayName("manifest shipment rows go through the same mask")
+    void manifestRowsMasked() {
+        signIn(Roles.HUB_MANAGER);
+        Shipment tbb = shipment(TBB);
+        Shipment paid = shipment(PAID);
+
+        List<ShipmentSummaryResponse> rows = mapper.hideTbbMoney(List.of(
+                mapper.toSummary(tbb, new BigDecimal("590"), charge(tbb.getId()), null, null, null, null),
+                mapper.toSummary(paid, new BigDecimal("120"), charge(paid.getId()), null, null, null, null)));
+
+        assertThat(rows.get(0).netAmount()).isNull();
+        assertThat(rows.get(0).chargesHidden()).isTrue();
+        assertThat(rows.get(1).netAmount()).isEqualByComparingTo("120");
+    }
+
+    @Test
+    @DisplayName("a DRS sheet shows no amount for a TBB shipment to a non-admin")
+    void drsRowsMasked() {
+        signIn(Roles.BRANCH_MANAGER);
+        var row = new ShipmentService.DrsShipmentRow(UUID.randomUUID(), "S1", "T1", "R", "A", "9", TBB,
+                new BigDecimal("590"), null, null, null, null, null, 1, BigDecimal.ONE);
+        var paidRow = new ShipmentService.DrsShipmentRow(UUID.randomUUID(), "S2", "T2", "R", "A", "9", PAID,
+                new BigDecimal("120"), null, null, null, null, null, 1, BigDecimal.ONE);
+
+        var detail = mapper.toResponse(new ShipmentService.DrsDetail(null, "D", "9", UUID.randomUUID(),
+                java.time.LocalDate.now(), "DRS1", List.of(row, paidRow), null, null, List.of()));
+
+        assertThat(detail.shipments().get(0).netAmount()).isNull();
+        assertThat(detail.shipments().get(0).chargesHidden()).isTrue();
+        assertThat(detail.shipments().get(1).netAmount()).isEqualByComparingTo("120");
+    }
+
     private static ShipmentService.ShipmentPreview preview() {
         return new ShipmentService.ShipmentPreview(BigDecimal.TEN, BigDecimal.ZERO, BigDecimal.TEN, "Pune",
                 "0-10", new BigDecimal("50"), false, null, null,

@@ -41,11 +41,22 @@ public class BulkBookingService {
         this.shipments = shipments;
     }
 
+    /** Owner's rule 2026-12-31: a TBB row's freight is shown to Company Admin only. Null in
+     *  hand-built unit tests, which then hide nothing. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+
     @PreAuthorize(CAN_BULK_BOOK)
     public List<BulkRowCheck> validate(BulkMode mode, UUID branchId, UUID customerId, List<BulkRow> rows) {
         BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId);
         Map<Integer, BulkCellError> duplicates = duplicateShipmentNumbers(rows);
-        return rows.stream().map(row -> check(row, ctx, duplicates.get(row.rowNo())).check()).toList();
+        java.util.function.Predicate<UUID> hidden = tbbVisibility == null ? id -> false : tbbVisibility.hiddenModes();
+        return rows.stream().map(row -> {
+            Checked checked = check(row, ctx, duplicates.get(row.rowNo()));
+            boolean tbb = checked.mapped() != null && checked.mapped().command() != null
+                    && hidden.test(checked.mapped().command().paymentModeId());
+            return tbb ? checked.check().withChargesHidden() : checked.check();
+        }).toList();
     }
 
     @PreAuthorize(CAN_BULK_BOOK)

@@ -11,4 +11,9 @@ import java.util.List;
  */
 public record BulkRowCheck(int rowNo, List<BulkCellError> errors, BigDecimal freight, BigDecimal netAmount,
                            boolean ewayBillRequired) {
+
+    /** This check with its freight and net amount taken out (a TBB row seen by a non-admin). */
+    public BulkRowCheck withChargesHidden() {
+        return new BulkRowCheck(rowNo, errors, null, null, ewayBillRequired);
+    }
 }
