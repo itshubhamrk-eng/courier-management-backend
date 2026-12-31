@@ -221,6 +221,25 @@ public class ShipmentServiceImpl implements ShipmentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
+    /**
+     * Other Charges for a booking: what the screen sent. A TBB customer's zone extras (docket,
+     * mathadi, pack, fuel, FOV) are normally filled in by the booking screen from the freight
+     * preview — but a caller who may not see TBB money gets that preview without them, so when
+     * such a caller sends none, the customer's own extras are used. The stored price is then the
+     * same whoever books it.
+     */
+    private BigDecimal otherChargesFor(BigDecimal sent, UUID paymentModeId, FreightCalculationResult freightCalc) {
+        if (sent != null) {
+            return sent;
+        }
+        if (freightCalc != null && freightCalc.customerExtraCharges() != null
+                && freightCalc.customerExtraCharges().signum() > 0
+                && tbbVisibility != null && tbbVisibility.hides(paymentModeId)) {
+            return freightCalc.customerExtraCharges();
+        }
+        return BigDecimal.ZERO;
+    }
+
     /** Payment modes whose money the caller must not see summed into a total. */
     private java.util.function.Predicate<UUID> tbbHidden() {
         return tbbVisibility == null ? id -> false : tbbVisibility.hiddenModes();
@@ -544,7 +563,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         PaymentMode paymentMode = paymentModeService.getById(command.paymentModeId());
         ServiceType serviceType = serviceTypeService.getById(command.serviceTypeId());
 
-        BigDecimal otherCharges = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();
+        BigDecimal otherCharges = otherChargesFor(command.otherCharges(), command.paymentModeId(), freightCalc);
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
         boolean insuranceApplicable = Boolean.TRUE.equals(command.insuranceApplicable());
@@ -752,7 +771,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             ewayBillService.noLongerRequired(saved.getId());
         }
 
-        BigDecimal otherCharges = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();
+        BigDecimal otherCharges = otherChargesFor(command.otherCharges(), command.paymentModeId(), freightCalc);
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
         BigDecimal doorDeliveryCharge = deliveryType == DeliveryType.DOOR && command.doorDeliveryCharge() != null

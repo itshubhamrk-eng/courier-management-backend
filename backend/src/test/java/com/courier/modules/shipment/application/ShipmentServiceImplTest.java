@@ -1586,6 +1586,33 @@ class ShipmentServiceImplTest {
     }
 
     @Test
+    @DisplayName("a non-admin's TBB customer booking stores the customer's zone extras it could not see; "
+            + "an admin's empty Other Charges stays empty")
+    void nonAdminTbbBookingStoresZoneExtras() {
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced(new BigDecimal("40.00")));
+
+        signedIn(Roles.OPERATOR);
+        hideFromCaller(PAYMENT_MODE);
+        service.create(commandWithRatePerKgOverride(null));
+        signedIn(Roles.COMPANY_ADMIN);
+        service.create(commandWithRatePerKgOverride(null));
+
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getAllValues().get(0).getOtherCharges()).isEqualByComparingTo("40.00");
+        assertThat(captor.getAllValues().get(1).getOtherCharges()).isEqualByComparingTo("0");
+    }
+
+    private static FreightCalculationResult zonePriced(BigDecimal extras) {
+        return new FreightCalculationResult(UUID.randomUUID(), BOOKING_BRANCH, "PUNE", "Pune Hub",
+                UUID.randomUUID(), "PUN", "Pune", UUID.randomUUID(), DELIVERY_PINCODE, "Pune",
+                new BigDecimal("5.000"), "Zone A", new BigDecimal("20.00"), new BigDecimal("100.00"), false,
+                BigDecimal.ZERO, new BigDecimal("100.00"), "Zone A", extras);
+    }
+
+    @Test
     @DisplayName("report totals leave TBB amounts out for a non-admin, keep them for Company Admin")
     void summaryTotalsLeaveTbbOutForNonAdmin() {
         UUID tbbMode = UUID.randomUUID();
