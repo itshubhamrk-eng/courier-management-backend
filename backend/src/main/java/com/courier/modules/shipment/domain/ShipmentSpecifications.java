@@ -60,6 +60,9 @@ public final class ShipmentSpecifications {
             if (Boolean.TRUE.equals(safe.excludeLegacy())) {
                 predicates.add(cb.isFalse(root.get("legacyImport")));
             }
+            if (Boolean.TRUE.equals(safe.rateNotSet())) {
+                predicates.add(cb.isTrue(root.get("rateNotSet")));
+            }
             if (Boolean.TRUE.equals(safe.unassignedDeliveryBranch())) {
                 predicates.add(cb.isNull(root.get("deliveryBranchId")));
             }
