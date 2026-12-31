@@ -83,7 +83,7 @@ describe('Booking screens — a per-box TBB customer', () => {
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { data: {}, queryParamMap: { get: () => null } } } },
         { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => null } },
-        { provide: PermissionService, useValue: { can: () => true } },
+        { provide: PermissionService, useValue: { can: () => true, hasRole: () => false } },
         { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
         { provide: BreadcrumbService, useValue: { set: vi.fn() } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
@@ -220,6 +220,52 @@ describe('Booking screens — a per-box TBB customer', () => {
       expect(block).not.toBeNull();
       expect(el.textContent).not.toMatch(/NaN/);
       expect((screen as unknown as { chargesHiddenByServer(): boolean }).chargesHiddenByServer()).toBe(true);
+    });
+  }
+
+  /** A TBB customer with no rate on this lane: the server answers 200 with zero money. */
+  const NO_RATE_RESULT = { ...KG_RESULT, rateNotSet: true, ratePerKg: 0, baseFreight: 0, totalFreight: 0 };
+  const NO_RATE_NOTE = 'it will be booked as Rate Not Setup and priced automatically once the rate is added';
+  const bookButton = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('app-button')).find((b) => /Book Shipment|Save Consignment/.test(b.textContent ?? '')) as unknown as { disabled: boolean };
+
+  for (const [name, type] of [['Shipment Booking', ShipmentCreate], ['Consignment Booking', ConsignmentBooking]] as const) {
+    for (const hidden of [false, true]) {
+      it(`${name} books a TBB customer with no rate as Rate Not Setup${hidden ? ' (non-admin)' : ''}`, () => {
+        pricing = hidden ? { ...HIDDEN_PRICING, rateNotSet: true } : { ...PRICING, rateNotSet: true };
+        const { fixture, screen, settle, pickCustomer, fillLane, el } = create(type as Type<ShipmentCreate>, 'PER_KG',
+          hidden ? { ...HIDDEN_RESULT, rateNotSet: true } : NO_RATE_RESULT);
+        (screen as unknown as { paymentModeOptions: { set(v: unknown): void } }).paymentModeOptions
+          .set([{ value: 'p1', label: 'Credit (TBB)' }]);
+        pickCustomer();
+        screen.form.get('serviceTypeId').setValue('s1');
+        screen.form.get('paymentModeId').setValue('p1');
+        fillLane();
+        settle();
+        fixture.detectChanges();
+
+        expect(el.textContent).toContain(NO_RATE_NOTE);
+        if (hidden) expect(el.textContent).toContain('shown to Company Admin only');
+        expect((screen as unknown as { rateNotSetBlocked(): boolean }).rateNotSetBlocked()).toBe(false);
+      });
+    }
+
+    it(`${name} still blocks a non-TBB booking the server found no rate for`, () => {
+      pricing = { ...PRICING, rateNotSet: true };
+      const { fixture, screen, settle, pickCustomer, fillLane, el } = create(type as Type<ShipmentCreate>, 'PER_KG', NO_RATE_RESULT);
+      (screen as unknown as { paymentModeOptions: { set(v: unknown): void } }).paymentModeOptions
+        .set([{ value: 'p1', label: 'Paid (PAID)' }]);
+      pickCustomer();
+      screen.form.get('serviceTypeId').setValue('s1');
+      screen.form.get('paymentModeId').setValue('p1');
+      fillLane();
+      settle();
+      fixture.detectChanges();
+
+      expect(el.textContent).not.toContain(NO_RATE_NOTE);
+      expect(el.textContent).toContain('No rate set for this customer on this route');
+      expect((screen as unknown as { rateNotSetBlocked(): boolean }).rateNotSetBlocked()).toBe(true);
+      expect(bookButton(el).disabled).toBe(true);
     });
   }
 

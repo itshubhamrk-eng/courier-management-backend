@@ -62,3 +62,9 @@ describe('Instant Booking with a TBB price the server hid', () => {
     expect(rateUsable({ net: 120 })).toBe(true);
   });
 });
+
+describe('Instant Booking with a TBB customer who has no rate', () => {
+  it('keeps the service bookable when the server says Rate Not Setup', () => {
+    expect(rateUsable({ net: null, rateNotSet: true })).toBe(true);
+  });
+});
