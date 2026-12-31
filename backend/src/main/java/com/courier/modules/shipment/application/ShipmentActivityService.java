@@ -72,6 +72,19 @@ public class ShipmentActivityService {
     private final BranchLookupPort branchLookup;
     private final ObjectMapper objectMapper;
 
+    /** Optional so hand-built tests keep working; absent means nothing is hidden. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+
+    /**
+     * Edit fields that are money. A TBB shipment's are left out of its History for anyone
+     * but Company Admin (owner's rule 2026-12-31). Weights, declared and invoice values stay.
+     */
+    private static final Set<String> MONEY_FIELDS = Set.of("freight", "ratePerKg", "otherCharges", "odaCharge",
+            "gstAmount", "netAmount", "commission", "fuelCharge", "handlingCharge", "insuranceCharge",
+            "applicableCharges", "discountAmount", "roundOff", "toPayCharge", "doorDeliveryCharge",
+            "appointmentDeliveryCharge", "dodCodCharge", "totalCommission", "walletAmount");
+
     @Transactional(readOnly = true)
     public List<ShipmentActivityEntryResponse> history(UUID shipmentId) {
         // Reader permission, company scope and "not found" all come from getById.
@@ -98,6 +111,9 @@ public class ShipmentActivityService {
             if (!hasActivityFor(rows, s)) {
                 out.add(fromStatusHistory(s, actors, places, companyId));
             }
+        }
+        if (tbbVisibility != null && tbbVisibility.hides(shipment.getPaymentModeId())) {
+            out.replaceAll(ShipmentActivityService::withoutMoney);
         }
         out.sort(Comparator.comparing(ShipmentActivityEntryResponse::occurredAt,
                 Comparator.nullsFirst(Comparator.naturalOrder())).reversed());
@@ -170,6 +186,16 @@ public class ShipmentActivityService {
             }
         }
         return false;
+    }
+
+    private static ShipmentActivityEntryResponse withoutMoney(ShipmentActivityEntryResponse e) {
+        if (e.changes() == null || e.changes().stream().noneMatch(c -> MONEY_FIELDS.contains(c.field()))) {
+            return e;
+        }
+        return new ShipmentActivityEntryResponse(e.occurredAt(), e.action(), e.kind(), e.title(), e.description(),
+                e.userName(), e.userEmail(), e.userBranch(), e.location(), e.remarks(),
+                e.changes().stream().filter(c -> !MONEY_FIELDS.contains(c.field())).toList(),
+                e.ipAddress(), e.device());
     }
 
     /** Every field in either map, old and new side by side, skipping the given keys. */

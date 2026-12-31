@@ -94,6 +94,29 @@ class ShipmentActivityServiceTest {
     }
 
     @Test
+    void tbbEditHidesMoneyChangesFromNonAdminButKeepsTheRest() {
+        com.courier.modules.master.application.TbbChargeVisibility tbb =
+                mock(com.courier.modules.master.application.TbbChargeVisibility.class);
+        when(tbb.hides(any())).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tbbVisibility", tbb);
+        when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+                eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
+                row("SHIPMENT_EDITED", t0,
+                        "{\"actualWeight\":2.5,\"chargeableWeight\":3,\"declaredValue\":500,\"freight\":100,"
+                                + "\"ratePerKg\":20,\"otherCharges\":10,\"odaCharge\":0,\"gstAmount\":18,\"netAmount\":128}",
+                        "{\"actualWeight\":4.2,\"chargeableWeight\":5,\"declaredValue\":600,\"freight\":150,"
+                                + "\"ratePerKg\":30,\"otherCharges\":12,\"odaCharge\":5,\"gstAmount\":27,\"netAmount\":194}",
+                        "Ravi Kumar", "Pune Hub")));
+        when(shipmentService.getHistory(shipmentId)).thenReturn(List.of());
+
+        assertThat(service.history(shipmentId).get(0).changes()).extracting(ShipmentActivityEntryResponse.Change::field)
+                .containsExactly("actualWeight", "chargeableWeight", "declaredValue");
+
+        when(tbb.hides(any())).thenReturn(false);
+        assertThat(service.history(shipmentId).get(0).changes()).hasSize(9);
+    }
+
+    @Test
     void statusStepWithActivityRowIsNotRepeatedAndLegacyStepIsAdded() {
         when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
                 eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
