@@ -21,6 +21,9 @@ public interface ManifestRepository extends JpaRepository<Manifest, UUID>,
     @Query("select m from Manifest m where m.id = :id and m.companyId = :companyId")
     Optional<Manifest> findByIdForUpdate(@Param("id") UUID id, @Param("companyId") UUID companyId);
 
+    /** Several manifests of one company at once, for a report that names them per row. */
+    java.util.List<Manifest> findAllByCompanyIdAndIdIn(UUID companyId, java.util.Collection<UUID> ids);
+
     boolean existsByCompanyIdAndManifestNumber(UUID companyId, String manifestNumber);
 
     /** Backs the Company Overview "Manifests Awaiting Dispatch" action-required tile. */

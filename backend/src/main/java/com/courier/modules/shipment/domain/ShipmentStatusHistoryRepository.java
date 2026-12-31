@@ -27,6 +27,14 @@ public interface ShipmentStatusHistoryRepository extends JpaRepository<ShipmentS
             @Param("companyId") UUID companyId, @Param("shipmentIds") Collection<UUID> shipmentIds,
             @Param("status") ShipmentStatus status);
 
+    /** Every history entry of these shipments that names a manifest, newest first — the MIS
+     *  Report's Manifest Location reads the latest one per shipment. {@code Shipment.manifestId}
+     *  itself is cleared at a hub's In Scan, so the history is the only lasting record. */
+    @Query("select h from ShipmentStatusHistory h where h.companyId = :companyId "
+            + "and h.shipmentId in :shipmentIds and h.manifestId is not null order by h.changedAt desc")
+    List<ShipmentStatusHistory> findManifestStepsForShipments(
+            @Param("shipmentIds") Collection<UUID> shipmentIds, @Param("companyId") UUID companyId);
+
     // -------------------------------------------------------------- dashboard: recent activity
     // Same explicit-companyId discipline as ShipmentRepository (see its own javadoc and
     // DashboardServiceImpl.summary() — ISSUE-001): summary() is deliberately not
