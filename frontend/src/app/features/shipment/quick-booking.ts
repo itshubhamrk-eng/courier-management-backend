@@ -31,7 +31,19 @@ import { customerLabel } from '@shared/utils/customer-label';
 
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
-interface ServiceRate { id: string; label: string; net: number | null; error: string | null; }
+/** `hidden`: a TBB client's price the server left out for this user (only Company Admin sees it) —
+ *  bookable, shown as "Credit", never as an amount. */
+interface ServiceRate { id: string; label: string; net: number | null; error: string | null; hidden?: boolean; }
+
+/** True when the server left this lane's money out for the signed-in user. */
+export function rateHidden(p: { chargesHidden?: boolean } | null, f: { chargesHidden?: boolean } | null): boolean {
+  return !!(p?.chargesHidden || f?.chargesHidden);
+}
+
+/** A service the user can pick: priced, or priced but hidden from them. */
+export function rateUsable(r: { net: number | null; hidden?: boolean }): boolean {
+  return r.net !== null || !!r.hidden;
+}
 
 /**
  * Instant Booking (formerly Quick Booking) — a rapid-entry counter screen for booking many parcels in a row for one
@@ -237,10 +249,10 @@ interface ServiceRate { id: string; label: string; net: number | null; error: st
           } @else {
             <div class="svc">
               @for (s of rates(); track s.id) {
-                <button type="button" class="svc__b" [class.svc__b--on]="serviceId() === s.id" [disabled]="s.net === null"
+                <button type="button" class="svc__b" [class.svc__b--on]="serviceId() === s.id" [disabled]="!usable(s)"
                         (click)="serviceId.set(s.id)" [title]="s.error ?? ''">
                   <span class="svc__n">{{ s.label }}</span>
-                  <span class="svc__p">{{ s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
+                  <span class="svc__p">{{ s.hidden ? 'Credit' : s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
                 </button>
               }
             </div>
@@ -393,6 +405,7 @@ export class QuickBooking implements OnInit {
   protected readonly ratesLoading = signal(false);
   protected readonly ratesError = signal<string | null>(null);
   /** The chosen service's price, GST included, shown beside the Book buttons. */
+  protected readonly usable = rateUsable;
   protected readonly selectedNet = computed(() => this.rates().find((r) => r.id === this.serviceId())?.net ?? null);
   protected readonly submitting = signal(false);
   private freightCalc: FreightCalculationResponse | null = null;
@@ -477,8 +490,8 @@ export class QuickBooking implements OnInit {
       this.rates.set(out.rates);
       this.ratesError.set(out.error);
       const cur = this.serviceId();
-      if (!out.rates.some((r) => r.id === cur && r.net !== null)) {
-        this.serviceId.set(out.rates.find((r) => r.net !== null)?.id ?? null);
+      if (!out.rates.some((r) => r.id === cur && rateUsable(r))) {
+        this.serviceId.set(out.rates.find((r) => rateUsable(r))?.id ?? null);
       }
     });
   }
@@ -691,7 +704,9 @@ export class QuickBooking implements OnInit {
             serviceTypeId: s.value, paymentModeId: payId, actualWeight: chargeable, totalActualWeight: this.weightKg(),
             declaredValue: declared, numberOfPackages: pieces
           }).pipe(
-            map((p): ServiceRate => ({ id: s.value, label: s.label, net: this.estimate(p, f, toPay), error: null })),
+            map((p): ServiceRate => rateHidden(p, f)
+              ? { id: s.value, label: s.label, net: null, error: null, hidden: true }
+              : { id: s.value, label: s.label, net: this.estimate(p, f, toPay), error: null }),
             catchError((e: HttpErrorResponse) =>
               of<ServiceRate>({ id: s.value, label: s.label, net: null, error: e?.error?.message ?? 'Could not price this service.' }))
           )

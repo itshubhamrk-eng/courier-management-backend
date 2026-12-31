@@ -61,6 +61,8 @@ export interface ShipmentItem {
 
 /** List-row projection — mirrors backend `ShipmentSummaryResponse` (GET /shipments). */
 export interface Shipment {
+  /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
+  chargesHidden?: boolean;
   id: string;
   shipmentNumber: string;
   trackingNumber: string;
@@ -425,6 +427,8 @@ export interface ApplicableChargeLine {
 
 /** The Pricing Engine's own charge breakup, persisted at booking time — GET /shipments/{id}/charges. */
 export interface ShipmentCharge {
+  /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
+  chargesHidden?: boolean;
   shipmentId: string;
   freight: number;
   fuelCharge: number;
@@ -686,6 +690,9 @@ export interface CreateShipmentRequest extends ShipmentFields {
   dodCodCharge?: number | null;
   /** FOV typed at booking, replacing the calculated one. */
   insuranceChargeOverride?: number | null;
+  /** True when the screen could not see this TBB customer's zone extras (not Company Admin): the server
+   *  adds them on top of `otherCharges`, which then holds only the desk's own additions. */
+  addCustomerExtras?: boolean | null;
   /** Optional — enter a specific shipment number instead of the auto-generated
    *  "<BRANCH_CODE>-<serial>" one. Must be unique within the company; booking is
    *  refused with a 422 if it's already in use. */
@@ -890,6 +897,8 @@ export interface ChargeBreakup {
 }
 
 export interface PricingResponse {
+  /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
+  chargesHidden?: boolean;
   bookingBranchId: string;
   deliveryBranchId: string;
   matchedRouteId?: string | null;
@@ -1268,6 +1277,8 @@ export interface DrsSummary {
 
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
 export interface DrsShipmentRow {
+  /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
+  chargesHidden?: boolean;
   shipmentId: string;
   shipmentNumber: string;
   trackingNumber: string;

@@ -76,4 +76,14 @@ describe('CompanyOverview', () => {
     expect(text).toContain('Mumbai');
     expect(text).toContain('Acme Traders');
   });
+
+  it('shows a dash, never ₹0, for revenue the server hid (anyone but Company Admin)', () => {
+    build(overview({
+      topBranches: [{ branchId: 'b-1', branchCode: 'BOM', branchName: 'Mumbai', shipmentCount: 9, actualWeight: 120.5, revenue: null }],
+      topCustomers: [{ customerName: 'Acme Traders', customerContact: '9999999999', shipmentCount: 6, revenue: null }]
+    }));
+
+    const cells = Array.from(fixture.nativeElement.querySelectorAll('.co-table__money')) as HTMLElement[];
+    expect(cells.map((c) => c.textContent?.trim())).toEqual(['—', '—']);
+  });
 });

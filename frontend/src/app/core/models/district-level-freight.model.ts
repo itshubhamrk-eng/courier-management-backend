@@ -153,6 +153,8 @@ export type FreightRateSource =
 /** Mirrors backend `FreightCalculationResponse` — every field Shipment Booking's own
  *  Freight Calculation card displays. `totalFreight = baseFreight + odaCharge`. */
 export interface FreightCalculationResponse {
+  /** The server left this TBB customer's money out (only Company Admin sees it); amounts are null. */
+  chargesHidden?: boolean;
   matchedFreightId: string;
   bookingBranchId: string;
   bookingBranchCode: string;

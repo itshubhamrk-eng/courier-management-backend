@@ -48,7 +48,7 @@ import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { parseVoiceBooking } from './voice-booking.util';
 import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillReason } from './booking-eway-bill.util';
 import { gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
-import { isTbbLabel } from '@core/utils/tbb.util';
+import { TBB_HIDDEN_NOTE, ZERO_CHARGE_BREAKUP, isTbbLabel } from '@core/utils/tbb.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
@@ -445,10 +445,12 @@ type FreightOutcome =
               }
             }
 
-            @if (isTbbMode()) {
+            @if (chargesHiddenByServer()) {
+              <p class="hint">{{ tbbHiddenNote }}</p>
+            } @else if (isTbbMode()) {
               <p class="hint">Credit customer (TBB) — amount is billed later, not shown at booking.</p>
             }
-            <div class="sum__body" [hidden]="isTbbMode()">
+            <div class="sum__body" [hidden]="isTbbMode() || chargesHiddenByServer()">
               @if (freightCalc(); as f) {
                 @if (boxRateLabel(f); as box) {
                   <div class="factor-row">
@@ -754,6 +756,9 @@ export class ShipmentCreate implements OnInit {
    */
   protected readonly pricing = computed<PricingResponse | null>(() => {
     const p = this.rawPricing();
+    // Not Company Admin on a TBB booking: the server sent no amounts. Zeros keep the summary's
+    // math safe; the summary itself is hidden (see chargesHiddenByServer).
+    if (p?.chargesHidden) return { ...p, chargeBreakup: { ...ZERO_CHARGE_BREAKUP, applicableChargeLines: [] } };
     if (!p || !this.customerZonePriced()) return p;
     const b = p.chargeBreakup;
     const removed = b.fuelCharge + b.handlingCharge + b.insuranceCharge + b.applicableCharges;
@@ -1510,6 +1515,15 @@ export class ShipmentCreate implements OnInit {
    *  the same way `PAID` is above. */
   /** TBB (To Be Billed) is the credit account — amounts are hidden at booking and on the
    *  receipt; they only appear on the business billing invoice. */
+  protected readonly tbbHiddenNote = TBB_HIDDEN_NOTE;
+
+  /** The server left this TBB booking's amounts out for the signed-in user (only Company Admin
+   *  sees them): the charge block stays hidden, and the booking asks the server to add the TBB
+   *  customer's zone extras the screen could not see. */
+  protected chargesHiddenByServer(): boolean {
+    return !!(this.freightCalc()?.chargesHidden || this.rawPricing()?.chargesHidden);
+  }
+
   protected isTbbMode(): boolean {
     const id = this.c('paymentModeId').value;
     return isTbbLabel(this.paymentModeOptions().find((o) => o.value === id)?.label);
@@ -1984,6 +1998,8 @@ export class ShipmentCreate implements OnInit {
       bookingDate: v.bookingDate || null,
       declaredValue: v.declaredValue || null, numberOfPackages: v.numberOfPackages || 1,
       remarks: v.remarks || null, otherCharges: this.otherCharges() || null,
+      // Only the desk's own Other Charges when the zone extras were hidden — the server adds them.
+      addCustomerExtras: this.freightCalc()?.chargesHidden ? true : null,
       odaCharge: this.odaChargeOverride(),
       freightFactorOverride: this.freightFactorOverride(), items: this.items(),
       crossing: v.crossing || null,

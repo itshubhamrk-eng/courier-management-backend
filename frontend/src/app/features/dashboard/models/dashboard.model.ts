@@ -117,7 +117,8 @@ export interface TopBranch {
   branchName: string;
   shipmentCount: number;
   actualWeight: number;
-  revenue: number;
+  /** Null for anyone but Company Admin when the company has TBB customers (their revenue is hidden). */
+  revenue: number | null;
 }
 
 /** A row in the Top Customers card. */
@@ -125,7 +126,8 @@ export interface TopCustomer {
   customerName: string | null;
   customerContact: string | null;
   shipmentCount: number;
-  revenue: number;
+  /** Null for anyone but Company Admin when the company has TBB customers (their revenue is hidden). */
+  revenue: number | null;
 }
 
 /** POD Dashboard pie: every OUT_FOR_DELIVERY/DELIVERED shipment, bucketed by its own latest

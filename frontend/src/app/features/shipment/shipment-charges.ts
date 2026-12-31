@@ -1,4 +1,4 @@
-import { isTbbLabel } from '@core/utils/tbb.util';
+import { TBB_HIDDEN_NOTE, isTbbLabel } from '@core/utils/tbb.util';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -28,6 +28,8 @@ import { MasterDataService } from '@features/masters/master-data.service';
         <app-loader [minHeight]="240" caption="Loading…" />
       } @else if (!charges()) {
         <app-card><p class="empty">No charge breakup on file for this shipment.</p></app-card>
+      } @else if (charges()!.chargesHidden) {
+        <app-card title="Charge Breakup"><p class="empty">{{ hiddenNote }}</p></app-card>
       } @else if (tbb()) {
         <app-card title="Charge Breakup"><p class="empty">Credit customer (TBB) — amount is shown only on the billing invoice.</p></app-card>
       } @else {
@@ -73,6 +75,7 @@ export class ShipmentCharges implements OnInit {
   readonly loading = signal(true);
   readonly charges = signal<ShipmentCharge | null>(null);
   readonly tbb = signal(false);
+  readonly hiddenNote = TBB_HIDDEN_NOTE;
   private readonly masters = inject(MasterDataService);
   id = '';
 

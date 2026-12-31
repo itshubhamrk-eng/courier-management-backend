@@ -308,7 +308,7 @@ const TIMELINE_ICONS: Record<string, string> = {
           </app-card>
         </div>
 
-        @if (!loadingDetails() && isCompanyLevel() && charge(); as c) {
+        @if (!loadingDetails() && isCompanyLevel() && !charge()?.chargesHidden && charge(); as c) {
           <app-card title="Booking Branch Commission" subtitle="Computed from the booking branch's own charge percentages.">
             <div class="commission">
               <div class="commission__row"><span>Commission on Basic Freight</span><strong>{{ c.commissionOnBasicFreight | number:'1.2-2' }}</strong></div>
@@ -856,7 +856,11 @@ export class ShipmentView implements OnInit {
   branchLabel(id: string | null | undefined): string { return this.branchOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
   serviceTypeLabel(id: string): string { return this.serviceTypeOptions().find((o) => o.value === id)?.label ?? id; }
   packageTypeLabel(id: string | null | undefined): string { return this.packageTypeOptions().find((o) => o.value === id)?.label ?? id ?? '—'; }
-  isTbb(): boolean { const s = this.shipment(); return !!s && isTbbLabel(this.paymentModeLabel(s.paymentModeId)); }
+  isTbb(): boolean {
+    const s = this.shipment();
+    // The server's flag covers a credit mode whose name does not say TBB (only Company Admin sees its money).
+    return !!s && (isTbbLabel(this.paymentModeLabel(s.paymentModeId)) || !!this.charge()?.chargesHidden);
+  }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? id; }
 
   edit(): void { this.router.navigate(['/shipments', this.id, 'edit']); }

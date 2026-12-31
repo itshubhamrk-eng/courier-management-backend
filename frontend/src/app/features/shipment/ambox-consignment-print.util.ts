@@ -51,7 +51,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
   const isPaid = d.paymentModeLabel.includes('(PAID)');
   const isToPay = d.paymentModeLabel.includes('(TO_PAY)');
   // Paid: amounts only on the Consignor (customer) copy. ToPay: on the Consignor, Driver and P.O.D. copies.
-  const showAmount = isTbbLabel(d.paymentModeLabel) ? false : isPaid ? label === 'CONSIGNOR COPY' : isToPay ? label === 'P.O.D. COPY' || label === 'CONSIGNOR COPY' || label === 'DRIVER COPY' : true;
+  const showAmount = isTbbLabel(d.paymentModeLabel) || d.chargesHidden ? false : isPaid ? label === 'CONSIGNOR COPY' : isToPay ? label === 'P.O.D. COPY' || label === 'CONSIGNOR COPY' || label === 'DRIVER COPY' : true;
 
   const rows: Array<[string, number]> = [
     ['FREIGHT', d.charges.freight],

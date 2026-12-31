@@ -19,6 +19,9 @@ export function companyAddressLine(c: CompanyLetterhead | null | undefined): str
  *  courier LR template (SmartPost-style) row for row — see `copy()` below for which of its
  *  fields (Parcel Received, Consignee GST) this system doesn't track and prints as "—". */
 export interface ConsignmentPrintData {
+  /** The server left this TBB shipment's charges out for the signed-in user (only Company
+   *  Admin sees them): print it like a credit booking, with no amount. */
+  chargesHidden?: boolean;
   companyName: string;
   /** Company branding, `AuthService.companyLogo()` — absent falls back to the text wordmark. */
   companyLogo: string | null;
@@ -264,7 +267,7 @@ function copy(d: ConsignmentPrintData, label: CopyLabel): string {
   const isPaid = d.paymentModeLabel.includes('(PAID)');
   const isToPay = d.paymentModeLabel.includes('(TO_PAY)');
   // Paid: amount only on the Customer copy. ToPay: amount on the Customer, Driver and Delivery (POD) copies.
-  const isTbb = isTbbLabel(d.paymentModeLabel);
+  const isTbb = isTbbLabel(d.paymentModeLabel) || !!d.chargesHidden;
   const amountMode: 'normal' | 'paid' | 'omitted' | 'collect' =
     isTbb ? 'omitted' :
     isPaid ? (label === 'Customer Copy' ? 'paid' : 'omitted') :

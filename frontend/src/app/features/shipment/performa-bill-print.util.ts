@@ -48,7 +48,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
     ['Reschedule Fine', 0]
   ];
   // Paid: amount only on the Customer copy. ToPay: amount on the Customer, Driver and Delivery (POD) copies.
-  const isTbb = isTbbLabel(d.paymentModeLabel);
+  const isTbb = isTbbLabel(d.paymentModeLabel) || !!d.chargesHidden;
   const amountMode: 'normal' | 'paid' | 'collect' | 'hidden' =
     isTbb ? 'hidden' :
     isPaid ? (label === 'Customer Copy' ? 'paid' : 'hidden') :

@@ -47,7 +47,7 @@ export type ShipmentAction = 'view' | 'edit' | 'cancel';
           <span class="sub">Qty {{ s.numberOfPackages ?? '—' }}</span>
         </td>
         <td class="num">
-          <span class="main">{{ isTbb(s.paymentModeId) ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</span>
+          <span class="main">{{ isTbb(s.paymentModeId) || s.chargesHidden ? 'Credit' : s.netAmount != null ? ('₹' + (s.netAmount | number: '1.2-2')) : '—' }}</span>
           <span class="sub">{{ paymentModeLabel(s.paymentModeId) }}</span>
         </td>
         <td class="num">

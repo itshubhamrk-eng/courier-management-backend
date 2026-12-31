@@ -7,6 +7,21 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { CompanyLetterhead, CompanyProfileService } from '@features/company/company-profile.service';
 import { ConsignmentPrintData, companyAddressLine } from './consignment-print.util';
 import { ShipmentService } from './shipment.service';
+import { chargesHidden } from '@core/utils/tbb.util';
+
+/** Stand-in amounts for a print whose charges the server hid (TBB, not Company Admin): every
+ *  figure 0 so the print math never meets a null — the print itself shows no amount, it
+ *  prints the shipment as a credit booking (see `chargesHidden` on `ConsignmentPrintData`). */
+export function hiddenPrintCharges(): Pick<ConsignmentPrintData, 'charges' | 'otherCharges'
+  | 'appointmentDeliveryCharge' | 'doorDeliveryCharge' | 'toPayCharge' | 'dodCodCharge'> {
+  return {
+    charges: {
+      freight: 0, fuelCharge: 0, handlingCharge: 0, odaCharge: 0, insuranceCharge: 0, applicableCharges: 0,
+      applicableChargeLines: [], gstAmount: 0, discount: 0, roundOff: 0, netAmount: 0
+    },
+    otherCharges: 0, appointmentDeliveryCharge: 0, doorDeliveryCharge: 0, toPayCharge: 0, dodCodCharge: 0
+  };
+}
 
 interface Lookups {
   company: CompanyLetterhead | null;
@@ -105,6 +120,7 @@ export class ShipmentPrintDataService {
       doorDeliveryCharge: c.doorDeliveryCharge,
       toPayCharge: c.toPayCharge,
       dodCodCharge: c.dodCodCharge ?? 0,
+      ...(chargesHidden(c) ? { ...hiddenPrintCharges(), chargesHidden: true } : {}),
       remarks: s.remarks ?? null,
       createdByName: s.createdByName ?? null,
       invoiceValue: s.invoiceValue ?? null,

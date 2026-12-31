@@ -34,7 +34,7 @@ function copy(d: ConsignmentPrintData, label: string): string {
   const isCredit = mode.includes('CREDIT') || mode.includes('TBB');
   const modeText = isToPay ? 'TO PAY' : isPaid ? 'PAID' : isCredit ? 'CREDIT' : '';
 
-  const isTbb = isTbbLabel(d.paymentModeLabel);
+  const isTbb = isTbbLabel(d.paymentModeLabel) || !!d.chargesHidden;
   // Only the roll-up is shown on the copy — the individual charge heads are not printed.
   // PAID: the customer already paid, so the POD copy (handed to the receiver) carries no amounts.
   // TO PAY: every copy shows the amounts.

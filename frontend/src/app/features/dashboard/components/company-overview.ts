@@ -116,7 +116,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
                   <td class="co-table__name">{{ r.branchName }}</td>
                   <td>{{ r.actualWeight | number: '1.0-2' }}</td>
                   <td>{{ r.shipmentCount }}</td>
-                  <td class="co-table__money">₹{{ money(r.revenue) }}</td>
+                  <td class="co-table__money">{{ r.revenue != null ? '₹' + money(r.revenue) : '—' }}</td>
                 </tr>
               }
             </tbody>
@@ -137,7 +137,7 @@ const money = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
                   <td><span class="co-avatar">{{ initials(c.customerName) }}</span></td>
                   <td class="co-table__name">{{ c.customerName ?? 'Unknown' }}</td>
                   <td>{{ c.shipmentCount }}</td>
-                  <td class="co-table__money">₹{{ money(c.revenue) }}</td>
+                  <td class="co-table__money">{{ c.revenue != null ? '₹' + money(c.revenue) : '—' }}</td>
                 </tr>
               }
             </tbody>

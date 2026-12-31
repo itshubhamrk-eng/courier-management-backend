@@ -265,7 +265,9 @@ const FOV_LINE = 'FOV';
                  amount goes on the customer's bill, nothing is collected at booking. A hub
                  login never sees a credit booking's amount: [hidden], not @if, so the charges
                  are still worked out and saved with the booking. -->
-            @if (hideCreditAmount()) {
+            @if (chargesHiddenByServer()) {
+              <p class="hint">{{ tbbHiddenNote }}</p>
+            } @else if (hideCreditAmount()) {
               <p class="hint">Credit customer (TBB) — amount is billed later, not shown at the hub.</p>
             }
             <div [hidden]="hideCreditAmount()">
@@ -515,6 +517,7 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
 
   /** A hub login (HUB_MANAGER, not also COMPANY_ADMIN) booking on credit sees no amount. */
   protected hideCreditAmount(): boolean {
+    if (this.chargesHiddenByServer()) return true;
     return this.isTbbMode() && this.hubPerms.hasRole(AppRole.HUB_MANAGER)
       && !this.hubPerms.hasRole(AppRole.COMPANY_ADMIN);
   }

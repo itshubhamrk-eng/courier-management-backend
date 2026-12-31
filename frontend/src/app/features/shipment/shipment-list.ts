@@ -243,7 +243,7 @@ export class ShipmentList implements OnInit {
       this.branchLabel(r.bookingBranchId), this.branchLabel(r.deliveryBranchId),
       r.senderName, r.senderContact, r.receiverName, r.receiverContact,
       r.numberOfPackages ?? '', r.chargeableWeight,
-      isTbbLabel(this.paymentModeOptions().find((o) => o.value === r.paymentModeId)?.label) ? 'Credit' : (r.netAmount ?? ''),
+      r.chargesHidden || isTbbLabel(this.paymentModeOptions().find((o) => o.value === r.paymentModeId)?.label) ? 'Credit' : (r.netAmount ?? ''),
       r.totalCommission ?? '', r.commissionOnBasicFreight ?? '', r.branchCommissionOnOtherAmount ?? '',
       ...(withCompany ? [r.companyCommissionOnBasicFreight ?? ''] : []), r.status]);
     downloadCsv(`shipments-${localIsoDate()}.csv`, header, lines,

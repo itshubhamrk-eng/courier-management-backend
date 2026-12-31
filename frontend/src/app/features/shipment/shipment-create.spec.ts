@@ -45,6 +45,13 @@ const KG_RESULT = {
   rateSource: 'STATION_DISTRICT', ratePerKg: 12, baseFreight: 120, odaCharge: 0,
   totalFreight: 120, chargeableWeight: 10, destinationCityName: 'Nagpur'
 };
+/** A TBB customer's lane as the server sends it to anyone but Company Admin: no amounts. */
+const HIDDEN_RESULT = {
+  chargesHidden: true, rateSource: 'CUSTOMER_ZONE', customerZoneName: 'Zone A', ratePerKg: null,
+  baseFreight: null, odaCharge: null, totalFreight: null, customerExtraCharges: null, customerCharges: null,
+  chargeableWeight: 10, destinationCityName: 'Nagpur'
+};
+const HIDDEN_PRICING = { chargesHidden: true, chargeBreakup: null };
 const PRICING = {
   chargeBreakup: { freight: 0, fuelCharge: 0, handlingCharge: 0, odaCharge: 0, insuranceCharge: 0, gstAmount: 0,
     discount: 0, roundOff: 0, netAmount: 0, applicableCharges: 0, applicableChargeLines: [] }
@@ -63,6 +70,9 @@ describe('Booking screens — a per-box TBB customer', () => {
   /** The booking branch's own record; a per-kg CP unless a test says otherwise. */
   let bookingBranch: Observable<object>;
   beforeEach(() => { bookingBranch = of({ id: 'b1', branchType: 'CP', rateType: 'PER_KG' }); });
+
+  let pricing: object = PRICING;
+  beforeEach(() => { pricing = PRICING; });
 
   function create<T>(type: Type<T>, rateType: CustomerRateType = 'PER_BOX', result: object = BOX_RESULT,
       customerRecord?: Observable<object>) {
@@ -89,7 +99,7 @@ describe('Booking screens — a per-box TBB customer', () => {
         } },
         { provide: SettingsService, useValue: { get: () => of({}) } },
         { provide: CompanyProfileService, useValue: {} },
-        { provide: ShipmentService, useValue: { preview: () => of(PRICING) } },
+        { provide: ShipmentService, useValue: { preview: () => of(pricing) } },
         { provide: EwayBillService, useValue: {} },
         { provide: PickupService, useValue: {} },
         { provide: BusDepotService, useValue: {} },
@@ -192,6 +202,38 @@ describe('Booking screens — a per-box TBB customer', () => {
       expect(summary.freightEditable).toBeFalsy();
     });
   }
+
+  for (const [name, type] of [['Shipment Booking', ShipmentCreate], ['Consignment Booking', ConsignmentBooking]] as const) {
+    it(`${name} hides a TBB booking's charges the server left out, and says only Company Admin sees them`, () => {
+      pricing = HIDDEN_PRICING;
+      const { fixture, screen, settle, pickCustomer, fillLane, el } = create(type as Type<ShipmentCreate>, 'PER_KG', HIDDEN_RESULT);
+      pickCustomer();
+      screen.form.get('serviceTypeId').setValue('s1');
+      screen.form.get('paymentModeId').setValue('p1');
+      fillLane();
+      settle();
+      fixture.detectChanges();
+
+      expect(el.textContent).toContain('shown to Company Admin only');
+      const block = el.querySelector(type === ShipmentCreate ? '.sum__body' : 'app-charge-summary')
+        ?.closest('[hidden]');
+      expect(block).not.toBeNull();
+      expect(el.textContent).not.toMatch(/NaN/);
+      expect((screen as unknown as { chargesHiddenByServer(): boolean }).chargesHiddenByServer()).toBe(true);
+    });
+  }
+
+  it('Shipment Booking leaves a priced booking\'s charges on show (Company Admin view unchanged)', () => {
+    const { fixture, screen, settle, pickCustomer, fillLane, el } = create(ShipmentCreate, 'PER_KG', KG_RESULT);
+    pickCustomer();
+    screen.form.get('serviceTypeId').setValue('s1');
+    screen.form.get('paymentModeId').setValue('p1');
+    fillLane();
+    settle();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('shown to Company Admin only');
+    expect(el.querySelector('.sum__body')?.hasAttribute('hidden')).toBe(false);
+  });
 
   describe('a walk-in booking at a per-box CP', () => {
     it('Consignment Booking prices per box without asking for a Rate/KG', () => {
