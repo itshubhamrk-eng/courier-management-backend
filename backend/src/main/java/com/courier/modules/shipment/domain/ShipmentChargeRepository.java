@@ -88,6 +88,48 @@ public interface ShipmentChargeRepository extends JpaRepository<ShipmentCharge, 
     List<DailyRevenueRow> dailyRevenueByBookingDateBetween(@Param("start") LocalDate start,
                                                             @Param("end") LocalDate end);
 
+    // --- TBB share of the totals above (owner's rule 2026-12-31): a non-admin's dashboard
+    // subtracts these, so it never shows TBB money summed into a figure.
+
+    @Query("select coalesce(sum(c.netAmount), 0) from ShipmentCharge c "
+            + "where c.companyId = :companyId "
+            + "and c.shipmentId in (select s.id from Shipment s where s.companyId = :companyId "
+            + "and s.paymentModeId in :modes "
+            + "and s.bookingDate between :start and :end and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED)")
+    BigDecimal sumNetAmountByCompanyIdAndBookingDateBetweenAndPaymentModeIdIn(@Param("companyId") UUID companyId,
+            @Param("start") LocalDate start, @Param("end") LocalDate end,
+            @Param("modes") java.util.Collection<UUID> modes);
+
+    @Query("select coalesce(sum(c.netAmount), 0) from ShipmentCharge c "
+            + "where c.companyId = :companyId "
+            + "and c.shipmentId in (select s.id from Shipment s where s.companyId = :companyId "
+            + "and s.bookingBranchId = :bookingBranchId and s.paymentModeId in :modes "
+            + "and s.bookingDate between :start and :end and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED)")
+    BigDecimal sumNetAmountByCompanyIdAndBookingBranchIdAndBookingDateBetweenAndPaymentModeIdIn(
+            @Param("companyId") UUID companyId, @Param("bookingBranchId") UUID bookingBranchId,
+            @Param("start") LocalDate start, @Param("end") LocalDate end,
+            @Param("modes") java.util.Collection<UUID> modes);
+
+    @Query("select s.bookingDate as day, coalesce(sum(c.netAmount), 0) as revenue "
+            + "from ShipmentCharge c, Shipment s "
+            + "where c.shipmentId = s.id and c.companyId = :companyId and s.companyId = :companyId "
+            + "and s.paymentModeId in :modes "
+            + "and s.bookingDate between :start and :end and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED group by s.bookingDate")
+    List<DailyRevenueRow> dailyRevenueByCompanyIdAndBookingDateBetweenAndPaymentModeIdIn(
+            @Param("companyId") UUID companyId, @Param("start") LocalDate start, @Param("end") LocalDate end,
+            @Param("modes") java.util.Collection<UUID> modes);
+
+    @Query("select s.bookingDate as day, coalesce(sum(c.netAmount), 0) as revenue "
+            + "from ShipmentCharge c, Shipment s "
+            + "where c.shipmentId = s.id and c.companyId = :companyId and s.companyId = :companyId "
+            + "and s.bookingBranchId = :bookingBranchId and s.paymentModeId in :modes "
+            + "and s.bookingDate between :start and :end and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED "
+            + "group by s.bookingDate")
+    List<DailyRevenueRow> dailyRevenueByCompanyIdAndBookingBranchIdAndBookingDateBetweenAndPaymentModeIdIn(
+            @Param("companyId") UUID companyId, @Param("bookingBranchId") UUID bookingBranchId,
+            @Param("start") LocalDate start, @Param("end") LocalDate end,
+            @Param("modes") java.util.Collection<UUID> modes);
+
     /** Projection for both daily-revenue trend queries above. */
     interface DailyRevenueRow {
         LocalDate getDay();

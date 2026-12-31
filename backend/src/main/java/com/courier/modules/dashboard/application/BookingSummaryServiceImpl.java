@@ -36,6 +36,10 @@ public class BookingSummaryServiceImpl implements BookingSummaryService {
     private final ShipmentStatusHistoryRepository statusHistoryRepository;
     private final WalletService walletService;
 
+    /** Owner's rule 2026-12-31: TBB money is Company Admin's alone. Optional for hand-built tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Kolkata");
 
     /** Deliberately not {@code @Transactional}: {@link #ownBranchId} calls the wallet service's own
@@ -63,6 +67,18 @@ public class BookingSummaryServiceImpl implements BookingSummaryService {
                         companyId, branchId, start, end);
         Map<LocalDate, BigDecimal> amountByDay = new HashMap<>();
         revenue.forEach(r -> amountByDay.put(r.getDay(), r.getRevenue()));
+        if (tbbVisibility != null && !tbbVisibility.callerSeesTbbCharges()) {
+            java.util.Set<UUID> tbb = tbbVisibility.tbbModeIds();
+            if (!tbb.isEmpty()) {
+                List<DailyRevenueRow> tbbRevenue = branchId == null
+                        ? shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingDateBetweenAndPaymentModeIdIn(
+                                companyId, start, end, tbb)
+                        : shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingBranchIdAndBookingDateBetweenAndPaymentModeIdIn(
+                                companyId, branchId, start, end, tbb);
+                tbbRevenue.forEach(r -> amountByDay.computeIfPresent(r.getDay(),
+                        (d, v) -> v.subtract(r.getRevenue() == null ? BigDecimal.ZERO : r.getRevenue())));
+            }
+        }
 
         Instant fromInstant = start.atStartOfDay(BUSINESS_ZONE).toInstant();
         Instant toInstant = end.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();

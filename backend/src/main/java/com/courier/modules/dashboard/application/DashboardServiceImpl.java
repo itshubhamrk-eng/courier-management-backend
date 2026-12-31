@@ -145,6 +145,19 @@ public class DashboardServiceImpl implements DashboardService {
     private final PodVerificationService podVerificationService;
     private final PaymentModeRepository paymentModeRepository;
 
+    /** Owner's rule 2026-12-31: TBB money is Company Admin's alone. Optional for hand-built
+     *  unit tests (null hides nothing). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+
+    /** The TBB payment modes whose money this caller must not see — empty for an admin. */
+    private java.util.Set<UUID> hiddenTbbModes(boolean crossTenant) {
+        if (tbbVisibility == null || crossTenant || tbbVisibility.callerSeesTbbCharges()) {
+            return java.util.Collections.emptySet(); // contains(null) is false, unlike Set.of()
+        }
+        return tbbVisibility.tbbModeIds();
+    }
+
     /**
      * Deliberately not {@code @Transactional}: {@link #ownWallet} calls into
      * {@code WalletServiceImpl.getForBranch}, its own {@code @Transactional} proxy, which
@@ -171,6 +184,7 @@ public class DashboardServiceImpl implements DashboardService {
         // branch instead of always running company-wide — see the new branch below.
         Wallet ownWallet = ownWallet();
         UUID ownBranchId = ownWallet == null ? null : ownWallet.getBranchId();
+        java.util.Set<UUID> hiddenModes = hiddenTbbModes(crossTenant);
 
         LocalDate today = LocalDate.now();
         // "Today's Shipments" / Delivered / In Transit / Pending / Collection are all
@@ -233,6 +247,11 @@ public class DashboardServiceImpl implements DashboardService {
             todayCollection = shipmentChargeRepository
                     .sumNetAmountByCompanyIdAndBookingBranchIdAndBookingDateBetween(
                             scope, ownBranchId, monthStart, today);
+            if (!hiddenModes.isEmpty()) {
+                todayCollection = minus(todayCollection, shipmentChargeRepository
+                        .sumNetAmountByCompanyIdAndBookingBranchIdAndBookingDateBetweenAndPaymentModeIdIn(
+                                scope, ownBranchId, monthStart, today, hiddenModes));
+            }
             recent = shipmentRepository.findTop5ByCompanyIdAndBookingBranchIdOrderByCreatedAtDesc(
                     scope, ownBranchId);
             recentDeliveries = shipmentStatusHistoryRepository
@@ -254,6 +273,11 @@ public class DashboardServiceImpl implements DashboardService {
                     scope, monthStart, today);
             todayCollection = shipmentChargeRepository.sumNetAmountByCompanyIdAndBookingDateBetween(
                     scope, monthStart, today);
+            if (!hiddenModes.isEmpty()) {
+                todayCollection = minus(todayCollection, shipmentChargeRepository
+                        .sumNetAmountByCompanyIdAndBookingDateBetweenAndPaymentModeIdIn(
+                                scope, monthStart, today, hiddenModes));
+            }
             recent = shipmentRepository.findTop5ByCompanyIdOrderByCreatedAtDesc(scope);
             recentDeliveries = shipmentStatusHistoryRepository
                     .findTop5ByCompanyIdAndStatusOrderByChangedAtDesc(scope, ShipmentStatus.DELIVERED);
@@ -290,7 +314,7 @@ public class DashboardServiceImpl implements DashboardService {
         // cross-tenant SUPER_ADMIN read — "every company at once" has no single wallet
         // total or pipeline to show).
         CompanyOverviewResponse companyOverview = (!crossTenant && ownWallet == null)
-                ? companyOverview(scope, monthStart, today) : null;
+                ? companyOverview(scope, monthStart, today, !hiddenModes.isEmpty()) : null;
 
         // The exact opposite condition: a caller WITH an own branch gets the branch-scoped
         // sibling instead — never both, the two sections cover mutually exclusive callers.
@@ -298,9 +322,9 @@ public class DashboardServiceImpl implements DashboardService {
                 ? branchOverview(scope, ownBranchId, pendingDelivery, pendingDeliveryShipments, monthStart, today)
                 : null;
 
-        return new DashboardSummaryResponse(statistics, recentShipments(recent),
-                recentActivity(recent, recentDeliveries, recentWalletTransactions, crossTenant, scope),
-                companyOverview, branchOverview, charts(crossTenant, scope, ownBranchId, today));
+        return new DashboardSummaryResponse(statistics, recentShipments(recent, hiddenModes),
+                recentActivity(recent, recentDeliveries, recentWalletTransactions, crossTenant, scope, hiddenModes),
+                companyOverview, branchOverview, charts(crossTenant, scope, ownBranchId, today, hiddenModes));
     }
 
     /**
@@ -308,7 +332,8 @@ public class DashboardServiceImpl implements DashboardService {
      * Each grouped query returns only the days that had activity — zero-filled here
      * against a full contiguous date range so the chart's x-axis never skips a day.
      */
-    private DashboardChartsResponse charts(boolean crossTenant, UUID scope, UUID branchId, LocalDate today) {
+    private DashboardChartsResponse charts(boolean crossTenant, UUID scope, UUID branchId, LocalDate today,
+                                           java.util.Set<UUID> hiddenModes) {
         LocalDate trendStart = today.minusDays(TREND_DAYS - 1);
         List<LocalDate> days = trendStart.datesUntil(today.plusDays(1)).toList();
 
@@ -356,8 +381,16 @@ public class DashboardServiceImpl implements DashboardService {
                         ? shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingBranchIdAndBookingDateBetween(
                                 scope, branchId, trendStart, today)
                         : shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingDateBetween(scope, trendStart, today);
-        Map<LocalDate, BigDecimal> revenueByDay = revenueRows.stream().collect(Collectors.toMap(
-                ShipmentChargeRepository.DailyRevenueRow::getDay, ShipmentChargeRepository.DailyRevenueRow::getRevenue));
+        Map<LocalDate, BigDecimal> revenueByDay = new java.util.HashMap<>(revenueRows.stream().collect(Collectors.toMap(
+                ShipmentChargeRepository.DailyRevenueRow::getDay, ShipmentChargeRepository.DailyRevenueRow::getRevenue)));
+        if (!hiddenModes.isEmpty()) {
+            List<ShipmentChargeRepository.DailyRevenueRow> tbbRows = branchId != null
+                    ? shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingBranchIdAndBookingDateBetweenAndPaymentModeIdIn(
+                            scope, branchId, trendStart, today, hiddenModes)
+                    : shipmentChargeRepository.dailyRevenueByCompanyIdAndBookingDateBetweenAndPaymentModeIdIn(
+                            scope, trendStart, today, hiddenModes);
+            tbbRows.forEach(r -> revenueByDay.computeIfPresent(r.getDay(), (d, v) -> minus(v, r.getRevenue())));
+        }
         List<ChartSeriesResponse> revenueTrend = List.of(new ChartSeriesResponse("Revenue",
                 days.stream().map(d -> new ChartPointResponse(CHART_LABEL.format(d),
                         revenueByDay.getOrDefault(d, BigDecimal.ZERO))).toList()));
@@ -371,7 +404,10 @@ public class DashboardServiceImpl implements DashboardService {
         return row == null ? 0L : field.applyAsLong(row);
     }
 
-    private CompanyOverviewResponse companyOverview(UUID companyId, LocalDate monthStart, LocalDate today) {
+    /** @param hideRevenue a non-admin company-wide caller: the top lists' revenue would carry TBB
+     *                    money (top customers are mostly TBB accounts), so it is left out (null). */
+    private CompanyOverviewResponse companyOverview(UUID companyId, LocalDate monthStart, LocalDate today,
+                                                    boolean hideRevenue) {
         List<PipelineStageResponse> pipeline = PIPELINE_STAGES.stream()
                 .map(status -> new PipelineStageResponse(status.name(),
                         shipmentRepository.countByCompanyIdAndStatusAndBookingDateBetween(
@@ -400,7 +436,14 @@ public class DashboardServiceImpl implements DashboardService {
 
         return new CompanyOverviewResponse(pipeline, readyForManifest, manifestsAwaitingDispatch,
                 pendingDeliveryCompanyWide, delayedShipments, totalWalletBalance, lowBalanceBranches,
-                topBranches(companyId, monthStart, today), topCustomers(companyId, monthStart, today),
+                hideRevenue ? topBranches(companyId, monthStart, today).stream()
+                        .map(b -> new TopBranchResponse(b.branchId(), b.branchCode(), b.branchName(),
+                                b.shipmentCount(), b.actualWeight(), null)).toList()
+                        : topBranches(companyId, monthStart, today),
+                hideRevenue ? topCustomers(companyId, monthStart, today).stream()
+                        .map(c -> new TopCustomerResponse(c.customerName(), c.customerContact(), c.shipmentCount(), null))
+                        .toList()
+                        : topCustomers(companyId, monthStart, today),
                 podOverview(companyId, null), toPayAwaitingDelivery);
     }
 
@@ -608,7 +651,7 @@ public class DashboardServiceImpl implements DashboardService {
      */
     private List<DashboardActivityResponse> recentActivity(List<Shipment> recentBookings,
             List<ShipmentStatusHistory> recentDeliveries, List<WalletTransaction> recentWalletTransactions,
-            boolean crossTenant, UUID scope) {
+            boolean crossTenant, UUID scope, java.util.Set<UUID> hiddenModes) {
         List<UUID> bookingIds = recentBookings.stream().map(Shipment::getId).toList();
         Map<UUID, BigDecimal> bookingAmounts = shipmentChargeRepository.findByShipmentIdIn(bookingIds).stream()
                 .collect(Collectors.toMap(ShipmentCharge::getShipmentId, ShipmentCharge::getNetAmount));
@@ -627,7 +670,8 @@ public class DashboardServiceImpl implements DashboardService {
                 .map((Shipment s) -> new DashboardActivityResponse(
                         "booking-" + s.getId(), "BOOKING", "New booking",
                         s.getTrackingNumber() + " to " + s.getReceiverName(),
-                        s.getCreatedAt(), bookingAmounts.get(s.getId())));
+                        s.getCreatedAt(), hiddenModes.contains(s.getPaymentModeId()) ? null
+                                : bookingAmounts.get(s.getId())));
 
         Stream<DashboardActivityResponse> deliveries = recentDeliveries.stream()
                 .map((ShipmentStatusHistory h) -> {
@@ -650,7 +694,12 @@ public class DashboardServiceImpl implements DashboardService {
                 .toList();
     }
 
-    private List<RecentShipmentResponse> recentShipments(List<Shipment> recent) {
+    /** {@code total - part}, treating a missing figure as zero. */
+    private static BigDecimal minus(BigDecimal total, BigDecimal part) {
+        return (total == null ? BigDecimal.ZERO : total).subtract(part == null ? BigDecimal.ZERO : part);
+    }
+
+    private List<RecentShipmentResponse> recentShipments(List<Shipment> recent, java.util.Set<UUID> hiddenModes) {
         List<UUID> ids = recent.stream().map(Shipment::getId).toList();
         Map<UUID, BigDecimal> amountByShipmentId = shipmentChargeRepository.findByShipmentIdIn(ids).stream()
                 .collect(Collectors.toMap(ShipmentCharge::getShipmentId, ShipmentCharge::getNetAmount));
@@ -664,7 +713,7 @@ public class DashboardServiceImpl implements DashboardService {
                         s.getDeliveryPincode(),
                         s.getStatus().name(),
                         s.getCreatedAt(),
-                        amountByShipmentId.get(s.getId())))
+                        hiddenModes.contains(s.getPaymentModeId()) ? null : amountByShipmentId.get(s.getId())))
                 .collect(Collectors.toList());
     }
 }
