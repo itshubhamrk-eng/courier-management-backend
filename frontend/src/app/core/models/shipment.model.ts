@@ -61,6 +61,8 @@ export interface ShipmentItem {
 
 /** List-row projection — mirrors backend `ShipmentSummaryResponse` (GET /shipments). */
 export interface Shipment {
+  /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
+  rateNotSet?: boolean;
   /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
   chargesHidden?: boolean;
   id: string;
@@ -137,6 +139,8 @@ export interface BulkTrackResponse {
 
 /** Full representation, with its item grid — mirrors backend `ShipmentResponse`. */
 export interface ShipmentResponse {
+  /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
+  rateNotSet?: boolean;
   flowType?: FlowType;
   id: string;
   companyId: string;
@@ -897,6 +901,8 @@ export interface ChargeBreakup {
 }
 
 export interface PricingResponse {
+  /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
+  rateNotSet?: boolean;
   /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
   chargesHidden?: boolean;
   bookingBranchId: string;

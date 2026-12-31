@@ -28,12 +28,16 @@ import { FreightCalculationService } from './freight-calculation.service';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { customerLabel } from '@shared/utils/customer-label';
+import { isTbbLabel } from '@core/utils/tbb.util';
+import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_LABEL, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
 
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
 /** `hidden`: a TBB client's price the server left out for this user (only Company Admin sees it) —
  *  bookable, shown as "Credit", never as an amount. */
-interface ServiceRate { id: string; label: string; net: number | null; error: string | null; hidden?: boolean; }
+interface ServiceRate { id: string; label: string; net: number | null; error: string | null; hidden?: boolean;
+  /** No rate for this TBB client on this lane: bookable, saved as Rate Not Setup and priced later. */
+  rateNotSet?: boolean; }
 
 /** True when the server left this lane's money out for the signed-in user. */
 export function rateHidden(p: { chargesHidden?: boolean } | null, f: { chargesHidden?: boolean } | null): boolean {
@@ -41,8 +45,8 @@ export function rateHidden(p: { chargesHidden?: boolean } | null, f: { chargesHi
 }
 
 /** A service the user can pick: priced, or priced but hidden from them. */
-export function rateUsable(r: { net: number | null; hidden?: boolean }): boolean {
-  return r.net !== null || !!r.hidden;
+export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet?: boolean }): boolean {
+  return r.net !== null || !!r.hidden || !!r.rateNotSet;
 }
 
 /**
@@ -252,10 +256,11 @@ export function rateUsable(r: { net: number | null; hidden?: boolean }): boolean
                 <button type="button" class="svc__b" [class.svc__b--on]="serviceId() === s.id" [disabled]="!usable(s)"
                         (click)="serviceId.set(s.id)" [title]="s.error ?? ''">
                   <span class="svc__n">{{ s.label }}</span>
-                  <span class="svc__p">{{ s.hidden ? 'Credit' : s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
+                  <span class="svc__p">{{ s.rateNotSet ? rateNotSetLabel : s.hidden ? 'Credit' : s.net === null ? 'n/a' : '₹ ' + (s.net | number: '1.2-2') }}</span>
                 </button>
               }
             </div>
+            @if (anyRateNotSet()) { <p class="note">{{ rateNotSetNote }}</p> }
           }
         </div>
         @if (selectedNet(); as total) {
@@ -289,6 +294,7 @@ export function rateUsable(r: { net: number | null; hidden?: boolean }): boolean
     .num { width:24px; height:24px; border-radius:50%; background:var(--rose); color:#fff; display:grid; place-items:center; font:700 13px 'Outfit',sans-serif; }
     .muted { color:var(--sub); font-size:12px; margin:0; font-family:'Inter',sans-serif; font-weight:400; }
     .err { color:#b3261e; font-size:13px; margin:0; }
+    .note { color:var(--warning); background:var(--warning-bg); font-size:13px; padding:6px 10px; border-radius:6px; margin:6px 0 0; }
     .hint { font-size:11px; color:var(--sub); }
     .fld { display:flex; flex-direction:column; gap:3px; margin-bottom:9px; min-width:0; }
     .fld__l { font:500 12px 'Inter',sans-serif; color:var(--sub); }
@@ -406,6 +412,9 @@ export class QuickBooking implements OnInit {
   protected readonly ratesError = signal<string | null>(null);
   /** The chosen service's price, GST included, shown beside the Book buttons. */
   protected readonly usable = rateUsable;
+  protected readonly rateNotSetNote = RATE_NOT_SET_NOTE;
+  protected readonly rateNotSetLabel = RATE_NOT_SET_LABEL;
+  protected readonly anyRateNotSet = computed(() => this.rates().some((r) => r.rateNotSet));
   protected readonly selectedNet = computed(() => this.rates().find((r) => r.id === this.serviceId())?.net ?? null);
   protected readonly submitting = signal(false);
   private freightCalc: FreightCalculationResponse | null = null;
@@ -688,6 +697,7 @@ export class QuickBooking implements OnInit {
     const declared = Number(this.declared()) || null;
     const payId = this.paymentModeId;
     const toPay = (this.paymentModes.find((o) => o.value === payId)?.label ?? '').endsWith('(TO_PAY)');
+    const tbb = isTbbLabel(this.paymentModes.find((o) => o.value === payId)?.label);
 
     const freight$ = this.freight.calculate({
       bookingBranchId: this.myBranchId, destinationPincode: this.receiverPincode(), destinationAreaId: this.areaId,
@@ -704,7 +714,11 @@ export class QuickBooking implements OnInit {
             serviceTypeId: s.value, paymentModeId: payId, actualWeight: chargeable, totalActualWeight: this.weightKg(),
             declaredValue: declared, numberOfPackages: pieces
           }).pipe(
-            map((p): ServiceRate => rateHidden(p, f)
+            map((p): ServiceRate => rateNotSetState(tbb, p, f) === 'note'
+              ? { id: s.value, label: s.label, net: null, error: null, rateNotSet: true }
+              : rateNotSetState(tbb, p, f) === 'blocked'
+              ? { id: s.value, label: s.label, net: null, error: RATE_NOT_SET_BLOCKED }
+              : rateHidden(p, f)
               ? { id: s.value, label: s.label, net: null, error: null, hidden: true }
               : { id: s.value, label: s.label, net: this.estimate(p, f, toPay), error: null }),
             catchError((e: HttpErrorResponse) =>

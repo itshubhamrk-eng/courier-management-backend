@@ -1,4 +1,5 @@
 import { ShipmentHistoryCard } from './components/shipment-history-card';
+import { RATE_NOT_SET_LABEL } from '@core/utils/rate-not-set.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
@@ -82,6 +83,16 @@ const TIMELINE_ICONS: Record<string, string> = {
                            [expectedDeliveryDate]="shipment()!.expectedDeliveryDate ?? null"
                            [deliveredAt]="shipment()!.deliveredAt ?? null"
                            [fromCity]="shipment()!.fromCity ?? null" [toCity]="shipment()!.toCity ?? null" />
+
+        @if (shipment()!.rateNotSet) {
+          <div class="pm-flag rate-not-set" role="status">
+            <mat-icon>price_change</mat-icon>
+            <div>
+              <strong>{{ rateNotSetLabel }}</strong>
+              <span>No rate for this customer on this route — booked at zero, priced automatically once the rate is added.</span>
+            </div>
+          </div>
+        }
 
         <app-shipment-key-details [shipment]="shipment()!" [bookingBranch]="bookingBranchName()" />
 
@@ -568,6 +579,7 @@ export class ShipmentView implements OnInit {
     update: this.perms.can('shipment-search', 'UPDATE', { roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
   }));
+  protected readonly rateNotSetLabel = RATE_NOT_SET_LABEL;
   readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
   /** Commission is a company-level figure — hidden for branch-level roles tracking
    *  someone else's shipment (BRANCH_MANAGER, BOOKING_OPERATOR, etc). */

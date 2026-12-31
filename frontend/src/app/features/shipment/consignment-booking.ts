@@ -265,6 +265,11 @@ const FOV_LINE = 'FOV';
                  amount goes on the customer's bill, nothing is collected at booking. A hub
                  login never sees a credit booking's amount: [hidden], not @if, so the charges
                  are still worked out and saved with the booking. -->
+            @if (rateNotSetNoteShown()) {
+              <p class="note rate-not-set">{{ rateNotSetNote }}</p>
+            } @else if (rateNotSetBlocked()) {
+              <p class="err">{{ rateNotSetBlockedText }}</p>
+            }
             @if (chargesHiddenByServer()) {
               <p class="hint">{{ tbbHiddenNote }}</p>
             } @else if (hideCreditAmount()) {
@@ -407,7 +412,7 @@ const FOV_LINE = 'FOV';
         <div class="foot__btns">
           <app-button icon="check" [loading]="submitting()"
             [disabled]="!canBook() || !pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
-              || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
+              || rateNotSetBlocked() || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
               || !c('declaredValue').value || busCrossingIncomplete()
               || (isTbbMode() && !selectedBusinessCustomer())"
             (pressed)="book()">Save Consignment</app-button>
@@ -502,6 +507,7 @@ const FOV_LINE = 'FOV';
       font:600 15px var(--font-sans); background:var(--brand-50); color:var(--brand-700); }
     .chip--bad { background:var(--danger-bg); color:var(--danger); }
     .hint { font:400 15px var(--font-sans); color:var(--content-muted); margin:0; }
+    .note { font:500 15px var(--font-sans); color:var(--warning); background:var(--warning-bg); padding:8px 12px; border-radius:var(--r-field); margin:0; }
     .err { font:500 15px var(--font-sans); color:var(--danger); padding:8px 12px; background:var(--danger-bg);
       border-radius:6px; margin:12px 0 0; }
     .foot { display:flex; flex-direction:column; gap:8px; padding:18px 24px 22px; }

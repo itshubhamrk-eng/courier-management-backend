@@ -155,6 +155,8 @@ export type FreightRateSource =
 export interface FreightCalculationResponse {
   /** The server left this TBB customer's money out (only Company Admin sees it); amounts are null. */
   chargesHidden?: boolean;
+  /** The TBB customer has no rate on this lane: money is zero, the booking is saved as Rate Not Setup. */
+  rateNotSet?: boolean;
   matchedFreightId: string;
   bookingBranchId: string;
   bookingBranchCode: string;

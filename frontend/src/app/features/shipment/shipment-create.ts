@@ -49,6 +49,7 @@ import { parseVoiceBooking } from './voice-booking.util';
 import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillReason } from './booking-eway-bill.util';
 import { gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
 import { TBB_HIDDEN_NOTE, ZERO_CHARGE_BREAKUP, isTbbLabel } from '@core/utils/tbb.util';
+import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
@@ -445,6 +446,11 @@ type FreightOutcome =
               }
             }
 
+            @if (rateNotSetNoteShown()) {
+              <p class="note rate-not-set">{{ rateNotSetNote }}</p>
+            } @else if (rateNotSetBlocked()) {
+              <p class="err">{{ rateNotSetBlockedText }}</p>
+            }
             @if (chargesHiddenByServer()) {
               <p class="hint">{{ tbbHiddenNote }}</p>
             } @else if (isTbbMode()) {
@@ -531,7 +537,7 @@ type FreightOutcome =
             <div class="sum__cta">
               <app-button icon="check" [loading]="submitting()"
                 [disabled]="!canBook() || !pricing() || pricingLoading() || !freightCalc() || freightCalcLoading()
-                  || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
+                  || rateNotSetBlocked() || form.invalid || ewayBillReason() !== null || appointmentDeliveryReason() !== null
                   || !c('declaredValue').value || (isMsrtc && !msrtcDeliveryBranchId()) || busCrossingIncomplete()"
                 (pressed)="book()">Book Shipment</app-button>
             </div>
@@ -568,6 +574,7 @@ type FreightOutcome =
     .sum__cta { margin-top:10px; }
     .sum__cta app-button, .sum__cta ::ng-deep .app-btn { width:100%; }
     .hint { font:400 16px var(--font-sans); color:var(--content-muted); margin:0; }
+    .note { font:500 16px var(--font-sans); color:var(--warning); background:var(--warning-bg); padding:8px 12px; border-radius:var(--r-field); margin:0; }
     .err { font:500 16px var(--font-sans); color:var(--danger); padding:10px 12px; background:var(--danger-bg); border-radius:var(--r-field); margin:0; }
     .matched { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
     .chip { font:600 14px var(--font-sans); padding:4px 10px; border-radius:999px; background:var(--brand-50); color:var(--brand-700); }
@@ -1546,6 +1553,21 @@ export class ShipmentCreate implements OnInit {
     return !!(this.freightCalc()?.chargesHidden || this.rawPricing()?.chargesHidden);
   }
 
+  protected readonly rateNotSetNote = RATE_NOT_SET_NOTE;
+  protected readonly rateNotSetBlockedText = RATE_NOT_SET_BLOCKED;
+
+  /** TBB customer with no rate on this lane: the server books it as Rate Not Setup (zero
+   *  charges) and prices it once the rate is added, so the booking goes through with a note.
+   *  Shown to every user, Company Admin or not. Plain method — reads form values. */
+  protected rateNotSetNoteShown(): boolean {
+    return rateNotSetState(this.isTbbMode(), this.freightCalc(), this.rawPricing()) === 'note';
+  }
+
+  /** Any other payment mode still cannot be booked without a rate. */
+  protected rateNotSetBlocked(): boolean {
+    return rateNotSetState(this.isTbbMode(), this.freightCalc(), this.rawPricing()) === 'blocked';
+  }
+
   protected isTbbMode(): boolean {
     const id = this.c('paymentModeId').value;
     return isTbbLabel(this.paymentModeOptions().find((o) => o.value === id)?.label);
@@ -2000,7 +2022,7 @@ export class ShipmentCreate implements OnInit {
     if (!this.canBook()) { this.notify.error('You do not have permission to book from this screen.'); return; }
     const p = this.pricing();
     const f = this.freightCalc();
-    if (!p || !f || this.form.invalid || this.ewayBillReason() !== null) return;
+    if (!p || !f || this.form.invalid || this.ewayBillReason() !== null || this.rateNotSetBlocked()) return;
     const v = this.form.getRawValue();
     if (this.isMsrtc && !this.msrtcDeliveryBranchId()) {
       this.notify.error('Choose the delivery branch.');
