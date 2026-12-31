@@ -92,10 +92,22 @@ public class DistrictLevelFreightController {
                     request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
                     request.chargeableWeight(), request.manualRatePerKg(), request.numberOfPackages())));
         }
-        FreightCalculationResponse response = mapper.toResponse(freightCalculationService.calculate(
-                request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
-                request.chargeableWeight(), request.businessCustomerId(), request.declaredValue(),
-                request.numberOfPackages()));
+        com.courier.modules.districtfreight.application.FreightCalculationResult result;
+        try {
+            result = freightCalculationService.calculate(
+                    request.bookingBranchId(), request.destinationPincode(), request.destinationAreaId(),
+                    request.chargeableWeight(), request.businessCustomerId(), request.declaredValue(),
+                    request.numberOfPackages());
+        } catch (com.courier.shared.exception.CustomerRateNotSetException noRate) {
+            // Rate Not Setup: a TBB customer with no rate for this lane can still be booked on
+            // credit, so the preview answers with zero money and rateNotSet instead of an error.
+            if (request.businessCustomerId() == null) {
+                throw noRate;
+            }
+            result = freightCalculationService.unpriced(request.bookingBranchId(), request.destinationPincode(),
+                    request.destinationAreaId(), request.chargeableWeight(), request.numberOfPackages());
+        }
+        FreightCalculationResponse response = mapper.toResponse(result);
         // Owner's rule 2026-12-31: a TBB customer's freight is shown to Company Admin only.
         boolean hidden = request.businessCustomerId() != null && !tbbVisibility.callerSeesTbbCharges();
         return ApiResponse.success(hidden ? response.withChargesHidden() : response);

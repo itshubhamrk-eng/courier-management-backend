@@ -47,7 +47,7 @@ class DistrictFreightTbbMaskingTest {
                 .thenReturn(new FreightCalculationResponse(UUID.randomUUID(), null, null, null, null, null, "Pune",
                         "411001", "Pune", BigDecimal.TEN, "Zone A", new BigDecimal("50"), new BigDecimal("500"),
                         true, new BigDecimal("100"), new BigDecimal("600"), "Zone A", new BigDecimal("40"), null,
-                        "Maharashtra", null, null, null, null, null, false));
+                        "Maharashtra", null, null, null, null, null, false, false));
         return controller.calculate(request).data();
     }
 

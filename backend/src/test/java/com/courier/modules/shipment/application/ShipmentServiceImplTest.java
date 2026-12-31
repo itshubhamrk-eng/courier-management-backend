@@ -1803,6 +1803,112 @@ class ShipmentServiceImplTest {
         assertThat(preview.destinationCityName()).isEqualTo("Pune");
     }
 
+    /** A booked "Rate Not Setup" shipment whose stored charge holds only the desk's Other Charges. */
+    private Shipment pendingShipment(ShipmentStatus status) {
+        Shipment s = existingShipment(status);
+        s.setBusinessCustomerId(TBB_CUSTOMER);
+        s.setRateNotSet(true);
+        s.setRateNotSetSince(java.time.Instant.parse("2026-12-30T10:00:00Z"));
+        when(shipmentRepository.findByIdWithinCompany(s.getId(), COMPANY)).thenReturn(Optional.of(s));
+        ShipmentCharge stored = ShipmentCharge.builder().freight(BigDecimal.ZERO).odaCharge(BigDecimal.ZERO)
+                .otherCharges(new BigDecimal("50")).netAmount(new BigDecimal("59")).gstAmount(new BigDecimal("9"))
+                .build();
+        stored.setShipmentId(s.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(s.getId(), COMPANY)).thenReturn(Optional.of(stored));
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(tbbMode());
+        return s;
+    }
+
+    private static FreightCalculationResult zonePriced() {
+        return new FreightCalculationResult(null, BOOKING_BRANCH, "PUNE", "Pune Hub", UUID.randomUUID(), "PUN",
+                "Pune", UUID.randomUUID(), DELIVERY_PINCODE, "Pune", new BigDecimal("5.000"), "Zone A",
+                new BigDecimal("40.00"), new BigDecimal("200.00"), true, new BigDecimal("30.00"),
+                new BigDecimal("230.00"), "Zone A", new BigDecimal("25.00"));
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: once the rate exists the shipment is priced as a fresh TBB booking and unflagged")
+    void pendingShipmentGetsItsRate() {
+        Shipment s = pendingShipment(ShipmentStatus.DISPATCHED);
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced());
+
+        ShipmentService.PendingRateOutcome outcome = service.applyPendingRate(s.getId());
+
+        assertThat(outcome).isEqualTo(ShipmentService.PendingRateOutcome.APPLIED);
+        assertThat(s.isRateNotSet()).isFalse();
+        assertThat(s.getRateNotSetSince()).isNull();
+        ArgumentCaptor<ShipmentCharge> charge = ArgumentCaptor.forClass(ShipmentCharge.class);
+        verify(chargeRepository).save(charge.capture());
+        assertThat(charge.getValue().getFreight()).isEqualByComparingTo("200.00");
+        // ODA and the zone extras come in as for a fresh TBB booking, on top of the desk's own 50.
+        assertThat(charge.getValue().getOdaCharge()).isEqualByComparingTo("30.00");
+        assertThat(charge.getValue().getOtherCharges()).isEqualByComparingTo("75.00");
+        verify(shipmentRepository).save(s);
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: still no rate leaves the shipment flagged and its charge untouched")
+    void pendingShipmentStillWithoutRate() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        noCustomerRate();
+
+        assertThat(service.applyPendingRate(s.getId())).isEqualTo(ShipmentService.PendingRateOutcome.STILL_NO_RATE);
+        assertThat(s.isRateNotSet()).isTrue();
+        verify(chargeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: a cancelled, invoiced or already priced shipment is never re-rated")
+    void pendingShipmentSkipped() {
+        Shipment cancelled = pendingShipment(ShipmentStatus.CANCELLED);
+        Shipment invoiced = pendingShipment(ShipmentStatus.DELIVERED);
+        when(shipmentRepository.isOnLiveInvoice(COMPANY, invoiced.getId())).thenReturn(true);
+        Shipment priced = pendingShipment(ShipmentStatus.BOOKED);
+        priced.setRateNotSet(false);
+
+        assertThat(service.applyPendingRate(cancelled.getId())).isEqualTo(ShipmentService.PendingRateOutcome.SKIPPED);
+        assertThat(service.applyPendingRate(invoiced.getId())).isEqualTo(ShipmentService.PendingRateOutcome.SKIPPED);
+        assertThat(service.applyPendingRate(priced.getId())).isEqualTo(ShipmentService.PendingRateOutcome.SKIPPED);
+        verify(freightCalculationService, never()).calculate(any(), any(), any(), any(), any(), any(), any());
+        verify(chargeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: editing a pending shipment whose customer still has no rate keeps it pending at zero")
+    void editPendingWithoutRate() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        noCustomerRate();
+
+        service.update(s.getId(), with(updateCommand(0L), Map.of("otherCharges", new BigDecimal("50"),
+                "odaCharge", new BigDecimal("40"), "ratePerKgOverride", new BigDecimal("9"))));
+
+        assertThat(s.isRateNotSet()).isTrue();
+        ArgumentCaptor<ShipmentCharge> charge = ArgumentCaptor.forClass(ShipmentCharge.class);
+        verify(chargeRepository).save(charge.capture());
+        assertThat(charge.getValue().getFreight()).isEqualByComparingTo("0");
+        assertThat(charge.getValue().getOdaCharge()).isEqualByComparingTo("0");
+        assertThat(charge.getValue().getRatePerKgOverride()).isNull();
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup: editing a pending shipment once the rate exists prices it with the zone extras and unflags it")
+    void editPendingWithRate() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced());
+
+        service.update(s.getId(), with(updateCommand(0L), Map.of("otherCharges", new BigDecimal("50"))));
+
+        assertThat(s.isRateNotSet()).isFalse();
+        assertThat(s.getRateNotSetSince()).isNull();
+        ArgumentCaptor<ShipmentCharge> charge = ArgumentCaptor.forClass(ShipmentCharge.class);
+        verify(chargeRepository).save(charge.capture());
+        assertThat(charge.getValue().getFreight()).isEqualByComparingTo("200.00");
+        assertThat(charge.getValue().getOtherCharges()).isEqualByComparingTo("75.00");
+        assertThat(charge.getValue().getOdaCharge()).isEqualByComparingTo("30.00");
+    }
+
     private static CreateShipmentCommand command() {
         return command("Asha Shah", "221B Baker Street, Pune", "9876543210");
     }

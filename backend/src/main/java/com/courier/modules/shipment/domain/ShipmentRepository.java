@@ -37,6 +37,16 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
     @Query("select s from Shipment s where s.id = :id and s.companyId = :companyId")
     Optional<Shipment> findByIdWithinCompany(@Param("id") UUID id, @Param("companyId") UUID companyId);
 
+    /** "Rate Not Setup" shipments of a company still waiting for a rate (not cancelled), oldest first. */
+    @Query("select s.id from Shipment s where s.companyId = :companyId and s.rateNotSet = true "
+            + "and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED order by s.createdAt")
+    List<UUID> findRateNotSetIds(@Param("companyId") UUID companyId);
+
+    /** Companies with at least one shipment waiting for a rate — the periodic re-rate sweep's work list. */
+    @Query("select distinct s.companyId from Shipment s where s.rateNotSet = true "
+            + "and s.status <> com.courier.modules.shipment.domain.ShipmentStatus.CANCELLED")
+    List<UUID> findCompaniesWithRateNotSet();
+
     /** True while the shipment is a line on a customer invoice that has not been cancelled
      *  (cancelling an invoice soft-deletes its lines). Its amount is then frozen on that invoice. */
     @Query("select count(l) > 0 from CustomerInvoiceLine l where l.companyId = :companyId and l.shipmentId = :shipmentId")

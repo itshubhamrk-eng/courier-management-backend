@@ -41,6 +41,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ZoneRateServiceImpl implements ZoneRateService {
 
+    /** Rate Not Setup: a rate change lets pending TBB shipments be priced (after commit). Optional
+     *  so hand-built unit tests keep working. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CustomerRateChangeNotifier rateChanges;
+
+    private void ratesChanged() {
+        if (rateChanges != null) {
+            rateChanges.ratesChanged();
+        }
+    }
+
     private static final String ENTITY = "CustomerRate";
     private static final String READ = "isAuthenticated()";
     /** Owner's rule 2026-12-31: TBB rate cards are Company Admin's alone. {@link #calculate} stays
@@ -60,6 +71,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public ZoneRateView save(UUID zoneId, SaveCommand c) {
+        ratesChanged();
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
         List<SlabInput> inputs = c.slabs() == null ? List.of() : c.slabs();
@@ -133,6 +145,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public ZoneRateView activate(UUID zoneId) {
+        ratesChanged();
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
         ZoneRate rate = loadRate(zone, companyId);

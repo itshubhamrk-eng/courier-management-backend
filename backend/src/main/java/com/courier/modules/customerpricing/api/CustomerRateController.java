@@ -90,8 +90,16 @@ public class CustomerRateController {
     @Operation(summary = "Price a shipment from a customer's zone rate", description = "Resolves the customer's "
             + "active zone for the destination, then prices from its rate card. Read-only.")
     public ApiResponse<CalculateResponse> calculate(@Valid @RequestBody CalculateRequest r) {
-        Quote q = service.calculate(new QuoteCommand(r.customerId(), r.districtId(), r.cityId(),
-                r.actualWeight(), r.declaredValue(), r.odaApplicable(), r.bookingDate()));
+        Quote q;
+        try {
+            q = service.calculate(new QuoteCommand(r.customerId(), r.districtId(), r.cityId(),
+                    r.actualWeight(), r.declaredValue(), r.odaApplicable(), r.bookingDate()));
+        } catch (com.courier.shared.exception.CustomerRateNotSetException noRate) {
+            // Rate Not Setup: answer with zero money and the flag; a TBB booking can still go through.
+            java.math.BigDecimal zero = java.math.BigDecimal.ZERO;
+            return ApiResponse.success(new CalculateResponse(null, null, r.actualWeight(), r.actualWeight(), null,
+                    zero, zero, zero, zero, zero, zero, zero, zero, true), noRate.getMessage());
+        }
         return ApiResponse.success(new CalculateResponse(q.zoneId(), q.zoneName(), q.actualWeight(),
                 q.chargeableWeight(), q.ratePerKg(), q.freight(), q.docketCharge(), q.mathadiCharge(),
                 q.packCharge(), q.odaCharge(), q.fuelSurcharge(), q.fovCharge(), q.total()), "Rate calculated");

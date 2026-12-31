@@ -641,6 +641,69 @@ public class ShipmentServiceImpl implements ShipmentService {
                         resolveRateCode(charge), lines), q.rateNotSet());
     }
 
+    // ------------------------------------------------------------------- Rate Not Setup
+
+    @Override
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    public PendingRateOutcome applyPendingRate(UUID shipmentId) {
+        UUID companyId = requireCompany();
+        Shipment shipment = shipmentRepository.findByIdWithinCompany(shipmentId, companyId).orElse(null);
+        if (shipment == null || !shipment.isRateNotSet() || shipment.getBusinessCustomerId() == null
+                || shipment.getStatus() == ShipmentStatus.CANCELLED
+                || shipmentRepository.isOnLiveInvoice(companyId, shipmentId)) {
+            return PendingRateOutcome.SKIPPED;
+        }
+        FreightCalculationResult freightCalc;
+        try {
+            freightCalc = freightCalculationService.calculate(shipment.getBookingBranchId(),
+                    shipment.getDeliveryPincode(), shipment.getDestinationAreaId(), shipment.getChargeableWeight(),
+                    shipment.getBusinessCustomerId(), shipment.getDeclaredValue(), shipment.getNumberOfPackages());
+        } catch (com.courier.shared.exception.CustomerRateNotSetException stillNoRate) {
+            return PendingRateOutcome.STILL_NO_RATE;
+        }
+
+        List<ShipmentItem> items = itemRepository.findAllByShipmentIdWithinCompany(shipmentId, companyId);
+        PricingResult priced = priceIt(shipment.getBookingBranchId(), null, shipment.getPickupPincode(),
+                shipment.getDeliveryPincode(), shipment.getServiceTypeId(), shipment.getPackageTypeId(),
+                shipment.getPaymentModeId(), shipment.getChargeableWeight(), shipment.getDeclaredValue(),
+                shipment.getBookingDate(), null, shipment.getActualWeight(), totalQuantity(items));
+        PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
+        ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId).orElse(null);
+        Map<String, Object> before = snapshot(shipment, stored);
+        ShipmentMoneyPlanner.MoneyState moneyBefore = stored == null ? null
+                : moneyState(shipment, stored, mode, companyId);
+        // Booked without a rate, its Other Charges hold only the desk's own additions: the
+        // customer's zone extras (docket, mathadi, pack, fuel, FOV) go on top, as at booking.
+        BigDecimal deskOther = stored == null ? BigDecimal.ZERO : nz(stored.getOtherCharges());
+        BigDecimal otherCharges = deskOther.add(nz(freightCalc.customerExtraCharges()));
+        com.courier.modules.company.domain.Branch bookingBranch = branchService.getById(shipment.getBookingBranchId());
+        replaceCharges(shipment, companyId, priced, otherCharges, null, bookingBranch, freightCalc, null,
+                stored == null ? null : stored.getAppointmentDeliveryCharge(), shipment.isInsuranceApplicable(),
+                stored == null ? null : stored.getDoorDeliveryCharge(), toPayChargeFor(mode),
+                shipment.getInvoiceValue(), stored == null ? null : stored.getDodCodCharge(), null);
+        ShipmentCharge after = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId).orElse(null);
+        String moved = moneyBefore == null || after == null ? null
+                : repostMoney(shipment, moneyBefore, moneyState(shipment, after, mode, companyId),
+                        "Shipment " + shipment.getShipmentNumber() + " priced: customer rate added");
+
+        shipment.setRateNotSet(false);
+        shipment.setRateNotSetSince(null);
+        shipmentRepository.save(shipment);
+        // No amount in the description: History shows TBB money only to Company Admin, through
+        // the masked field changes below.
+        trailChange(shipment, "RATE_APPLIED", moved == null
+                        ? "Rate applied automatically (customer rate added after booking):"
+                        : "Rate applied automatically (customer rate added after booking; wallet " + moved + "):",
+                before, snapshot(shipment, after));
+        log.info("Shipment {} ({}) priced automatically in company {}: freight {}", shipment.getShipmentNumber(),
+                shipmentId, companyId, after == null ? null : after.getFreight());
+        auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, shipmentId,
+                Map.of("shipmentNumber", shipment.getShipmentNumber(), "rateApplied", "automatic",
+                        "netAmount", after == null ? "" : String.valueOf(after.getNetAmount())));
+        return PendingRateOutcome.APPLIED;
+    }
+
     // ------------------------------------------------------------------- update
 
     @Override
@@ -732,11 +795,28 @@ public class ShipmentServiceImpl implements ShipmentService {
         // is boxes x rate, so falling back to 1 would silently reprice a 5-box booking as 1.
         int packages = command.numberOfPackages() != null ? command.numberOfPackages()
                 : shipment.getNumberOfPackages() != null ? shipment.getNumberOfPackages() : 1;
-        FreightCalculationResult freightCalc = freightForBooked(shipment.getBookingBranchId(),
-                command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
-                shipment.getBusinessCustomerId(), command.declaredValue(), packages, fallbackRate);
-        BigDecimal rateOverride = command.ratePerKgOverride() == null && MANUAL_RATE_LABEL.equals(freightCalc.weightSlabLabel())
+        // Rate Not Setup: a TBB edit whose customer (still) has no rate stays / becomes pending at
+        // zero rate-driven charges, exactly as at booking.
+        boolean wasRateNotSet = shipment.isRateNotSet();
+        boolean rateNotSet = false;
+        FreightCalculationResult freightCalc;
+        try {
+            freightCalc = freightForBooked(shipment.getBookingBranchId(),
+                    command.deliveryPincode(), command.destinationAreaId(), weight.chargeableWeight(),
+                    shipment.getBusinessCustomerId(), command.declaredValue(), packages, fallbackRate);
+        } catch (com.courier.shared.exception.CustomerRateNotSetException noRate) {
+            if (shipment.getBusinessCustomerId() == null || !isTbb(paymentModeService.getById(command.paymentModeId()))) {
+                throw noRate;
+            }
+            freightCalc = freightCalculationService.unpriced(shipment.getBookingBranchId(), command.deliveryPincode(),
+                    command.destinationAreaId(), weight.chargeableWeight(), packages);
+            rateNotSet = true;
+        }
+        BigDecimal rateOverride = rateNotSet ? null
+                : command.ratePerKgOverride() == null && MANUAL_RATE_LABEL.equals(freightCalc.weightSlabLabel())
                 ? storedRate : command.ratePerKgOverride();
+        // Pending (or just priced) by this edit: ODA is the rate's own, never a stored/typed 0.
+        BigDecimal odaChargeInput = rateNotSet || wasRateNotSet ? null : command.odaCharge();
 
         // No delivery branch to resolve any more — pricing runs with none, same as
         // create(). A BOOKED shipment's deliveryBranchId stays whatever it already was
@@ -747,6 +827,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.packageTypeId(), command.paymentModeId(), weight.chargeableWeight(),
                 command.declaredValue(), bookingDate, command.freightFactorOverride(),
                 weight.actualWeight(), totalQuantity(items));
+        if (rateNotSet) {
+            priced = unpricedEngineResult(priced);
+        }
 
         ServiceType serviceType = serviceTypeService.getById(command.serviceTypeId());
 
@@ -777,8 +860,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipment.setAppointmentDelivery(Boolean.TRUE.equals(command.appointmentDelivery()));
         shipment.setAppointmentDate(command.appointmentDate());
         shipment.setAppointmentTimeSlot(command.appointmentTimeSlot());
-        boolean insuranceApplicable = Boolean.TRUE.equals(command.insuranceApplicable());
+        boolean insuranceApplicable = !rateNotSet && Boolean.TRUE.equals(command.insuranceApplicable());
         shipment.setInsuranceApplicable(insuranceApplicable);
+        shipment.setRateNotSet(rateNotSet);
+        shipment.setRateNotSetSince(rateNotSet
+                ? (wasRateNotSet && shipment.getRateNotSetSince() != null ? shipment.getRateNotSetSince() : Instant.now())
+                : null);
         DeliveryType deliveryType = command.deliveryType() == null ? DeliveryType.DOOR : command.deliveryType();
         shipment.setDeliveryType(deliveryType);
         if (ewayBillRequired || command.gst() != null || command.ewayBill() != null) {
@@ -806,6 +893,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         // An edit by anyone but Company Admin keeps the booked Other Charges (pinCharges), which
         // already hold a TBB customer's zone extras — never add them again here.
         BigDecimal otherCharges = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();
+        // A pending shipment priced by this edit: its Other Charges never held the customer's zone
+        // extras (there was no rate at booking), so they go on top here, as at a priced booking.
+        if (wasRateNotSet && !rateNotSet) {
+            otherCharges = otherCharges.add(nz(freightCalc.customerExtraCharges()));
+        }
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
         BigDecimal doorDeliveryCharge = deliveryType == DeliveryType.DOOR && command.doorDeliveryCharge() != null
@@ -819,7 +911,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         // DOD/COD Ch. is typed only at booking; an edit keeps the stored figure.
         BigDecimal dodCodCharge = chargeRepository.findByShipmentIdWithinCompany(saved.getId(), companyId)
                 .map(ShipmentCharge::getDodCodCharge).orElse(BigDecimal.ZERO);
-        replaceCharges(saved, companyId, priced, otherCharges, command.odaCharge(), bookingBranch, freightCalc,
+        replaceCharges(saved, companyId, priced, otherCharges, odaChargeInput, bookingBranch, freightCalc,
                 rateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 invoiceValue, dodCodCharge, null);
 
@@ -838,7 +930,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 saved.getId(), companyId, currentActor());
         auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(),
-                        "netAmount", netAmountWithOtherCharges(priced, otherCharges, command.odaCharge(), bookingBranch,
+                        "netAmount", netAmountWithOtherCharges(priced, otherCharges, odaChargeInput, bookingBranch,
                                 freightCalc, rateOverride, appointmentDeliveryCharge, insuranceApplicable,
                                 doorDeliveryCharge, toPayCharge, invoiceValue, dodCodCharge, null)
                                 .toPlainString()));

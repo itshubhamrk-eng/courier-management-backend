@@ -43,6 +43,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
+    /** Rate Not Setup: a rate change lets pending TBB shipments be priced (after commit). Optional
+     *  so hand-built unit tests keep working. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CustomerRateChangeNotifier rateChanges;
+
+    private void ratesChanged() {
+        if (rateChanges != null) {
+            rateChanges.ratesChanged();
+        }
+    }
+
     private static final String ENTITY = "CustomerBoxRate";
     private static final String READ = "isAuthenticated()";
     /** Owner's rule 2026-12-31: TBB customer box rates are Company Admin's alone. */
@@ -67,6 +78,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public View create(SaveCommand c) {
+        ratesChanged();
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
         DistrictLookupPort.DistrictRef from = requireFromDistrict(c.fromDistrictId());
@@ -83,6 +95,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public View update(UUID id, SaveCommand c) {
+        ratesChanged();
         UUID companyId = requireCompany();
         CustomerBoxRate row = load(id, companyId);
         if (!row.getCustomerId().equals(c.customerId())) {
@@ -107,6 +120,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public UpsertOutcome upsert(SaveCommand c) {
+        ratesChanged();
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
         DistrictLookupPort.DistrictRef from = requireFromDistrict(c.fromDistrictId());
@@ -157,6 +171,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
     @Transactional
     @PreAuthorize(TBB_ADMIN)
     public View activate(UUID id) {
+        ratesChanged();
         UUID companyId = requireCompany();
         CustomerBoxRate row = load(id, companyId);
         if (row.isActive()) {

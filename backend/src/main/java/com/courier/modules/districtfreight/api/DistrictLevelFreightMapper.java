@@ -117,7 +117,8 @@ public class DistrictLevelFreightMapper {
                 r.chargeableWeight(), r.weightSlabLabel(), r.ratePerKg(), r.baseFreight(),
                 r.odaApplicable(), r.odaCharge(), r.totalFreight(),
                 r.customerZoneName(), r.customerExtraCharges(), r.rateLevel(), r.stateName(), r.customerCharges(),
-                r.rateSource(), fromDistrictName(r), r.boxes(), r.ratePerBox(), false);
+                r.rateSource(), fromDistrictName(r), r.boxes(), r.ratePerBox(), false,
+                r.rateSource() == FreightRateSource.RATE_NOT_SET);
     }
 
     /** The home district that priced a District to District booking; null for any other source. */

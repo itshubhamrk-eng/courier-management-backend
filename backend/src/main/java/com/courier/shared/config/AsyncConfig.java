@@ -72,6 +72,23 @@ public class AsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
+    /** Automatic re-rate of "Rate Not Setup" shipments after a customer rate is saved. One thread, so
+     *  a company is never re-rated twice at once; a full queue drops the run — the 15-minute
+     *  sweep picks it up — rather than holding the request that saved the rate. */
+    @Bean(name = "rateRepriceExecutor")
+    public Executor rateRepriceExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("rate-reprice-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        executor.initialize();
+        return executor;
+    }
+
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
         // Without this, an exception in a void @Async method vanishes entirely.

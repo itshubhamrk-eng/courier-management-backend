@@ -53,6 +53,17 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PricingZoneServiceImpl implements PricingZoneService {
 
+    /** Rate Not Setup: a rate change lets pending TBB shipments be priced (after commit). Optional
+     *  so hand-built unit tests keep working. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CustomerRateChangeNotifier rateChanges;
+
+    private void ratesChanged() {
+        if (rateChanges != null) {
+            rateChanges.ratesChanged();
+        }
+    }
+
     private static final String ENTITY = "PricingZone";
     private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
     private static final String READ = "isAuthenticated()";
@@ -73,6 +84,7 @@ public class PricingZoneServiceImpl implements PricingZoneService {
     @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_CREATE')")
     public PricingZoneView create(UUID customerId, String zoneName, String description, FallbackScope fallbackScope,
                                   List<LocationInput> locationInputs) {
+        ratesChanged();
         UUID companyId = requireCompany();
         Customer customer = customerService.getById(customerId);
         if (customer.getCustomerType() != CustomerType.BUSINESS) {
@@ -110,6 +122,7 @@ public class PricingZoneServiceImpl implements PricingZoneService {
     @Transactional
     @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_UPDATE')")
     public PricingZoneView update(UUID zoneId, String zoneName, String description, Long expectedVersion) {
+        ratesChanged();
         UUID companyId = requireCompany();
         PricingZone zone = load(zoneId, companyId);
         requireCurrentVersion(zone, expectedVersion);
@@ -156,6 +169,7 @@ public class PricingZoneServiceImpl implements PricingZoneService {
     @Transactional
     @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_CREATE')")
     public PricingZoneView addLocation(UUID zoneId, LocationInput input) {
+        ratesChanged();
         UUID companyId = requireCompany();
         PricingZone zone = load(zoneId, companyId);
         if (zone.isFallback()) {
@@ -185,6 +199,7 @@ public class PricingZoneServiceImpl implements PricingZoneService {
     @Transactional
     @PreAuthorize(WRITE + " or hasAuthority('PRICING_ZONE_UPDATE')")
     public PricingZoneView activate(UUID zoneId) {
+        ratesChanged();
         UUID companyId = requireCompany();
         PricingZone zone = load(zoneId, companyId);
         zone.activate();

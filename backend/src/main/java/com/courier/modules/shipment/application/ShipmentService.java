@@ -66,6 +66,19 @@ public interface ShipmentService {
      */
     ShipmentPreview preview(CreateShipmentCommand command);
 
+    /** What {@link #applyPendingRate} did with one shipment. */
+    enum PendingRateOutcome { APPLIED, STILL_NO_RATE, SKIPPED }
+
+    /**
+     * "Rate Not Setup": prices a shipment booked without its TBB customer's rate, if that rate now
+     * exists — exactly as a fresh TBB booking of it would be priced (freight, ODA, the customer's
+     * zone extras on top of the desk's own Other Charges, GST, round-off, commission), stores the
+     * charges, clears the flag and records it in the shipment's History. A cancelled shipment, one
+     * on a live customer invoice, or one no longer flagged is left alone ({@code SKIPPED}). Safe
+     * to call again: an applied shipment is no longer flagged. Called by the automatic re-rate.
+     */
+    PendingRateOutcome applyPendingRate(UUID shipmentId);
+
     /** {@link #preview}'s result. {@code walletSufficient}/{@code walletAvailable} are null
      *  unless the payment mode collects at booking. */
     record ShipmentPreview(java.math.BigDecimal actualWeight, java.math.BigDecimal volumetricWeight,

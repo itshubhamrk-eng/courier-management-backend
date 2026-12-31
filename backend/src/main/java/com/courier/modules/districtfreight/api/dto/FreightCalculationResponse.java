@@ -48,7 +48,10 @@ public record FreightCalculationResponse(
         BigDecimal ratePerBox,
         @Schema(description = "True when a TBB customer's booking is priced by anyone but Company Admin: "
                 + "the lookup still runs, but every rate and amount is null")
-        boolean chargesHidden
+        boolean chargesHidden,
+        @Schema(description = "Rate Not Setup: the TBB customer has no rate for this lane. Every amount is zero; "
+                + "a TBB booking can still be saved and is priced automatically once the rate is added")
+        boolean rateNotSet
 ) {
 
     /** This result with every rate and amount taken out; the matched district, city and ODA flag stay. */
@@ -56,6 +59,6 @@ public record FreightCalculationResponse(
         return new FreightCalculationResponse(matchedFreightId, bookingBranchId, bookingBranchCode, bookingBranchName,
                 districtId, districtCode, districtName, destinationPincode, destinationCityName, chargeableWeight,
                 weightSlabLabel, null, null, odaApplicable, null, null, customerZoneName, null, rateLevel, stateName,
-                null, rateSource, fromDistrictName, boxes, null, true);
+                null, rateSource, fromDistrictName, boxes, null, true, rateNotSet);
     }
 }

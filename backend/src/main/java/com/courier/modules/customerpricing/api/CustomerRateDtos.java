@@ -65,6 +65,17 @@ public final class CustomerRateDtos {
             UUID zoneId, String zoneName, BigDecimal actualWeight, BigDecimal chargeableWeight,
             BigDecimal ratePerKg, BigDecimal freight, BigDecimal docketCharge, BigDecimal mathadiCharge,
             BigDecimal packCharge, BigDecimal odaCharge, BigDecimal fuelSurcharge, BigDecimal fovCharge,
-            BigDecimal total) {
+            BigDecimal total,
+            /** Rate Not Setup: no zone / active rate / slab prices this; every amount is zero. */
+            boolean rateNotSet) {
+
+        /** A priced answer. */
+        public CalculateResponse(UUID zoneId, String zoneName, BigDecimal actualWeight, BigDecimal chargeableWeight,
+                                 BigDecimal ratePerKg, BigDecimal freight, BigDecimal docketCharge,
+                                 BigDecimal mathadiCharge, BigDecimal packCharge, BigDecimal odaCharge,
+                                 BigDecimal fuelSurcharge, BigDecimal fovCharge, BigDecimal total) {
+            this(zoneId, zoneName, actualWeight, chargeableWeight, ratePerKg, freight, docketCharge, mathadiCharge,
+                    packCharge, odaCharge, fuelSurcharge, fovCharge, total, false);
+        }
     }
 }
