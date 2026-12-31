@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-31 — Booking: a TBB customer's own pincode, not the hub's
+
+- Shipment Booking and Consignment Booking: picking a TBB customer now replaces the hub's Pickup Pincode with the customer's own — its default pickup address pincode, else its billing pincode. With none on file the field is kept and the desk is told to check it.
+- Clearing the TBB customer puts the hub pincode back; switching the booking branch no longer overwrites a picked customer's pincode.
+- Instant Booking already did this; unchanged.
+- Spec: `tbb-customer-pincode.spec.ts`.
+
 ## 2026-12-31 — TBB customer charges: Company Admin only
 
 Owner's rule: only Company Admin (and platform/super admin) sees any money of a TBB / credit-account shipment; every other role (branch, hub, CP, operator, delivery, customer service, accounts, finance, viewer, custom roles) sees none, on every screen, print, report, export and the mobile app. Enforced on the server.

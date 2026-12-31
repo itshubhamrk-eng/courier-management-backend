@@ -1346,7 +1346,7 @@ export class ShipmentCreate implements OnInit {
       this.businessPickupOptions.set([]);
       this.businessPickupAddresses = [];
       this.businessPickupCtl.setValue('', { emitEvent: false });
-      if (!id) return;
+      if (!id) { if (this.hubPickupPincode) this.c('pickupPincode').setValue(this.hubPickupPincode); return; }
       this.customers.get(id).subscribe({
         next: (cust) => {
           this.businessCustomerCft.set(cust.cft ?? null);
@@ -1366,7 +1366,10 @@ export class ShipmentCreate implements OnInit {
           this.businessPickupOptions.set(this.businessPickupAddresses.map((a) => ({ value: a.id, label: this.addressText(a) })));
           const preferred = this.businessPickupAddresses.find((a) => a.isDefaultPickup) ?? this.businessPickupAddresses[0];
           if (preferred) { this.businessPickupCtl.setValue(preferred.id, { emitEvent: false }); this.applyPickupAddress(preferred); }
-          else this.c('senderAddress').setValue(this.billingText(cust));
+          else {
+            this.c('senderAddress').setValue(this.billingText(cust));
+            this.setTbbPickupPincode(cust.billingPincode ?? null);
+          }
         },
         error: () => this.notify.error('Could not load that customer.')
       });
@@ -1377,7 +1380,24 @@ export class ShipmentCreate implements OnInit {
     });
   }
 
-  private applyPickupAddress(a: CustomerAddress): void { this.c('senderAddress').setValue(this.addressText(a)); }
+  private applyPickupAddress(a: CustomerAddress): void {
+    this.c('senderAddress').setValue(this.addressText(a));
+    if (!a.pincodeId) { this.setTbbPickupPincode(null); return; }
+    this.masters.get(MASTER_DEFINITIONS['pincodes'], a.pincodeId).pipe(catchError(() => of(null)))
+      .subscribe((rec) => this.setTbbPickupPincode((rec?.['code'] as string | undefined) ?? null));
+  }
+
+  /** The hub's (booking branch's) own pincode: the Pickup Pincode default with no TBB customer. */
+  private hubPickupPincode: string | null = null;
+
+  /** A picked TBB customer is the consignor, so its own pincode replaces the hub's default. With no
+   *  valid code on file the field is left alone and the desk is asked to type it. */
+  private setTbbPickupPincode(code: string | null): void {
+    if (!this.selectedBusinessCustomer()) return;
+    const pin = (code ?? '').trim();
+    if (/^\d{6}$/.test(pin)) { this.c('pickupPincode').setValue(pin); return; }
+    this.notify.error('No pincode on file for this TBB customer — check the Pickup Pincode.');
+  }
   private addressText(a: CustomerAddress): string {
     return [a.addressLine1, a.addressLine2, a.landmark].filter((x) => !!x).join(', ');
   }
@@ -1412,7 +1432,9 @@ export class ShipmentCreate implements OnInit {
         this.branchPostalCodes = new Map(list.filter((b) => !!b.postalCode).map((b) => [b.id, b.postalCode]));
       }
       const mine = list.find((b) => b.id === branchId);
-      if (mine?.postalCode && (force || !this.form.get('pickupPincode')?.value)) {
+      this.hubPickupPincode = mine?.postalCode ?? null;
+      // The hub's pincode is only a default: a picked TBB customer's own pincode wins.
+      if (mine?.postalCode && ((force && !this.selectedBusinessCustomer()) || !this.form.get('pickupPincode')?.value)) {
         this.form.get('pickupPincode')?.setValue(mine.postalCode);
       }
       if (mine?.gstPercentage != null) this.myBranchGstPercentage.set(mine.gstPercentage);
