@@ -387,6 +387,14 @@ export const NAVIGATION: NavNode[] = [
     ]
   },
 
+  // The owner's MIS layout, one line per booked shipment (V208 menu rows, ticked like Booking Report).
+  {
+    id: 'mis-reports', title: 'MIS Report', icon: 'table_chart', order: 7.1,
+    children: [
+      { id: 'mis-report', title: 'MIS Report', icon: 'table_chart', route: '/reports/mis', permission: 'REPORT_READ', roles: SHIPMENT_READERS }
+    ]
+  },
+
   // Security Incidents: COMPANY_ADMIN and PLATFORM_ADMIN only (SUPER_ADMIN excluded, same as the
   // backend gate). No `permission` on the leaf: NavigationService ANDs role with permission, and
   // PLATFORM_ADMIN passes the backend on the role alone, holding no SECURITY_INCIDENT_* code.

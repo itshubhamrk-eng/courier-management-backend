@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2026-12-31 — MIS Report: new menu and report in the owner's Excel layout
+
+- New top-level menu **MIS Report** (after Reports) with one report, **MIS Report** (`/reports/mis`, `mis-report.ts`): booking dates (default this month so far), customer (business customer with its child customers), branch for admins, Search, Export Excel. One line per booked shipment (cancelled left out), the sample file's 18 columns: Sr No, Booking Date, Awb No, Consignor/Consignee Name, Origin (booking branch city), Location (delivery city), Manifest Location (destination of the last manifest, from the status history), Qty, Actual/Chargeable Weight, Invoice No/Value (declared value when no invoice value), TAT (days booking to delivery), Delivery Date, EDD, POD Status, View POD.
+- Backend `GET /api/v1/reports/mis` (`MisReportService`, `MisReportController`): `bookedFrom`/`bookedTo` required, at most 366 days; scoped like the Booking Report (a branch user gets their own booking branch); batch lookups per page.
+- View POD links to the shipment page (delivery photo) or its Documents page (uploaded POD document) — POD files are in private storage, so the link opens the app page (sign-in needed), not the file.
+- Excel: row 1 `<Company> - MIS Report` merged across all columns, row 2 headers, every filtered row (ALL_ROWS), View POD as real hyperlinks; file `<Company> - MIS Report - <CUSTOMER or ALL>-<yyyy-MM-dd_HH-mm-ss>.xlsx`. `xlsx-export.util.ts` gained `mergeTitle` and `links`.
+- Flyway `V208__menu_mis_report.sql`: menu rows `mis-reports` / `mis-report`; every role holding Booking Report gets MIS Report with the same ticks.
+- Specs: `MisReportServiceTest`, `mis-report.spec.ts`, `xlsx-export.util.spec.ts`, `navigation.config.spec.ts`.
+
 ## 2026-12-30 — Generate DRS in two steps: pick shipments, then driver details
 
 - `out-for-delivery.ts`: the list is full width; once a shipment is ticked a bar fixed at the bottom of the screen shows the count, total weight and **Next: driver details** (no scrolling to the end of a long list). Next swaps the list for the DRS form (driver, contact, vehicle, vendor, Generate DRS) with "← Back to shipments" (ticks kept). After a DRS, Start next DRS returns to the list.

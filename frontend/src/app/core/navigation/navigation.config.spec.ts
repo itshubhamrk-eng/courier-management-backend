@@ -68,6 +68,17 @@ describe('NAVIGATION — branch staff visibility', () => {
     }
   });
 
+  it('MIS Report is its own menu right after Reports, open to whoever reads the Booking Report', () => {
+    const group = NAVIGATION.find((n) => n.id === 'mis-reports')!;
+    const reports = NAVIGATION.find((n) => n.id === 'reports')!;
+    expect(group.title).toBe('MIS Report');
+    expect(group.order!).toBeGreaterThan(reports.order!);
+    expect(NAVIGATION.filter((n) => n.order! > reports.order! && n.order! < group.order!)).toEqual([]);
+    expect(leaf('mis-report').route).toBe('/reports/mis');
+    expect(leaf('mis-report').permission).toBe('REPORT_READ');
+    expect(leaf('mis-report').roles).toEqual(leaf('booking-report').roles);
+  });
+
   it('none of the four branch-staff roles reach Administration', () => {
     for (const role of [AppRole.BOOKING_OPERATOR, AppRole.DELIVERY_OPERATOR, AppRole.ACCOUNTS]) {
       expect(leaf('users').roles).not.toContain(role);

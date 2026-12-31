@@ -23,6 +23,12 @@ const LABEL: Partial<Record<ShipmentStatus, string>> = {
   OUT_FOR_DELIVERY: 'DRS'
 };
 
+/** A status as the app shows it (e.g. "Delivered", "In Scan", "DRS"), for reports that print it. */
+export function shipmentStatusLabel(status: ShipmentStatus | null | undefined): string {
+  if (!status) { return ''; }
+  return LABEL[status] ?? status.split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+}
+
 /** Shipment lifecycle pill — the full nine-state vocabulary. Shipment Booking only ever
  *  writes BOOKED/CANCELLED; Shipment Movement writes everything from MANIFEST_CREATED
  *  through DELIVERED (see ShipmentStatus.canTransitionTo on the backend). */
@@ -37,7 +43,6 @@ export class ShipmentStatusBadge {
   readonly status = input.required<ShipmentStatus>();
   protected readonly tone = computed(() => TONE[this.status()]);
   protected pretty(): string {
-    return LABEL[this.status()]
-      ?? this.status().split('_').map((w) => w.charAt(0) + w.slice(1).toLowerCase()).join(' ');
+    return shipmentStatusLabel(this.status());
   }
 }

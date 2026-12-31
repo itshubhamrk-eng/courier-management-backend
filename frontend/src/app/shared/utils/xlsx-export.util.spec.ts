@@ -54,6 +54,30 @@ describe('xlsx-export.util', () => {
     expect(s2).toContain('रमेश &lt;&amp; &quot;Co&quot;&gt;');               // Unicode kept, XML escaped
   });
 
+  it('merges a title row across every column, puts the header right under it, and writes real hyperlinks', () => {
+    const files = unzip(buildXlsx([
+      { name: 'MIS', title: ['Acme - MIS Report'], mergeTitle: true, header: ['Sr No', 'Awb No', 'View POD'],
+        rows: [[1, 'A1', 'View POD'], [2, 'A2', '']],
+        links: [{ row: 0, col: 2, url: 'https://app.test/shipments/1?a=1&b=2' }] }
+    ]));
+    const s = files['xl/worksheets/sheet1.xml'];
+    expect(s).toContain('<mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells>');
+    expect(s).toContain('<row r="2"><c r="A2" s="1"');                      // header on row 2, no blank line
+    expect(s).toContain('ySplit="2"');
+    expect(s).toContain('<c r="C3" s="3" t="inlineStr"><is><t xml:space="preserve">View POD</t></is></c>');
+    expect(s).toContain('<hyperlinks><hyperlink ref="C3" r:id="rIdL1"/></hyperlinks>');
+    const rels = files['xl/worksheets/_rels/sheet1.xml.rels'];
+    expect(rels).toContain('Id="rIdL1"');
+    expect(rels).toContain('Target="https://app.test/shipments/1?a=1&amp;b=2" TargetMode="External"');
+    expect(files['xl/styles.xml']).toContain('<u/>');
+  });
+
+  it('writes no link parts when a sheet has no links', () => {
+    const files = unzip(buildXlsx([{ name: 'S', header: ['A'], rows: [[1]] }]));
+    expect(Object.keys(files)).not.toContain('xl/worksheets/_rels/sheet1.xml.rels');
+    expect(files['xl/worksheets/sheet1.xml']).not.toContain('<hyperlinks>');
+  });
+
   it('makes sheet names valid and unique', () => {
     expect(uniqueSheetNames(['A/B', 'a b', '', 'x'.repeat(40)]))
       .toEqual(['A B', 'a b (2)', 'Sheet3', 'x'.repeat(31)]);

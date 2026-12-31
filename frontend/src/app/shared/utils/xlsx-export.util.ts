@@ -5,7 +5,8 @@
  *
  * What it supports, and all the reports here need: several sheets, a bold frozen header row,
  * numbers kept as numbers (so Excel can sum them), optional bold total rows, column widths
- * sized to the content, and any Unicode text (Marathi names included).
+ * sized to the content, and any Unicode text (Marathi names included). A sheet may also merge
+ * its title lines across the table and carry real (clickable) hyperlink cells.
  */
 
 export type XlsxCell = string | number | null | undefined;
@@ -19,6 +20,18 @@ export interface XlsxSheet {
   rows: XlsxCell[][];
   /** Indices (0-based) into `rows` to render bold, e.g. a Total row. */
   boldRows?: number[];
+  /** Merge each title line across every header column (centered), with the header right under
+   *  the title — no blank line between. */
+  mergeTitle?: boolean;
+  /** Cells of `rows` that open a web address when clicked; the cell keeps its own text. */
+  links?: XlsxLink[];
+}
+
+/** A hyperlink on one cell: `row`/`col` index into `rows` (0-based). */
+export interface XlsxLink {
+  row: number;
+  col: number;
+  url: string;
 }
 
 /** Builds the workbook and triggers a browser download. */
@@ -44,7 +57,9 @@ export function buildXlsx(sheets: XlsxSheet[]): Uint8Array {
     { path: 'xl/workbook.xml', data: workbook(names) },
     { path: 'xl/_rels/workbook.xml.rels', data: workbookRels(sheets.length) },
     { path: 'xl/styles.xml', data: STYLES },
-    ...sheets.map((s, i) => ({ path: `xl/worksheets/sheet${i + 1}.xml`, data: worksheet(s) }))
+    ...sheets.map((s, i) => ({ path: `xl/worksheets/sheet${i + 1}.xml`, data: worksheet(s) })),
+    ...sheets.flatMap((s, i) => s.links?.length
+      ? [{ path: `xl/worksheets/_rels/sheet${i + 1}.xml.rels`, data: sheetRels(s.links) }] : [])
   ];
   const enc = new TextEncoder();
   return zipStore(files.map((f) => ({ path: f.path, data: enc.encode(f.data) })));
@@ -60,14 +75,18 @@ const NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships
 const ROOT_RELS = `${XML}<Relationships xmlns="${NS_PKG_REL}">`
   + `<Relationship Id="rId1" Type="${NS_REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
 
-/** Style 0 = normal, 1 = bold (header, titles, totals). */
+/** Style 0 = normal, 1 = bold (header, titles, totals), 2 = bold centered (merged title),
+ *  3 = hyperlink (blue, underlined). */
 const STYLES = `${XML}<styleSheet xmlns="${NS_MAIN}">`
-  + '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+  + '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>'
+  + '<font><u/><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/></font></fonts>'
   + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
   + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
   + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-  + '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-  + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
+  + '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+  + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+  + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
+  + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>'
   + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 function contentTypes(n: number): string {
@@ -93,15 +112,25 @@ function workbookRels(n: number): string {
     + `<Relationship Id="rId${n + 1}" Type="${NS_REL}/styles" Target="styles.xml"/></Relationships>`;
 }
 
+function sheetRels(links: XlsxLink[]): string {
+  const rels = links.map((l, i) =>
+    `<Relationship Id="rIdL${i + 1}" Type="${NS_REL}/hyperlink" Target="${esc(l.url)}" TargetMode="External"/>`).join('');
+  return `${XML}<Relationships xmlns="${NS_PKG_REL}">${rels}</Relationships>`;
+}
+
 function worksheet(s: XlsxSheet): string {
   const title = s.title ?? [];
-  const lines: { cells: XlsxCell[]; bold: boolean }[] = [
-    ...title.map((t) => ({ cells: [t] as XlsxCell[], bold: true })),
-    ...(title.length ? [{ cells: [] as XlsxCell[], bold: false }] : []),
-    { cells: s.header, bold: true },
-    ...s.rows.map((r, i) => ({ cells: r, bold: (s.boldRows ?? []).includes(i) }))
+  const merged = !!s.mergeTitle && title.length > 0;
+  const spacer = title.length && !merged ? 1 : 0;
+  const lines: { cells: XlsxCell[]; style: number }[] = [
+    ...title.map((t) => ({ cells: [t] as XlsxCell[], style: merged ? 2 : 1 })),
+    ...(spacer ? [{ cells: [] as XlsxCell[], style: 0 }] : []),
+    { cells: s.header, style: 1 },
+    ...s.rows.map((r, i) => ({ cells: r, style: (s.boldRows ?? []).includes(i) ? 1 : 0 }))
   ];
-  const headerRow = title.length ? title.length + 2 : 1;   // 1-based row of the header
+  const headerRow = title.length + spacer + 1;   // 1-based row of the header
+  const firstDataRow = headerRow + 1;
+  const linkAt = new Map((s.links ?? []).map((l) => [`${l.row}:${l.col}`, l]));
 
   const colCount = Math.max(s.header.length, ...s.rows.map((r) => r.length), 1);
   const widths = Array.from({ length: colCount }, (_, c) => {
@@ -112,19 +141,30 @@ function worksheet(s: XlsxSheet): string {
   const cols = '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>';
 
   const rowsXml = lines.map((line, r) => {
-    const cells = line.cells.map((v, c) => cell(`${colName(c)}${r + 1}`, v, line.bold)).join('');
+    const dataIndex = r + 1 - firstDataRow;
+    const cells = line.cells.map((v, c) =>
+      cell(`${colName(c)}${r + 1}`, v, dataIndex >= 0 && linkAt.has(`${dataIndex}:${c}`) ? 3 : line.style)).join('');
     return `<row r="${r + 1}">${cells}</row>`;
   }).join('');
+  const merges = merged
+    ? `<mergeCells count="${title.length}">`
+      + title.map((_, i) => `<mergeCell ref="A${i + 1}:${colName(colCount - 1)}${i + 1}"/>`).join('') + '</mergeCells>'
+    : '';
+  const hyperlinks = s.links?.length
+    ? '<hyperlinks>' + s.links.map((l, i) =>
+      `<hyperlink ref="${colName(l.col)}${l.row + firstDataRow}" r:id="rIdL${i + 1}"/>`).join('') + '</hyperlinks>'
+    : '';
 
   // Freeze everything above the first data row, so the header stays visible on scroll.
   const pane = `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${headerRow}" topLeftCell="A${headerRow + 1}" `
     + 'activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
-  return `${XML}<worksheet xmlns="${NS_MAIN}">${pane}${cols}<sheetData>${rowsXml}</sheetData></worksheet>`;
+  return `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">${pane}${cols}<sheetData>${rowsXml}</sheetData>`
+    + `${merges}${hyperlinks}</worksheet>`;
 }
 
-function cell(ref: string, v: XlsxCell, bold: boolean): string {
-  const s = bold ? ' s="1"' : '';
-  if (v === null || v === undefined || v === '') { return bold ? `<c r="${ref}"${s}/>` : ''; }
+function cell(ref: string, v: XlsxCell, style: number): string {
+  const s = style ? ` s="${style}"` : '';
+  if (v === null || v === undefined || v === '') { return style ? `<c r="${ref}"${s}/>` : ''; }
   if (typeof v === 'number' && Number.isFinite(v)) { return `<c r="${ref}"${s}><v>${v}</v></c>`; }
   return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
 }
