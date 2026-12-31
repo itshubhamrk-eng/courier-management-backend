@@ -1586,23 +1586,26 @@ class ShipmentServiceImplTest {
     }
 
     @Test
-    @DisplayName("a non-admin's TBB customer booking stores the customer's zone extras it could not see; "
-            + "an admin's empty Other Charges stays empty")
+    @DisplayName("a non-admin's TBB booking screen asks for the zone extras it could not see; the server adds "
+            + "them on top of the desk's own Other Charges. Without the ask, Other Charges stand as sent.")
     void nonAdminTbbBookingStoresZoneExtras() {
         when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(zonePriced(new BigDecimal("40.00")));
 
         signedIn(Roles.OPERATOR);
         hideFromCaller(PAYMENT_MODE);
-        service.create(commandWithRatePerKgOverride(null));
+        service.create(commandWithOther(null, true));
+        service.create(commandWithOther(new BigDecimal("5.00"), true));
+        service.create(commandWithOther(new BigDecimal("5.00"), null));   // mobile app / Instant Booking
         signedIn(Roles.COMPANY_ADMIN);
-        service.create(commandWithRatePerKgOverride(null));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tbbVisibility", null);
+        service.create(commandWithOther(new BigDecimal("40.00"), true));  // admin saw and sent them itself
 
         org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
                 org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
-        verify(chargeRepository, org.mockito.Mockito.times(2)).save(captor.capture());
-        assertThat(captor.getAllValues().get(0).getOtherCharges()).isEqualByComparingTo("40.00");
-        assertThat(captor.getAllValues().get(1).getOtherCharges()).isEqualByComparingTo("0");
+        verify(chargeRepository, org.mockito.Mockito.times(4)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(c -> c.getOtherCharges().stripTrailingZeros().toPlainString())
+                .containsExactly("40", "45", "5", "40");
     }
 
     private static FreightCalculationResult zonePriced(BigDecimal extras) {
@@ -1772,6 +1775,21 @@ class ShipmentServiceImplTest {
                     ? fov : components[i].getAccessor().invoke(c);
         }
         return CreateShipmentCommand.class.getDeclaredConstructor(types).newInstance(args);
+    }
+
+    private static CreateShipmentCommand commandWithOther(BigDecimal otherCharges, Boolean addCustomerExtras) {
+        return new CreateShipmentCommand(
+                BOOKING_BRANCH, null, PICKUP_PINCODE, DELIVERY_PINCODE,
+                "Asha Shah", "221B Baker Street, Pune", "9876543210",
+                "Rahul Verma", "12 MG Road, Mumbai", "9876500000",
+                SERVICE_TYPE, PACKAGE_TYPE, PAYMENT_MODE,
+                null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, "handle with care",
+                otherCharges, null, null,
+                List.of(new ShipmentItemCommand("Box", 1, new BigDecimal("5.000"),
+                        null, null, null, null, false, false)),
+                null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, addCustomerExtras);
     }
 
     private static CreateShipmentCommand commandWithRatePerKgOverride(BigDecimal ratePerKgOverride) {

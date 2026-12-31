@@ -66,7 +66,7 @@ public class ShipmentMapper {
                 r.deliveryType(), r.doorDeliveryCharge(), r.flowType(), r.deliveryBranchId(),
                 r.businessCustomerId(), r.manualRatePerKg(),
                 r.invoiceNumber(), r.dodText(), r.codText(), r.dodCodCharge(),
-                r.insuranceChargeOverride(), toGst(r.gst()));
+                r.insuranceChargeOverride(), toGst(r.gst()), r.addCustomerExtras());
     }
 
     public UpdateShipmentCommand toCommand(UpdateShipmentRequest r) {

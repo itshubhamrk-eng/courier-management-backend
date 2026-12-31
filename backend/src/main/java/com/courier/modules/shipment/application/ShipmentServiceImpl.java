@@ -222,22 +222,22 @@ public class ShipmentServiceImpl implements ShipmentService {
     private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     /**
-     * Other Charges for a booking: what the screen sent. A TBB customer's zone extras (docket,
-     * mathadi, pack, fuel, FOV) are normally filled in by the booking screen from the freight
-     * preview — but a caller who may not see TBB money gets that preview without them, so when
-     * such a caller sends none, the customer's own extras are used. The stored price is then the
-     * same whoever books it.
+     * Other Charges for a new booking. A TBB customer's zone extras (docket, mathadi, pack,
+     * fuel, FOV) are normally filled in by the booking screen from the freight preview and sent
+     * inside Other Charges. A caller who may not see TBB money gets that preview without them;
+     * its screen then sends only the desk's own additions with {@code addCustomerExtras}, and the
+     * customer's extras are added on top here — the stored price is the same whoever books it.
+     * Only for a caller who really is hidden from them; anyone else's otherCharges stand as sent.
      */
-    private BigDecimal otherChargesFor(BigDecimal sent, UUID paymentModeId, FreightCalculationResult freightCalc) {
-        if (sent != null) {
-            return sent;
-        }
-        if (freightCalc != null && freightCalc.customerExtraCharges() != null
+    private BigDecimal otherChargesFor(CreateShipmentCommand command, FreightCalculationResult freightCalc) {
+        BigDecimal own = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();
+        if (Boolean.TRUE.equals(command.addCustomerExtras())
+                && freightCalc != null && freightCalc.customerExtraCharges() != null
                 && freightCalc.customerExtraCharges().signum() > 0
-                && tbbVisibility != null && tbbVisibility.hides(paymentModeId)) {
-            return freightCalc.customerExtraCharges();
+                && tbbVisibility != null && tbbVisibility.hides(command.paymentModeId())) {
+            return own.add(freightCalc.customerExtraCharges());
         }
-        return BigDecimal.ZERO;
+        return own;
     }
 
     /** Payment modes whose money the caller must not see summed into a total. */
@@ -563,7 +563,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         PaymentMode paymentMode = paymentModeService.getById(command.paymentModeId());
         ServiceType serviceType = serviceTypeService.getById(command.serviceTypeId());
 
-        BigDecimal otherCharges = otherChargesFor(command.otherCharges(), command.paymentModeId(), freightCalc);
+        BigDecimal otherCharges = otherChargesFor(command, freightCalc);
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
         boolean insuranceApplicable = Boolean.TRUE.equals(command.insuranceApplicable());
@@ -771,7 +771,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             ewayBillService.noLongerRequired(saved.getId());
         }
 
-        BigDecimal otherCharges = otherChargesFor(command.otherCharges(), command.paymentModeId(), freightCalc);
+        // An edit by anyone but Company Admin keeps the booked Other Charges (pinCharges), which
+        // already hold a TBB customer's zone extras — never add them again here.
+        BigDecimal otherCharges = command.otherCharges() == null ? BigDecimal.ZERO : command.otherCharges();
         BigDecimal appointmentDeliveryCharge = command.appointmentDeliveryCharge() == null
                 ? BigDecimal.ZERO : command.appointmentDeliveryCharge();
         BigDecimal doorDeliveryCharge = deliveryType == DeliveryType.DOOR && command.doorDeliveryCharge() != null

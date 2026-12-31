@@ -157,6 +157,10 @@ public record CreateShipmentRequest(
         @Valid
         @Schema(description = "GST data for E-Way Bills: invoices and both parties' GSTIN / trade name / place. "
                 + "Optional; on an edit, omit to keep what is stored.")
-        ShipmentGstRequest gst
+        ShipmentGstRequest gst,
+        @Schema(description = "True when the booking screen could not see this TBB customer's zone extras "
+                + "(docket, mathadi, pack, fuel, FOV) — only Company Admin is shown them. The server then adds "
+                + "them on top of `otherCharges`, which holds only the desk's own additions. Optional.")
+        Boolean addCustomerExtras
 ) {
 }
