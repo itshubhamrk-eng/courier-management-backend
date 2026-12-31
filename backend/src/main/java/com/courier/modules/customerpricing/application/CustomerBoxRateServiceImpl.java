@@ -15,7 +15,6 @@ import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.DuplicateResourceException;
 import com.courier.shared.exception.ResourceNotFoundException;
-import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,8 +44,9 @@ import java.util.UUID;
 public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     private static final String ENTITY = "CustomerBoxRate";
-    private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
     private static final String READ = "isAuthenticated()";
+    /** Owner's rule 2026-12-31: TBB customer box rates are Company Admin's alone. */
+    private static final String TBB_ADMIN = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
 
     private final CustomerBoxRateRepository repository;
     private final CustomerService customerService;
@@ -65,7 +65,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE')")
+    @PreAuthorize(TBB_ADMIN)
     public View create(SaveCommand c) {
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
@@ -81,7 +81,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public View update(UUID id, SaveCommand c) {
         UUID companyId = requireCompany();
         CustomerBoxRate row = load(id, companyId);
@@ -105,7 +105,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE') or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public UpsertOutcome upsert(SaveCommand c) {
         UUID companyId = requireCompany();
         Customer customer = requireBusinessCustomer(c.customerId());
@@ -125,7 +125,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(TBB_ADMIN)
     public List<View> list(UUID customerId, UUID fromDistrictId) {
         UUID companyId = requireCompany();
         Customer customer = customerService.getById(customerId);
@@ -143,7 +143,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_DELETE')")
+    @PreAuthorize(TBB_ADMIN)
     public void delete(UUID id) {
         UUID companyId = requireCompany();
         CustomerBoxRate row = load(id, companyId);
@@ -155,7 +155,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public View activate(UUID id) {
         UUID companyId = requireCompany();
         CustomerBoxRate row = load(id, companyId);
@@ -177,7 +177,7 @@ public class CustomerBoxRateServiceImpl implements CustomerBoxRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public View deactivate(UUID id) {
         CustomerBoxRate row = load(id, requireCompany());
         if (!row.isActive()) {

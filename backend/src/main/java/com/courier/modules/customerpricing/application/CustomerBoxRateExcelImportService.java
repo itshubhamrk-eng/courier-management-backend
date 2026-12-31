@@ -10,7 +10,6 @@ import com.courier.modules.districtfreight.domain.DistrictLookupPort;
 import com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
-import com.courier.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,8 +36,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CustomerBoxRateExcelImportService {
 
-    private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "') "
-            + "or hasAuthority('CUSTOMER_RATE_CREATE') or hasAuthority('CUSTOMER_RATE_UPDATE')";
+    /** Owner's rule 2026-12-31: TBB rates are Company Admin's alone. */
+    private static final String WRITE = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
 
     /** @param status OK (preview), CREATED, UPDATED or ERROR */
     public record RowResult(int rowNumber, String pincode, String districtName, BigDecimal ratePerBox,

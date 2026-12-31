@@ -86,6 +86,7 @@ public class CustomerRateController {
     }
 
     @PostMapping("/calculate")
+    @org.springframework.security.access.prepost.PreAuthorize(com.courier.shared.security.TbbChargeAccess.EXPRESSION)
     @Operation(summary = "Price a shipment from a customer's zone rate", description = "Resolves the customer's "
             + "active zone for the destination, then prices from its rate card. Read-only.")
     public ApiResponse<CalculateResponse> calculate(@Valid @RequestBody CalculateRequest r) {

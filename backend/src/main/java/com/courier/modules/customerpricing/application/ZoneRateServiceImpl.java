@@ -12,7 +12,6 @@ import com.courier.shared.audit.domain.AuditAction;
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ResourceNotFoundException;
-import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,8 +41,10 @@ import java.util.UUID;
 public class ZoneRateServiceImpl implements ZoneRateService {
 
     private static final String ENTITY = "CustomerRate";
-    private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')";
     private static final String READ = "isAuthenticated()";
+    /** Owner's rule 2026-12-31: TBB rate cards are Company Admin's alone. {@link #calculate} stays
+     *  open — it is the in-server seam a non-admin TBB booking is priced through. */
+    private static final String TBB_ADMIN = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
     private static final int MONEY_SCALE = 2;
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
@@ -56,7 +57,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_CREATE') or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public ZoneRateView save(UUID zoneId, SaveCommand c) {
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
@@ -110,7 +111,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(TBB_ADMIN)
     public Optional<ZoneRateView> getByZone(UUID zoneId) {
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
@@ -119,7 +120,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(READ)
+    @PreAuthorize(TBB_ADMIN)
     public List<ZoneRateView> search(UUID customerId) {
         UUID companyId = requireCompany();
         return zones.search(companyId, customerId, null, null).stream()
@@ -129,7 +130,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public ZoneRateView activate(UUID zoneId) {
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
@@ -144,7 +145,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public ZoneRateView deactivate(UUID zoneId) {
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);
@@ -159,7 +160,7 @@ public class ZoneRateServiceImpl implements ZoneRateService {
 
     @Override
     @Transactional
-    @PreAuthorize(WRITE + " or hasAuthority('CUSTOMER_RATE_DELETE')")
+    @PreAuthorize(TBB_ADMIN)
     public void delete(UUID zoneId) {
         UUID companyId = requireCompany();
         PricingZone zone = loadZone(zoneId, companyId);

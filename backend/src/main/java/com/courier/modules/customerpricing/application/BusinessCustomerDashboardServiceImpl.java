@@ -5,7 +5,6 @@ import com.courier.modules.customerpricing.application.BusinessCustomerDashboard
 import com.courier.shared.company.CompanyContext;
 import com.courier.shared.domain.TimeOrderedUuid;
 import com.courier.shared.exception.BusinessRuleException;
-import com.courier.shared.security.Roles;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.extern.slf4j.Slf4j;
@@ -42,10 +41,8 @@ public class BusinessCustomerDashboardServiceImpl implements BusinessCustomerDas
      * built-in operational roles hold CUSTOMER_READ too but must stay out: this dashboard is
      * company-admin territory (its route is COMPANY_ONLY).
      */
-    private static final String DASHBOARD_READERS = "hasRole('" + Roles.COMPANY_ADMIN + "') or "
-            + "(hasAuthority('CUSTOMER_READ') and !hasAnyRole('" + Roles.BRANCH_MANAGER + "', '"
-            + Roles.HUB_MANAGER + "', '" + Roles.OPERATOR + "', '" + Roles.DRIVER + "', '"
-            + Roles.CUSTOMER + "', '" + Roles.VIEWER + "'))";
+    /** Business amounts and pending payments of TBB customers: Company Admin's alone (owner's rule 2026-12-31). */
+    private static final String DASHBOARD_READERS = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
 
     private static final String PENDING_MODES = "'TBB', 'TOPAY', 'TO_PAY', 'COD'";
 

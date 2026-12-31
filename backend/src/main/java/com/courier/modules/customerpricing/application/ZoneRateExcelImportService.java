@@ -15,7 +15,6 @@ import com.courier.modules.master.domain.District;
 import com.courier.modules.master.domain.MasterDataCriteria;
 import com.courier.modules.master.domain.State;
 import com.courier.shared.exception.BusinessRuleException;
-import com.courier.shared.security.Roles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.Cell;
@@ -79,8 +78,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ZoneRateExcelImportService {
 
-    private static final String WRITE = "hasRole('" + Roles.COMPANY_ADMIN + "')"
-            + " or hasAuthority('PRICING_ZONE_CREATE')";
+    /** Owner's rule 2026-12-31: TBB rates are Company Admin's alone. */
+    private static final String WRITE = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
     static final String SHEET = "Zones";
     static final int SLABS = 5;
     private static final int MAX_ROWS = 2000;

@@ -53,8 +53,8 @@ public class PricingZoneCopyServiceImpl implements PricingZoneCopyService {
     @Override
     @Transactional
     // Every inner write must be allowed too, or a partial copy would roll back with a 403 deep inside.
-    @PreAuthorize(WRITE + " or (hasAuthority('PRICING_ZONE_CREATE') and hasAuthority('CUSTOMER_RATE_CREATE')"
-            + " and hasAuthority('CUSTOMER_RATE_UPDATE'))")
+    // Copies rate cards too, which are Company Admin's alone (owner's rule 2026-12-31).
+    @PreAuthorize(com.courier.shared.security.TbbChargeAccess.EXPRESSION)
     public CopyResult copy(UUID sourceCustomerId, UUID targetCustomerId) {
         if (Objects.equals(sourceCustomerId, targetCustomerId)) {
             throw new BusinessRuleException("Choose two different customers: a customer cannot be copied onto itself.");

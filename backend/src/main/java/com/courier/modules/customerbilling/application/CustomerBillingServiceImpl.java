@@ -18,7 +18,6 @@ import com.courier.shared.company.CompanyContext;
 import com.courier.shared.domain.TimeOrderedUuid;
 import com.courier.shared.exception.BusinessRuleException;
 import com.courier.shared.exception.ResourceNotFoundException;
-import com.courier.shared.security.Roles;
 import com.courier.shared.security.SecurityUtils;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -49,7 +48,9 @@ import java.util.stream.Collectors;
 public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     private static final String ENTITY = "CustomerInvoice";
-    private static final String ADMIN = "hasRole('" + Roles.COMPANY_ADMIN + "')";
+    /** Owner's rule 2026-12-31: TBB customer invoices are Company Admin's alone, whatever
+     *  CUSTOMER_BILLING_* codes another role was granted. */
+    private static final String TBB_ADMIN = com.courier.shared.security.TbbChargeAccess.EXPRESSION;
     private static final int MAX_PROOF_BYTES = 10 * 1024 * 1024;
 
     private final CustomerInvoiceRepository invoices;
@@ -66,7 +67,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_READ')")
+    @PreAuthorize(TBB_ADMIN)
     public List<InvoiceSummary> search(UUID customerId, InvoiceStatus status, ApprovalStatus approval, LocalDate from, LocalDate to, String search) {
         UUID company = requireCompany();
         String pattern = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase() + "%";
@@ -77,7 +78,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_READ')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView get(UUID invoiceId) {
         UUID company = requireCompany();
         return view(company, load(invoiceId, company));
@@ -85,7 +86,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_READ')")
+    @PreAuthorize(TBB_ADMIN)
     public UnbilledSummary unbilled(UUID customerId, LocalDate asOf) {
         requireCompany();
         List<CustomerInvoiceGenerator.Unbilled> items = generator.unbilled(customerId, asOf == null ? today() : asOf);
@@ -100,7 +101,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_CREATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView generate(UUID customerId, LocalDate asOf, UUID firmId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = generator.generate(customerId, asOf == null ? today() : asOf, InvoiceSource.MANUAL, firmId)
@@ -110,7 +111,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_READ')")
+    @PreAuthorize(TBB_ADMIN)
     public List<UnbilledShipment> unbilledShipments(UUID customerId) {
         requireCompany();
         return generator.unbilled(customerId, today()).stream().map(CustomerBillingServiceImpl::toShipment).toList();
@@ -118,7 +119,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView addShipments(UUID invoiceId, List<UUID> shipmentIds) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -147,7 +148,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView removeShipment(UUID invoiceId, UUID shipmentId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -165,7 +166,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView raiseDispute(UUID invoiceId, UUID shipmentId, String reason) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -183,7 +184,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView resolveDispute(UUID invoiceId, UUID shipmentId, String resolution) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -202,7 +203,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView updateCharges(UUID invoiceId, List<LineCharge> charges) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -268,7 +269,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
     }
 
     @Override
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_CREATE') or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public int runCycleNow() {
         requireCompany();
         return cycleService.runForBoundCompany(today());
@@ -276,7 +277,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView recordPayment(UUID invoiceId, BigDecimal amount, LocalDate paidOn, PaymentMethod method,
                                      String reference, String remarks, String proofUrl, String proofName) {
         UUID company = requireCompany();
@@ -296,7 +297,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView markPaid(UUID invoiceId, LocalDate paidOn, PaymentMethod method, String reference, String remarks,
                                 String proofUrl, String proofName) {
         UUID company = requireCompany();
@@ -309,7 +310,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView reversePayment(UUID invoiceId, UUID paymentId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -327,7 +328,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView attachProof(UUID invoiceId, UUID paymentId, String proofUrl, String proofName) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -345,7 +346,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
     }
 
     @Override
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public UploadedProof uploadProof(UUID invoiceId, byte[] content, String originalName, String contentType) {
         UUID company = requireCompany();
         load(invoiceId, company);
@@ -368,7 +369,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView approve(UUID invoiceId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -386,7 +387,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView resendEmail(UUID invoiceId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
@@ -426,7 +427,7 @@ public class CustomerBillingServiceImpl implements CustomerBillingService {
 
     @Override
     @Transactional
-    @PreAuthorize(ADMIN + " or hasAuthority('CUSTOMER_BILLING_UPDATE')")
+    @PreAuthorize(TBB_ADMIN)
     public InvoiceView cancel(UUID invoiceId) {
         UUID company = requireCompany();
         CustomerInvoice invoice = load(invoiceId, company);
