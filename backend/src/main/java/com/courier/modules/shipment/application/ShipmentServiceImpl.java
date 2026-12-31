@@ -216,6 +216,16 @@ public class ShipmentServiceImpl implements ShipmentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private EntityActivityRecorder activity;
 
+    /** Owner's rule 2026-12-31: TBB money is for Company Admin only. Report totals leave TBB
+     *  amounts out for everyone else. Optional for hand-built unit tests: null hides nothing. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+
+    /** Payment modes whose money the caller must not see summed into a total. */
+    private java.util.function.Predicate<UUID> tbbHidden() {
+        return tbbVisibility == null ? id -> false : tbbVisibility.hiddenModes();
+    }
+
     private void trail(String entityType, UUID entityId, String action, String description,
                        Map<String, Object> oldValue, Map<String, Object> newValue) {
         if (activity != null && entityId != null) {
@@ -1248,8 +1258,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         // netAmountsFor/deliveredAtFor "batch by id" style) is simpler than hand-written JPQL
         // aggregate queries for what stays a modest row count.
         List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria));
-        List<UUID> ids = matches.stream().map(Shipment::getId).toList();
-        BigDecimal totalAmount = netAmountsFor(ids).values().stream()
+        java.util.function.Predicate<UUID> hidden = tbbHidden();
+        List<Shipment> shown = matches.stream().filter(s -> !hidden.test(s.getPaymentModeId())).toList();
+        Map<UUID, BigDecimal> netAmounts = netAmountsFor(shown.stream().map(Shipment::getId).toList());
+        BigDecimal totalAmount = shown.stream().map(s -> netAmounts.get(s.getId()))
                 .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal totalWeight = matches.stream().map(Shipment::getChargeableWeight)
                 .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -1262,7 +1274,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
     public List<BranchCommissionSummary> commissionSummary(ShipmentCriteria criteria) {
-        List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria));
+        java.util.function.Predicate<UUID> hidden = tbbHidden();
+        List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria)).stream()
+                .filter(s -> !hidden.test(s.getPaymentModeId())).toList();
         Map<UUID, ShipmentCharge> charges = chargesFor(matches.stream().map(Shipment::getId).toList());
         return matches.stream()
                 .filter(s -> charges.containsKey(s.getId()))
@@ -1365,7 +1379,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     @PreAuthorize(READERS)
     public List<BranchPerformanceSummary> branchPerformance(ShipmentCriteria criteria) {
         List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria));
-        Map<UUID, BigDecimal> netAmounts = netAmountsFor(matches.stream().map(Shipment::getId).toList());
+        java.util.function.Predicate<UUID> hidden = tbbHidden();
+        Map<UUID, BigDecimal> netAmounts = netAmountsFor(matches.stream()
+                .filter(s -> !hidden.test(s.getPaymentModeId())).map(Shipment::getId).toList());
         return matches.stream()
                 .collect(Collectors.groupingBy(Shipment::getBookingBranchId))
                 .entrySet().stream()
@@ -1380,6 +1396,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                     BigDecimal weight = branchShipments.stream().map(Shipment::getChargeableWeight)
                             .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
                     BigDecimal amount = branchShipments.stream()
+                            .filter(s -> !hidden.test(s.getPaymentModeId()))
                             .map(s -> netAmounts.get(s.getId()))
                             .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
                     return new BranchPerformanceSummary(e.getKey(), total, delivered,

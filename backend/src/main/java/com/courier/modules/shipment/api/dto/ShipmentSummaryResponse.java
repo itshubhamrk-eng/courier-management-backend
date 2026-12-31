@@ -50,6 +50,20 @@ public record ShipmentSummaryResponse(
         /** Package count — the THC's own QTY column. */
         Integer numberOfPackages,
         /** Actual (not chargeable) weight in kg — the DRS page's own weight column. */
-        BigDecimal actualWeight
+        BigDecimal actualWeight,
+        /** True when this is a TBB shipment and the caller is not Company Admin: netAmount and
+         *  every commission are null. Show them as hidden, never as 0. */
+        boolean chargesHidden
 ) {
+
+    /** This row with its money taken out — what a non-admin is shown for a TBB shipment. */
+    public ShipmentSummaryResponse withChargesHidden() {
+        return new ShipmentSummaryResponse(id, shipmentNumber, trackingNumber, bookingDate,
+                bookingBranchId, deliveryBranchId, currentLocationId, nextLocationId,
+                fromCity, toCity, deliveryPincode, toDistrict, manifestId, paymentModeId, deliveryType,
+                senderName, senderContact, receiverName, receiverContact,
+                chargeableWeight, null, null, null, null, null,
+                status, deliveredAt, createdDate, version, invoiceNumber, receivedAt,
+                ewayBillNumber, numberOfPackages, actualWeight, true);
+    }
 }

@@ -89,6 +89,8 @@ public class ShipmentController {
     private final com.courier.modules.shipment.application.ShipmentActivityService activityService;
     private final ShipmentMapper mapper;
     private final com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort pincodeCoverage;
+    /** Owner's rule 2026-12-31: a TBB shipment's money is shown to Company Admin only. */
+    private final com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     @PostMapping
     @Operation(summary = "Book a shipment",
@@ -120,7 +122,11 @@ public class ShipmentController {
                     + "(`ewayBillRequired` says whether it will be needed). `SHIPMENT_CREATE`.")
     public ApiResponse<com.courier.modules.shipment.api.dto.ShipmentPreviewResponse> preview(
             @Valid @RequestBody CreateShipmentRequest request) {
-        return ApiResponse.success(mapper.toResponse(shipmentService.preview(mapper.toCommand(request))));
+        // Priced exactly as before — the booking still stores this price — but a TBB booking
+        // previewed by anyone but Company Admin is answered without the money.
+        com.courier.modules.shipment.api.dto.ShipmentPreviewResponse preview =
+                mapper.toResponse(shipmentService.preview(mapper.toCommand(request)));
+        return ApiResponse.success(tbbVisibility.hides(request.paymentModeId()) ? preview.withChargesHidden() : preview);
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -240,12 +246,13 @@ public class ShipmentController {
         Map<UUID, java.time.Instant> receivedAt = shipmentService.receivedAtFor(ids);
         Map<UUID, String> ewayBillNumbers = shipmentService.ewayBillNumbersFor(ids);
 
+        java.util.function.Predicate<UUID> hidden = tbbVisibility.hiddenModes();
         Map<String, ShipmentSummaryResponse> byTrackingNumber = new LinkedHashMap<>();
         Map<String, ShipmentSummaryResponse> byShipmentNumber = new LinkedHashMap<>();
         for (Shipment s : matches) {
-            ShipmentSummaryResponse row = mapper.toSummary(s, netAmounts.get(s.getId()),
+            ShipmentSummaryResponse row = maskTbb(mapper.toSummary(s, netAmounts.get(s.getId()),
                     charges.get(s.getId()), deliveredAt.get(s.getId()), invoiceNumbers.get(s.getId()),
-                    receivedAt.get(s.getId()), ewayBillNumbers.get(s.getId()));
+                    receivedAt.get(s.getId()), ewayBillNumbers.get(s.getId())), hidden);
             byTrackingNumber.put(s.getTrackingNumber(), row);
             byShipmentNumber.put(s.getShipmentNumber(), row);
         }
@@ -285,12 +292,13 @@ public class ShipmentController {
                 .map(s -> new com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort.DistrictQuery(
                         s.getDeliveryPincode(), s.getDestinationAreaId()))
                 .distinct().toList());
+        java.util.function.Predicate<UUID> hidden = tbbVisibility.hiddenModes();
         return ApiResponse.success(PageResponse.from(page,
-                s -> mapper.toSummary(s, netAmounts.get(s.getId()), charges.get(s.getId()), deliveredAt.get(s.getId()),
+                s -> maskTbb(mapper.toSummary(s, netAmounts.get(s.getId()), charges.get(s.getId()), deliveredAt.get(s.getId()),
                         invoiceNumbers.get(s.getId()), receivedAt.get(s.getId()), ewayBillNumbers.get(s.getId()),
                         s.getDeliveryPincode() == null || s.getDeliveryPincode().isBlank() ? null
                                 : districts.get(com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort
-                                        .districtKey(s.getDeliveryPincode(), s.getDestinationAreaId())))));
+                                        .districtKey(s.getDeliveryPincode(), s.getDestinationAreaId()))), hidden)));
     }
 
     @GetMapping("/summary")
@@ -417,7 +425,15 @@ public class ShipmentController {
     @Operation(summary = "Fetch a shipment's charge breakup",
             description = "The Pricing Engine's own charge lines, persisted at booking time.")
     public ApiResponse<ShipmentChargeResponse> getCharges(@PathVariable UUID id) {
-        return ApiResponse.success(mapper.toResponse(shipmentService.getCharges(id)));
+        ShipmentChargeResponse charges = mapper.toResponse(shipmentService.getCharges(id));
+        return ApiResponse.success(tbbVisibility.hides(shipmentService.getById(id).getPaymentModeId())
+                ? charges.hidden() : charges);
+    }
+
+    /** A list row with its money taken out when its payment mode is hidden from the caller. */
+    private static ShipmentSummaryResponse maskTbb(ShipmentSummaryResponse row,
+                                                   java.util.function.Predicate<UUID> hidden) {
+        return hidden.test(row.paymentModeId()) ? row.withChargesHidden() : row;
     }
 
     @GetMapping("/{id}/history")

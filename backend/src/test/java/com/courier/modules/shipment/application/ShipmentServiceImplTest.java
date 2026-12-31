@@ -1568,6 +1568,64 @@ class ShipmentServiceImplTest {
         assertThat(captor.getValue().getAssetUrl()).isEqualTo("https://bucket.s3.amazonaws.com/shipment-photo/x.jpg");
     }
 
+    @Test
+    @DisplayName("a TBB booking by a non-admin still prices and stores its freight — only what is shown changes")
+    void nonAdminTbbBookingStillStoresFreight() {
+        signedIn(Roles.OPERATOR);
+        hideFromCaller(PAYMENT_MODE);
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(freightCalculationResult(new BigDecimal("100.00"), BigDecimal.ZERO));
+
+        service.create(commandWithRatePerKgOverride(null));
+
+        org.mockito.ArgumentCaptor<com.courier.modules.shipment.domain.ShipmentCharge> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentCharge.class);
+        verify(chargeRepository).save(captor.capture());
+        assertThat(captor.getValue().getFreight()).isEqualByComparingTo("100.00");
+        assertThat(captor.getValue().getNetAmount()).isPositive();
+    }
+
+    @Test
+    @DisplayName("report totals leave TBB amounts out for a non-admin, keep them for Company Admin")
+    void summaryTotalsLeaveTbbOutForNonAdmin() {
+        UUID tbbMode = UUID.randomUUID();
+        Shipment tbb = existingShipment(ShipmentStatus.BOOKED);
+        tbb.setPaymentModeId(tbbMode);
+        tbb.setBookingBranchId(BOOKING_BRANCH);
+        Shipment paid = existingShipment(ShipmentStatus.BOOKED);
+        paid.setId(UUID.randomUUID());
+        paid.setBookingBranchId(BOOKING_BRANCH);
+        when(shipmentRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<Shipment>>any()))
+                .thenReturn(List.of(tbb, paid));
+        when(chargeRepository.findByShipmentIdIn(any())).thenReturn(List.of(
+                com.courier.modules.shipment.domain.ShipmentCharge.builder().shipmentId(tbb.getId())
+                        .netAmount(new BigDecimal("500")).build(),
+                com.courier.modules.shipment.domain.ShipmentCharge.builder().shipmentId(paid.getId())
+                        .netAmount(new BigDecimal("120")).build()));
+        var criteria = new com.courier.modules.shipment.api.ShipmentMapper(null, null)
+                .toCriteria(org.mockito.Mockito.mock(com.courier.modules.shipment.api.dto.ShipmentSearchRequest.class));
+
+        var manager = org.mockito.Mockito.mock(com.courier.modules.company.domain.User.class);
+        when(manager.getBranchId()).thenReturn(BOOKING_BRANCH);
+        when(userService.getCurrent()).thenReturn(manager);
+        signedIn(Roles.BRANCH_MANAGER);
+        hideFromCaller(tbbMode);
+        assertThat(service.summaryStats(criteria).totalNetAmount()).isEqualByComparingTo("120");
+        assertThat(service.branchPerformance(criteria).get(0).totalNetAmount()).isEqualByComparingTo("120");
+        assertThat(service.commissionSummary(criteria).get(0).totalNetAmount()).isEqualByComparingTo("120");
+
+        signedIn(Roles.COMPANY_ADMIN);
+        assertThat(service.summaryStats(criteria).totalNetAmount()).isEqualByComparingTo("620");
+    }
+
+    /** Wires the real TBB rule, with these payment modes as the company's TBB modes. */
+    private void hideFromCaller(UUID... tbbModes) {
+        var repo = org.mockito.Mockito.mock(com.courier.modules.master.domain.PaymentModeRepository.class);
+        when(repo.findTbbModeIds(any())).thenReturn(List.of(tbbModes));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tbbVisibility",
+                new com.courier.modules.master.application.TbbChargeVisibility(repo));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private void signedIn(String role) {

@@ -19,6 +19,8 @@ public record DrsShipmentRowResponse(
         String toCity,
         Integer numberOfPackages,
         /** Actual (not chargeable) weight in kg. */
-        BigDecimal actualWeight
+        BigDecimal actualWeight,
+        /** True when this is a TBB shipment and the caller is not Company Admin: netAmount is null. */
+        boolean chargesHidden
 ) {
 }

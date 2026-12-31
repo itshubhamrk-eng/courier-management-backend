@@ -19,6 +19,16 @@ public record ShipmentPreviewResponse(
         Boolean walletSufficient,
         BigDecimal walletAvailable,
         @Schema(description = "Same breakup GET /shipments/{id}/charges returns after booking; shipmentId is null")
-        ShipmentChargeResponse charges
+        ShipmentChargeResponse charges,
+        @Schema(description = "True for a TBB booking previewed by anyone but Company Admin: the booking "
+                + "is still priced (and will be stored at that price), but ratePerKg and every charge are null")
+        boolean chargesHidden
 ) {
+
+    /** This preview with the price taken out; weights, city and E-Way Bill flag stay. */
+    public ShipmentPreviewResponse withChargesHidden() {
+        return new ShipmentPreviewResponse(actualWeight, volumetricWeight, chargeableWeight, destinationCityName,
+                weightSlabLabel, null, ewayBillRequired, walletSufficient, walletAvailable,
+                charges == null ? null : charges.hidden(), true);
+    }
 }

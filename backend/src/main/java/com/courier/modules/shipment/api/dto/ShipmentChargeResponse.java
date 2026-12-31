@@ -48,8 +48,18 @@ public record ShipmentChargeResponse(
         @Schema(description = "True on GET charges when the shipment is priced per box now (its "
                 + "customer is charged per box, or it has no customer and its booking branch is a "
                 + "per-box CP), so a Rate/KG does not apply.")
-        boolean perBoxCustomer
+        boolean perBoxCustomer,
+        @Schema(description = "True when this is a TBB shipment and the caller is not Company Admin: "
+                + "every amount above is null and the breakup is empty. Show it as hidden, never as 0.")
+        boolean chargesHidden
 ) {
+
+    /** This breakup with every amount taken out — what a non-admin is shown for a TBB shipment. */
+    public ShipmentChargeResponse hidden() {
+        return new ShipmentChargeResponse(shipmentId, null, null, null, null, null, null, java.util.List.of(),
+                null, null, null, null, null, null, null, null, null, null, null, null,
+                matchedRouteId, matchedRouteCode, null, null, null, null, perBoxCustomer, true);
+    }
     @Schema(name = "ApplicableChargeLine")
     public record ApplicableChargeLine(String chargeName, BigDecimal amount) {
     }

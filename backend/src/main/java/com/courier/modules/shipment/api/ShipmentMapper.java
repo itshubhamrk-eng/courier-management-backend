@@ -46,6 +46,7 @@ import java.util.List;
 public class ShipmentMapper {
 
     private final UserLookupPort userLookup;
+    private final com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     public CreateShipmentCommand toCommand(CreateShipmentRequest r) {
         return new CreateShipmentCommand(
@@ -253,7 +254,7 @@ public class ShipmentMapper {
                 charge == null ? null : charge.getBranchCommissionOnOtherAmount(),
                 charge == null ? null : charge.getCompanyCommissionOnBasicFreight(),
                 s.getStatus(), deliveredAt, s.getCreatedAt(), s.getVersion(), invoiceNumber, receivedAt,
-                ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight());
+                ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight(), false);
     }
 
     public ShipmentItemResponse toResponse(ShipmentItem i) {
@@ -283,14 +284,14 @@ public class ShipmentMapper {
                 c.charge().getMatchedRouteId(), c.matchedRouteCode(),
                 c.charge().getMatchedRateId(), c.matchedRateCode(),
                 c.charge().getAppliedFreightFactor(), c.charge().getDodCodCharge(),
-                c.perBoxCustomer());
+                c.perBoxCustomer(), false);
     }
 
     public com.courier.modules.shipment.api.dto.ShipmentPreviewResponse toResponse(ShipmentService.ShipmentPreview p) {
         return new com.courier.modules.shipment.api.dto.ShipmentPreviewResponse(
                 p.actualWeight(), p.volumetricWeight(), p.chargeableWeight(), p.destinationCityName(),
                 p.weightSlabLabel(), p.ratePerKg(), p.ewayBillRequired(), p.walletSufficient(),
-                p.walletAvailable(), toResponse(p.charges()));
+                p.walletAvailable(), toResponse(p.charges()), false);
     }
 
     public ShipmentStatusHistoryResponse toResponse(ShipmentStatusHistory h) {
@@ -328,19 +329,22 @@ public class ShipmentMapper {
                 a.getOutcome(), a.getDeliveryUserId(), a.getDeliveryBranchId(), a.getDrsNumber(), a.getAttemptedAt());
     }
 
+    /** A DRS run's shipments; a TBB row's amount is left out for anyone but Company Admin. */
     public com.courier.modules.shipment.api.dto.DrsDetailResponse toResponse(ShipmentService.DrsDetail d) {
+        java.util.function.Predicate<java.util.UUID> hidden = tbbVisibility.hiddenModes();
         return new com.courier.modules.shipment.api.dto.DrsDetailResponse(
                 d.deliveryUserId(), d.deliveryPersonName(), d.deliveryPersonMobile(), d.deliveryBranchId(), d.runDate(), d.drsNumber(),
-                d.shipments().stream().map(this::toResponse).toList(), d.vendorId(), d.hireCharge(), d.vehicleIds());
+                d.shipments().stream().map(r -> toResponse(r, hidden.test(r.paymentModeId()))).toList(),
+                d.vendorId(), d.hireCharge(), d.vehicleIds());
     }
 
     private com.courier.modules.shipment.api.dto.DrsShipmentRowResponse toResponse(
-            ShipmentService.DrsShipmentRow r) {
+            ShipmentService.DrsShipmentRow r, boolean chargesHidden) {
         return new com.courier.modules.shipment.api.dto.DrsShipmentRowResponse(
                 r.shipmentId(), r.shipmentNumber(), r.trackingNumber(),
                 r.receiverName(), r.receiverAddress(), r.receiverContact(), r.paymentModeId(),
-                r.netAmount(), r.status(), r.deliveredAt(), r.ewayBillNumber(), r.fromCity(), r.toCity(),
-                r.numberOfPackages(), r.actualWeight());
+                chargesHidden ? null : r.netAmount(), r.status(), r.deliveredAt(), r.ewayBillNumber(),
+                r.fromCity(), r.toCity(), r.numberOfPackages(), r.actualWeight(), chargesHidden);
     }
 
     public ShipmentDocumentResponse toResponse(ShipmentDocument d) {
