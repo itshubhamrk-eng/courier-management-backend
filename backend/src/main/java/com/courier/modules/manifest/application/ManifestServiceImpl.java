@@ -533,7 +533,8 @@ public class ManifestServiceImpl implements ManifestService {
     public ManifestSummaryStats summaryStats(ManifestCriteria criteria) {
         List<Manifest> matches = manifestRepository.findAll(ManifestSpecifications.matching(criteria));
         List<UUID> ids = matches.stream().map(Manifest::getId).toList();
-        ManifestShipmentAggregate aggregate = ManifestShipmentAggregate.of(shipmentService.findByManifestIds(ids));
+        ManifestShipmentAggregate aggregate = ManifestShipmentAggregate.of(
+                shipmentService.findCarriedByManifestIds(ids).values().stream().flatMap(List::stream).toList());
         BigDecimal totalTripExpenses = matches.stream()
                 .map(ManifestServiceImpl::tripExpenseTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

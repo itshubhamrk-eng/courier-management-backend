@@ -22,7 +22,10 @@ const ownPaid = row('OWN2', { actualWeight: 0.2 });
 const direct = row('DIR1', { deliveryBranchId: null, paymentModeId: 'topay', netAmount: 50 });
 const hub = row('HUB1', { deliveryBranchId: null, status: 'READY_FOR_MANIFEST' });
 
-type Query = { deliveryBranchId?: string; currentLocationId?: string };
+const bookedLocal = row('LOC1', { deliveryBranchId: null, status: 'BOOKED', bookingBranchId: 'h1', fromCity: 'Pune', toCity: 'Kothrud, Pune' });
+const bookedAway = row('AWY1', { deliveryBranchId: null, status: 'BOOKED', bookingBranchId: 'h1', fromCity: 'Pune', toCity: 'Fort, Mumbai' });
+
+type Query = { deliveryBranchId?: string; currentLocationId?: string; status?: string };
 
 describe('OutForDelivery (Generate DRS)', () => {
   const list = vi.fn();
@@ -64,7 +67,7 @@ describe('OutForDelivery (Generate DRS)', () => {
     createHired.mockReset();
     roles.set(['COMPANY_ADMIN']);
     list.mockReset().mockImplementation((q: Query) =>
-      of({ content: q.deliveryBranchId ? [own, ownPaid] : q.currentLocationId ? [hub] : [direct] }));
+      of({ content: q.status === 'BOOKED' ? [bookedLocal, bookedAway] : q.deliveryBranchId ? [own, ownPaid] : q.currentLocationId ? [hub] : [direct] }));
   });
 
   it('lists branch and Direct shipments together, tagging only the Direct ones', () => {
@@ -84,6 +87,26 @@ describe('OutForDelivery (Generate DRS)', () => {
   it("adds a hub's own received stock when the branch is a hub", () => {
     branch.set('h1');
     expect(ids(create())).toContain('HUB1');
+  });
+
+  it('lists parcels booked at the hub for its own city; others go on by scan', () => {
+    branch.set('h1');
+    const f = create();
+    expect(ids(f)).toContain('LOC1');
+    expect(ids(f)).not.toContain('AWY1');
+    f.componentInstance.scanControl.setValue('AWY1');
+    f.componentInstance.onScanEnter();
+    expect(f.componentInstance.selectedIds().has('AWY1')).toBe(true);
+  });
+
+  it('asks for booked parcels only at a hub, and only those not waiting at the customer', () => {
+    create();
+    expect(list.mock.calls.some(([q]) => q.status === 'BOOKED')).toBe(false);
+    TestBed.resetTestingModule();
+    branch.set('h1');
+    create();
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'BOOKED', bookingBranchId: 'h1', currentLocationId: 'h1', unassignedDeliveryBranch: true, awaitingPickup: false }));
   });
 
   it('shows Direct shipments to a user with no branch', () => {

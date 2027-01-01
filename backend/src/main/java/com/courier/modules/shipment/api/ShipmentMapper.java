@@ -138,7 +138,7 @@ public class ShipmentMapper {
                 safe.manifestId(), safe.bookingDateFrom(), safe.bookingDateTo(),
                 safe.deliveredDateFrom(), safe.deliveredDateTo(), safe.paymentModeId(), safe.search(),
                 safe.toCity(), safe.unassignedDeliveryBranch(), safe.flowType(), null, safe.parentCustomerId())
-                .withAwaitingPickup(safe.awaitingPickup());
+                .withAwaitingPickup(safe.awaitingPickup()).withPendingDeliveryAt(safe.pendingDeliveryAt());
     }
 
     public ShipmentService.AddDocumentCommand toCommand(AddShipmentDocumentRequest r) {

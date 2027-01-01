@@ -100,9 +100,8 @@ public class ManifestController {
             Pageable pageable) {
         Page<Manifest> page = manifestService.search(mapper.toCriteria(search), pageable);
         List<UUID> ids = page.getContent().stream().map(Manifest::getId).toList();
-        Map<UUID, ManifestShipmentAggregate> aggregates = shipmentService.findByManifestIds(ids).stream()
-                .collect(Collectors.groupingBy(Shipment::getManifestId,
-                        Collectors.collectingAndThen(Collectors.toList(), ManifestShipmentAggregate::of)));
+        Map<UUID, ManifestShipmentAggregate> aggregates = shipmentService.findCarriedByManifestIds(ids).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> ManifestShipmentAggregate.of(e.getValue())));
         return ApiResponse.success(PageResponse.from(page,
                 m -> mapper.toResponse(m, aggregates.getOrDefault(m.getId(), ManifestShipmentAggregate.EMPTY))));
     }
@@ -126,7 +125,8 @@ public class ManifestController {
     }
 
     private ManifestShipmentAggregate aggregateFor(UUID manifestId) {
-        return ManifestShipmentAggregate.of(shipmentService.findByManifestIds(List.of(manifestId)));
+        return ManifestShipmentAggregate.of(
+                shipmentService.findCarriedByManifestIds(List.of(manifestId)).getOrDefault(manifestId, List.of()));
     }
 
     @GetMapping("/{id}/eway-bill-warnings")

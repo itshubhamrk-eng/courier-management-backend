@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { AuthService } from '@core/auth/auth.service';
+import { AppRole } from '@core/models/role.model';
 
 /** Header avatar + dropdown: identity, quick links, sign out. */
 @Component({
@@ -26,8 +27,10 @@ import { AuthService } from '@core/auth/auth.service';
           <span class="um__id-role">{{ roleLabel() }}</span>
         </div>
       </div>
-      <button mat-menu-item (click)="go('/settings')"><mat-icon>person</mat-icon> Profile</button>
-      <button mat-menu-item (click)="go('/settings')"><mat-icon>settings</mat-icon> Settings</button>
+      @if (canOpenSettings()) {
+        <button mat-menu-item (click)="go('/settings')"><mat-icon>person</mat-icon> Profile</button>
+        <button mat-menu-item (click)="go('/settings')"><mat-icon>settings</mat-icon> Settings</button>
+      }
       <button mat-menu-item class="um__signout" (click)="logout()"><mat-icon>logout</mat-icon> Sign out</button>
     </mat-menu>
   `,
@@ -62,6 +65,8 @@ export class UserMenu {
     return n.split(/[\s@.]/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
   });
 
+  /** Same role the /settings route asks for: others would only land on Access denied. */
+  canOpenSettings(): boolean { return this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]); }
   roleLabel(): string { return this.auth.roles().join(', ') || '—'; }
   go(route: string): void { this.router.navigate([route]); }
   logout(): void { this.auth.logout().subscribe({ complete: () => this.router.navigate(['/login']) }); }

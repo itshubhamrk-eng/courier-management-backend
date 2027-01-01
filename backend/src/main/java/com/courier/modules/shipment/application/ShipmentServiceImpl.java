@@ -1933,6 +1933,37 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public Map<UUID, List<Shipment>> findCarriedByManifestIds(Collection<UUID> manifestIds) {
+        if (manifestIds.isEmpty()) return Map.of();
+        UUID companyId = requireCompany();
+        // Still on the manifest, plus those dispatched on it that have left it since (received at a hub).
+        Map<UUID, Map<UUID, Shipment>> carried = new java.util.HashMap<>();
+        for (Shipment s : shipmentRepository.findAllByCompanyIdAndManifestIdIn(companyId, manifestIds)) {
+            carried.computeIfAbsent(s.getManifestId(), k -> new java.util.LinkedHashMap<>()).put(s.getId(), s);
+        }
+        List<Object[]> legs = historyRepository.findShipmentsInStatusOnManifests(
+                companyId, manifestIds, ShipmentStatus.DISPATCHED);
+        Set<UUID> leftIds = legs.stream()
+                .filter(l -> !carried.getOrDefault((UUID) l[0], Map.of()).containsKey((UUID) l[1]))
+                .map(l -> (UUID) l[1]).collect(Collectors.toSet());
+        if (!leftIds.isEmpty()) {
+            Map<UUID, Shipment> left = shipmentRepository.findAllByCompanyIdAndIdIn(companyId, leftIds).stream()
+                    .collect(Collectors.toMap(Shipment::getId, s -> s));
+            for (Object[] leg : legs) {
+                Shipment s = left.get((UUID) leg[1]);
+                if (s != null) {
+                    carried.computeIfAbsent((UUID) leg[0], k -> new java.util.LinkedHashMap<>())
+                            .putIfAbsent(s.getId(), s);
+                }
+            }
+        }
+        return carried.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> List.copyOf(e.getValue().values())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public boolean hasShipmentInTransitOn(UUID manifestId) {
         return shipmentRepository.existsByCompanyIdAndManifestIdAndStatus(
                 requireCompany(), manifestId, ShipmentStatus.DISPATCHED);
@@ -2829,6 +2860,43 @@ public class ShipmentServiceImpl implements ShipmentService {
                         || isReceivedFromPickup(shipment));
     }
 
+    /**
+     * Booked at this hub's own counter and still there, with no delivery branch: the hub may deliver
+     * it itself. BOOKED before its first DRS, READY_FOR_MANIFEST after a failed attempt. A parcel
+     * still at the customer, on a manifest, or booked at a branch that is not a hub does not count.
+     */
+    private boolean isWaitingAtBookingHub(Shipment shipment) {
+        return (shipment.getStatus() == ShipmentStatus.BOOKED
+                        || shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST)
+                && isAtBookingCounter(shipment)
+                && shipment.getManifestId() == null
+                && isHubBranch(shipment.getBookingBranchId());
+    }
+
+    private static boolean isAtBookingCounter(Shipment shipment) {
+        return shipment.getDeliveryBranchId() == null
+                && shipment.getBookedAt() != BookedAt.CUSTOMER
+                && (shipment.getCurrentLocationId() == null
+                        || Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId()));
+    }
+
+    private boolean isHubBranch(UUID branchId) {
+        com.courier.modules.company.domain.Branch branch = branchId == null ? null : branchService.getById(branchId);
+        return branch != null && branch.getBranchType() == com.courier.modules.company.domain.BranchType.HUB;
+    }
+
+    /** Whether the DRS the shipment is out on took it straight from its booking hub's counter, and
+     *  not from IN_SCAN as a Direct Company Delivery. */
+    private boolean wentOutFromBookingHub(Shipment shipment) {
+        return isAtBookingCounter(shipment)
+                && historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), shipment.getCompanyId())
+                        .stream()
+                        .filter(h -> h.getStatus() == ShipmentStatus.OUT_FOR_DELIVERY)
+                        .reduce((first, second) -> second)
+                        .filter(h -> h.getPreviousStatus() != ShipmentStatus.IN_SCAN)
+                        .isPresent();
+    }
+
     private static boolean isReceivedFromPickup(Shipment shipment) {
         return shipment.getBookedAt() == BookedAt.CUSTOMER && shipment.getPickupReceivedAt() != null;
     }
@@ -2841,9 +2909,12 @@ public class ShipmentServiceImpl implements ShipmentService {
             return new MovementOutcome(shipmentId.toString(), false, "No such shipment.");
         }
         // A shipment received at a hub (READY_FOR_MANIFEST, no delivery branch assigned) may be
-        // delivered straight from the hub.
-        boolean atHubUnassigned = shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST
-                && isHubDirect(shipment);
+        // delivered straight from the hub, and so may one booked at the hub's own counter.
+        boolean atHubUnassigned = (shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST
+                && isHubDirect(shipment)) || isWaitingAtBookingHub(shipment);
+        if (atHubUnassigned && shipment.getCurrentLocationId() == null) {
+            shipment.setCurrentLocationId(shipment.getBookingBranchId());
+        }
         if (shipment.getStatus() != ShipmentStatus.IN_SCAN && !atHubUnassigned) {
             return new MovementOutcome(shipment.getShipmentNumber(), false,
                     "Cannot be assigned — currently " + shipment.getStatus() + ".");
@@ -2859,6 +2930,10 @@ public class ShipmentServiceImpl implements ShipmentService {
             }
         }
 
+        // The branch this run belongs to (DRS Report). A hub's own delivery has no delivery branch on the
+        // shipment, so it is the branch making the DRS, else where the parcel is.
+        UUID drsBranchId = shipment.getDeliveryBranchId() != null ? shipment.getDeliveryBranchId()
+                : ownBranchId != null ? ownBranchId : shipment.getCurrentLocationId();
         DeliveryAssignment assignment = deliveryAssignmentRepository
                 .findByShipmentIdWithinCompany(shipmentId, companyId)
                 .orElseGet(() -> {
@@ -2868,13 +2943,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                     return fresh;
                 });
         if (assignment.isNew()) {
-            assignment.setDeliveryBranchId(shipment.getDeliveryBranchId());
+            assignment.setDeliveryBranchId(drsBranchId);
             assignment.setDeliveryUserId(deliveryUserId);
             assignment.setDeliveryPersonName(personName);
             assignment.setDeliveryPersonMobile(personMobile);
             assignment.setAssignedAt(Instant.now());
         } else {
-            assignment.reassign(deliveryUserId, personName, personMobile, shipment.getDeliveryBranchId());
+            assignment.reassign(deliveryUserId, personName, personMobile, drsBranchId);
         }
         assignment.setDrsNumber(drsNumber);
         assignment.setVehicleId(vehicleId);
@@ -3096,7 +3171,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         // Where it waited for its DRS: a hub-direct shipment goes back to READY_FOR_MANIFEST,
         // same test assignOneOutForDelivery uses.
-        boolean hubDirect = isHubDirect(shipment);
+        boolean hubDirect = isHubDirect(shipment) || wentOutFromBookingHub(shipment);
         ShipmentStatus previous = shipment.getStatus();
         ShipmentStatus next = rto ? ShipmentStatus.RETURNED
                 : (hubDirect ? ShipmentStatus.READY_FOR_MANIFEST : ShipmentStatus.IN_SCAN);

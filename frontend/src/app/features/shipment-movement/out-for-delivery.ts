@@ -25,6 +25,7 @@ import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { VehicleService } from '@features/manifest/vehicle.service';
+import { isSameCity } from './same-city.util';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { Shipment, MovementOutcome } from '@core/models/shipment.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
@@ -99,7 +100,7 @@ import { ALL_ROWS } from '@core/models/page.model';
                   @for (s of visible(); track s.id; let i = $index) {
                     <tr [class.on]="isSelected(s.id)" [class.active]="i === activeIdx()" (click)="toggleOne(s.id)">
                       <td class="tbl__check"><input type="checkbox" [attr.aria-label]="'Select ' + s.shipmentNumber" [checked]="isSelected(s.id)" (click)="$event.stopPropagation()" (change)="toggleOne(s.id)" /></td>
-                      <td class="nowrap"><strong>{{ s.shipmentNumber }}</strong>@if (isDirect(s)) { <span class="tag" title="Direct Company Delivery">Direct</span> }</td>
+                      <td class="nowrap"><strong>{{ s.shipmentNumber }}</strong>@if (isDirect(s)) { <span class="tag" title="Direct Company Delivery">Direct</span> }@if (s.status === 'BOOKED') { <span class="tag" title="Booked at this hub, not on a manifest">Booked here</span> }</td>
                       <td>{{ s.receiverName }}<span class="sub">{{ s.receiverContact }}</span></td>
                       <td class="tbl--right">{{ s.numberOfPackages ?? '—' }}</td>
                       <td class="tbl--right nowrap">{{ s.actualWeight != null ? s.actualWeight + ' kg' : '—' }}</td>
@@ -253,6 +254,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
   /** Two steps: tick shipments, then Next opens the driver form in place of the list. */
   readonly step = signal<'pick' | 'details'>('pick');
   readonly shipments = signal<Shipment[]>([]);
+  /** Booked at this hub for another city: not listed (they wait for a manifest), but scanning one puts it on the DRS. */
+  private bookedForAway: Shipment[] = [];
   readonly userOptions = signal<SelectOption[]>([]);
   readonly vehicleOptions = signal<SelectOption[]>([]);
   readonly vendorOptions = signal<SelectOption[]>([]);
@@ -441,7 +444,9 @@ export class OutForDelivery implements OnInit, OnDestroy {
     const queries = [
       ...(id ? [{ ...page, deliveryBranchId: id, status: 'IN_SCAN' }] : []),
       ...(id && this.isHub() ? [{ ...page, currentLocationId: id, unassignedDeliveryBranch: true, status: 'READY_FOR_MANIFEST' }] : []),
-      { ...page, unassignedDeliveryBranch: true, status: 'IN_SCAN' }
+      { ...page, unassignedDeliveryBranch: true, status: 'IN_SCAN' },
+      // Booked at this hub's own counter, for delivery in its own city.
+      ...(id && this.isHub() ? [{ ...page, bookingBranchId: id, currentLocationId: id, unassignedDeliveryBranch: true, awaitingPickup: false, status: 'BOOKED' }] : [])
     ];
     // One part failing must not hide the others. Dropping the previous load keeps a slow reply
     // for the old branch from replacing the new branch's list.
@@ -449,7 +454,10 @@ export class OutForDelivery implements OnInit, OnDestroy {
     this.loadSub = forkJoin(queries.map((q) =>
       this.shipmentService.list(q).pipe(map((p) => p.content as Shipment[] | null), catchError(() => of(null)))
     )).subscribe((parts) => {
-      this.shipments.set(parts.flatMap((p) => p ?? []));
+      const rows = parts.flatMap((p) => p ?? []);
+      const away = (s: Shipment) => s.status === 'BOOKED' && !isSameCity(s.fromCity, s.toCity);
+      this.bookedForAway = rows.filter(away);
+      this.shipments.set(rows.filter((s) => !away(s)));
       this.loadFailed.set(parts.some((p) => p === null));
       this.loading.set(false);
     });
@@ -565,6 +573,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
       ?? findByScan(rows, q)
       ?? (rows.length === 1 ? rows[0] : undefined);
     if (hit) { this.pick(hit); return; }
+    const away = rows.length ? undefined : findByScan(this.bookedForAway, q);
+    if (away) { this.pick(away); return; }
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}" — pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
       next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} — only received (IN SCAN) shipments at this branch can go on a DRS.`),

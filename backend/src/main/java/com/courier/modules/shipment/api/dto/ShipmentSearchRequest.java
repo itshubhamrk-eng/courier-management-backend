@@ -47,10 +47,13 @@ public record ShipmentSearchRequest(
         UUID parentCustomerId,
         @Schema(description = "true = only shipments booked at the customer and not yet received at the "
                 + "hub; false = leave those out (manifest pick lists send this); omit for both")
-        Boolean awaitingPickup
+        Boolean awaitingPickup,
+        @Schema(description = "Pending Delivery's filter: shipments this branch or hub still has to deliver — "
+                + "addressed to it, or at it with no delivery branch")
+        UUID pendingDeliveryAt
 ) {
     public static ShipmentSearchRequest empty() {
         return new ShipmentSearchRequest(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 }

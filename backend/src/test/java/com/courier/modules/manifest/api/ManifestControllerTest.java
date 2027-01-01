@@ -38,7 +38,7 @@ class ManifestControllerTest {
         ShipmentService shipments = mock(ShipmentService.class);
         when(manifests.create(any())).thenReturn(created);
         when(manifests.outScannedCount(manifestId)).thenReturn(2);
-        when(shipments.findByManifestIds(any())).thenReturn(List.of());
+        when(shipments.findCarriedByManifestIds(any())).thenReturn(java.util.Map.of());
         MockMvc mvc = MockMvcBuilders.standaloneSetup(
                 new ManifestController(manifests, new ManifestMapper(), shipments, mock(ShipmentMapper.class)))
                 .build();
@@ -60,7 +60,7 @@ class ManifestControllerTest {
         ManifestService manifests = mock(ManifestService.class);
         ShipmentService shipments = mock(ShipmentService.class);
         when(manifests.search(any(), any())).thenReturn(Page.empty());
-        when(shipments.findByManifestIds(any())).thenReturn(List.of());
+        when(shipments.findCarriedByManifestIds(any())).thenReturn(java.util.Map.of());
         MockMvc mvc = MockMvcBuilders.standaloneSetup(
                 new ManifestController(manifests, new ManifestMapper(), shipments, mock(ShipmentMapper.class)))
                 .setCustomArgumentResolvers(new org.springframework.data.web.PageableHandlerMethodArgumentResolver())

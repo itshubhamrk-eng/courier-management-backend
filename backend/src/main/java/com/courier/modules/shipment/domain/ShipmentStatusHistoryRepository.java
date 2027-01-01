@@ -35,6 +35,12 @@ public interface ShipmentStatusHistoryRepository extends JpaRepository<ShipmentS
     List<ShipmentStatusHistory> findManifestStepsForShipments(
             @Param("shipmentIds") Collection<UUID> shipmentIds, @Param("companyId") UUID companyId);
 
+    /** {@code [manifestId, shipmentId]} of every shipment that entered {@code status} on these manifests. */
+    @Query("select distinct h.manifestId, h.shipmentId from ShipmentStatusHistory h where h.companyId = :companyId "
+            + "and h.manifestId in :manifestIds and h.status = :status")
+    List<Object[]> findShipmentsInStatusOnManifests(@Param("companyId") UUID companyId,
+            @Param("manifestIds") Collection<UUID> manifestIds, @Param("status") ShipmentStatus status);
+
     // -------------------------------------------------------------- dashboard: recent activity
     // Same explicit-companyId discipline as ShipmentRepository (see its own javadoc and
     // DashboardServiceImpl.summary() — ISSUE-001): summary() is deliberately not

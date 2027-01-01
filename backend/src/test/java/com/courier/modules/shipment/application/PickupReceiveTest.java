@@ -2,6 +2,7 @@ package com.courier.modules.shipment.application;
 
 import com.courier.modules.company.application.BranchService;
 import com.courier.modules.company.domain.Branch;
+import com.courier.modules.company.domain.BranchType;
 import com.courier.modules.company.domain.User;
 import com.courier.modules.crossing.application.CrossingService;
 import com.courier.modules.shipment.application.event.ShipmentEvent;
@@ -42,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -205,12 +207,80 @@ class PickupReceiveTest {
     }
 
     @Test
-    void drs_hubBookedParcelStillAtBookingHub_refused() {
-        Shipment shipment = parcel(BookedAt.HUB, ShipmentStatus.READY_FOR_MANIFEST, null);
+    void drs_hubBookedParcelStillAtBookingHub_allowedAndRunBelongsToHub() {
+        for (ShipmentStatus status : List.of(ShipmentStatus.BOOKED, ShipmentStatus.READY_FOR_MANIFEST)) {
+            signInAtHub();
+            bookingBranchIs(BranchType.HUB);
+            Shipment shipment = parcel(BookedAt.HUB, status, null);
 
+            var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
+
+            assertThat(result.successCount()).isEqualTo(1);
+            assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.OUT_FOR_DELIVERY);
+        }
+        ArgumentCaptor<DeliveryAssignment> saved = ArgumentCaptor.forClass(DeliveryAssignment.class);
+        verify(deliveryAssignmentRepository, times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(a -> assertThat(a.getDeliveryBranchId()).isEqualTo(HUB));
+    }
+
+    @Test
+    void drs_bookedParcel_refusedAtCpOnManifestOrForADeliveryBranch() {
+        bookingBranchIs(BranchType.CP);
+        assertDrsRefused(parcel(BookedAt.HUB, ShipmentStatus.BOOKED, null));
+
+        bookingBranchIs(BranchType.HUB);
+        assertDrsRefused(parcel(BookedAt.HUB, ShipmentStatus.MANIFEST_CREATED, MANIFEST));
+        Shipment addressed = parcel(BookedAt.HUB, ShipmentStatus.BOOKED, null);
+        addressed.setDeliveryBranchId(UUID.randomUUID());
+        assertDrsRefused(addressed);
+    }
+
+    @Test
+    void failedDelivery_hubBookedParcel_backToReadyForManifest_directDeliveryToInScan() {
+        assertThat(statusAfterFailedRunFrom(ShipmentStatus.BOOKED)).isEqualTo(ShipmentStatus.READY_FOR_MANIFEST);
+        assertThat(statusAfterFailedRunFrom(ShipmentStatus.IN_SCAN)).isEqualTo(ShipmentStatus.IN_SCAN);
+    }
+
+    private ShipmentStatus statusAfterFailedRunFrom(ShipmentStatus before) {
+        Shipment shipment = parcel(BookedAt.HUB, ShipmentStatus.OUT_FOR_DELIVERY, null);
+        when(historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(List.of(
+                ShipmentStatusHistory.builder().status(ShipmentStatus.OUT_FOR_DELIVERY).previousStatus(before).build()));
+        when(deliveryAssignmentRepository.findByShipmentIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(Optional.of(DeliveryAssignment.builder().build()));
+        when(deliveryAttemptRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        service.recordFailedDelivery(shipment.getId(), new ShipmentService.FailedDeliveryCommand(
+                com.courier.modules.shipment.domain.DeliveryFailureReason.values()[0], "closed"));
+        return shipment.getStatus();
+    }
+
+    private void assertDrsRefused(Shipment shipment) {
+        ShipmentStatus before = shipment.getStatus();
         var result = service.assignOutForDelivery(List.of(shipment.getId()), UUID.randomUUID(), null, null, null);
-
         assertThat(result.failureCount()).isEqualTo(1);
+        assertThat(shipment.getStatus()).isEqualTo(before);
+    }
+
+    private void bookingBranchIs(BranchType type) {
+        when(branchService.getById(HUB)).thenReturn(Branch.builder().branchName("Hub").branchType(type).build());
+    }
+
+    // ------------------------------------------------------------------ what a manifest carried
+
+    @Test
+    void carriedByManifest_countsReceivedParcelsOnce() {
+        UUID other = UUID.randomUUID();
+        Shipment stillOn = parcel(BookedAt.HUB, ShipmentStatus.DISPATCHED, MANIFEST);
+        Shipment received = parcel(BookedAt.HUB, ShipmentStatus.READY_FOR_MANIFEST, null);
+        when(shipmentRepository.findAllByCompanyIdAndManifestIdIn(any(), any())).thenReturn(List.of(stillOn));
+        when(historyRepository.findShipmentsInStatusOnManifests(any(), any(), any())).thenReturn(List.of(
+                new Object[] {MANIFEST, stillOn.getId()}, new Object[] {MANIFEST, received.getId()},
+                new Object[] {other, received.getId()}));
+        when(shipmentRepository.findAllByCompanyIdAndIdIn(any(), any())).thenReturn(List.of(received));
+
+        var carried = service.findCarriedByManifestIds(List.of(MANIFEST, other));
+
+        assertThat(carried.get(MANIFEST)).containsExactlyInAnyOrder(stillOn, received);
+        assertThat(carried.get(other)).containsExactly(received);
     }
 
     @Test

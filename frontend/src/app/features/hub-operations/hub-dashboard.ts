@@ -116,7 +116,6 @@ const isoDate = (d: Date): string =>
         <app-card title="Quick Actions">
           <div class="qa">
             <app-button icon="move_to_inbox" (pressed)="go('/hub-operations/in-scan')">In Scan</app-button>
-            <app-button icon="sort" (pressed)="go('/hub-operations/sorting')">Sort Shipments</app-button>
             <app-button icon="qr_code_scanner" (pressed)="go('/hub-operations/load-sheet')">Create Manifest Creation</app-button>
             <app-button icon="outbox" (pressed)="go('/hub-operations/out-scan')">Out Scan</app-button>
             <app-button icon="outbound" (pressed)="go('/hub-operations/dispatch')">Dispatch</app-button>

@@ -52,6 +52,7 @@ import java.util.Set;
  * <p>{@link #READY_FOR_MANIFEST} -&gt; {@link #OUT_FOR_DELIVERY} is the hub's own DRS: a
  * shipment received at a hub with no delivery branch assigned may be delivered straight
  * from there instead of going on another leg (see {@code assignOneOutForDelivery}).
+ * {@link #BOOKED} -&gt; {@link #OUT_FOR_DELIVERY} is the same for a parcel booked at the hub itself.
  */
 public enum ShipmentStatus {
 
@@ -66,7 +67,7 @@ public enum ShipmentStatus {
     CANCELLED;
 
     private static final Map<ShipmentStatus, Set<ShipmentStatus>> TRANSITIONS = Map.ofEntries(
-            Map.entry(BOOKED, EnumSet.of(READY_FOR_MANIFEST, MANIFEST_CREATED, CANCELLED)),
+            Map.entry(BOOKED, EnumSet.of(READY_FOR_MANIFEST, MANIFEST_CREATED, OUT_FOR_DELIVERY, CANCELLED)),
             Map.entry(READY_FOR_MANIFEST, EnumSet.of(MANIFEST_CREATED, OUT_FOR_DELIVERY, CANCELLED)),
             Map.entry(MANIFEST_CREATED, EnumSet.of(DISPATCHED, CANCELLED, BOOKED, READY_FOR_MANIFEST)),
             Map.entry(DISPATCHED, EnumSet.of(IN_SCAN, READY_FOR_MANIFEST)),

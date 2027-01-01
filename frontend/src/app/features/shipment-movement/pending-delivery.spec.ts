@@ -29,7 +29,7 @@ describe('PendingDelivery', () => {
         { provide: Router, useValue: { navigate } },
         { provide: ShipmentService, useValue: { list } },
         { provide: ShipmentMovementService, useValue: { userOptions: () => of([]) } },
-        { provide: MasterDataService, useValue: { branchDirectory: () => of([]) } }
+        { provide: MasterDataService, useValue: { branchDirectory: () => of([{ id: 'h1', branchName: 'Pune Hub', branchCode: 'HB', branchType: 'HUB' }]) } }
       ]
     });
     const f = TestBed.createComponent(PendingDelivery);
@@ -47,11 +47,23 @@ describe('PendingDelivery', () => {
 
   it('lists every branch to an admin, then only the picked one', () => {
     const f = create(true);
-    expect(list.mock.lastCall![0]).toMatchObject({ deliveryBranchId: undefined, status: ['IN_SCAN', 'OUT_FOR_DELIVERY'] });
+    expect(list.mock.lastCall![0]).toMatchObject({ pendingDeliveryAt: undefined, status: ['IN_SCAN', 'OUT_FOR_DELIVERY'] });
     expect(f.nativeElement.textContent).toContain('AAA1');
     branch.set('b1');
     f.detectChanges();
-    expect(list.mock.lastCall![0]).toMatchObject({ deliveryBranchId: 'b1' });
+    expect(list.mock.lastCall![0]).toMatchObject({ pendingDeliveryAt: 'b1', status: ['IN_SCAN', 'OUT_FOR_DELIVERY'] });
+  });
+
+  it("also lists a hub's received parcels, and offers them a DRS", () => {
+    branch.set('h1');
+    list.mockReturnValue(of({ ...emptyPage(), totalElements: 1, totalPages: 1, content: [row('HUB1', 'READY_FOR_MANIFEST')] }));
+    const f = create(true);
+    expect(list.mock.lastCall![0]).toMatchObject({
+      pendingDeliveryAt: 'h1', status: ['IN_SCAN', 'OUT_FOR_DELIVERY', 'READY_FOR_MANIFEST'] });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('tbody .rowbtns').textContent).toContain('DRS');
+    f.componentInstance.statusControl.setValue('OUT_FOR_DELIVERY');
+    expect(list.mock.lastCall![0]).toMatchObject({ status: ['OUT_FOR_DELIVERY'] });
   });
 
   it('lists nothing to other users without a branch', () => {

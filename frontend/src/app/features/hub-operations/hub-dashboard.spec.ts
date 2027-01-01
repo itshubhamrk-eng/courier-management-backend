@@ -45,6 +45,10 @@ describe('HubDashboard', () => {
     expect(el.textContent).toContain('Track Shipment');
   });
 
+  it('has no button for sorting, which has no page', () => {
+    expect(create('hub1').nativeElement.textContent).not.toContain('Sort Shipments');
+  });
+
   it('shows Track Shipment even before a hub is picked', () => {
     const el: HTMLElement = create(null).nativeElement;
     expect(el.querySelector('app-track-box')).not.toBeNull();

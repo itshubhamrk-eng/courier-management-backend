@@ -269,6 +269,13 @@ public interface ShipmentService {
      */
     List<Shipment> findByManifestIds(Collection<UUID> manifestIds);
 
+    /**
+     * What each of these manifests carried: the shipments on it now plus those dispatched on it and
+     * received since. Receiving at a hub clears {@code Shipment.manifestId}, so report totals count
+     * with this; {@link #findByManifestIds} is only what is still on the manifest.
+     */
+    Map<UUID, List<Shipment>> findCarriedByManifestIds(Collection<UUID> manifestIds);
+
     /** Whether any shipment on this manifest is still on the road (DISPATCHED), i.e. not received yet. */
     boolean hasShipmentInTransitOn(UUID manifestId);
 

@@ -26,6 +26,8 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
 
 const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
+/** Needs a DRS. At a hub a received parcel waits as READY_FOR_MANIFEST, the same ones Generate DRS lists. */
+const needsDrs = (s: ShipmentStatus): boolean => s === 'IN_SCAN' || s === 'READY_FOR_MANIFEST';
 
 /** Pending Delivery — this branch's own IN_SCAN / OUT_FOR_DELIVERY shipments, one row per
  *  order; a company admin who has not picked a branch sees every branch's. Out For Delivery assigns in place (one click, needs the delivery-user picker
@@ -82,7 +84,7 @@ const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
                       <td><app-shipment-status-badge [status]="s.status" /></td>
                       <td class="tbl--right" (click)="$event.stopPropagation()">
                         <div class="rowbtns">
-                          @if (s.status === 'IN_SCAN') {
+                          @if (needsDrs(s.status)) {
                             <app-button variant="stroked" icon="directions_run" [disabled]="!deliveryUserControl.value"
                               [loading]="assigningId() === s.id" (pressed)="outForDeliveryOne(s)">DRS</app-button>
                           } @else {
@@ -133,6 +135,8 @@ export class PendingDelivery implements OnInit {
   /** A company admin with no branch picked works every branch's list. */
   protected readonly seesAll = this.acting.canAct() && inject(AuthService).hasAnyRole([AppRole.COMPANY_ADMIN]);
   private loadSub?: Subscription;
+  protected readonly needsDrs = needsDrs;
+  private readonly hubIds = signal<Set<string>>(new Set());
 
   readonly loading = signal(true);
   readonly page = signal<Page<Shipment>>(emptyPage());
@@ -163,19 +167,29 @@ export class PendingDelivery implements OnInit {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Pending Delivery' }]);
     this.movementService.userOptions().subscribe((u) =>
       this.userOptions.set(u.map((x) => ({ value: x.id, label: x.label }))));
-    this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`]))));
+    this.masterData.branchDirectory().subscribe((list) => {
+      this.branchNames.set(new Map(list.map((b) => [b.id, `${branchLabel(b)}`])));
+      this.hubIds.set(new Set(list.filter((b) => b.branchType === 'HUB').map((b) => b.id)));
+      if (this.isHub()) this.load(0);
+    });
+  }
+
+  private isHub(): boolean { const id = this.myBranchId; return !!id && this.hubIds().has(id); }
+
+  private statuses(): ShipmentStatus[] {
+    const picked = this.statusControl.value;
+    const base = picked && picked !== 'ALL' ? [picked] : PENDING_STATUSES;
+    return this.isHub() && base.includes('IN_SCAN') ? [...base, 'READY_FOR_MANIFEST'] : base;
   }
 
   load(index = this.page().page): void {
     this.loadSub?.unsubscribe();
     if (!this.myBranchId && !this.seesAll) { this.page.set(emptyPage()); this.loading.set(false); return; }
     this.loading.set(true);
-    const status = this.statusControl.value;
     this.loadSub = this.shipmentService.list({
       page: index, size: 50, sort: 'bookingDate,asc',
-      status: status && status !== 'ALL' ? status : PENDING_STATUSES,
-      deliveryBranchId: this.myBranchId ?? undefined,
+      status: this.statuses(),
+      pendingDeliveryAt: this.myBranchId ?? undefined,
       search: this.searchControl.value?.trim() || undefined
     } as unknown as PageQuery).subscribe({
       next: (p) => {

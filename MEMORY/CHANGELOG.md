@@ -6,6 +6,20 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Six hub login faults fixed
+
+- DRS Report listed nothing for a hub: a hub's DRS was saved without a branch. It now saves the
+  branch or hub that made it; V213 fills the old rows.
+- Pending Delivery was always empty for a hub. New list filter `pendingDeliveryAt` (addressed to the
+  branch, or at it with no delivery branch); a hub also sees received parcels that need a DRS.
+- Received manifests showed 0 shipments / 0 kg in Hub Reports and Manifest Finalization Report.
+  Totals now count what the manifest carried, from the timeline (`findCarriedByManifestIds`, V213 index).
+- A parcel booked at a hub's counter can go straight on that hub's DRS (BOOKED -> OUT_FOR_DELIVERY).
+  Generate DRS lists those for its own city; others by scan. Still refused: booked at a CP or branch,
+  on a manifest, or waiting at the customer.
+- User menu: Profile and Settings only for a Company Admin. Hub Dashboard: "Sort Shipments" removed.
+- Tests: backend suite green, frontend 1008/1008, builds OK; checked on screen as HUB_MANAGER.
+
 ## 2027-01-01 — Bulk Booking: new buttons and selection
 
 - Owner picked the design: numbered steps (1 · Booking type, 2 · TBB customer, 3 · Excel), a

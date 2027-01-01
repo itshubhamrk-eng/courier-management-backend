@@ -66,6 +66,13 @@ public final class ShipmentSpecifications {
             if (Boolean.TRUE.equals(safe.unassignedDeliveryBranch())) {
                 predicates.add(cb.isNull(root.get("deliveryBranchId")));
             }
+            if (safe.pendingDeliveryAt() != null) {
+                predicates.add(cb.or(
+                        cb.and(cb.equal(root.get("deliveryBranchId"), safe.pendingDeliveryAt()),
+                                cb.notEqual(root.get("status"), ShipmentStatus.READY_FOR_MANIFEST)),
+                        cb.and(cb.isNull(root.get("deliveryBranchId")),
+                                cb.equal(root.get("currentLocationId"), safe.pendingDeliveryAt()))));
+            }
             if (safe.awaitingPickup() != null) {
                 Predicate awaiting = cb.and(cb.equal(root.get("bookedAt"), BookedAt.CUSTOMER),
                         cb.isNull(root.get("pickupReceivedAt")));
