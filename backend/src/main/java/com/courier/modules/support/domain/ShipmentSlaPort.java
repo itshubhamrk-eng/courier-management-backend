@@ -17,7 +17,7 @@ public interface ShipmentSlaPort {
      * {@code shipment_sla_breaches} — the caller (the sweep) is responsible for
      * idempotency, not this port.
      */
-    record Candidate(UUID shipmentId, String trackingNumber, UUID branchId,
+    record Candidate(UUID shipmentId, String shipmentNumber, UUID branchId,
                      ShipmentSlaStage stage, Instant stageEnteredAt, long hoursElapsed) {
     }
 

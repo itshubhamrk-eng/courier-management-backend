@@ -61,7 +61,7 @@ describe('RateNotSetupReport', () => {
     expect((f.nativeElement as HTMLElement).textContent).not.toContain('All branches');
   });
 
-  it('shows the columns, the AWB as a link to the shipment, and days pending', () => {
+  it('shows the columns, the shipment no. as a link to the shipment, and days pending', () => {
     const { f } = setup([row()]);
     const el: HTMLElement = f.nativeElement;
     const heads = Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent!.trim());

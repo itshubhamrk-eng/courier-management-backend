@@ -479,6 +479,34 @@ class ShipmentMovementServiceImplTest {
     }
 
     @Test
+    @DisplayName("inScan resolves a label that carries the shipment number (SHP-002) within numberOfPackages")
+    void inScanAcceptsShipmentNumberPackageId() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "numberOfPackages", 3);
+        when(shipmentRepository.findByCompanyIdAndShipmentNumber(COMPANY, shipment.getShipmentNumber()))
+                .thenReturn(Optional.of(shipment));
+
+        assertThat(service.getByTrackingNumber(shipment.getShipmentNumber() + "-003")).isSameAs(shipment);
+        assertThat(service.inScan(DELIVERY_BRANCH, List.of(shipment.getShipmentNumber() + "-004"), null, null, null, null)
+                .failureCount()).isEqualTo(1);
+        assertThat(service.inScan(DELIVERY_BRANCH, List.of(shipment.getShipmentNumber() + "-002"), null, null, null, null)
+                .successCount()).isEqualTo(1);
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.IN_SCAN);
+    }
+
+    @Test
+    @DisplayName("a number that is itself a shipment number wins over reading it as a package label")
+    void wholeShipmentNumberWinsOverPackageLabel() {
+        Shipment whole = shipment(ShipmentStatus.BOOKED);
+        Shipment other = shipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByCompanyIdAndShipmentNumber(COMPANY, "PUN-26-103")).thenReturn(Optional.of(whole));
+        org.mockito.Mockito.lenient().when(shipmentRepository.findByCompanyIdAndShipmentNumber(COMPANY, "PUN-26"))
+                .thenReturn(Optional.of(other));
+
+        assertThat(service.getByTrackingNumber("PUN-26-103")).isSameAs(whole);
+    }
+
+    @Test
     @DisplayName("inScan rejects a package id beyond the shipment's numberOfPackages")
     void inScanRejectsOutOfRangePackageId() {
         Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
@@ -582,6 +610,7 @@ class ShipmentMovementServiceImplTest {
         org.springframework.test.util.ReflectionTestUtils.setField(shipment, "numberOfPackages", 3);
         String awb = shipment.getTrackingNumber();
         when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, awb)).thenReturn(Optional.of(shipment));
+        when(shipmentRepository.findAllByCompanyIdAndTrackingNumberIn(COMPANY, List.of(awb))).thenReturn(List.of(shipment));
         when(ticketCategoryService.listCategories()).thenReturn(List.of(
                 com.courier.modules.support.domain.TicketCategory.builder().name("Shipment Issue").active(true).build()));
         when(ticketService.create(any())).thenReturn(
@@ -596,7 +625,9 @@ class ShipmentMovementServiceImplTest {
         org.mockito.ArgumentCaptor<com.courier.modules.support.application.command.CreateTicketCommand> ticket =
                 org.mockito.ArgumentCaptor.forClass(com.courier.modules.support.application.command.CreateTicketCommand.class);
         verify(ticketService).create(ticket.capture());
-        assertThat(ticket.getValue().description()).contains(awb + " (2 of 3 packages scanned)");
+        assertThat(ticket.getValue().description())
+                .contains(shipment.getShipmentNumber() + " (2 of 3 packages scanned)")
+                .doesNotContain(awb);
     }
 
     @Test

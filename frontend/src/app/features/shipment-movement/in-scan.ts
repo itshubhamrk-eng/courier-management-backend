@@ -18,7 +18,7 @@ import { FlowType, Manifest, MovementOutcome, Shipment } from '@core/models/ship
 import { ManifestService } from '@features/manifest/manifest.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
-import { matchesScan } from '@features/shipment/shipment-label-print.util';
+import { findByScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { markShipmentReceived, packageCount, receivedSplit, recordPackageScan, scannedLabels } from './package-scan.util';
 import { ManifestCard } from './components/manifest-card';
@@ -434,8 +434,8 @@ export class InScan implements OnInit {
   private resolveShipment(raw: string): void {
     this.shipmentService.list({ page: 0, size: 5, search: raw }).subscribe({
       next: (sp) => {
-        // A label's package id (AWB-002) resolves to its shipment; scan the AWB, not the suffix.
-        const shipment = sp.content.find((s) => matchesScan(s, raw));
+        // A label's package id resolves to its shipment; scan the AWB, not the suffix.
+        const shipment = findByScan(sp.content, raw);
         this.runScan([shipment?.trackingNumber ?? raw]);
       },
       error: () => this.runScan([raw])

@@ -80,6 +80,15 @@ All notable changes to this project. Format based on
 - A pickup manifest's From shows the customer names (`pickupFromName`) on lists, the receive
   header and prints; without a name it shows the branch.
 
+## 2027-01-01 — Shipment number in label barcodes, and no AWB text left
+
+- Website label barcodes now hold `<shipment number>-NNN` instead of `<AWB>-NNN`. Labels already printed keep working: every reader accepts both (`PackageId`, tracking lookup, In Scan, hub out-scan, shipment search; web `recordPackageScan`, `findByScan`, `matchesScan`). A whole shipment number ending in `-NNN` wins over reading it as a label.
+- Clients still send `<AWB>-NNN` in `scannedPackages`; nothing changes in the API.
+- Generate DRS ticks a shipment when its package label is scanned (before, only the plain number worked).
+- POD check: a photo showing the parcel's own label barcode is no longer scored as another shipment's, and bulk POD upload matches by that barcode.
+- Shortage and SLA tickets name shipments by shipment number (`ShipmentSlaPort.Candidate.shipmentNumber`). "No such tracking number" is now "No such shipment number". Hub Received report and its Excel lose the AWB; Rate Not Setup heads its column "Shipment No.".
+- Deploy this before installing a mobile app that prints the new barcode.
+
 ## 2027-01-01 — Faster Customer Rates page and Activity Log filters
 
 - `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about
@@ -994,7 +1003,6 @@ https://claude.ai/artifact/Ly76siL5KbrtsmxeyArZBZ). Data and screens only; no li
   without Delete.
 - Tests: `tick.guard.spec.ts`, `permission.service.can.spec.ts`; frontend suite and `ng build` pass.
 
-
 ## 2026-12-12 — Permission ticks 9/11: shipments decided by ticks on the server
 
 Branch `permission-ticks` (not on main yet).
@@ -1004,7 +1012,6 @@ Branch `permission-ticks` (not on main yet).
 - `UserPermissionServiceImpl.allowedMenuCodes` / `menuAssignedRoleCodes`: menus decided by ticks no longer count towards the old "assigned menus" sidebar rule. Without this, the ticks seeded by V178 would have hidden every other menu of a built-in role.
 - Unchanged: shipment reads, admin-only edits, manifest / in-scan / delivery / POD methods (see `docs/superpowers/plans/shipment-tick-map.md`).
 - Tests: `ShipmentTickAccessTest` evaluates the real access check written on each service method. Full backend suite: 1880 run, 0 failed.
-
 
 ## 2026-12-12 — Permission ticks 8/11: shipments baseline and seed (nobody's access changes)
 
@@ -1020,7 +1027,6 @@ Branch `permission-ticks` (not on main yet).
   - Shipment export is built in the browser, so Download is a button rule, not a server rule.
 - Tested: V177 + V178 run on a throwaway MySQL (port 3327) holding a copy of the local data plus synthetic users (custom role, operator tier, granted / revoked permission, ineffective boxes). Book / edit / cancel identical before and after for every non-admin user.
 
-
 ## 2026-12-12 — Permission ticks 7/11: screens foundation (ticks service, Download column, admin lock)
 
 Branch `permission-ticks` (not on main yet).
@@ -1033,7 +1039,6 @@ Branch `permission-ticks` (not on main yet).
 - After saving a user's permissions the signed-in user's ticks are read again at once.
 - Not yet browser-checked: needs the branch's backend running, which needs migration V177 on a database (decision pending).
 
-
 ## 2026-12-12 — Permission ticks 6/11: who may change ticks
 
 Branch `permission-ticks` (not on main yet).
@@ -1044,7 +1049,6 @@ Branch `permission-ticks` (not on main yet).
   - always allowed: unticking, and leaving a tick the user already has.
 - The whole request is checked before anything is written, so a refused save stores nothing.
 - Menus not yet switched to ticks are not checked for "do you hold it" (the caller's real access there still comes from the older rules).
-
 
 ## 2026-12-12 — Permission ticks 5/11: saving ticks (Download, follow-the-role boxes)
 
@@ -1059,14 +1063,12 @@ Branch `permission-ticks` (not on main yet).
 - The user's menu tree now also returns `switched`, `tickRoleDefault` and `tickEffective` (five boxes) per leaf.
 - Decision: module permissions (`role_permissions`, user overrides) keep being synced for switched menus too, because screens and APIs not yet switched still read them. They stop mattering only in the final cleanup.
 
-
 ## 2026-12-12 — Permission ticks 4/11: `GET /api/v1/me/ticks`
 
 Branch `permission-ticks` (not on main yet).
 
 - New `MyTicksController`: returns `{ admin, switchedMenus, ticks }` for the signed-in user. `ticks` lists, per switched menu, the actions they may do (fixed order CREATE, READ, UPDATE, DELETE, DOWNLOAD); a menu with none is absent; a menu locked for the company is absent even for the company admin.
 - `SwitchedMenus` is now a Spring bean (still empty), with a constructor tests use to pretend menus are switched.
-
 
 ## 2026-12-12 — Permission ticks 3/11: one-minute tick cache and the `@ticks` check
 
@@ -1075,7 +1077,6 @@ Branch `permission-ticks` (not on main yet).
 - `TickServiceImpl` keeps each user's computed ticks for 60 seconds (in-memory map, no new dependency). `evictUser` / `evictCompany` drop entries at once; a cached entry is also ignored when the caller's roles or company differ from what it was computed for.
 - New `Ticks` bean (`@ticks`) for `@PreAuthorize`: `@ticks.can('booking', 'CREATE')` and `@ticks.canAny('booking:READ', 'shipment-search:READ')`. A misspelt action throws; nobody signed in is denied.
 - Nothing uses `@ticks` yet: no behaviour change.
-
 
 ## 2026-12-12 — Permission ticks 2/11: effective tick calculation
 
@@ -1087,7 +1088,6 @@ Branch `permission-ticks` (not on main yet).
 - `SwitchedMenus` (empty for now) lists the menu codes decided by ticks.
 - Nothing calls this yet: no behaviour change.
 
-
 ## 2026-12-12 — Permission ticks 1/11: Download tick, tri-state user boxes, menu leaf flag
 
 Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-12-12-permission-ticks-foundation-and-shipments.md`.
@@ -1096,7 +1096,6 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - New `TickAction` (CREATE, READ, UPDATE, DELETE, DOWNLOAD). `RoleMenu.allows(TickAction)`, `UserMenuGrant.choice(TickAction)` (null = follow role), `MenuItem.isLeaf()`.
 - `UserPermissionServiceImpl.deniedMenuCodes`: only an explicit untick denies a menu; an unset box follows the role.
 - No behaviour change yet: nothing reads the new columns.
-
 
 ## 2026-12-12 - Consignment Booking moved to Hub Operations; hub managers can book
 
@@ -1118,7 +1117,6 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - TO-PAY at in-scan is unchanged for vendor, CP and branch destinations: debited from the final delivery branch's wallet.
 - Shipment edit re-posts (`repostShipment`) for a hub are skipped too.
 - Tests: `WalletServiceImplTest` — TO-PAY, booking debit and edit re-post skipped for a hub.
-
 
 ## 2026-12-12 - Search boxes keep typed text; match words in any order
 
@@ -1799,7 +1797,6 @@ Top bar no longer shows the page path (`<app-breadcrumb />` + divider dropped fr
 ## 2026-10-23 - PDP operations dashboard (no migration)
 `GET /api/v1/pdp-dashboard[?branchId]` (`PdpDashboardServiceImpl`, read-only aggregates over pickups, shipments by `deliveryBranchId`, `pdp_earnings`, `pdp_statements`). Company admin sees all partners (+ per-partner table) or one; a partner login is pinned to its own branch. "POD pending" = delivered shipments minus delivery earnings (approximation). UI `/pdp/dashboard` (`features/pdp/pdp-dashboard.ts`), first item of the PDP menu, COMPANY_ADMIN + BRANCH_MANAGER. Verified live on throwaway :8082/:4300 as admin; partner-login view not exercised. Uncommitted.
 
-
 ---
 
 ## 2026-10-23 — Mobile app backend gaps: booking preview, staff picker access, failed delivery (V135)
@@ -1927,8 +1924,6 @@ nothing could be imported): a row per place (गावाचे नाव) with 
   production has NOT been imported. Proof-read against the PDF before relying on it.
 
 ---
-
-
 
 ## 2026-10-16 — MSRTC crossings: several per trip, suggestions, shipment-detail panel (follow-up to `V126`)
 

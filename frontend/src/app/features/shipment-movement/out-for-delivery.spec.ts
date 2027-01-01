@@ -140,6 +140,12 @@ describe('OutForDelivery (Generate DRS)', () => {
     expect(boxes).toEqual([true, true, false]);
   });
 
+  it('a package label, with the shipment no. or the AWB, ticks its shipment', () => {
+    const c = create().componentInstance;
+    for (const label of ['OWN1-002', 'T-OWN2-001']) { c.scanControl.setValue(label); c.onScanEnter(); }
+    expect([...c.selectedIds()].sort()).toEqual(['OWN1', 'OWN2']);
+  });
+
   it('typing part of a number shows only matching rows; ticking one adds it and clears the box', () => {
     const f = create();
     const c = f.componentInstance;

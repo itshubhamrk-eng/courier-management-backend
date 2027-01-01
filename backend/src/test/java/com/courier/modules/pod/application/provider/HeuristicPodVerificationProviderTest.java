@@ -137,6 +137,21 @@ class HeuristicPodVerificationProviderTest {
                 actualAwb, "SHP-1", Instant.now(), false, null);
     }
 
+    @Test
+    @DisplayName("a label's barcode (number plus package) belongs to its shipment; another shipment's does not")
+    void labelBarcodeCountsAsItsShipment() {
+        for (String scanned : new String[]{"SHP-1-002", "TRK-1-001"}) {
+            assertThat(analyzeScan(scanned).reasons()).as(scanned).noneMatch(r -> r.contains("QR"));
+        }
+        assertThat(analyzeScan("SHP-2-001").reasons()).anyMatch(r -> r.contains("QR") && r.contains("does not match"));
+    }
+
+    private PodAnalysisResult analyzeScan(String scanned) {
+        return provider.analyze(new PodAnalysisRequest(
+                checkeredImage(600, 600, 200), "image/jpeg", signature(), "Ramesh", null, null,
+                "TRK-1", "SHP-1", Instant.now(), false, scanned));
+    }
+
     private static byte[] signature() {
         return new byte[]{9, 9, 9};
     }

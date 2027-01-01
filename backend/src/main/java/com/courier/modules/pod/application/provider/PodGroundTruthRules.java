@@ -1,5 +1,6 @@
 package com.courier.modules.pod.application.provider;
 
+import com.courier.modules.shipment.domain.PackageId;
 import java.util.List;
 
 /**
@@ -35,15 +36,19 @@ final class PodGroundTruthRules {
             // it, however clean the rest of the photo looks — the decision itself is still the
             // human reviewer's call.
             score = 0;
-            reasons.add("Provided AWB/shipment number does not match this shipment's own record.");
+            reasons.add("Provided shipment number does not match this shipment's own record.");
         }
 
         // Same hard-fail rule for the label's own QR code — checked independently of
         // claimedAwb/claimedShipmentNumber (those can be a self-echo of the shipment record
         // the delivery app already has open; the QR comes off the physical parcel). Either
         // source disagreeing with this platform's ground truth is a hard reject on its own.
+        // A label's barcode adds the package (<shipment number>-002), which is still this shipment.
+        String labelNumber = PackageId.parse(request.qrScanValue()).map(PackageId::number).orElse(null);
         boolean qrMismatch = isMismatch(request.qrScanValue(), request.shipmentActualAwb())
-                && isMismatch(request.qrScanValue(), request.shipmentActualNumber());
+                && isMismatch(request.qrScanValue(), request.shipmentActualNumber())
+                && !isSame(labelNumber, request.shipmentActualAwb())
+                && !isSame(labelNumber, request.shipmentActualNumber());
         if (qrMismatch) {
             score = 0;
             reasons.add("Scanned QR code does not match this shipment's own record.");
@@ -58,6 +63,10 @@ final class PodGroundTruthRules {
         }
 
         return new Outcome(Math.max(0, Math.min(100, score)), mustReview);
+    }
+
+    private static boolean isSame(String scanned, String actual) {
+        return scanned != null && actual != null && scanned.trim().equalsIgnoreCase(actual.trim());
     }
 
     private static boolean isMismatch(String claimed, String actual) {

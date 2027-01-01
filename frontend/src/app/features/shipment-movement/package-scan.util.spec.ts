@@ -13,6 +13,21 @@ describe('recordPackageScan', () => {
     expect([...r.scanned.get('AWB1')!]).toEqual([2]);
   });
 
+  it('reads a label that carries the shipment no. as the same package as one with the AWB', () => {
+    const r = recordPackageScan(ships, new Map(), ' shp-1-002 ');
+    expect(r.outcome).toBe('added');
+    expect([...r.scanned.get('AWB1')!]).toEqual([2]);
+    expect(recordPackageScan(ships, r.scanned, 'AWB1-002').outcome).toBe('duplicate');
+    expect(recordPackageScan(ships, new Map(), 'SHP-1-004').outcome).toBe('out-of-range');
+    expect(scannedLabels(r.scanned)).toEqual(['AWB1-002']);
+  });
+
+  it('a value that is itself a shipment no. wins over reading it as a package label', () => {
+    const two = [{ trackingNumber: 'A1', shipmentNumber: 'PUN-26', numberOfPackages: 200 },
+      { trackingNumber: 'A2', shipmentNumber: 'PUN-26-103', numberOfPackages: 1 }];
+    expect(recordPackageScan(two, new Map(), 'PUN-26-103').trackingNumber).toBe('A2');
+  });
+
   it('flags the same label scanned twice', () => {
     const first = recordPackageScan(ships, new Map(), 'AWB1-002');
     expect(recordPackageScan(ships, first.scanned, ' awb1-002 ').outcome).toBe('duplicate');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchesScan, packageId, parsePackageId, renderLabelsHtml, ShipmentLabelData } from './shipment-label-print.util';
+import { barcodeSvg } from './consignment-print.util';
+import { findByScan, matchesScan, packageId, parsePackageId, renderLabelsHtml, ShipmentLabelData } from './shipment-label-print.util';
 
 const data: ShipmentLabelData = {
   companyName: 'Acme', companyLogo: null, trackingNumber: 'AWB10001', shipmentNumber: 'CP-KRD-000020', bookingDate: '2026-10-02',
@@ -23,13 +24,15 @@ describe('shipment labels', () => {
       expect(renderLabelsHtml(data, undefined, false, size)).toContain('CP-KRD-000020');
     }
   });
-  it('prints the shipment no., never the AWB as text (the barcode still encodes the package id)', () => {
+  it('prints the shipment no., never the AWB as text and its barcode holds the shipment no. too', () => {
     for (const size of ['a4', 'thermal', 'mobile'] as const) {
       const h = renderLabelsHtml(data, undefined, false, size);
       const text = h.replace(/<svg[\s\S]*?<\/svg>/g, '');
       expect(text).not.toContain('AWB10001');
       expect(text).not.toContain('>AWB<');
       expect(h).toContain('<title>CP-KRD-000020 labels</title>');
+      for (const n of [1, 2, 3]) expect(h).toContain(barcodeSvg(`CP-KRD-000020-00${n}`));
+      expect(h).not.toContain(barcodeSvg('AWB10001-001'));
     }
   });
   it('shows the booking date on every label size', () => {
@@ -39,7 +42,7 @@ describe('shipment labels', () => {
   });
   it('builds and parses package ids', () => {
     expect(packageId('AWB10001', 2)).toBe('AWB10001-002');
-    expect(parsePackageId('AWB10001-002')).toEqual({ awb: 'AWB10001', packageNo: 2 });
+    expect(parsePackageId('AWB10001-002')).toEqual({ number: 'AWB10001', packageNo: 2 });
     expect(parsePackageId('AWB10001')).toBeNull();
   });
   it('renders one label per package, or only the requested ones', () => {
@@ -61,11 +64,18 @@ describe('shipment labels', () => {
     expect(h).not.toContain('class="sheet"');
     expect(h).toContain('size:100mm 150mm');
   });
+  it('a whole shipment no. wins over the shipment it could be a label of', () => {
+    const list = [{ trackingNumber: 'A1', shipmentNumber: 'PUN-26' }, { trackingNumber: 'A2', shipmentNumber: 'PUN-26-103' }];
+    expect(findByScan(list, 'pun-26-103')?.trackingNumber).toBe('A2');
+    expect(findByScan(list, 'PUN-26-001')?.trackingNumber).toBe('A1');
+    expect(findByScan(list, 'PUN-27-001')).toBeUndefined();
+  });
   it('matches a scanned package id, AWB or shipment no. to its shipment', () => {
     const ship = { trackingNumber: 'AWB10001', shipmentNumber: 'SHP-1' };
     expect(matchesScan(ship, 'awb10001-002')).toBe(true);
     expect(matchesScan(ship, 'AWB10001')).toBe(true);
     expect(matchesScan(ship, 'SHP-1')).toBe(true);
+    expect(matchesScan(ship, 'SHP-1-002')).toBe(true);
     expect(matchesScan(ship, 'AWB10002-001')).toBe(false);
   });
 });

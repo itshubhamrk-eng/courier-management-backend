@@ -1,5 +1,6 @@
 package com.courier.modules.pod.application;
 
+import com.courier.modules.shipment.domain.PackageId;
 import com.courier.modules.pod.application.provider.PodAnalysisRequest;
 import com.courier.modules.pod.application.provider.PodAnalysisResult;
 import com.courier.modules.pod.application.provider.PodProviderUnavailableException;
@@ -326,13 +327,15 @@ public class PodVerificationServiceImpl implements PodVerificationService {
         List<String> candidates = new java.util.LinkedHashSet<>(List.of(
                 nonBlankOrEmpty(result.detectedShipmentNumber()),
                 nonBlankOrEmpty(result.detectedAwb()),
-                nonBlankOrEmpty(qrScanValue)))
+                nonBlankOrEmpty(qrScanValue),
+                // The photo may show a label, whose barcode is <shipment number>-NNN.
+                PackageId.parse(qrScanValue).map(PackageId::number).orElse("")))
                 .stream().filter(s -> !s.isEmpty()).toList();
 
         if (candidates.isEmpty()) {
             return new PodVerificationService.BulkUploadPodOutcome(item.photoFilename(),
                     PodVerificationService.BulkUploadPodMatchStatus.NO_MATCH,
-                    "Could not read a shipment/AWB number off this image, and no QR code was decodable.",
+                    "Could not read a shipment number off this image, and no QR code was decodable.",
                     null, null, null, null, null, null);
         }
 

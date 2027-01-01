@@ -86,7 +86,7 @@ public class HubOperationsServiceImpl implements HubOperationsService {
         try {
             shipment = shipmentService.getByTrackingNumber(trackingNumber);
         } catch (ResourceNotFoundException e) {
-            return new MovementOutcome(trackingNumber, false, "No such tracking number.");
+            return new MovementOutcome(trackingNumber, false, "No such shipment number.");
         }
         if (!Objects.equals(shipment.getManifestId(), manifest.getId())) {
             return new MovementOutcome(trackingNumber, false, "Not on this Manifest Creation.");
@@ -95,14 +95,17 @@ public class HubOperationsServiceImpl implements HubOperationsService {
             return new MovementOutcome(trackingNumber, false,
                     "Cannot be out-scanned — currently " + shipment.getStatus() + ".");
         }
-        // Which package this label is: "<AWB>-NNN" names one; a bare AWB or shipment number
+        // Which package this label is: "<shipment number>-NNN" (or "<AWB>-NNN" on labels printed
+        // before 2027) names one; a bare AWB or shipment number
         // only stands for the package of a single-package shipment.
         int packages = shipment.getNumberOfPackages() == null || shipment.getNumberOfPackages() < 1
                 ? 1 : shipment.getNumberOfPackages();
         String scanned = trackingNumber == null ? "" : trackingNumber.trim();
-        Integer packageNo = scanned.equalsIgnoreCase(shipment.getTrackingNumber()) ? null
+        Integer packageNo = scanned.equalsIgnoreCase(shipment.getTrackingNumber())
+                || scanned.equalsIgnoreCase(shipment.getShipmentNumber()) ? null
                 : PackageId.parse(scanned)
-                        .filter(p -> p.awb().equalsIgnoreCase(shipment.getTrackingNumber()))
+                        .filter(p -> p.number().equalsIgnoreCase(shipment.getTrackingNumber())
+                                || p.number().equalsIgnoreCase(shipment.getShipmentNumber()))
                         .map(PackageId::packageNo).orElse(null);
         if (packageNo == null) {
             if (packages > 1) {
