@@ -398,7 +398,8 @@ export class LoadingSheet implements OnInit {
     this.loadingBranches.set(true);
     this.shipmentService.list({
       page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId,
-      status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD'
+      status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD',
+      awaitingPickup: false
     }).subscribe({
       next: (p) => {
         const names = this.branchNames();
@@ -441,7 +442,8 @@ export class LoadingSheet implements OnInit {
     if (!hubId || !this.myBranchId) return;
     this.shipmentService.list({
       page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
-      status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD'
+      status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD',
+      awaitingPickup: false
     }).subscribe({
       next: (p) => this.bookedShipments.set(p.content),
       error: () => this.bookedShipments.set([])
@@ -458,13 +460,13 @@ export class LoadingSheet implements OnInit {
     const status = ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string;
     const lane$ = this.shipmentService.list({
       page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, nextLocationId: deliveryBranchId,
-      status, flowType: 'STANDARD'
+      status, flowType: 'STANDARD', awaitingPickup: false
     });
     // At a hub, shipments nobody has routed yet are offered for any branch too.
     const source$ = this.atHub()
       ? forkJoin([lane$, this.shipmentService.list({
           page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
-          status, flowType: 'STANDARD'
+          status, flowType: 'STANDARD', awaitingPickup: false
         })]).pipe(map(([a, b]) => [...a.content, ...b.content]))
       : lane$.pipe(map((p) => p.content));
     source$.subscribe({
@@ -513,7 +515,7 @@ export class LoadingSheet implements OnInit {
     if (!win) { this.notify.error('Pop-up blocked — allow pop-ups to print the manifest creation.'); return; }
     this.printLog.printWindow(win, renderLoadingSheetHtml(m, shipments, {
       topayModeIds: this.topayModeIds(), companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
-      fromLabel: this.branchNames().get(m.bookingBranchId) ?? null,
+      fromLabel: m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? null),
       toLabel: m.deliveryBranchId ? this.branchNames().get(m.deliveryBranchId) ?? null : null
     }), 'LOADING_SHEET', m.id, m.manifestNumber,
       (count) => this.printCounts.update((c) => ({ ...c, [m.id]: count })));

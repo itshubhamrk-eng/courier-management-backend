@@ -222,6 +222,17 @@ const FOV_LINE = 'FOV';
             </div>
             <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
             <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
+            @if (hubBooking()) {
+              <div class="f gap-top booked-at">
+                <span class="f__l">Booked at:</span>
+                <div class="radios">
+                  @for (o of bookedAtOptions; track o.value) {
+                    <label class="radio"><input type="radio" name="cbBookedAt" [value]="o.value" [formControl]="c('bookedAt')" />
+                      <span>{{ o.label }}</span></label>
+                  }
+                </div>
+              </div>
+            }
             <div class="row row--3 gap-top">
               <div class="f">
                 <span class="f__l">Delivery Type:</span>

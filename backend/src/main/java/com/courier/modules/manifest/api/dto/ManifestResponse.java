@@ -20,6 +20,10 @@ public record ManifestResponse(
         BigDecimal hireCharge,
         Integer bagCount,
         @Schema(description = "Hub out-scans recorded for this manifest; set on create only")
-        Integer outScannedCount
+        Integer outScannedCount,
+        @Schema(description = "true for a \"Pickup to my hub\" manifest (customer to the hub)")
+        boolean pickupToHub,
+        @Schema(description = "Pickup to my hub only: the customer names the parcels come from, comma separated")
+        String pickupFromName
 ) {
 }

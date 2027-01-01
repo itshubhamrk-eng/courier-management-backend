@@ -147,6 +147,9 @@ public class ManifestServiceImpl implements ManifestService {
         if (command.bookingBranchId() == null) {
             throw new BusinessRuleException("A manifest needs a booking branch.");
         }
+        if (command.pickupToHub()) {
+            return createPickupToHub(command, companyId);
+        }
         if (deliveryMode == DeliveryMode.BRANCH_DELIVERY && command.deliveryBranchId() == null) {
             throw new BusinessRuleException("A manifest needs both a booking branch and a delivery branch.");
         }
@@ -252,6 +255,100 @@ public class ManifestServiceImpl implements ManifestService {
                         "shipmentCount", command.shipmentIds().size()));
 
         return saved;
+    }
+
+    /**
+     * "Pickup to my hub": the hub's own customer-booked parcels, customer to that same hub. Always
+     * branch delivery and STANDARD flow; vehicle and driver optional. Leaves at once — there is no
+     * hub out-scan (the parcels were never at the hub) and no separate dispatch step.
+     */
+    private Manifest createPickupToHub(CreateManifestCommand command, UUID companyId) {
+        UUID hubId = command.bookingBranchId();
+        if (!hubId.equals(command.deliveryBranchId())) {
+            throw new BusinessRuleException("A pickup manifest goes from a hub to the same hub.");
+        }
+        if (command.shipmentIds() == null || command.shipmentIds().isEmpty()) {
+            throw new BusinessRuleException("A manifest needs at least one shipment.");
+        }
+        boolean isHub = branchDirectory.findBranch(hubId, companyId)
+                .map(branch -> "HUB".equals(branch.branchType()))
+                .orElse(false);
+        if (!isHub) {
+            throw new BusinessRuleException("Pickup to my hub needs a hub.");
+        }
+        if (command.flowType() != null && command.flowType() != FlowType.STANDARD) {
+            throw new BusinessRuleException("A pickup manifest is for standard parcels only.");
+        }
+        requireCallerOwnHub(hubId);
+        shipmentService.requireFlowType(command.shipmentIds(), FlowType.STANDARD);
+        requireActiveVehicle(command.vehicleId());
+
+        Manifest manifest = Manifest.builder()
+                .manifestNumber(nextManifestNumber(companyId))
+                .bookingBranchId(hubId)
+                .deliveryBranchId(hubId)
+                .deliveryMode(DeliveryMode.BRANCH_DELIVERY)
+                .flowType(FlowType.STANDARD)
+                .pickupToHub(true)
+                .remarks(command.remarks())
+                .driverName(trimToNull(command.driverName()))
+                .driverMobile(trimToNull(command.driverMobile()))
+                .vehicleId(command.vehicleId())
+                .hireCharge(command.hireCharge())
+                .build();
+        Manifest saved = manifestRepository.save(manifest);
+
+        List<UUID> shipmentIds = command.shipmentIds().stream().distinct().toList();
+        Set<String> customers = new LinkedHashSet<>();
+        for (UUID shipmentId : shipmentIds) {
+            Shipment attached = shipmentService.attachToPickupManifest(shipmentId, saved.getId(), hubId,
+                    saved.getManifestNumber());
+            String customer = attached == null ? null : shipmentService.customerName(attached);
+            if (customer != null && !customer.isBlank()) {
+                customers.add(customer.trim());
+            }
+        }
+        saved.setPickupFromName(cut(String.join(", ", customers), 500));
+
+        saved.dispatchPickup(Instant.now());
+        saved = manifestRepository.save(saved);
+        shipmentService.transitionToDispatched(shipmentIds, saved.getId(), saved.getVehicleId(), hubId);
+
+        log.info("Pickup manifest {} ({}) created and dispatched in company {} with {} shipment(s) by {}",
+                saved.getManifestNumber(), saved.getId(), companyId, shipmentIds.size(), currentActor());
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("manifestNumber", saved.getManifestNumber());
+        details.put("shipmentCount", shipmentIds.size());
+        details.put("hubId", String.valueOf(hubId));
+        details.put("pickupToHub", "true");
+        details.put("from", String.valueOf(saved.getPickupFromName()));
+        trail(saved.getId(), "MANIFEST_CREATED", "Pickup manifest " + saved.getManifestNumber()
+                + " created and dispatched with " + shipmentIds.size() + " shipment(s)", null, details);
+        auditService.record(AuditAction.MANIFEST_CREATED, ENTITY, saved.getId(),
+                Map.of("manifestNumber", saved.getManifestNumber(), "shipmentCount", shipmentIds.size(),
+                        "pickupToHub", true));
+        return saved;
+    }
+
+    /** A company/platform admin may act for any hub; everyone else only for the hub they work at. */
+    private void requireCallerOwnHub(UUID hubId) {
+        AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
+        if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)) {
+            return;
+        }
+        var me = userService.getCurrent();
+        // Some users are assigned a hub only, with no branch.
+        UUID own = me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        if (!hubId.equals(own)) {
+            throw new BusinessRuleException("You can only make a pickup manifest for your own hub.");
+        }
+    }
+
+    private static String cut(String value, int max) {
+        if (value == null || value.isEmpty()) {
+            return null;
+        }
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     @Override

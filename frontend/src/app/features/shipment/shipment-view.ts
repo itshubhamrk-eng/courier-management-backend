@@ -1,4 +1,5 @@
 import { ShipmentHistoryCard } from './components/shipment-history-card';
+import { AT_CUSTOMER_LABEL, isAwaitingPickup } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_LABEL } from '@core/utils/rate-not-set.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
@@ -90,6 +91,16 @@ const TIMELINE_ICONS: Record<string, string> = {
             <div>
               <strong>{{ rateNotSetLabel }}</strong>
               <span>No rate for this customer on this route — booked at zero, priced automatically once the rate is added.</span>
+            </div>
+          </div>
+        }
+
+        @if (awaitingPickup(shipment()!)) {
+          <div class="pm-flag at-customer" role="status">
+            <mat-icon>store</mat-icon>
+            <div>
+              <strong>{{ atCustomerLabel }}</strong>
+              <span>Booked at the customer — receive it at the hub before it can move onward.</span>
             </div>
           </div>
         }
@@ -580,6 +591,8 @@ export class ShipmentView implements OnInit {
     cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
   }));
   protected readonly rateNotSetLabel = RATE_NOT_SET_LABEL;
+  protected readonly atCustomerLabel = AT_CUSTOMER_LABEL;
+  protected readonly awaitingPickup = isAwaitingPickup;
   readonly cancellable = computed(() => !!this.shipment() && CANCELLABLE_STATUSES.includes(this.shipment()!.status));
   /** Commission is a company-level figure — hidden for branch-level roles tracking
    *  someone else's shipment (BRANCH_MANAGER, BOOKING_OPERATOR, etc). */

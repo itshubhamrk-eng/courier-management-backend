@@ -42,6 +42,10 @@ public record CreateManifestRequest(
         @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal hireCharge,
         @Schema(description = "Shipments physically scanned while creating; recorded as hub out-scans. "
                 + "Must be a subset of shipmentIds. Needs HUB_OUT_SCAN.")
-        List<UUID> outScannedShipmentIds
+        List<UUID> outScannedShipmentIds,
+        @Schema(description = "true for a \"Pickup to my hub\" manifest: the hub's own customer-booked parcels, "
+                + "booking and delivery branch both that hub, STANDARD flow. Dispatched on creation; "
+                + "vehicle and driver optional")
+        Boolean pickupToHub
 ) {
 }

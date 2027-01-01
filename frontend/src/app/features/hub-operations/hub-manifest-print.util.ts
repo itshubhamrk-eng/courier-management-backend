@@ -69,7 +69,7 @@ export function renderHubManifestHtml(m: Manifest, shipments: Shipment[], info: 
       </div>
       <div class="meta">
         <div><span class="label">DATE</span>${created ? esc(created.toLocaleString('en-GB')) : '—'}</div>
-        <div><span class="label">FROM → TO</span>${esc(info.from)} → ${esc(info.to)}</div>
+        <div><span class="label">FROM → TO</span>${esc(m.pickupFromName || info.from)} → ${esc(info.to)}</div>
         <div><span class="label">VEHICLE</span>${esc(info.vehicle)}</div>
         <div><span class="label">DRIVER</span>${esc(driver)}</div>
       </div>

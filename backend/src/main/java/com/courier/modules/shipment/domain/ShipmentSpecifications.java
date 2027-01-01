@@ -66,6 +66,11 @@ public final class ShipmentSpecifications {
             if (Boolean.TRUE.equals(safe.unassignedDeliveryBranch())) {
                 predicates.add(cb.isNull(root.get("deliveryBranchId")));
             }
+            if (safe.awaitingPickup() != null) {
+                Predicate awaiting = cb.and(cb.equal(root.get("bookedAt"), BookedAt.CUSTOMER),
+                        cb.isNull(root.get("pickupReceivedAt")));
+                predicates.add(safe.awaitingPickup() ? awaiting : cb.not(awaiting));
+            }
             if (hasText(safe.search())) {
                 String pattern = "%" + escapeLike(safe.search().trim().toLowerCase()) + "%";
                 List<Predicate> any = new ArrayList<>(List.of(

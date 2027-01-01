@@ -373,7 +373,27 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "rate_not_set_since")
     private Instant rateNotSetSince;
 
+    /** Where it was booked (V211). {@code CUSTOMER}: still at the customer until the hub receives it.
+     *  Every branch that is not a hub books as {@code HUB}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "booked_at", nullable = false, length = 10)
+    @Builder.Default
+    private BookedAt bookedAt = BookedAt.HUB;
+
+    /** When the hub scanned in a Booked-at-Customer shipment; null until then, and always for {@code HUB}. */
+    @Column(name = "pickup_received_at")
+    private Instant pickupReceivedAt;
+
     // ---------------------------------------------------------------- behaviour
+
+    /** Booked at the customer's premises and not yet received at the hub. */
+    public boolean isAwaitingPickup() {
+        return bookedAt == BookedAt.CUSTOMER && pickupReceivedAt == null;
+    }
+
+    public void markPickupReceived(Instant at) {
+        this.pickupReceivedAt = at;
+    }
 
     public boolean isEditable() {
         return status == ShipmentStatus.BOOKED;

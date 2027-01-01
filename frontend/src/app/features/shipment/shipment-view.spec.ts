@@ -85,6 +85,14 @@ describe('ShipmentView — Rate/KG field', () => {
     expect(render(false).querySelector('.rate-not-set')).toBeNull();
   });
 
+  it('shows an At customer badge only while the parcel awaits pickup', () => {
+    expect(render(false, { ...SHIPMENT, bookedAt: 'CUSTOMER', pickupReceivedAt: null }).querySelector('.at-customer')?.textContent)
+      .toContain('At customer');
+    TestBed.resetTestingModule();
+    expect(render(false, { ...SHIPMENT, bookedAt: 'CUSTOMER', pickupReceivedAt: '2027-01-01T10:00:00Z' })
+      .querySelector('.at-customer')).toBeNull();
+  });
+
   it('hides Rate/KG, but keeps the weight, for a per-box customer', () => {
     const editor = editorText(true);
     expect(editor).toContain('Weight (kg)');

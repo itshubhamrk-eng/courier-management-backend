@@ -1,5 +1,6 @@
 package com.courier.modules.shipment.api.dto;
 
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentType;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -85,6 +86,8 @@ public record UpdateShipmentRequest(
         @Valid
         @Schema(description = "GST data for E-Way Bills: invoices and both parties' GSTIN / trade name / place. "
                 + "Optional; on an edit, omit to keep what is stored.")
-        ShipmentGstRequest gst
+        ShipmentGstRequest gst,
+        @Schema(description = "HUB or CUSTOMER; omit to keep. Changes only while BOOKED and on no manifest.")
+        BookedAt bookedAt
 ) {
 }

@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
 import { PENDING_PAGE_SIZE, nextShownCount } from '@features/shipment-movement/pending-manifest-filter.util';
 import { HttpErrorResponse } from '@angular/common/http';
-import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -12,10 +12,12 @@ import { ActingBranchService } from '@core/services/acting-branch.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ManifestService } from '@features/manifest/manifest.service';
+import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
+import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { ScannedPackages, markShipmentReceived, packageCount, recordPackageScan } from '@features/shipment-movement/package-scan.util';
@@ -32,18 +34,20 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
  *  **Create** only makes the manifest; it then waits on Manifest Dispatch (`HubManifestDispatch`)
  *  until it leaves. Manifest Dispatch's **Edit shipments** opens one here (`?edit=<id>`): it loads
  *  back into the same list and panel, and saving sends its whole new state and returns there.
+ *  **Pickup to my hub** brings parcels booked at a customer to this hub: the server dispatches it
+ *  at once, vehicle and driver are optional, and it is received on Manifest Receive.
  *  Other branches keep `LoadingSheet`. */
 @Component({
   selector: 'app-hub-manifest',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiLoader, UiSelect, ScrollEndDirective],
+  imports: [ReactiveFormsModule, ActAsBranch, UiAutocomplete, UiButton, UiInput, UiLoader, UiSelect, ScrollEndDirective],
   template: `
     <div class="page">
       <header class="page__head">
         <div>
           <h1 class="text-h1">Manifest Creation</h1>
-          <p class="text-caption">Scan every package label, choose where they go, create. Add driver and vehicle on Manifest Dispatch.</p>
+          <p class="text-caption">{{ pickup() ? 'Scan every package label, then create. The pickup manifest is dispatched at once.' : 'Scan every package label, choose where they go, create. Add driver and vehicle on Manifest Dispatch.' }}</p>
         </div>
         <div class="head-actions">
           <app-act-as-branch />
@@ -55,6 +59,14 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
         @if (branchesLoaded()) { <p class="app-card empty">This page is for hubs. Choose a hub to continue.</p> }
         @else { <app-loader [minHeight]="160" caption="Loading…" /> }
       } @else {
+      @if (!editing()) {
+        <div class="types" role="group" aria-label="Manifest type">
+          @for (t of types; track t.label) {
+            <button type="button" class="type" [class.type--on]="pickup() === t.pickup" [attr.aria-pressed]="pickup() === t.pickup"
+                    [disabled]="saving()" (click)="setPickup(t.pickup)">{{ t.label }}</button>
+          }
+        </div>
+      }
       <div class="desk" #desk>
         <section class="app-card list" aria-label="Shipments at this hub">
           <div class="scanbar">
@@ -76,7 +88,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
           } @else {
             @if (loadFailed()) { <p class="warn" role="alert">Shipments could not be loaded. Press Refresh to try again.</p> }
             @if (!shipments().length) {
-              @if (!loadFailed()) { <p class="empty">Nothing waiting. Every shipment at this hub is already on a manifest or DRS.</p> }
+              @if (!loadFailed()) { <p class="empty">{{ pickup() ? 'No parcel is waiting at a customer.' : 'Nothing waiting. Every shipment at this hub is already on a manifest or DRS.' }}</p> }
             } @else {
               <p class="waiting" role="status">{{ (scanText().trim() || fromBranchId()) ? visible().length + ' of ' + shipments().length + ' match' : shipments().length + (editing() ? ' shipments' : ' waiting') }}</p>
               @if (!visible().length) { <p class="empty">{{ scanText().trim() ? 'No waiting shipment matches "' + scanText().trim() + '". Press Enter to check its status.' : 'No waiting shipment from this branch.' }}</p> } @else {
@@ -123,10 +135,19 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
               <div><span class="num">{{ selectedIds().size }}</span><span class="sub">shipments</span></div>
               <div><span class="num">{{ totalWeight() }}</span><span class="sub">total weight</span></div>
             </div>
-            <div class="dest" role="group" aria-label="Send to">
-              <app-autocomplete [control]="c('branchId')" label="Delivery Vendor *" [options]="destinationOptions()" placeholder="Search hub, branch or vendor…" />
-              @if (needDestination()) { <p class="text-caption bad" role="alert">Choose a hub, branch or vendor.</p> }
-            </div>
+            @if (pickup()) {
+              <p class="to">To: <strong>{{ hubName() }}</strong></p>
+              <div class="dest" role="group" aria-label="Vehicle and driver" [formGroup]="pickupForm">
+                <app-select [control]="pc('vehicleId')" label="Vehicle (optional)" [options]="vehicleOptions()" [allowEmpty]="true" emptyLabel="No vehicle" placeholder="No vehicle" />
+                <app-input [control]="pc('driverName')" label="Driver name (optional)" [maxLength]="120" />
+                <app-input [control]="pc('driverMobile')" type="tel" [mobile]="true" label="Driver contact no. (optional)" placeholder="e.g. 9876543210" />
+              </div>
+            } @else {
+              <div class="dest" role="group" aria-label="Send to">
+                <app-autocomplete [control]="c('branchId')" label="Delivery Vendor *" [options]="destinationOptions()" placeholder="Search hub, branch or vendor…" />
+                @if (needDestination()) { <p class="text-caption bad" role="alert">Choose a hub, branch or vendor.</p> }
+              </div>
+            }
             @if (wrongLane().length) {
               <p class="warn warn--panel" role="alert">{{ wrongLane().length }} selected shipment(s) already have another next stop: {{ wrongLaneText() }}. Untick them or change the destination.</p>
             }
@@ -141,6 +162,9 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
   `,
   styles: [`
     .head-actions { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+    .types { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+    .type { height:42px; padding:0 18px; border:1px solid var(--surface-border); border-radius:var(--r-pill); background:var(--surface); color:var(--content-fg); font:600 15px var(--font-sans); cursor:pointer; }
+    .type--on { background:var(--content-fg); border-color:var(--content-fg); color:var(--surface); }
     .desk { display:flex; flex-wrap:wrap; align-items:flex-start; gap:20px; scroll-margin-top:16px; }
     .list { flex:999 1 540px; min-width:0; }
     .panel { flex:1 1 300px; min-width:0; padding:20px; }
@@ -192,6 +216,7 @@ export class HubManifest implements OnInit {
   private readonly masterData = inject(MasterDataService);
   private readonly shipmentService = inject(ShipmentService);
   private readonly manifestService = inject(ManifestService);
+  private readonly vehicleService = inject(VehicleService);
   private readonly acting = inject(ActingBranchService);
   private readonly desk = viewChild<ElementRef<HTMLElement>>('desk');
 
@@ -203,6 +228,12 @@ export class HubManifest implements OnInit {
   /** One Send To list: every other hub, CP, branch and vendor, each tagged with its kind. */
   readonly destinationOptions = computed<SelectOption[]>(() =>
     this.others().map((b) => ({ value: b.id, label: `${b.label} · ${DESTINATION_KIND[b.type] ?? 'Branch'}` })));
+
+  /** "Pickup to my hub": parcels still at the customer, sent to this hub itself. */
+  readonly pickup = signal(false);
+  protected readonly types = [{ pickup: false, label: 'Regular manifest' }, { pickup: true, label: 'Pickup to my hub' }];
+  protected readonly hubName = computed(() => this.name(this.hubId()));
+  protected readonly vehicleOptions = signal<SelectOption[]>([]);
 
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
@@ -268,6 +299,12 @@ export class HubManifest implements OnInit {
   readonly form: FormGroup = this.fb.group({
     branchId: [null as string | null]
   });
+  /** Vehicle details of a pickup manifest, all optional. */
+  readonly pickupForm: FormGroup = this.fb.group({
+    vehicleId: [null as string | null],
+    driverName: [null as string | null, Validators.maxLength(120)],
+    driverMobile: [null as string | null, Validators.pattern(/^[0-9+\- ]{7,20}$/)]
+  });
 
   constructor() {
     effect(() => {
@@ -294,11 +331,28 @@ export class HubManifest implements OnInit {
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
+  protected pc(name: string): FormControl { return this.pickupForm.get(name) as FormControl; }
   protected name(id: string | null | undefined): string { return this.branches().find((b) => b.id === id)?.label ?? '—'; }
   /** Where a shipment in stock must go next (a crossing hop), or null when the hub decides. The
    *  edited manifest's own shipments carry the stop that manifest gave them, so they are free. */
   protected fixedStop(s: Shipment): string | null {
-    return this.ownIds().has(s.id) ? null : s.nextLocationId ?? s.deliveryBranchId ?? null;
+    return this.pickup() || this.ownIds().has(s.id) ? null : s.nextLocationId ?? s.deliveryBranchId ?? null;
+  }
+
+  /** Switching type starts a new manifest from that type's own stock. */
+  setPickup(on: boolean): void {
+    if (on === this.pickup()) return;
+    this.pickup.set(on);
+    this.clearForm();
+    // The other type's booking branches differ, and with one left the dropdown is hidden.
+    this.fromBranchControl.reset(null);
+    if (on && !this.vehicleOptions().length) {
+      this.vehicleService.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: (v) => this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber }))),
+        error: () => undefined
+      });
+    }
+    this.loadStock([]);
   }
 
   reload(): void {
@@ -326,9 +380,12 @@ export class HubManifest implements OnInit {
     this.scanControl.reset('');
     // Dropping the previous load keeps a slow reply for another hub from replacing this list.
     this.loadSub?.unsubscribe();
+    const hub = this.hubId() ?? undefined;
     this.loadSub = this.shipmentService.list({
-      page: 0, size: ALL_ROWS, currentLocationId: this.hubId() ?? undefined,
-      status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD'
+      page: 0, size: ALL_ROWS, flowType: 'STANDARD',
+      ...(this.pickup()
+        ? { awaitingPickup: true, status: 'BOOKED', bookingBranchId: hub }
+        : { awaitingPickup: false, status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, currentLocationId: hub })
     }).subscribe({
       next: (p) => { this.shipments.set([...own, ...p.content]); this.loading.set(false); },
       error: () => { this.shipments.set(own); this.loadFailed.set(true); this.loading.set(false); }
@@ -403,7 +460,7 @@ export class HubManifest implements OnInit {
     if (hit) { this.pick(hit); this.scanControl.reset(''); return; }
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}". Pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
-      next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} and not waiting at this hub.`),
+      next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} and not waiting ${this.pickup() ? 'for pickup' : 'at this hub'}.`),
       error: () => this.notify.error(`No shipment found for "${n}".`)
     });
     this.scanControl.reset('');
@@ -412,6 +469,7 @@ export class HubManifest implements OnInit {
   // ── create / edit / dispatch ──────────────────────────────────────────────
   save(): void {
     const hub = this.hubId();
+    if (this.pickup()) { this.createPickup(); return; }
     const to = this.destination();
     this.submitTried.set(true);
     if (this.form.invalid || !to) this.form.markAllAsTouched();
@@ -445,10 +503,37 @@ export class HubManifest implements OnInit {
     });
   }
 
+  /** From and to are this hub; the server dispatches it at once. */
+  private createPickup(): void {
+    const hub = this.hubId();
+    if (this.pickupForm.invalid) this.pickupForm.markAllAsTouched();
+    if (this.pickupForm.invalid || !hub || this.saving() || !this.selectedIds().size) return;
+    const v = this.pickupForm.getRawValue();
+    const driverName = (v.driverName ?? '').trim();
+    const driverMobile = (v.driverMobile ?? '').trim();
+    this.saving.set(true);
+    this.manifestService.create({
+      bookingBranchId: hub, deliveryBranchId: hub, shipmentIds: [...this.selectedIds()],
+      deliveryMode: 'BRANCH_DELIVERY', hubTransfer: false, pickupToHub: true,
+      ...(v.vehicleId ? { vehicleId: v.vehicleId } : {}),
+      ...(driverName ? { driverName } : {}),
+      ...(driverMobile ? { driverMobile } : {})
+    }).subscribe({
+      next: (m) => {
+        this.saving.set(false);
+        this.clearForm();
+        this.notify.success(`Pickup manifest ${m.manifestNumber} created and dispatched. Receive it at Manifest Receive.`);
+        this.reload();
+      },
+      error: (e: HttpErrorResponse) => { this.saving.set(false); this.notify.error(e.error?.message ?? 'Could not save the manifest.'); }
+    });
+  }
+
   edit(m: Manifest): void {
     this.manifestService.shipments(m.id).subscribe({
       next: (rows) => {
         this.clearForm();
+        this.pickup.set(false);
         this.editing.set(m);
         this.c('branchId').setValue(m.deliveryBranchId);
         this.loadStock(rows.filter((s) => s.status === 'MANIFEST_CREATED'));
@@ -472,6 +557,7 @@ export class HubManifest implements OnInit {
   private clearForm(): void {
     this.editing.set(null);
     this.form.reset();
+    this.pickupForm.reset();
     this.submitTried.set(false);
     this.scanned.set(new Map());
   }

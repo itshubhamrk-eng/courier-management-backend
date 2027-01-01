@@ -50,6 +50,7 @@ import com.courier.modules.shipment.domain.DeliveryAssignmentStatus;
 import com.courier.modules.shipment.domain.DeliveryDispatchOtp;
 import com.courier.modules.shipment.domain.DeliveryDispatchOtpRepository;
 import com.courier.modules.shipment.domain.DeliveryType;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.BranchCommissionSummary;
 import com.courier.modules.shipment.domain.BranchPerformanceSummary;
 import com.courier.modules.shipment.domain.PackageId;
@@ -283,6 +284,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         m.put("invoiceValue", s.getInvoiceValue());
         m.put("deliveryType", s.getDeliveryType());
         m.put("remarks", s.getRemarks());
+        m.put("bookedAt", s.getBookedAt());
         if (c != null) {
             m.put("freight", c.getFreight());
             m.put("ratePerKg", c.getRatePerKgOverride());
@@ -356,6 +358,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal toPayCharge = q.toPayCharge();
         BigDecimal netAmount = q.netAmount();
 
+        BookedAt bookedAt = command.bookedAt() == null ? BookedAt.HUB : command.bookedAt();
+        if (bookedAt == BookedAt.CUSTOMER) {
+            requireHubBooking(bookingBranch);
+        }
+
         if (paymentMode.isCollectAtBooking()) {
             requireSufficientBalance(command.bookingBranchId(), netAmount);
         }
@@ -408,6 +415,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .deliveryType(deliveryType)
                 .rateNotSet(q.rateNotSet())
                 .rateNotSetSince(q.rateNotSet() ? Instant.now() : null)
+                .bookedAt(bookedAt)
                 .build();
         boolean gstRelevant = ewayBillRequired || command.gst() != null || command.ewayBill() != null;
         if (gstRelevant) {
@@ -511,6 +519,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         // the counter, so it is the one flow that writes deliveryBranchId at booking. STANDARD
         // is untouched: its delivery branch is still assigned later, by Manifest Creation.
         FlowType flowType = command.flowType() == null ? FlowType.STANDARD : command.flowType();
+        if (flowType == FlowType.MSRTC && command.bookedAt() == BookedAt.CUSTOMER) {
+            throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
+        }
         UUID msrtcDeliveryBranchId = null;
         if (flowType == FlowType.MSRTC) {
             msrtcDeliveryBranchId = requireMsrtcDeliveryBranch(companyId, command.bookingBranchId(),
@@ -716,6 +727,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         requireCurrentVersion(shipment, command.expectedVersion());
 
         requireEditableNow(shipment);
+        boolean bookedAtChanges = command.bookedAt() != null && command.bookedAt() != shipment.getBookedAt();
+        if (bookedAtChanges) {
+            requireBookedAtChangeable(shipment, command.bookedAt());
+        }
         if (!shipment.isEditable()) {
             // Past BOOKED the shipment is routed on manifests: its route stays as it is, and a
             // payment mode change is limited to the switches whose money we can re-post.
@@ -869,6 +884,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 : null);
         DeliveryType deliveryType = command.deliveryType() == null ? DeliveryType.DOOR : command.deliveryType();
         shipment.setDeliveryType(deliveryType);
+        if (bookedAtChanges) {
+            shipment.setBookedAt(command.bookedAt());
+        }
         if (ewayBillRequired || command.gst() != null || command.ewayBill() != null) {
             applyPartyGst(shipment, command.gst(), command.ewayBill(), true);
         }
@@ -948,7 +966,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 c.actualWeight(), c.length(), c.width(), c.height(), c.invoiceValue(), c.ewayBill(),
                 c.destinationAreaId(), stored.getRatePerKgOverride(), c.appointmentDelivery(),
                 c.appointmentDate(), c.appointmentTimeSlot(), stored.getAppointmentDeliveryCharge(),
-                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge(), c.gst());
+                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge(), c.gst(), c.bookedAt());
     }
 
     @Override
@@ -1104,6 +1122,24 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!shipment.isEditable() && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
             throw new BusinessRuleException(("Shipment %s can only be edited while BOOKED; after that only a "
                     + "company admin can edit it.").formatted(shipment.getShipmentNumber()));
+        }
+    }
+
+    private void requireBookedAtChangeable(Shipment shipment, BookedAt requested) {
+        if (shipment.getStatus() != ShipmentStatus.BOOKED || shipment.getManifestId() != null) {
+            throw new BusinessRuleException("Booked at can only change while the shipment is booked and on no manifest.");
+        }
+        if (requested == BookedAt.CUSTOMER) {
+            if (shipment.getFlowType() == FlowType.MSRTC) {
+                throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
+            }
+            requireHubBooking(branchService.getById(shipment.getBookingBranchId()));
+        }
+    }
+
+    private static void requireHubBooking(com.courier.modules.company.domain.Branch bookingBranch) {
+        if (bookingBranch.getBranchType() != com.courier.modules.company.domain.BranchType.HUB) {
+            throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
         }
     }
 
@@ -2008,6 +2044,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                     .formatted(shipment.getShipmentNumber(), shipment.getStatus())
                     + "added to a manifest.");
         }
+        if (shipment.isAwaitingPickup()) {
+            throw new BusinessRuleException("Shipment %s is still at the customer — receive it at the hub first."
+                    .formatted(shipment.getShipmentNumber()));
+        }
         // Compared against where the shipment actually is right now, not its fixed booking
         // branch — the same value for a single-leg shipment, but different once a crossing
         // shipment has advanced past its first hop (see ShipmentServiceImpl.scanOneIn).
@@ -2066,6 +2106,52 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('MANIFEST_CREATE') or hasAuthority('MANIFEST_DISPATCH')")
+    public Shipment attachToPickupManifest(UUID shipmentId, UUID manifestId, UUID hubId, String manifestNumber) {
+        UUID companyId = requireCompany();
+        Shipment shipment = loadOrThrow(shipmentId, companyId);
+        String number = shipment.getShipmentNumber();
+        if (shipment.getStatus() != ShipmentStatus.BOOKED) {
+            throw new BusinessRuleException("Shipment %s is %s — only a booked parcel can be picked up."
+                    .formatted(number, shipment.getStatus()));
+        }
+        if (shipment.getManifestId() != null) {
+            throw new BusinessRuleException("Shipment %s is already on a manifest.".formatted(number));
+        }
+        if (!shipment.isAwaitingPickup()) {
+            throw new BusinessRuleException("Shipment %s is not waiting at the customer.".formatted(number));
+        }
+        if (!Objects.equals(shipment.getBookingBranchId(), hubId)) {
+            throw new BusinessRuleException("Shipment %s was booked at another hub.".formatted(number));
+        }
+        ShipmentStatus previous = shipment.getStatus();
+        shipment.setManifestId(manifestId);
+        shipment.setNextLocationId(hubId);
+        shipment.setRoutedByManifestId(manifestId);
+        shipment.transitionTo(ShipmentStatus.MANIFEST_CREATED);
+        Shipment saved = shipmentRepository.save(shipment);
+        appendHistory(saved, companyId, previous, ShipmentStatus.MANIFEST_CREATED,
+                "Picked up from customer — manifest " + manifestNumber, null, manifestId, null);
+        return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public String customerName(Shipment shipment) {
+        if (shipment.getBusinessCustomerId() != null) {
+            com.courier.modules.customer.domain.Customer customer =
+                    customerService.getById(shipment.getBusinessCustomerId());
+            String name = customer == null ? null : customer.displayName();
+            if (name != null && !name.isBlank()) {
+                return name.trim();
+            }
+        }
+        return shipment.getSenderName() == null ? null : shipment.getSenderName().trim();
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('MANIFEST_CREATE') or hasAuthority('MANIFEST_DISPATCH')")
     public Shipment detachFromManifest(UUID shipmentId, UUID manifestId) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
@@ -2082,9 +2168,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         // no longer where it was booked) reverts to READY_FOR_MANIFEST instead, so it stays
         // eligible for a future leg from wherever it physically is — not BOOKED, which would
         // let it be re-attached to a manifest starting from its original booking branch.
+        // A Booked-at-Customer parcel its hub has received is past its pickup leg: READY_FOR_MANIFEST
+        // too, never BOOKED.
         boolean atOriginalBookingBranch = shipment.getCurrentLocationId() == null
                 || Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId());
-        ShipmentStatus revertTo = atOriginalBookingBranch ? ShipmentStatus.BOOKED : ShipmentStatus.READY_FOR_MANIFEST;
+        ShipmentStatus revertTo = atOriginalBookingBranch && !isReceivedFromPickup(shipment)
+                ? ShipmentStatus.BOOKED : ShipmentStatus.READY_FOR_MANIFEST;
         shipment.setManifestId(null);
         // Only this manifest decided where the shipment goes, so off it, it is undecided again and can
         // be sent anywhere. A stop it already had is kept.
@@ -2147,7 +2236,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             eventPublisher.publishEvent(new ShipmentEvent.Dispatched(s.getId(), companyId, Instant.now()));
         }
         auditService.record(AuditAction.MANIFEST_DISPATCHED, "Manifest", manifestId,
-                Map.of("shipmentCount", saved.size(), "vehicleId", vehicleId.toString()));
+                Map.of("shipmentCount", saved.size(), "vehicleId", String.valueOf(vehicleId)));
         return saved;
     }
 
@@ -2248,7 +2337,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         List<MovementOutcome> outcomes = new ArrayList<>();
         for (String trackingNumber : trackingNumbers) {
-            outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
+            outcomes.add(scanOneInWithoutTally(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
         }
         List<ShipmentEvent.ShortEntry> shorts = (missingTrackingNumbers == null ? List.<String>of() : missingTrackingNumbers)
                 .stream().map(t -> new ShipmentEvent.ShortEntry(t, null, null)).toList();
@@ -2273,7 +2362,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         for (String trackingNumber : trackingNumbers) {
             Optional<Shipment> found = shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, trackingNumber);
             if (found.isEmpty()) {
-                outcomes.add(scanOneIn(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
+                // Not an exact AWB (a label id or shipment number): no package tally applies.
+                outcomes.add(scanOneInWithoutTally(companyId, receivingBranchId, trackingNumber, remarks, photoUrl));
                 continue;
             }
             int packages = found.get().getNumberOfPackages() == null ? 1 : found.get().getNumberOfPackages();
@@ -2373,6 +2463,50 @@ public class ShipmentServiceImpl implements ShipmentService {
         return packageNo <= (s.getNumberOfPackages() == null ? 1 : s.getNumberOfPackages());
     }
 
+    /**
+     * The hub receives its own Booked-at-Customer parcel off a "Pickup to my hub" manifest. It is
+     * now at the hub like any hub-booked parcel: READY_FOR_MANIFEST, off the pickup manifest, no
+     * stop decided. Unlike a crossing-hub receive, no crossing hop is completed and no booking
+     * commission is earned — the hub is where it was booked, same as a parcel booked at the counter.
+     * InScanned still fires so the pickup manifest completes once nothing on it is DISPATCHED.
+     */
+    private MovementOutcome receivePickup(Shipment shipment, UUID companyId, UUID hubId, String reference,
+                                          String photoUrl) {
+        ShipmentStatus previous = shipment.getStatus();
+        UUID arrivedOn = shipment.getManifestId();
+        shipment.markPickupReceived(Instant.now());
+        shipment.setCurrentLocationId(hubId);
+        shipment.setManifestId(null);
+        if (Objects.equals(arrivedOn, shipment.getRoutedByManifestId())) {
+            shipment.setNextLocationId(null);
+            shipment.setRoutedByManifestId(null);
+        }
+        shipment.transitionTo(ShipmentStatus.READY_FOR_MANIFEST);
+        Shipment saved = shipmentRepository.save(shipment);
+        appendHistory(saved, companyId, previous, ShipmentStatus.READY_FOR_MANIFEST,
+                "Received at " + branchService.getById(hubId).getBranchName(), hubId, arrivedOn, null);
+        recordAsset(saved.getId(), companyId, ShipmentAssetType.IN_SCAN, "PHOTO", photoUrl);
+        auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
+                Map.of("shipmentNumber", saved.getShipmentNumber(), "pickupReceived", true));
+        eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, hubId, arrivedOn, Instant.now()));
+        return new MovementOutcome(reference, true, null);
+    }
+
+    /** An in-scan with no package tally behind it (a tick box, or a bare tracking number): a parcel
+     *  still at the customer is refused — pickup parcels are received only by scanning every label.
+     *  One on no manifest yet gets scanOneIn's usual status refusal instead. */
+    private MovementOutcome scanOneInWithoutTally(UUID companyId, UUID receivingBranchId, String trackingNumber,
+                                                  String remarks, String photoUrl) {
+        Optional<Shipment> found = findByTrackingOrPackageId(companyId, trackingNumber);
+        if (found.isPresent() && found.get().isAwaitingPickup()
+                && found.get().getStatus() == ShipmentStatus.DISPATCHED) {
+            return new MovementOutcome(trackingNumber, false,
+                    "Scan every package label of %s — pickup parcels cannot be ticked."
+                            .formatted(found.get().getTrackingNumber()));
+        }
+        return scanOneIn(companyId, receivingBranchId, trackingNumber, remarks, photoUrl);
+    }
+
     private MovementOutcome scanOneIn(UUID companyId, UUID receivingBranchId, String trackingNumber,
                                        String remarks, String photoUrl) {
         Optional<Shipment> found = findByTrackingOrPackageId(companyId, trackingNumber);
@@ -2393,6 +2527,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!Objects.equals(expectedNextStop, receivingBranchId)) {
             return new MovementOutcome(trackingNumber, false,
                     "Receiving branch does not match this shipment's next stop.");
+        }
+        if (shipment.isAwaitingPickup()) {
+            return receivePickup(shipment, companyId, receivingBranchId, trackingNumber, photoUrl);
         }
 
         boolean finalDestination = Objects.equals(shipment.getDeliveryBranchId(), receivingBranchId);
@@ -2558,6 +2695,21 @@ public class ShipmentServiceImpl implements ShipmentService {
         return userService.getCurrent().getBranchId();
     }
 
+    /**
+     * Received at a hub with no delivery branch assigned: either away from its booking branch, or a
+     * Booked-at-Customer parcel its own booking hub has received from pickup.
+     */
+    private static boolean isHubDirect(Shipment shipment) {
+        return shipment.getDeliveryBranchId() == null
+                && shipment.getCurrentLocationId() != null
+                && (!Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId())
+                        || isReceivedFromPickup(shipment));
+    }
+
+    private static boolean isReceivedFromPickup(Shipment shipment) {
+        return shipment.getBookedAt() == BookedAt.CUSTOMER && shipment.getPickupReceivedAt() != null;
+    }
+
     private MovementOutcome assignOneOutForDelivery(UUID companyId, UUID shipmentId, UUID deliveryUserId,
                                                       String personName, String personMobile, String drsNumber, UUID vehicleId, BigDecimal fuelCost,
                                                       BigDecimal deliveryCharge, UUID ownBranchId) {
@@ -2565,12 +2717,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (shipment == null) {
             return new MovementOutcome(shipmentId.toString(), false, "No such shipment.");
         }
-        // A shipment received at a hub (READY_FOR_MANIFEST, no delivery branch assigned, no
-        // longer at its booking branch) may be delivered straight from the hub.
+        // A shipment received at a hub (READY_FOR_MANIFEST, no delivery branch assigned) may be
+        // delivered straight from the hub.
         boolean atHubUnassigned = shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST
-                && shipment.getDeliveryBranchId() == null
-                && shipment.getCurrentLocationId() != null
-                && !Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId());
+                && isHubDirect(shipment);
         if (shipment.getStatus() != ShipmentStatus.IN_SCAN && !atHubUnassigned) {
             return new MovementOutcome(shipment.getShipmentNumber(), false,
                     "Cannot be assigned — currently " + shipment.getStatus() + ".");
@@ -2821,11 +2971,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         assignment.markFailed(reasonText);
         deliveryAssignmentRepository.save(assignment);
 
-        // Where it waited for its DRS: a hub-direct shipment (no delivery branch, away from its
-        // booking branch) goes back to READY_FOR_MANIFEST, same test assignOneOutForDelivery uses.
-        boolean hubDirect = shipment.getDeliveryBranchId() == null
-                && shipment.getCurrentLocationId() != null
-                && !Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId());
+        // Where it waited for its DRS: a hub-direct shipment goes back to READY_FOR_MANIFEST,
+        // same test assignOneOutForDelivery uses.
+        boolean hubDirect = isHubDirect(shipment);
         ShipmentStatus previous = shipment.getStatus();
         ShipmentStatus next = rto ? ShipmentStatus.RETURNED
                 : (hubDirect ? ShipmentStatus.READY_FOR_MANIFEST : ShipmentStatus.IN_SCAN);

@@ -260,7 +260,7 @@ export class ManifestCard implements OnInit {
   readonly removingId = signal<string | null>(null);
 
   protected readonly fromLabel = computed(() =>
-    this.branchNames().get(this.manifest().bookingBranchId) ?? 'Booking branch');
+    this.manifest().pickupFromName || (this.branchNames().get(this.manifest().bookingBranchId) ?? 'Booking branch'));
   protected readonly toLabel = computed(() =>
     this.manifest().deliveryMode === 'DIRECT_COMPANY_DELIVERY'
       ? 'Direct Company Delivery'

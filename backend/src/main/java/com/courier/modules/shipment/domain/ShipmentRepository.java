@@ -84,7 +84,10 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
      *  branch's own shipments still awaiting a delivery-branch assignment. */
     @Query("select distinct s.toCity from Shipment s where s.companyId = :companyId "
             + "and s.currentLocationId = :branchId and s.status in :statuses "
-            + "and s.deliveryBranchId is null and s.toCity is not null order by s.toCity")
+            + "and s.deliveryBranchId is null and s.toCity is not null "
+            // A parcel still at the customer cannot be manifested, so its city is not offered.
+            + "and (s.bookedAt <> com.courier.modules.shipment.domain.BookedAt.CUSTOMER "
+            + "or s.pickupReceivedAt is not null) order by s.toCity")
     List<String> findDistinctToCityByCompanyIdAndCurrentLocationIdAndStatusIn(
             @Param("companyId") UUID companyId, @Param("branchId") UUID branchId,
             @Param("statuses") Collection<ShipmentStatus> statuses);

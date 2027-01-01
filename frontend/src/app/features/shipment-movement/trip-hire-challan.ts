@@ -111,7 +111,7 @@ import { ALL_ROWS } from '@core/models/page.model';
         <app-card>
           <div class="mh">
             <div><strong>{{ m.manifestNumber }}</strong>
-              <span class="text-caption">{{ branchNames().get(m.bookingBranchId) || '—' }} → {{ manifestToLabel(m) }} &nbsp;·&nbsp; Status: {{ m.status }}</span></div>
+              <span class="text-caption">{{ m.pickupFromName || branchNames().get(m.bookingBranchId) || '—' }} → {{ manifestToLabel(m) }} &nbsp;·&nbsp; Status: {{ m.status }}</span></div>
             <div class="mh__actions">
               @if (m.status !== 'CREATED') {
                 <app-button variant="stroked" icon="print" [loading]="previewing()" (pressed)="previewThc()">{{ thcPrintCount() ? 'Reprint Manifest Finalization (' + thcPrintCount() + ')' : 'Preview THC' }}</app-button>
@@ -866,7 +866,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
         <div class="meta">
           <div><span class="label">DATE</span>${dispatchedDate ? this.esc(dispatchedDate.toLocaleDateString('en-GB')) : '—'}</div>
           <div><span class="label">TIME</span>${dispatchedDate ? this.esc(dispatchedDate.toLocaleTimeString()) : '—'}</div>
-          <div><span class="label">FROM</span>${this.esc(this.branchNames().get(m.bookingBranchId) ?? '—')}</div>
+          <div><span class="label">FROM</span>${this.esc(m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? '—'))}</div>
           <div><span class="label">TO</span>${this.esc(this.manifestToLabel(m))}</div>
           <div><span class="label">VEHICLE NO</span>${this.esc(this.label(m.vehicleId, this.vehicleOptions()))}</div>
           <div><span class="label">DRIVER NAME</span>${this.esc(m.driverName || this.label(m.driverUserId, this.driverOptions()))}</div>

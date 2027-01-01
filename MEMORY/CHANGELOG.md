@@ -6,6 +6,80 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Booked at Customer (summary)
+
+- A hub can book a parcel at the customer's place ("Booked at: Customer"), print labels there, and
+  bring it in on a "Pickup to my hub" manifest (hub to the same hub, dispatched on creation, vehicle
+  optional, From = customer names). The hub receives it by scanning every package label; only then
+  does the normal flow (onward manifest to hub/vendor, or DRS) start. Parts 1-4 below (server) and
+  the two website entries below carry the detail.
+- Database: V211 (`shipments.booked_at`, `shipments.pickup_received_at`, `manifests.pickup_to_hub`,
+  `manifests.pickup_from_name`). Existing rows stay Booked at Hub.
+- Mobile app: branch `feat/booked-at-customer` in courier-mobile-app (built as 1.0.7+8; the final
+  version number is set when it merges, as another 1.0.7 build exists). Deploy the server first.
+- Review fixes: Manifest Creation no longer lists parcels still at the customer; a user assigned only a hub can
+  make a pickup manifest; a cancelled Customer booking no longer shows "At customer".
+
+## 2027-01-01 — Hub receives pickup parcels by scan only (server, part 4)
+
+- In Scan of a "Pickup to my hub" manifest receives a parcel only when every package label is scanned: it
+  becomes READY_FOR_MANIFEST at the hub, off the pickup manifest, with history "Received at <hub name>". The
+  manifest completes once nothing on it is still DISPATCHED. No crossing hop and no booking commission at this
+  receive (same as a parcel booked at the counter).
+- The tick-box In Scan (no `scannedPackages`), and a label id or shipment number typed as a tracking number,
+  refuse a parcel still at the customer: "Scan every package label of <AWB> — pickup parcels cannot be ticked."
+- Part-scanned parcels stay DISPATCHED and are reported short as before.
+- A received Customer parcel can go on a DRS at its own hub, goes back to READY_FOR_MANIFEST after a failed
+  delivery, and returns to READY_FOR_MANIFEST (not BOOKED) when removed from a later manifest.
+
+## 2027-01-01 — "Pickup to my hub" manifest (server, part 3)
+
+- `POST /api/v1/manifests` takes `pickupToHub: true`: booking and delivery branch are the same hub, STANDARD flow
+  only, parcels must be that hub's own bookings still at the customer. The manifest is dispatched as soon as it
+  is created (no out-scan, no dispatch step); vehicle (must be active), driver name and mobile are optional.
+- Refusals (422): "Pickup to my hub needs a hub.", "A pickup manifest goes from a hub to the same hub.",
+  "A pickup manifest is for standard parcels only.", "You can only make a pickup manifest for your own hub."
+  (company admins may make one for any hub).
+- Each parcel gets history "Picked up from customer — manifest <number>"; its next stop is the hub, delivery
+  branch stays empty.
+- Manifest responses return `pickupToHub` and `pickupFromName` (customer names, comma separated, max 500).
+- An MSRTC booking (or edit of an MSRTC shipment) refuses `bookedAt = CUSTOMER`.
+
+## 2027-01-01 — Parcels still at the customer stay off normal manifests (server, part 2)
+
+- A shipment booked at the customer and not yet received at the hub is refused on any normal manifest
+  (422 "Shipment <number> is still at the customer — receive it at the hub first.").
+- `GET /api/v1/shipments` takes `awaitingPickup` (`true` = only those, `false` = leave them out; omit for both).
+  Manifest pick lists (website and app) must send `false`.
+- Manifest Creation's destination-city list no longer offers cities from parcels still at the customer.
+
+## 2027-01-01 — Booked at Hub / Customer on a shipment (server, part 1)
+
+- A booking takes `bookedAt` (`HUB` default, or `CUSTOMER`). `CUSTOMER` is accepted only at a HUB booking branch
+  (422 "Booked at Customer is only for hub bookings."). V211 adds `shipments.booked_at` / `pickup_received_at`,
+  and `manifests.pickup_to_hub` / `pickup_from_name` for the pickup manifest that follows.
+- Edit can change it only while the shipment is BOOKED and on no manifest; an edit that sends none keeps it.
+- Shipment list and detail responses return `bookedAt` and `pickupReceivedAt`.
+- Nothing is blocked yet: the pickup manifest, the hub scan and the blocking rules are the next parts.
+
+## 2027-01-01 — Website: "Booked at" Hub/Customer and the "At customer" badge
+
+- A hub sees **Booked at** (Hub / Customer, default Hub) on Shipment Booking, Consignment Booking
+  and Instant Booking; other branches do not. Sent as `bookedAt`.
+- Edit Shipment can change it only while the shipment is Booked and on no manifest.
+- Shipment list and view show **At customer** until the hub receives the parcel
+  (`core/utils/booked-at.util.ts`).
+
+## 2027-01-01 — Booked at Customer: website pickup manifest and scan-only receive
+
+- Hub → Manifest Creation has a **Pickup to my hub** type: lists the parcels still at the customer
+  (`awaitingPickup=true`), From and To are the user's hub, vehicle and driver are optional, and the
+  server dispatches it at once (`pickupToHub: true`). The regular list sends `awaitingPickup=false`.
+- Receiving a pickup manifest (In Scan / Manifest Receive) has no tick boxes or select-all:
+  every package label is scanned.
+- A pickup manifest's From shows the customer names (`pickupFromName`) on lists, the receive
+  header and prints; without a name it shows the branch.
+
 ## 2027-01-01 — App: hub users can book when an E-Way Bill is needed
 
 - Booking in the mobile app failed with "You do not have permission to perform this action" for a user with a branch or hub whose role is not manager or operator, whenever the invoice value was above the E-Way Bill limit or an E-Way Bill number was typed. Smaller bookings worked.
@@ -935,7 +1009,6 @@ https://claude.ai/artifact/Ly76siL5KbrtsmxeyArZBZ). Data and screens only; no li
   without Delete.
 - Tests: `tick.guard.spec.ts`, `permission.service.can.spec.ts`; frontend suite and `ng build` pass.
 
-
 ## 2026-12-12 — Permission ticks 9/11: shipments decided by ticks on the server
 
 Branch `permission-ticks` (not on main yet).
@@ -945,7 +1018,6 @@ Branch `permission-ticks` (not on main yet).
 - `UserPermissionServiceImpl.allowedMenuCodes` / `menuAssignedRoleCodes`: menus decided by ticks no longer count towards the old "assigned menus" sidebar rule. Without this, the ticks seeded by V178 would have hidden every other menu of a built-in role.
 - Unchanged: shipment reads, admin-only edits, manifest / in-scan / delivery / POD methods (see `docs/superpowers/plans/shipment-tick-map.md`).
 - Tests: `ShipmentTickAccessTest` evaluates the real access check written on each service method. Full backend suite: 1880 run, 0 failed.
-
 
 ## 2026-12-12 — Permission ticks 8/11: shipments baseline and seed (nobody's access changes)
 
@@ -961,7 +1033,6 @@ Branch `permission-ticks` (not on main yet).
   - Shipment export is built in the browser, so Download is a button rule, not a server rule.
 - Tested: V177 + V178 run on a throwaway MySQL (port 3327) holding a copy of the local data plus synthetic users (custom role, operator tier, granted / revoked permission, ineffective boxes). Book / edit / cancel identical before and after for every non-admin user.
 
-
 ## 2026-12-12 — Permission ticks 7/11: screens foundation (ticks service, Download column, admin lock)
 
 Branch `permission-ticks` (not on main yet).
@@ -974,7 +1045,6 @@ Branch `permission-ticks` (not on main yet).
 - After saving a user's permissions the signed-in user's ticks are read again at once.
 - Not yet browser-checked: needs the branch's backend running, which needs migration V177 on a database (decision pending).
 
-
 ## 2026-12-12 — Permission ticks 6/11: who may change ticks
 
 Branch `permission-ticks` (not on main yet).
@@ -985,7 +1055,6 @@ Branch `permission-ticks` (not on main yet).
   - always allowed: unticking, and leaving a tick the user already has.
 - The whole request is checked before anything is written, so a refused save stores nothing.
 - Menus not yet switched to ticks are not checked for "do you hold it" (the caller's real access there still comes from the older rules).
-
 
 ## 2026-12-12 — Permission ticks 5/11: saving ticks (Download, follow-the-role boxes)
 
@@ -1000,14 +1069,12 @@ Branch `permission-ticks` (not on main yet).
 - The user's menu tree now also returns `switched`, `tickRoleDefault` and `tickEffective` (five boxes) per leaf.
 - Decision: module permissions (`role_permissions`, user overrides) keep being synced for switched menus too, because screens and APIs not yet switched still read them. They stop mattering only in the final cleanup.
 
-
 ## 2026-12-12 — Permission ticks 4/11: `GET /api/v1/me/ticks`
 
 Branch `permission-ticks` (not on main yet).
 
 - New `MyTicksController`: returns `{ admin, switchedMenus, ticks }` for the signed-in user. `ticks` lists, per switched menu, the actions they may do (fixed order CREATE, READ, UPDATE, DELETE, DOWNLOAD); a menu with none is absent; a menu locked for the company is absent even for the company admin.
 - `SwitchedMenus` is now a Spring bean (still empty), with a constructor tests use to pretend menus are switched.
-
 
 ## 2026-12-12 — Permission ticks 3/11: one-minute tick cache and the `@ticks` check
 
@@ -1016,7 +1083,6 @@ Branch `permission-ticks` (not on main yet).
 - `TickServiceImpl` keeps each user's computed ticks for 60 seconds (in-memory map, no new dependency). `evictUser` / `evictCompany` drop entries at once; a cached entry is also ignored when the caller's roles or company differ from what it was computed for.
 - New `Ticks` bean (`@ticks`) for `@PreAuthorize`: `@ticks.can('booking', 'CREATE')` and `@ticks.canAny('booking:READ', 'shipment-search:READ')`. A misspelt action throws; nobody signed in is denied.
 - Nothing uses `@ticks` yet: no behaviour change.
-
 
 ## 2026-12-12 — Permission ticks 2/11: effective tick calculation
 
@@ -1028,7 +1094,6 @@ Branch `permission-ticks` (not on main yet).
 - `SwitchedMenus` (empty for now) lists the menu codes decided by ticks.
 - Nothing calls this yet: no behaviour change.
 
-
 ## 2026-12-12 — Permission ticks 1/11: Download tick, tri-state user boxes, menu leaf flag
 
 Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-12-12-permission-ticks-foundation-and-shipments.md`.
@@ -1037,7 +1102,6 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - New `TickAction` (CREATE, READ, UPDATE, DELETE, DOWNLOAD). `RoleMenu.allows(TickAction)`, `UserMenuGrant.choice(TickAction)` (null = follow role), `MenuItem.isLeaf()`.
 - `UserPermissionServiceImpl.deniedMenuCodes`: only an explicit untick denies a menu; an unset box follows the role.
 - No behaviour change yet: nothing reads the new columns.
-
 
 ## 2026-12-12 - Consignment Booking moved to Hub Operations; hub managers can book
 
@@ -1059,7 +1123,6 @@ Branch `permission-ticks` (not on main yet). Plan: `docs/superpowers/plans/2026-
 - TO-PAY at in-scan is unchanged for vendor, CP and branch destinations: debited from the final delivery branch's wallet.
 - Shipment edit re-posts (`repostShipment`) for a hub are skipped too.
 - Tests: `WalletServiceImplTest` — TO-PAY, booking debit and edit re-post skipped for a hub.
-
 
 ## 2026-12-12 - Search boxes keep typed text; match words in any order
 
@@ -1740,7 +1803,6 @@ Top bar no longer shows the page path (`<app-breadcrumb />` + divider dropped fr
 ## 2026-10-23 - PDP operations dashboard (no migration)
 `GET /api/v1/pdp-dashboard[?branchId]` (`PdpDashboardServiceImpl`, read-only aggregates over pickups, shipments by `deliveryBranchId`, `pdp_earnings`, `pdp_statements`). Company admin sees all partners (+ per-partner table) or one; a partner login is pinned to its own branch. "POD pending" = delivered shipments minus delivery earnings (approximation). UI `/pdp/dashboard` (`features/pdp/pdp-dashboard.ts`), first item of the PDP menu, COMPANY_ADMIN + BRANCH_MANAGER. Verified live on throwaway :8082/:4300 as admin; partner-login view not exercised. Uncommitted.
 
-
 ---
 
 ## 2026-10-23 — Mobile app backend gaps: booking preview, staff picker access, failed delivery (V135)
@@ -1868,8 +1930,6 @@ nothing could be imported): a row per place (गावाचे नाव) with 
   production has NOT been imported. Proof-read against the PDF before relying on it.
 
 ---
-
-
 
 ## 2026-10-16 — MSRTC crossings: several per trip, suggestions, shipment-detail panel (follow-up to `V126`)
 
