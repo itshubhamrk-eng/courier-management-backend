@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Website: "Booked at" Hub/Customer and the "At customer" badge
+
+- A hub sees **Booked at** (Hub / Customer, default Hub) on Shipment Booking, Consignment Booking
+  and Instant Booking; other branches do not. Sent as `bookedAt`.
+- Edit Shipment can change it only while the shipment is Booked and on no manifest.
+- Shipment list and view show **At customer** until the hub receives the parcel
+  (`core/utils/booked-at.util.ts`).
+
 ## 2027-01-01 — Faster Customer Rates page and Activity Log filters
 
 - `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about

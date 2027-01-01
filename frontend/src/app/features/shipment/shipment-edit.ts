@@ -18,6 +18,7 @@ import {
 } from '@core/models/shipment.model';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ShipmentService } from './shipment.service';
+import { BOOKED_AT_OPTIONS, BookedAt, canChangeBookedAt } from '@core/utils/booked-at.util';
 import { declaredValueFromItems } from './declared-value.util';
 import { routeLocked } from './shipment-edit-rules.util';
 
@@ -124,6 +125,19 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
               }
             </div>
             <div class="spacer"></div>
+            @if (hubBooking()) {
+              <div class="fld booked-at"><span class="fld__l">Booked at</span>
+                <div class="radio-row">
+                  @for (o of bookedAtOptions; track o.value) {
+                    <label class="radio">
+                      <input type="radio" name="bookedAt" [value]="o.value" [formControl]="c('bookedAt')" />
+                      <span>{{ o.label }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+              <div class="spacer"></div>
+            }
             <div class="fld"><span class="fld__l">Delivery Type</span>
               <div class="radio-row">
                 @for (type of deliveryTypes; track type) {
@@ -240,6 +254,9 @@ export class ShipmentEdit implements OnInit {
   protected readonly locked = computed(() => routeLocked(this.shipment()?.status));
 
   readonly branchOptions = signal<SelectOption[]>([]);
+  /** "Booked at" is a hub booking's choice only. */
+  protected readonly hubBooking = signal(false);
+  protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
   readonly serviceTypeOptions = signal<SelectOption[]>([]);
   readonly packageTypeOptions = signal<SelectOption[]>([]);
   readonly paymentModeOptions = signal<SelectOption[]>([]);
@@ -286,6 +303,7 @@ export class ShipmentEdit implements OnInit {
     appointmentDeliveryCharge: [null as number | null],
     insuranceApplicable: [false],
     deliveryType: ['DOOR' as DeliveryType],
+    bookedAt: ['HUB' as BookedAt],
     doorDeliveryCharge: [null as number | null]
   });
 
@@ -381,8 +399,12 @@ export class ShipmentEdit implements OnInit {
           numberOfPackages: s.numberOfPackages, declaredValue: s.declaredValue, remarks: s.remarks ?? '',
           appointmentDelivery: s.appointmentDelivery, appointmentDate: s.appointmentDate ?? null,
           appointmentTimeSlot: s.appointmentTimeSlot ?? '', insuranceApplicable: s.insuranceApplicable,
-          deliveryType: s.deliveryType
+          deliveryType: s.deliveryType, bookedAt: s.bookedAt ?? 'HUB'
         });
+        if (canChangeBookedAt(s)) this.c('bookedAt').enable();
+        else this.c('bookedAt').disable();
+        this.masters.branchDirectory().subscribe((list) =>
+          this.hubBooking.set(list.find((b) => b.id === s.bookingBranchId)?.branchType === 'HUB'));
         const toRequest = (i: (typeof s.items)[number], invoiceNumber: string | null) => ({
           itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm,
           widthCm: i.widthCm, heightCm: i.heightCm, declaredValue: i.declaredValue,
@@ -441,6 +463,8 @@ export class ShipmentEdit implements OnInit {
       appointmentDeliveryCharge: v.appointmentDelivery ? (v.appointmentDeliveryCharge || null) : null,
       insuranceApplicable: v.insuranceApplicable || null,
       deliveryType: v.deliveryType,
+      // Always sent: an absent value means HUB to the server.
+      bookedAt: v.bookedAt,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (v.doorDeliveryCharge || null) : null
     };
 
