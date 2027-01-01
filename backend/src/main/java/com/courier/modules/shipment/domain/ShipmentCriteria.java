@@ -46,6 +46,8 @@ import java.util.UUID;
  *                         this so history-only rows never show up as "pending POD upload"
  * @param rateNotSet       when true, only shipments booked without a customer rate and still
  *                         waiting for one ({@code Shipment.rateNotSet}) — the Rate Not Setup report
+ * @param awaitingPickup   true = only shipments booked at the customer and not yet received at the hub
+ *                         ({@code Shipment.isAwaitingPickup}); false = leave those out
  */
 public record ShipmentCriteria(
         Set<ShipmentStatus> statuses,
@@ -65,8 +67,29 @@ public record ShipmentCriteria(
         FlowType flowType,
         Boolean excludeLegacy,
         UUID parentCustomerId,
-        Boolean rateNotSet
+        Boolean rateNotSet,
+        Boolean awaitingPickup
 ) {
+    /** Before Booked at Customer: no awaiting-pickup filter. */
+    public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
+                            UUID currentLocationId, UUID nextLocationId, UUID manifestId,
+                            LocalDate bookingDateFrom, LocalDate bookingDateTo, LocalDate deliveredDateFrom,
+                            LocalDate deliveredDateTo, UUID paymentModeId, String search, String toCity,
+                            Boolean unassignedDeliveryBranch, FlowType flowType, Boolean excludeLegacy,
+                            UUID parentCustomerId, Boolean rateNotSet) {
+        this(statuses, bookingBranchId, deliveryBranchId, currentLocationId, nextLocationId, manifestId,
+                bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo, paymentModeId, search,
+                toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentCustomerId, rateNotSet, null);
+    }
+
+    /** The same criteria keeping only ({@code true}) or leaving out ({@code false}) shipments still at the customer. */
+    public ShipmentCriteria withAwaitingPickup(Boolean awaiting) {
+        return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
+                nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentCustomerId,
+                rateNotSet, awaiting);
+    }
+
     /** Before the Rate Not Setup report: no rate-not-set filter. */
     public ShipmentCriteria(Set<ShipmentStatus> statuses, UUID bookingBranchId, UUID deliveryBranchId,
                             UUID currentLocationId, UUID nextLocationId, UUID manifestId,
@@ -84,7 +107,7 @@ public record ShipmentCriteria(
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
                 paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentCustomerId,
-                Boolean.TRUE);
+                Boolean.TRUE, awaitingPickup);
     }
 
     /** Before the parent-customer filter: every customer. */
@@ -113,14 +136,16 @@ public record ShipmentCriteria(
     public ShipmentCriteria withoutLegacy() {
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
-                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE, parentCustomerId, rateNotSet);
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, Boolean.TRUE, parentCustomerId,
+                rateNotSet, awaitingPickup);
     }
 
     /** The same criteria limited to one parent business customer and its child customers. */
     public ShipmentCriteria withParentCustomer(UUID parentId) {
         return new ShipmentCriteria(statuses, bookingBranchId, deliveryBranchId, currentLocationId,
                 nextLocationId, manifestId, bookingDateFrom, bookingDateTo, deliveredDateFrom, deliveredDateTo,
-                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentId, rateNotSet);
+                paymentModeId, search, toCity, unassignedDeliveryBranch, flowType, excludeLegacy, parentId,
+                rateNotSet, awaitingPickup);
     }
 
     /** The original shape, before MSRTC: no flow filter. */
@@ -137,6 +162,6 @@ public record ShipmentCriteria(
 
     public static ShipmentCriteria none() {
         return new ShipmentCriteria(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }

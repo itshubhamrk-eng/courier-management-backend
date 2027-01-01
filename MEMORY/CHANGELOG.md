@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Parcels still at the customer stay off normal manifests (server, part 2)
+
+- A shipment booked at the customer and not yet received at the hub is refused on any normal manifest
+  (422 "Shipment <number> is still at the customer — receive it at the hub first.").
+- `GET /api/v1/shipments` takes `awaitingPickup` (`true` = only those, `false` = leave them out; omit for both).
+  Manifest pick lists (website and app) must send `false`.
+- Manifest Creation's destination-city list no longer offers cities from parcels still at the customer.
+
 ## 2027-01-01 — Booked at Hub / Customer on a shipment (server, part 1)
 
 - A booking takes `bookedAt` (`HUB` default, or `CUSTOMER`). `CUSTOMER` is accepted only at a HUB booking branch

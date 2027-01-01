@@ -44,10 +44,13 @@ public record ShipmentSearchRequest(
         FlowType flowType,
         @Schema(description = "Only shipments booked for this parent business customer or one of its "
                 + "child customers")
-        UUID parentCustomerId
+        UUID parentCustomerId,
+        @Schema(description = "true = only shipments booked at the customer and not yet received at the "
+                + "hub; false = leave those out (manifest pick lists send this); omit for both")
+        Boolean awaitingPickup
 ) {
     public static ShipmentSearchRequest empty() {
         return new ShipmentSearchRequest(null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 }

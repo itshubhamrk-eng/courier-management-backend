@@ -2037,6 +2037,10 @@ public class ShipmentServiceImpl implements ShipmentService {
                     .formatted(shipment.getShipmentNumber(), shipment.getStatus())
                     + "added to a manifest.");
         }
+        if (shipment.isAwaitingPickup()) {
+            throw new BusinessRuleException("Shipment %s is still at the customer — receive it at the hub first."
+                    .formatted(shipment.getShipmentNumber()));
+        }
         // Compared against where the shipment actually is right now, not its fixed booking
         // branch — the same value for a single-leg shipment, but different once a crossing
         // shipment has advanced past its first hop (see ShipmentServiceImpl.scanOneIn).
