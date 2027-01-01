@@ -107,6 +107,13 @@ public interface ShipmentService {
     Shipment update(UUID id, UpdateShipmentCommand command);
 
     /**
+     * Changes only "Booked at" (HUB / CUSTOMER) of a {@code BOOKED} shipment on no manifest.
+     * Allowed to shipment editors and to the staff of the booking branch/hub. The same value
+     * is a no-op; a change writes a history row with the status unchanged.
+     */
+    Shipment changeBookedAt(UUID id, com.courier.modules.shipment.domain.BookedAt bookedAt, Long expectedVersion);
+
+    /**
      * {@code COMPANY_ADMIN} only: sets the Rate/KG of a still-{@code BOOKED} shipment and
      * recomputes freight, GST, commissions and net amount from it — nothing else about the
      * booking changes. May go below the slab rate (unlike booking, where it can only be raised).

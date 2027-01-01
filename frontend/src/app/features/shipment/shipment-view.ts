@@ -1,5 +1,5 @@
 import { ShipmentHistoryCard } from './components/shipment-history-card';
-import { AT_CUSTOMER_LABEL, isAwaitingPickup } from '@core/utils/booked-at.util';
+import { AT_CUSTOMER_LABEL, BOOKED_AT_OPTIONS, BookedAt, canChangeBookedAt, isAwaitingPickup } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_LABEL } from '@core/utils/rate-not-set.util';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { ShipmentBusCrossingCard } from '@features/bus-depot/shipment-bus-crossing-card';
@@ -104,6 +104,22 @@ const TIMELINE_ICONS: Record<string, string> = {
             </div>
           </div>
         }
+
+        <div class="booked-at">
+          <span class="booked-at__label">Booked at</span>
+          @if (bookedAtChangeable()) {
+            <div class="booked-at__choice" role="group" aria-label="Booked at">
+              @for (o of bookedAtOptions; track o.value) {
+                <button type="button" [class.active]="currentBookedAt() === o.value"
+                        [attr.aria-pressed]="currentBookedAt() === o.value" [disabled]="bookedAtSaving()"
+                        (click)="changeBookedAt(o.value)">{{ o.label }}</button>
+              }
+            </div>
+            <span class="booked-at__hint">Change while booked and not on a manifest.</span>
+          } @else {
+            <strong>{{ currentBookedAt() === 'CUSTOMER' ? 'Customer' : 'Hub' }}@if (currentBookedAt() === 'CUSTOMER' && shipment()!.pickupReceivedAt) { — received at hub {{ shipment()!.pickupReceivedAt | date: 'dd MMM yyyy, h:mm a' }}}</strong>
+          }
+        </div>
 
         <app-shipment-key-details [shipment]="shipment()!" [bookingBranch]="bookingBranchName()" />
 
@@ -505,6 +521,15 @@ const TIMELINE_ICONS: Record<string, string> = {
     .rate-edit__l { display:flex; flex-direction:column; gap:4px; font:500 15px var(--font-sans); color:var(--content-fg); }
     .rate-edit__i { width:120px; padding:8px 10px; font:400 17px var(--font-sans); border:1px solid var(--border, #d1d5db); border-radius:6px; background:transparent; color:inherit; }
     .pm-flag { display:flex; align-items:center; gap:12px; padding:12px 16px; border-radius:10px; border:1px solid var(--warning, #f59e0b); background:var(--warning-bg, #fef3c7); color:var(--warning-fg, #92400e); }
+    .booked-at { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font:400 15px var(--font-sans); }
+    .booked-at__label { color:var(--text-muted, #64748b); }
+    .booked-at strong { font-weight:600; }
+    .booked-at__choice { display:inline-flex; border:1px solid var(--border, #cbd5e1); border-radius:8px; overflow:hidden; }
+    .booked-at__choice button { border:0; background:transparent; padding:6px 14px; font:500 14px var(--font-sans); cursor:pointer; color:inherit; }
+    .booked-at__choice button + button { border-left:1px solid var(--border, #cbd5e1); }
+    .booked-at__choice button.active { background:var(--primary, #1d4ed8); color:#fff; cursor:default; }
+    .booked-at__choice button:disabled { opacity:.6; cursor:default; }
+    .booked-at__hint { color:var(--text-muted, #64748b); font-size:13px; }
     .pm-flag mat-icon { flex:none; }
     .pm-flag div { display:flex; flex-direction:column; gap:2px; font:400 16px var(--font-sans); }
     .pm-flag strong { font-weight:600; }
@@ -642,6 +667,53 @@ export class ShipmentView implements OnInit {
     });
   }
 
+  // ---------------------------------------------------------------- Booked at (Hub / Customer)
+  protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
+  readonly bookedAtSaving = signal(false);
+  /** Set once the branch directory says the booking branch is a hub. */
+  private readonly bookingIsHub = signal(false);
+  readonly currentBookedAt = computed<BookedAt>(() => this.shipment()?.bookedAt ?? 'HUB');
+  /** Same conditions as the edit screen's field, plus who may change it: shipment editors and the
+   *  booking branch/hub's own staff (the server checks both again). */
+  readonly bookedAtChangeable = computed(() => {
+    const s = this.shipment();
+    if (!s || !canChangeBookedAt(s) || s.flowType === 'MSRTC' || !this.bookingIsHub()) return false;
+    const me = this.auth.user();
+    const own = me?.branchId ?? me?.hubId ?? null;
+    return this.can().update || this.isCompanyLevel() || (!!own && own === s.bookingBranchId);
+  });
+
+  private loadBookingBranchType(s: ShipmentResponse): void {
+    this.bookingIsHub.set(false);
+    if (!canChangeBookedAt(s) || s.flowType === 'MSRTC') return;
+    this.masters.branchDirectory().pipe(catchError(() => of([])))
+      .subscribe((list) => this.bookingIsHub.set(list.find((b) => b.id === s.bookingBranchId)?.branchType === 'HUB'));
+  }
+
+  protected changeBookedAt(target: BookedAt): void {
+    const s = this.shipment();
+    if (!s || this.bookedAtSaving() || target === this.currentBookedAt()) return;
+    const label = target === 'CUSTOMER' ? 'Customer' : 'Hub';
+    const message = `Change Booked at to ${label}?`;
+    this.confirmDialog.confirm({ title: 'Change Booked at', message, confirmLabel: `Change to ${label}` }).subscribe((ok) => {
+      if (!ok) return;
+      this.bookedAtSaving.set(true);
+      this.service.changeBookedAt(s.id, target, s.version).subscribe({
+        next: () => {
+          this.bookedAtSaving.set(false);
+          this.notify.success(`Booked at changed to ${label}.`);
+          this.load();
+        },
+        error: (e) => {
+          this.bookedAtSaving.set(false);
+          this.notify.error(e?.error?.message ?? 'Could not change Booked at.');
+          // Fresh copy (and version) for the next try, e.g. after a 409.
+          this.load();
+        }
+      });
+    });
+  }
+
   readonly isCompanyLevel = computed(() => this.auth.hasAnyRole([AppRole.COMPANY_ADMIN]));
 
   /** Edit button: BOOKED for anyone with edit rights, later statuses for a company admin. */
@@ -773,6 +845,7 @@ export class ShipmentView implements OnInit {
         this.loadPaymentMode();
         this.loadRelated();
         this.loadMovement(s.manifestId ?? null);
+        this.loadBookingBranchType(s);
         this.labelsPartReady();
       },
       error: () => { this.shipment.set(null); this.loading.set(false); this.wantLabels = false; this.wantPrint = null; }

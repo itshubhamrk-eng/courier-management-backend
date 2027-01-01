@@ -3,6 +3,7 @@ import { ApiService } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import { map } from 'rxjs/operators';
 import { PageQuery } from '@core/models/page.model';
+import { BookedAt } from '@core/utils/booked-at.util';
 import {
   Shipment, ShipmentResponse, ShipmentCharge, ShipmentStatusHistoryEntry, ShipmentDocument,
   ShipmentItem, CreateShipmentRequest, UpdateShipmentRequest, AddShipmentDocumentRequest,
@@ -101,6 +102,10 @@ export class ShipmentService {
     if (ratePerKg !== null) params['ratePerKg'] = ratePerKg;
     if (actualWeight !== null) params['actualWeight'] = actualWeight;
     return this.api.get<ShipmentCharge>(`${API.shipments}/${id}/rate-per-kg/preview`, params);
+  }
+  /** Hub / Customer only, while BOOKED and on no manifest — see ShipmentController.changeBookedAt. */
+  changeBookedAt(id: string, bookedAt: BookedAt, version: number) {
+    return this.api.patch<ShipmentResponse>(`${API.shipments}/${id}/booked-at`, { bookedAt, version });
   }
   /** COMPANY_ADMIN only — see ShipmentController.updateRatePerKg. */
   updateRatePerKg(id: string, version: number, ratePerKg: number | null, actualWeight: number | null = null) {
