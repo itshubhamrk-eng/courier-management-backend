@@ -169,6 +169,24 @@ class BookedAtCustomerBookingTest {
     }
 
     @Test
+    void createMsrtcWithCustomer_rejected() {
+        assertThatThrownBy(() -> service.create(create(BookedAt.CUSTOMER, com.courier.modules.shipment.domain.FlowType.MSRTC)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(NOT_HUB);
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    void updateToCustomer_msrtcShipment_rejected() {
+        Shipment shipment = existing(BookedAt.HUB, ShipmentStatus.BOOKED, null);
+        shipment.setFlowType(com.courier.modules.shipment.domain.FlowType.MSRTC);
+
+        assertThatThrownBy(() -> service.update(shipment.getId(), update(BookedAt.CUSTOMER)))
+                .hasMessage(NOT_HUB);
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
     void pickupReceived_isNoLongerAwaiting() {
         Shipment shipment = Shipment.builder().bookedAt(BookedAt.CUSTOMER).build();
         Instant at = Instant.now();
@@ -251,6 +269,10 @@ class BookedAtCustomerBookingTest {
     }
 
     private static CreateShipmentCommand create(BookedAt bookedAt) {
+        return create(bookedAt, null);
+    }
+
+    private static CreateShipmentCommand create(BookedAt bookedAt, com.courier.modules.shipment.domain.FlowType flowType) {
         return new CreateShipmentCommand(
                 BRANCH, null, "411001", "400008",
                 "Asha Shah", "221B Baker Street, Pune", "9876543210",
@@ -258,7 +280,7 @@ class BookedAtCustomerBookingTest {
                 SERVICE_TYPE, PACKAGE_TYPE, PAYMENT_MODE,
                 null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, null, null, null, null, box(),
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, flowType, null,
                 null, null, null, null, null, null, null, null, null, bookedAt);
     }
 

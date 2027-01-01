@@ -6,6 +6,19 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — "Pickup to my hub" manifest (server, part 3)
+
+- `POST /api/v1/manifests` takes `pickupToHub: true`: booking and delivery branch are the same hub, STANDARD flow
+  only, parcels must be that hub's own bookings still at the customer. The manifest is dispatched as soon as it
+  is created (no out-scan, no dispatch step); vehicle (must be active), driver name and mobile are optional.
+- Refusals (422): "Pickup to my hub needs a hub.", "A pickup manifest goes from a hub to the same hub.",
+  "A pickup manifest is for standard parcels only.", "You can only make a pickup manifest for your own hub."
+  (company admins may make one for any hub).
+- Each parcel gets history "Picked up from customer — manifest <number>"; its next stop is the hub, delivery
+  branch stays empty.
+- Manifest responses return `pickupToHub` and `pickupFromName` (customer names, comma separated, max 500).
+- An MSRTC booking (or edit of an MSRTC shipment) refuses `bookedAt = CUSTOMER`.
+
 ## 2027-01-01 — Parcels still at the customer stay off normal manifests (server, part 2)
 
 - A shipment booked at the customer and not yet received at the hub is refused on any normal manifest

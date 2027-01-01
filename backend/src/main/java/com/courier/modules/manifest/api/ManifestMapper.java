@@ -29,7 +29,8 @@ public class ManifestMapper {
                 r.deliveryMode() == null ? DeliveryMode.BRANCH_DELIVERY : r.deliveryMode(),
                 r.destinationCity(), r.shipmentIds(), r.remarks(), Boolean.TRUE.equals(r.hubTransfer()),
                 r.flowType() == null ? FlowType.STANDARD : r.flowType(),
-                r.driverName(), r.driverMobile(), r.vehicleId(), r.hireCharge(), r.outScannedShipmentIds());
+                r.driverName(), r.driverMobile(), r.vehicleId(), r.hireCharge(), r.outScannedShipmentIds(),
+                Boolean.TRUE.equals(r.pickupToHub()));
     }
 
     public UpdateManifestCommand toCommand(UpdateManifestRequest r) {
@@ -55,7 +56,7 @@ public class ManifestMapper {
                 m.getFuelCost(), m.getDriverAdvance(), m.getTollAmount(), m.getOtherAmount(),
                 m.getCreatedAt(), m.getUpdatedAt(), m.getVersion(),
                 aggregate.shipmentCount(), aggregate.totalWeight(), aggregate.totalPackages(), m.getHireCharge(), m.getBagCount(),
-                outScannedCount);
+                outScannedCount, m.isPickupToHub(), m.getPickupFromName());
     }
 
     public ManifestSummaryStatsResponse toSummaryStats(ManifestSummaryStats s) {

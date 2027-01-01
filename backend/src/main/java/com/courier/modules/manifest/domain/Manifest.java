@@ -150,6 +150,16 @@ public class Manifest extends CompanyOwnedEntity {
     @Column(name = "bag_count")
     private Integer bagCount;
 
+    /** A "Pickup to my hub" manifest: a hub's own customer-booked parcels, customer to that same
+     *  hub. Dispatched when created; the hub receives it by scanning every label. */
+    @Column(name = "pickup_to_hub", nullable = false, updatable = false)
+    @Builder.Default
+    private boolean pickupToHub = false;
+
+    /** Pickup to my hub only: the customers the parcels come from, printed as the manifest's "From". */
+    @Column(name = "pickup_from_name", length = 500)
+    private String pickupFromName;
+
     /** BCrypt hash of the current dispatch OTP — never the raw code, matching this
      *  project's password/token storage convention. Null once verified-and-consumed by
      *  {@link #dispatch} or invalidated after {@link #OTP_MAX_ATTEMPTS} wrong guesses. */
@@ -244,6 +254,22 @@ public class Manifest extends CompanyOwnedEntity {
         this.dispatchOtpExpiresAt = null;
         this.dispatchOtpAttempts = 0;
         this.dispatchOtpVerifiedAt = null;
+    }
+
+    /** A pickup manifest leaves the moment it is created; its vehicle and driver, if any, were
+     *  already set at creation. */
+    public void dispatchPickup(Instant at) {
+        if (!pickupToHub) {
+            throw new BusinessRuleException(
+                    "Manifest %s is not a pickup manifest.".formatted(manifestNumber));
+        }
+        if (status != ManifestStatus.CREATED) {
+            throw new BusinessRuleException(
+                    "Manifest %s has already been dispatched.".formatted(manifestNumber));
+        }
+        this.status = ManifestStatus.DISPATCHED;
+        this.dispatchedAt = at;
+        this.departureTime = at;
     }
 
     /**

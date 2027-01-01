@@ -401,6 +401,18 @@ public interface ShipmentService {
                              boolean hubTransfer);
 
     /**
+     * Called only by {@code ManifestServiceImpl.create} for a "Pickup to my hub" manifest: puts a
+     * parcel still at the customer on the hub's own pickup manifest. It must be booked at
+     * {@code hubId}, still {@code BOOKED}, awaiting pickup and on no manifest. Its next stop becomes
+     * the hub itself; the delivery branch stays unassigned (the hub sorts it after receiving).
+     * {@code manifestNumber} only goes into the history remark.
+     */
+    Shipment attachToPickupManifest(UUID shipmentId, UUID manifestId, UUID hubId, String manifestNumber);
+
+    /** The customer a parcel comes from: its business customer's display name, else the sender's name. */
+    String customerName(Shipment shipment);
+
+    /**
      * Called only by {@code ManifestServiceImpl.removeShipment} — the inverse of
      * {@link #attachToManifest}. Clears {@code manifestId} and reverts the shipment to
      * {@code BOOKED} so it can be picked up by a future manifest.

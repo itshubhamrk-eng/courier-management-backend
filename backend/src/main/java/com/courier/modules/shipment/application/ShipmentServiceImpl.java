@@ -518,6 +518,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         // the counter, so it is the one flow that writes deliveryBranchId at booking. STANDARD
         // is untouched: its delivery branch is still assigned later, by Manifest Creation.
         FlowType flowType = command.flowType() == null ? FlowType.STANDARD : command.flowType();
+        if (flowType == FlowType.MSRTC && command.bookedAt() == BookedAt.CUSTOMER) {
+            throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
+        }
         UUID msrtcDeliveryBranchId = null;
         if (flowType == FlowType.MSRTC) {
             msrtcDeliveryBranchId = requireMsrtcDeliveryBranch(companyId, command.bookingBranchId(),
@@ -1126,6 +1129,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Booked at can only change while the shipment is booked and on no manifest.");
         }
         if (requested == BookedAt.CUSTOMER) {
+            if (shipment.getFlowType() == FlowType.MSRTC) {
+                throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
+            }
             requireHubBooking(branchService.getById(shipment.getBookingBranchId()));
         }
     }
@@ -2099,6 +2105,52 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional
     @PreAuthorize(WRITERS + " or hasAuthority('MANIFEST_CREATE') or hasAuthority('MANIFEST_DISPATCH')")
+    public Shipment attachToPickupManifest(UUID shipmentId, UUID manifestId, UUID hubId, String manifestNumber) {
+        UUID companyId = requireCompany();
+        Shipment shipment = loadOrThrow(shipmentId, companyId);
+        String number = shipment.getShipmentNumber();
+        if (shipment.getStatus() != ShipmentStatus.BOOKED) {
+            throw new BusinessRuleException("Shipment %s is %s — only a booked parcel can be picked up."
+                    .formatted(number, shipment.getStatus()));
+        }
+        if (shipment.getManifestId() != null) {
+            throw new BusinessRuleException("Shipment %s is already on a manifest.".formatted(number));
+        }
+        if (!shipment.isAwaitingPickup()) {
+            throw new BusinessRuleException("Shipment %s is not waiting at the customer.".formatted(number));
+        }
+        if (!Objects.equals(shipment.getBookingBranchId(), hubId)) {
+            throw new BusinessRuleException("Shipment %s was booked at another hub.".formatted(number));
+        }
+        ShipmentStatus previous = shipment.getStatus();
+        shipment.setManifestId(manifestId);
+        shipment.setNextLocationId(hubId);
+        shipment.setRoutedByManifestId(manifestId);
+        shipment.transitionTo(ShipmentStatus.MANIFEST_CREATED);
+        Shipment saved = shipmentRepository.save(shipment);
+        appendHistory(saved, companyId, previous, ShipmentStatus.MANIFEST_CREATED,
+                "Picked up from customer — manifest " + manifestNumber, null, manifestId, null);
+        return saved;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public String customerName(Shipment shipment) {
+        if (shipment.getBusinessCustomerId() != null) {
+            com.courier.modules.customer.domain.Customer customer =
+                    customerService.getById(shipment.getBusinessCustomerId());
+            String name = customer == null ? null : customer.displayName();
+            if (name != null && !name.isBlank()) {
+                return name.trim();
+            }
+        }
+        return shipment.getSenderName() == null ? null : shipment.getSenderName().trim();
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize(WRITERS + " or hasAuthority('MANIFEST_CREATE') or hasAuthority('MANIFEST_DISPATCH')")
     public Shipment detachFromManifest(UUID shipmentId, UUID manifestId) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
@@ -2180,7 +2232,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             eventPublisher.publishEvent(new ShipmentEvent.Dispatched(s.getId(), companyId, Instant.now()));
         }
         auditService.record(AuditAction.MANIFEST_DISPATCHED, "Manifest", manifestId,
-                Map.of("shipmentCount", saved.size(), "vehicleId", vehicleId.toString()));
+                Map.of("shipmentCount", saved.size(), "vehicleId", String.valueOf(vehicleId)));
         return saved;
     }
 

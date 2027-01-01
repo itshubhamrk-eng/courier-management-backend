@@ -20,6 +20,8 @@ import java.util.UUID;
  * next stop set, and the hub assigns the real delivery branch from its own Manifest Creation.
  * {@code flowType} {@link FlowType#MSRTC} marks a branch-to-branch MSRTC manifest.
  * Driver, vehicle and hire charge are optional: a hub names them here, other branches at dispatch.
+ * {@code pickupToHub} marks a "Pickup to my hub" manifest: a hub's own customer-booked parcels
+ * travelling from the customer to that same hub, dispatched the moment it is created.
  */
 public record CreateManifestCommand(
         UUID bookingBranchId,
@@ -34,8 +36,18 @@ public record CreateManifestCommand(
         String driverMobile,
         UUID vehicleId,
         BigDecimal hireCharge,
-        List<UUID> outScannedShipmentIds
+        List<UUID> outScannedShipmentIds,
+        boolean pickupToHub
 ) {
+    public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
+                                 String destinationCity, List<UUID> shipmentIds, String remarks,
+                                 boolean hubTransfer, FlowType flowType, String driverName,
+                                 String driverMobile, UUID vehicleId, BigDecimal hireCharge,
+                                 List<UUID> outScannedShipmentIds) {
+        this(bookingBranchId, deliveryBranchId, deliveryMode, destinationCity, shipmentIds, remarks, hubTransfer,
+                flowType, driverName, driverMobile, vehicleId, hireCharge, outScannedShipmentIds, false);
+    }
+
     public CreateManifestCommand(UUID bookingBranchId, UUID deliveryBranchId, DeliveryMode deliveryMode,
                                  String destinationCity, List<UUID> shipmentIds, String remarks,
                                  boolean hubTransfer, FlowType flowType, String driverName,
