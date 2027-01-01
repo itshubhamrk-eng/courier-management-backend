@@ -70,6 +70,12 @@ public record UpdateCustomerRequest(
                 + "and on update null removes the link")
         java.util.UUID parentCustomerId,
         @Schema(description = "PER_KG or PER_BOX. Omit to keep the current one.")
-        com.courier.modules.customer.domain.CustomerRateType rateType
+        com.courier.modules.customer.domain.CustomerRateType rateType,
+        @Schema(description = "Minimum chargeable weight (kg) for this business customer's bookings; replaces "
+                + "the company default when set, lower or higher. Omit for the company default.")
+        @jakarta.validation.constraints.DecimalMin(value = "0", message = "Minimum chargeable weight cannot be negative")
+        @jakarta.validation.constraints.Digits(integer = 7, fraction = 3,
+                message = "Minimum chargeable weight: up to 7 digits and 3 decimals")
+        BigDecimal minChargeableWeightKg
 ) {
 }

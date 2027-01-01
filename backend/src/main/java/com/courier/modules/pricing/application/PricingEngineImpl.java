@@ -83,7 +83,7 @@ public class PricingEngineImpl implements PricingEngine {
             // for a lookup this branch alone needed.
             CompanySettings settings = companySettingsService.get();
             BigDecimal chargeableWeight = ChargeableWeightCalculator.calculate(
-                    actualWeight, volumetricWeight, settings.getDefaultChargeableWeightKg());
+                    actualWeight, volumetricWeight, minimumChargeable(command, settings));
             PricingContext context = new PricingContext(
                     command, configuration.withRoundingRule(resolveRoundingRule(settings)));
             context.matchedRoute(route);
@@ -97,6 +97,33 @@ public class PricingEngineImpl implements PricingEngine {
             return strategy.price(context);
         } catch (RouteRateUnavailableException noRouteRate) {
             return priceByDistanceAndWeight(command, actualWeight, volumetricWeight);
+        }
+    }
+
+    /** The caller's own minimum chargeable weight (a business customer's) when given; it
+     *  replaces the company default. Otherwise {@code CompanySettings.defaultChargeableWeightKg}. */
+    private static BigDecimal minimumChargeable(PricingCommand command, CompanySettings settings) {
+        return command.minimumChargeableWeight() != null
+                ? command.minimumChargeableWeight() : settings.getDefaultChargeableWeightKg();
+    }
+
+    /**
+     * The final net amount's round-off is company-configurable ({@code
+     * CompanySettings.roundOffRule}), overriding the deployment-wide {@code
+     * PricingProperties.roundingRule} default when the company has set one. Stored as a
+     * plain string on {@code CompanySettings} (so that module stays free of a dependency
+     * on this one) — resolved to the real enum here, falling back to the deployment
+     * default on a blank or since-renamed value rather than failing the whole booking.
+     */
+    private RoundingRule resolveRoundingRule(CompanySettings settings) {
+        String stored = settings.getRoundOffRule();
+        if (stored == null || stored.isBlank()) {
+            return properties.getRoundingRule();
+        }
+        try {
+            return RoundingRule.valueOf(stored);
+        } catch (IllegalArgumentException invalid) {
+            return properties.getRoundingRule();
         }
     }
 
@@ -139,26 +166,6 @@ public class PricingEngineImpl implements PricingEngine {
      * is), so a stale geocode on either branch must never block a real booking. See
      * {@code FreightFactorServiceImpl.tryCalculate}.
      */
-    /**
-     * The final net amount's round-off is company-configurable ({@code
-     * CompanySettings.roundOffRule}), overriding the deployment-wide {@code
-     * PricingProperties.roundingRule} default when the company has set one. Stored as a
-     * plain string on {@code CompanySettings} (so that module stays free of a dependency
-     * on this one) — resolved to the real enum here, falling back to the deployment
-     * default on a blank or since-renamed value rather than failing the whole booking.
-     */
-    private RoundingRule resolveRoundingRule(CompanySettings settings) {
-        String stored = settings.getRoundOffRule();
-        if (stored == null || stored.isBlank()) {
-            return properties.getRoundingRule();
-        }
-        try {
-            return RoundingRule.valueOf(stored);
-        } catch (IllegalArgumentException invalid) {
-            return properties.getRoundingRule();
-        }
-    }
-
     private PricingResult priceByDistanceAndWeight(PricingCommand command, BigDecimal actualWeight,
                                                     BigDecimal volumetricWeight) {
         // Fetched once, up front — needed for the floor below (before grid matching, so a
@@ -166,7 +173,7 @@ public class PricingEngineImpl implements PricingEngine {
         // not the one its raw weight would have) and reused for GST/round-off further down.
         var settings = companySettingsService.get();
         BigDecimal chargeableWeight = ChargeableWeightCalculator.calculate(
-                actualWeight, volumetricWeight, settings.getDefaultChargeableWeightKg());
+                actualWeight, volumetricWeight, minimumChargeable(command, settings));
         var matchOutcome = freightFactorService.tryCalculate(new FreightCalculationCommand(
                 command.bookingBranchId(), command.deliveryBranchId(), chargeableWeight));
         BigDecimal matchedFactor = matchOutcome.map(r -> r.matchedFactor().getFactor()).orElse(null);

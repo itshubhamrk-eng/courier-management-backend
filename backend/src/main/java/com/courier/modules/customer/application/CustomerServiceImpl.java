@@ -107,6 +107,7 @@ public class CustomerServiceImpl implements CustomerService {
                 .billingState(command.billingState())
                 .billingPincode(command.billingPincode())
                 .cft(command.cft())
+                .minChargeableWeightKg(command.minChargeableWeightKg())
                 .rateType(command.rateType() == null ? CustomerRateType.PER_KG : command.rateType())
                 .status(CustomerStatus.ACTIVE)
                 .build();
@@ -229,6 +230,7 @@ public class CustomerServiceImpl implements CustomerService {
         customer.setBillingState(command.billingState());
         customer.setBillingPincode(command.billingPincode());
         customer.setCft(command.cft());
+        customer.setMinChargeableWeightKg(command.minChargeableWeightKg());
         if (command.rateType() != null) {
             customer.setRateType(command.rateType());
         }
@@ -480,6 +482,8 @@ public class CustomerServiceImpl implements CustomerService {
         v.put("billingFrequency", c.getBillingFrequency() == null ? null : c.getBillingFrequency().name());
         v.put("cft", c.getCft() == null ? null : c.getCft().stripTrailingZeros().toPlainString());
         v.put("rateType", c.getRateType().name());
+        v.put("minChargeableWeightKg", c.getMinChargeableWeightKg() == null ? null
+                : c.getMinChargeableWeightKg().stripTrailingZeros().toPlainString());
         v.put("billingAddress", String.join(", ",
                 java.util.stream.Stream.of(c.getBillingAddressLine1(), c.getBillingAddressLine2(), c.getBillingCity(),
                         c.getBillingState(), c.getBillingPincode()).filter(java.util.Objects::nonNull).toList()));

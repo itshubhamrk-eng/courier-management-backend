@@ -114,6 +114,12 @@ public class Customer extends CompanyOwnedEntity {
     @Column(name = "cft", precision = 6, scale = 2)
     private BigDecimal cft;
 
+    /** Minimum chargeable weight (kg) for this business customer's bookings. When set it
+     *  replaces the company's default minimum chargeable weight, lower or higher. Null
+     *  means the company default. */
+    @Column(name = "min_chargeable_weight_kg", precision = 12, scale = 3)
+    private BigDecimal minChargeableWeightKg;
+
     /** Whether this customer's freight is priced per kg or per box. */
     @Enumerated(EnumType.STRING)
     @Column(name = "rate_type", nullable = false, length = 10)

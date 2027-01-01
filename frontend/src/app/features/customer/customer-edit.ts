@@ -10,6 +10,8 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { CustomerForm } from './components/customer-form';
 import { CustomerService } from './customer.service';
+import { SettingsService } from '@features/settings/settings.service';
+import { catchError, map, of } from 'rxjs';
 
 /** Edit Customer — loads the customer, PUTs a full replacement, handles 409. */
 @Component({
@@ -27,7 +29,7 @@ import { CustomerService } from './customer.service';
       } @else if (!customer()) {
         <app-card><p class="empty">Customer not found or outside your scope.</p></app-card>
       } @else {
-        <app-customer-form mode="edit" [customer]="customer()" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
+        <app-customer-form mode="edit" [companyMinWeightKg]="companyMinWeightKg()" [customer]="customer()" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
       }
     </div>
   `,
@@ -38,6 +40,13 @@ export class CustomerEdit implements OnInit {
   /** Business customers offered as this customer's parent. */
   protected readonly parentOptions = toSignal(this.service.parentCandidates(), { initialValue: [] as SelectOption[] });
   private readonly breadcrumb = inject(BreadcrumbService);
+  /** Company Settings → Shipment → default chargeable weight, for the form's hint. */
+  protected readonly companyMinWeightKg = toSignal(inject(SettingsService).get().pipe(
+    map((d) => {
+      const kg = (d as { shipment?: { defaultChargeableWeightKg?: number | null } })?.shipment?.defaultChargeableWeightKg;
+      return kg == null ? null : Number(kg);
+    }),
+    catchError(() => of(null))), { initialValue: null as number | null });
   private readonly notify = inject(NotificationService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

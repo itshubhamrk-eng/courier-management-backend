@@ -90,6 +90,11 @@ public record PricingRequest(
                 + "computed. Must be greater than or equal to the matched factor — a smaller "
                 + "value is refused.")
         @DecimalMin(value = "0.0", inclusive = false, message = "must be greater than zero")
-        BigDecimal freightFactorOverride
+        BigDecimal freightFactorOverride,
+
+        @Schema(description = "Optional business (TBB/credit) customer being booked. When that "
+                + "customer has its own minimum chargeable weight, it replaces the company "
+                + "default, exactly as the booking itself will.")
+        UUID businessCustomerId
 ) {
 }

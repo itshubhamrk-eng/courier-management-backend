@@ -33,7 +33,7 @@ class PricingTbbMaskingTest {
     private final PaymentModeRepository modes = mock(PaymentModeRepository.class);
     private final PricingMapper mapper = mock(PricingMapper.class);
     private final PricingController controller = new PricingController(mock(PricingEngine.class), mapper,
-            new TbbChargeVisibility(modes));
+            new TbbChargeVisibility(modes), mock(com.courier.modules.customer.application.CustomerService.class));
 
     @AfterEach
     void clear() {

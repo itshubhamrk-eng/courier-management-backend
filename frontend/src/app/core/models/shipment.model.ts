@@ -143,6 +143,11 @@ export interface BulkTrackResponse {
 
 /** Full representation, with its item grid — mirrors backend `ShipmentResponse`. */
 export interface ShipmentResponse {
+  /** Business (TBB/credit) customer; null for a walk-in booking. */
+  businessCustomerId?: string | null;
+  /** Minimum chargeable weight (kg) the server prices this shipment at — the business
+   *  customer's own when set, else the company default. Only on GET /shipments/{id}. */
+  minChargeableWeightKg?: number | null;
   /** Where the booking was taken; absent = HUB. */
   bookedAt?: 'HUB' | 'CUSTOMER';
   /** When a CUSTOMER booking was received at the hub; null while still at the customer. */
@@ -860,6 +865,9 @@ export interface AddShipmentDocumentRequest {
  */
 export interface PricingRequest {
   bookingBranchId: string;
+  /** The business (TBB/credit) customer being booked, if any: the server then floors the
+   *  chargeable weight at that customer's own minimum instead of the company default. */
+  businessCustomerId?: string | null;
   /** No longer resolved or sent by Shipment Booking — a destination pincode has no
    *  delivery branch at booking any more (Manifest Creation is where one gets assigned).
    *  Optional purely because the backend DTO still accepts one from other callers. */

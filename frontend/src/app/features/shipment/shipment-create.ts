@@ -179,7 +179,7 @@ type FreightOutcome =
           </app-card>
 
           <app-card title="Items" subtitle="Add every package on this shipment; weight and dimensions drive the chargeable weight.">
-            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
+            <app-item-entry-grid [initial]="voiceItems()" [defaultWeightKg]="effectiveMinWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)">
               <label class="fld fld--sm"><span class="fld__l">Number of Packages</span>
                 <input class="fld__i" type="number" [value]="c('numberOfPackages').value" disabled /></label>
               <label class="fld fld--sm"><span class="fld__l">Declared Value</span>
@@ -913,6 +913,15 @@ export class ShipmentCreate implements OnInit {
    *  until then. */
   protected readonly defaultChargeableWeightKg = signal<number | null>(null);
 
+  /** The picked business customer's own minimum chargeable weight (null = none set). */
+  protected readonly businessCustomerMinWeightKg = signal<number | null>(null);
+
+  /** What the item grid prefills and floors at: the picked business customer's own minimum
+   *  chargeable weight when set (it replaces the company default, lower or higher — as the
+   *  server prices it), else the company default. */
+  protected readonly effectiveMinWeightKg = computed(() =>
+    this.businessCustomerMinWeightKg() ?? this.defaultChargeableWeightKg());
+
   /** Picked at booking time but only uploaded once the shipment id exists — the endpoint
    *  is `POST /shipments/{id}/image-upload`, so there is nothing to upload to until
    *  `book()` succeeds. `imagePreviewUrl` is a local `URL.createObjectURL`, revoked on
@@ -1366,6 +1375,7 @@ export class ShipmentCreate implements OnInit {
       if (id === this.selectedBusinessCustomer()) return;
       this.selectedBusinessCustomer.set(id);
       this.businessCustomerCft.set(null);
+      this.businessCustomerMinWeightKg.set(null);
       this.businessRateType = null;
       this.scheduleFreightCalc();
       this.businessPickupOptions.set([]);
@@ -1375,6 +1385,7 @@ export class ShipmentCreate implements OnInit {
       this.customers.get(id).subscribe({
         next: (cust) => {
           this.businessCustomerCft.set(cust.cft ?? null);
+          this.businessCustomerMinWeightKg.set(cust.minChargeableWeightKg != null ? Number(cust.minChargeableWeightKg) : null);
           this.businessRateType = cust.rateType ?? null;
           this.c('senderName').setValue(cust.displayName);
           // The TBB customer is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
@@ -2033,7 +2044,8 @@ export class ShipmentCreate implements OnInit {
       actualWeight: this.weight().chargeable, totalActualWeight: this.weight().actual,
       declaredValue: v.declaredValue || null,
       bookingDate: v.bookingDate || null, freightFactorOverride: this.freightFactorOverride(),
-      numberOfPackages: v.numberOfPackages || 1
+      numberOfPackages: v.numberOfPackages || 1,
+      businessCustomerId: this.selectedBusinessCustomer() || null
     }).pipe(
       switchMap((data) => of({ ok: true, data }) as Observable<PriceOutcome>),
       catchError((e: HttpErrorResponse) =>

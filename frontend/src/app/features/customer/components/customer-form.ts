@@ -106,6 +106,9 @@ function upperPattern(pattern: RegExp) {
           <app-input [control]="c('cft')" label="CFT (kg per cubic foot)" type="number" [step]="0.01" [min]="0"
             placeholder="e.g. 6 — blank = standard volumetric" />
           @if (isBusiness()) {
+            <!-- Replaces the company's default minimum chargeable weight on this customer's bookings. -->
+            <app-input [control]="c('minChargeableWeightKg')" label="Minimum chargeable weight (kg)" type="number"
+              [step]="0.001" [min]="0" [placeholder]="minWeightHint()" errorMessage="Enter 0 or more, up to 3 decimals" />
             <!-- Per Box: freight = boxes x the destination district's rate (Customer Box Rates page). -->
             <app-select [control]="c('rateType')" label="Rate type" [options]="rateTypes" />
           }
@@ -179,6 +182,13 @@ export class CustomerForm {
   readonly initialType = input<CustomerType>('INDIVIDUAL');
   /** Business customers that may be picked as this one's parent (the page loads them). */
   readonly parentOptions = input<SelectOption[]>([]);
+  /** Company Settings → Shipment → default chargeable weight, shown in the hint of the
+   *  customer's own minimum (null until the host page loads it). */
+  readonly companyMinWeightKg = input<number | null>(null);
+  protected readonly minWeightHint = computed(() => {
+    const kg = this.companyMinWeightKg();
+    return kg == null ? 'Empty = company default' : `Empty = company default (${kg} kg)`;
+  });
 
   readonly saved = output<CreateCustomerRequest | UpdateCustomerRequest>();
   readonly cancelled = output<void>();
@@ -235,7 +245,7 @@ export class CustomerForm {
       whatsappEnabled: cust.whatsappEnabled, smsEnabled: cust.smsEnabled, emailEnabled: cust.emailEnabled,
       contactPerson: cust.contactPerson ?? '',
       defaultPaymentMode: cust.defaultPaymentMode ?? 'PAID', billingFrequency: cust.billingFrequency ?? 'MONTHLY',
-      cft: cust.cft ?? null, rateType: cust.rateType ?? 'PER_KG', parentCustomerId: cust.parentCustomerId ?? null,
+      cft: cust.cft ?? null, minChargeableWeightKg: cust.minChargeableWeightKg ?? null, rateType: cust.rateType ?? 'PER_KG', parentCustomerId: cust.parentCustomerId ?? null,
       billingAddressLine1: cust.billingAddressLine1 ?? '', billingAddressLine2: cust.billingAddressLine2 ?? '',
       billingCity: cust.billingCity ?? '', billingState: cust.billingState ?? '', billingPincode: cust.billingPincode ?? ''
     }, { emitEvent: true });
@@ -264,6 +274,7 @@ export class CustomerForm {
       defaultPaymentMode: ['PAID' as CustomerPaymentMode, Validators.required],
       billingFrequency: ['MONTHLY' as BillingFrequency, Validators.required],
       cft: [null as number | null, [Validators.min(0.01), Validators.max(100)]],
+      minChargeableWeightKg: [null as number | null, [Validators.min(0), Validators.max(9999999.999)]],
       rateType: ['PER_KG' as CustomerRateType],
       parentCustomerId: [null as string | null],
       billingAddressLine1: ['', Validators.maxLength(255)],
@@ -295,6 +306,9 @@ export class CustomerForm {
       defaultPaymentMode: v.defaultPaymentMode as CustomerPaymentMode,
       billingFrequency: v.billingFrequency as BillingFrequency,
       cft: v.cft === null || v.cft === '' || Number.isNaN(Number(v.cft)) ? null : Number(v.cft),
+      minChargeableWeightKg: v.customerType !== 'BUSINESS' || v.minChargeableWeightKg === null
+        || v.minChargeableWeightKg === '' || Number.isNaN(Number(v.minChargeableWeightKg))
+        ? null : Math.round(Number(v.minChargeableWeightKg) * 1000) / 1000,
       rateType: (v.customerType === 'BUSINESS' ? v.rateType : 'PER_KG') as CustomerRateType,
       parentCustomerId: v.customerType === 'BUSINESS' && v.parentCustomerId ? (v.parentCustomerId as string) : null,
       billingAddressLine1: trim(v.billingAddressLine1), billingAddressLine2: trim(v.billingAddressLine2),

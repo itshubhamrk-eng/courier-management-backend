@@ -37,6 +37,12 @@ export function editedInvoiceValue(bookedInvoiceValue: number | null | undefined
  * booking screen, so cutting an item from 112 to 12 saves 12 and labels print 12. With no item
  * rows the stored count is kept.
  */
+/** What the Edit page's item grid floors at: the minimum the server prices this shipment at
+ *  (its business customer's own, sent with the shipment), else the company default. */
+export function editMinWeightKg(shipmentMin: number | null | undefined, companyDefault: number | null): number | null {
+  return shipmentMin != null ? Number(shipmentMin) : companyDefault;
+}
+
 export function editedPackageCount(items: readonly { quantity?: number | null }[],
                                    stored: number | null | undefined): number {
   const total = items.reduce((sum, i) => sum + (i.quantity ?? 0), 0);
@@ -177,7 +183,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           </app-card>
 
           <app-card title="Items">
-            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [gst]="showGst()" [invoiceNumbers]="invoiceNumbers()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
+            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="effectiveMinWeightKg()" [gst]="showGst()" [invoiceNumbers]="invoiceNumbers()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
           </app-card>
 
           <app-card title="Remarks">
@@ -273,6 +279,9 @@ export class ShipmentEdit implements OnInit {
   /** Company Settings → Shipment → default chargeable weight, for any new row added
    *  while editing. */
   protected readonly defaultChargeableWeightKg = signal<number | null>(null);
+  /** The grid's floor: the shipment's own minimum (its customer's), else the company default. */
+  protected readonly effectiveMinWeightKg = computed(() =>
+    editMinWeightKg(this.shipment()?.minChargeableWeightKg, this.defaultChargeableWeightKg()));
   /** Company Settings → Shipment → default appointment delivery charge, prefilled onto
    *  `appointmentDeliveryCharge` when the checkbox is checked. */
   protected readonly defaultAppointmentDeliveryCharge = signal<number>(1000);

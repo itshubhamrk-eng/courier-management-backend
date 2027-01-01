@@ -284,6 +284,10 @@ public interface ShipmentService {
 
     List<ShipmentItem> getItems(UUID shipmentId);
 
+    /** The minimum chargeable weight this shipment is priced at: its business customer's own
+     *  minimum when set, otherwise the company default. */
+    java.math.BigDecimal minimumChargeableWeight(Shipment shipment);
+
     ShipmentCharges getCharges(UUID shipmentId);
 
     List<ShipmentStatusHistory> getHistory(UUID shipmentId);

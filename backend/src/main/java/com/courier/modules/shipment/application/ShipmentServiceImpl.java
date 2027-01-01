@@ -598,7 +598,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.pickupPincode(), command.deliveryPincode(), command.serviceTypeId(),
                 command.packageTypeId(), command.paymentModeId(), weight.chargeableWeight(),
                 command.declaredValue(), bookingDate, command.freightFactorOverride(),
-                weight.actualWeight(), totalQuantity(items));
+                weight.actualWeight(), totalQuantity(items), weight.minimumChargeable());
         // Rate Not Setup: nothing rate-driven is charged — no freight, ODA, fuel, handling, FOV or
         // Charges-master lines, and no typed Rate/KG / ODA / FOV (they are rate inputs). The desk's
         // own Other / Door / Appointment / DOD-COD amounts stay as typed.
@@ -684,7 +684,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         PricingResult priced = priceIt(shipment.getBookingBranchId(), null, shipment.getPickupPincode(),
                 shipment.getDeliveryPincode(), shipment.getServiceTypeId(), shipment.getPackageTypeId(),
                 shipment.getPaymentModeId(), shipment.getChargeableWeight(), shipment.getDeclaredValue(),
-                shipment.getBookingDate(), null, shipment.getActualWeight(), totalQuantity(items));
+                shipment.getBookingDate(), null, shipment.getActualWeight(), totalQuantity(items),
+                STORED_WEIGHT_FINAL);
         PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
         ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId).orElse(null);
         Map<String, Object> before = snapshot(shipment, stored);
@@ -848,7 +849,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 command.pickupPincode(), command.deliveryPincode(), command.serviceTypeId(),
                 command.packageTypeId(), command.paymentModeId(), weight.chargeableWeight(),
                 command.declaredValue(), bookingDate, command.freightFactorOverride(),
-                weight.actualWeight(), totalQuantity(items));
+                weight.actualWeight(), totalQuantity(items), weight.minimumChargeable());
         if (rateNotSet) {
             priced = unpricedEngineResult(priced);
         }
@@ -1060,7 +1061,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         BigDecimal actual = WeightCalculator.normalise(newActual);
         BigDecimal volumetric = shipment.getVolumetricWeight() == null ? BigDecimal.ZERO : shipment.getVolumetricWeight();
-        BigDecimal minimum = companySettingsService.get().getDefaultChargeableWeightKg();
+        BigDecimal minimum = minimumChargeableFor(shipment.getBusinessCustomerId());
         return new BigDecimal[] {actual, ChargeableWeightCalculator.calculate(actual, volumetric, minimum)};
     }
 
@@ -1105,7 +1106,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getPickupPincode(), shipment.getDeliveryPincode(), shipment.getServiceTypeId(),
                 shipment.getPackageTypeId(), paymentModeId, chargeableWeight,
                 shipment.getDeclaredValue(), shipment.getBookingDate(), stored.getAppliedFreightFactor(),
-                actualWeight, totalQuantity(items));
+                actualWeight, totalQuantity(items), STORED_WEIGHT_FINAL);
         com.courier.modules.company.domain.Branch bookingBranch =
                 branchService.getById(shipment.getBookingBranchId());
         ShipmentCharge fresh = toCharge(priced, stored.getOtherCharges(), stored.getOdaCharge(), bookingBranch,
@@ -1944,6 +1945,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
         return invoiceRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public BigDecimal minimumChargeableWeight(Shipment shipment) {
+        try {
+            return minimumChargeableFor(shipment.getBusinessCustomerId());
+        } catch (ResourceNotFoundException customerGone) {
+            // A display hint only: a shipment must still open if its customer cannot be read.
+            return companySettingsService.get().getDefaultChargeableWeightKg();
+        }
     }
 
     @Override
@@ -3674,11 +3687,12 @@ public class ShipmentServiceImpl implements ShipmentService {
                                   UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId,
                                   BigDecimal chargeableWeight, BigDecimal declaredValue,
                                   LocalDate bookingDate, BigDecimal freightFactorOverride,
-                                  BigDecimal totalActualWeight, Integer numberOfPackages) {
+                                  BigDecimal totalActualWeight, Integer numberOfPackages,
+                                  BigDecimal minimumChargeableWeight) {
         PricingCommand command = new PricingCommand(bookingBranchId, deliveryBranchId,
                 pickupPincode, deliveryPincode, serviceTypeId, packageTypeId, paymentModeId,
                 chargeableWeight, null, null, null, declaredValue, bookingDate, null, null,
-                freightFactorOverride, totalActualWeight, numberOfPackages);
+                freightFactorOverride, totalActualWeight, numberOfPackages, minimumChargeableWeight);
         return pricingEngine.calculate(command);
     }
 
@@ -3722,8 +3736,10 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     // ------------------------------------------------------------------- weight
 
+    /** {@code minimumChargeable} is the floor the chargeable weight was taken against (the
+     *  business customer's own minimum, else the company's), handed on to the Pricing Engine. */
     private record WeightSummary(BigDecimal actualWeight, BigDecimal volumetricWeight,
-                                 BigDecimal chargeableWeight) {
+                                 BigDecimal chargeableWeight, BigDecimal minimumChargeable) {
     }
 
     /** Everything {@code EwayBillService.generatePartAForShipment} needs beyond the
@@ -4061,10 +4077,13 @@ public class ShipmentServiceImpl implements ShipmentService {
      * <p>Chargeable weight never prices below the company's own {@code
      * CompanySettings.defaultChargeableWeightKg} — a real pricing floor, not just the
      * item grid's booking-screen prefill: a 10kg actual/volumetric shipment still prices
-     * at the company's 15kg minimum, while a 16kg one prices at its own 16kg.
+     * at the company's 15kg minimum, while a 16kg one prices at its own 16kg. A business
+     * customer's own {@code Customer.minChargeableWeightKg}, when set, replaces the company
+     * minimum (lower or higher) — see {@link #minimumChargeableFor}.
      */
     private WeightSummary summariseWeight(List<ShipmentItem> items, UUID businessCustomerId) {
-        BigDecimal divisor = volumetricDivisorFor(businessCustomerId);
+        com.courier.modules.customer.domain.Customer customer = businessCustomer(businessCustomerId);
+        BigDecimal divisor = volumetricDivisorFor(customer);
         BigDecimal actual = BigDecimal.ZERO;
         BigDecimal volumetric = BigDecimal.ZERO;
         for (ShipmentItem item : items) {
@@ -4076,10 +4095,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         BigDecimal normalisedActual = WeightCalculator.normalise(actual);
         BigDecimal normalisedVolumetric = WeightCalculator.normalise(volumetric);
-        BigDecimal minimumChargeable = companySettingsService.get().getDefaultChargeableWeightKg();
+        BigDecimal minimumChargeable = minimumChargeableFor(customer);
         BigDecimal chargeable = ChargeableWeightCalculator.calculate(
                 normalisedActual, normalisedVolumetric, minimumChargeable);
-        return new WeightSummary(normalisedActual, normalisedVolumetric, chargeable);
+        return new WeightSummary(normalisedActual, normalisedVolumetric, chargeable, minimumChargeable);
     }
 
     /** {@code FreightCalculationResult.weightSlabLabel} of a freight priced at a typed Rate/KG. */
@@ -4091,15 +4110,36 @@ public class ShipmentServiceImpl implements ShipmentService {
     /** The cm3-per-kg divisor for volumetric weight. A TBB customer with a CFT (kg per cubic
      *  foot) prices volume as cubic feet x CFT, i.e. a divisor of 28316.85 / CFT; everyone
      *  else uses the company's standard divisor. */
-    private BigDecimal volumetricDivisorFor(UUID businessCustomerId) {
-        if (businessCustomerId != null) {
-            com.courier.modules.customer.domain.Customer customer = customerService.getById(businessCustomerId);
-            BigDecimal cft = customer == null ? null : customer.getCft();
-            if (cft != null && cft.signum() > 0) {
-                return CM3_PER_CUBIC_FOOT.divide(cft, 6, java.math.RoundingMode.HALF_UP);
-            }
+    private BigDecimal volumetricDivisorFor(com.courier.modules.customer.domain.Customer customer) {
+        BigDecimal cft = customer == null ? null : customer.getCft();
+        if (cft != null && cft.signum() > 0) {
+            return CM3_PER_CUBIC_FOOT.divide(cft, 6, java.math.RoundingMode.HALF_UP);
         }
         return pricingProperties.toConfiguration().volumetricDivisor();
+    }
+
+    /** The Pricing Engine minimum for a chargeable weight that is already final — the stored
+     *  weight (floored when it was booked or last weight-edited) or {@link #planWeight}'s
+     *  freshly floored one. Zero, so the engine never floors it again at a minimum that has
+     *  changed since (a raised customer minimum must not reprice an older 15 kg shipment at 25 kg
+     *  while its chargeable weight stays 15). */
+    private static final BigDecimal STORED_WEIGHT_FINAL = BigDecimal.ZERO;
+
+    /** The booking's business customer, or null when it has none. */
+    private com.courier.modules.customer.domain.Customer businessCustomer(UUID businessCustomerId) {
+        return businessCustomerId == null ? null : customerService.getById(businessCustomerId);
+    }
+
+    /** The minimum chargeable weight for a shipment of this business customer: the customer's
+     *  own {@code minChargeableWeightKg} when set (it replaces the company default, lower or
+     *  higher), otherwise {@code CompanySettings.defaultChargeableWeightKg}. */
+    private BigDecimal minimumChargeableFor(com.courier.modules.customer.domain.Customer customer) {
+        BigDecimal own = customer == null ? null : customer.getMinChargeableWeightKg();
+        return own != null ? own : companySettingsService.get().getDefaultChargeableWeightKg();
+    }
+
+    private BigDecimal minimumChargeableFor(UUID businessCustomerId) {
+        return minimumChargeableFor(businessCustomer(businessCustomerId));
     }
 
     /** Sum of every item row's own {@code quantity} — the piece count a qty-level
