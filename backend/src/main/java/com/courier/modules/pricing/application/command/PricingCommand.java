@@ -37,6 +37,10 @@ import java.util.UUID;
  * @param numberOfPackages      piece count; paired with {@code totalActualWeight} for the
  *                              same qty-level charge use — the average per-piece weight's
  *                              matched slab value is multiplied by this
+ * @param minimumChargeableWeight optional; the business customer's own minimum chargeable
+ *                              weight, which replaces {@code CompanySettings
+ *                              .defaultChargeableWeightKg} for this shipment. Null keeps the
+ *                              company default
  */
 public record PricingCommand(
         UUID bookingBranchId,
@@ -56,6 +60,29 @@ public record PricingCommand(
         BigDecimal discountAmount,
         BigDecimal freightFactorOverride,
         BigDecimal totalActualWeight,
-        Integer numberOfPackages
+        Integer numberOfPackages,
+        BigDecimal minimumChargeableWeight
 ) {
+    /** This command with a business customer's own minimum chargeable weight (null keeps the
+     *  company default). */
+    public PricingCommand withMinimumChargeableWeight(BigDecimal minimum) {
+        return new PricingCommand(bookingBranchId, deliveryBranchId, pickupPincode, deliveryPincode,
+                serviceTypeId, packageTypeId, paymentModeId, actualWeight, length, width, height,
+                declaredValue, bookingDate, discountPercentage, discountAmount, freightFactorOverride,
+                totalActualWeight, numberOfPackages, minimum);
+    }
+
+    /** The shape before the customer minimum: the company default applies. */
+    public PricingCommand(UUID bookingBranchId, UUID deliveryBranchId, String pickupPincode,
+                          String deliveryPincode, UUID serviceTypeId, UUID packageTypeId,
+                          UUID paymentModeId, BigDecimal actualWeight, BigDecimal length,
+                          BigDecimal width, BigDecimal height, BigDecimal declaredValue,
+                          LocalDate bookingDate, BigDecimal discountPercentage,
+                          BigDecimal discountAmount, BigDecimal freightFactorOverride,
+                          BigDecimal totalActualWeight, Integer numberOfPackages) {
+        this(bookingBranchId, deliveryBranchId, pickupPincode, deliveryPincode, serviceTypeId,
+                packageTypeId, paymentModeId, actualWeight, length, width, height, declaredValue,
+                bookingDate, discountPercentage, discountAmount, freightFactorOverride,
+                totalActualWeight, numberOfPackages, null);
+    }
 }

@@ -83,7 +83,7 @@ public class PricingEngineImpl implements PricingEngine {
             // for a lookup this branch alone needed.
             CompanySettings settings = companySettingsService.get();
             BigDecimal chargeableWeight = ChargeableWeightCalculator.calculate(
-                    actualWeight, volumetricWeight, settings.getDefaultChargeableWeightKg());
+                    actualWeight, volumetricWeight, minimumChargeable(command, settings));
             PricingContext context = new PricingContext(
                     command, configuration.withRoundingRule(resolveRoundingRule(settings)));
             context.matchedRoute(route);
@@ -147,6 +147,13 @@ public class PricingEngineImpl implements PricingEngine {
      * on this one) — resolved to the real enum here, falling back to the deployment
      * default on a blank or since-renamed value rather than failing the whole booking.
      */
+    /** The caller's own minimum chargeable weight (a business customer's) when given; it
+     *  replaces the company default. Otherwise {@code CompanySettings.defaultChargeableWeightKg}. */
+    private static BigDecimal minimumChargeable(PricingCommand command, CompanySettings settings) {
+        return command.minimumChargeableWeight() != null
+                ? command.minimumChargeableWeight() : settings.getDefaultChargeableWeightKg();
+    }
+
     private RoundingRule resolveRoundingRule(CompanySettings settings) {
         String stored = settings.getRoundOffRule();
         if (stored == null || stored.isBlank()) {
@@ -166,7 +173,7 @@ public class PricingEngineImpl implements PricingEngine {
         // not the one its raw weight would have) and reused for GST/round-off further down.
         var settings = companySettingsService.get();
         BigDecimal chargeableWeight = ChargeableWeightCalculator.calculate(
-                actualWeight, volumetricWeight, settings.getDefaultChargeableWeightKg());
+                actualWeight, volumetricWeight, minimumChargeable(command, settings));
         var matchOutcome = freightFactorService.tryCalculate(new FreightCalculationCommand(
                 command.bookingBranchId(), command.deliveryBranchId(), chargeableWeight));
         BigDecimal matchedFactor = matchOutcome.map(r -> r.matchedFactor().getFactor()).orElse(null);

@@ -35,6 +35,8 @@ public record CustomerResponse(
         @Schema(description = "Parent business customer; null for none") UUID parentCustomerId,
         String parentCustomerName,
         @Schema(description = "How many child customers this customer has") long childCount,
-        @Schema(description = "PER_KG or PER_BOX") CustomerRateType rateType
+        @Schema(description = "PER_KG or PER_BOX") CustomerRateType rateType,
+        @Schema(description = "Minimum chargeable weight (kg); null = company default")
+        BigDecimal minChargeableWeightKg
 ) {
 }

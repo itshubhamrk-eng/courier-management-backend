@@ -2279,6 +2279,144 @@ class ShipmentServiceImplTest {
         assertThat(service.bulkTrack(List.of("A", "B", "C"), null)).hasSize(3);
     }
 
+    // ------------------------------------------------ minimum chargeable weight per business customer
+
+    private static final UUID MIN_CUSTOMER = UUID.randomUUID();
+
+    /** The business customer with its own minimum chargeable weight (null = none set). */
+    private void customerMinimum(String kg) {
+        when(customerService.getById(MIN_CUSTOMER)).thenReturn(
+                com.courier.modules.customer.domain.Customer.builder()
+                        .minChargeableWeightKg(kg == null ? null : new BigDecimal(kg)).build());
+    }
+
+    private static CreateShipmentCommand customerBooking(String itemKg) {
+        return with(command(), Map.of("businessCustomerId", MIN_CUSTOMER,
+                "items", List.of(new ShipmentItemCommand("Box", 1, new BigDecimal(itemKg),
+                        null, null, null, null, false, false))));
+    }
+
+    private BigDecimal engineMinimum() {
+        ArgumentCaptor<com.courier.modules.pricing.application.command.PricingCommand> c =
+                ArgumentCaptor.forClass(com.courier.modules.pricing.application.command.PricingCommand.class);
+        verify(pricingEngine, org.mockito.Mockito.atLeastOnce()).calculate(c.capture());
+        return c.getValue().minimumChargeableWeight();
+    }
+
+    @Test
+    @DisplayName("customer minimum 5 kg replaces the company's 15 kg: an 8 kg booking prices at 8 kg")
+    void customerMinimumLowerThanCompany() {
+        customerMinimum("5.000");
+
+        Shipment created = service.create(customerBooking("8.000"));
+
+        assertThat(created.getChargeableWeight()).isEqualByComparingTo("8.000");
+        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("8.000")) == 0),
+                any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("customer minimum 5 kg: a 3 kg booking prices at 5 kg")
+    void customerMinimumFloorsLighterBooking() {
+        customerMinimum("5.000");
+
+        assertThat(service.create(customerBooking("3.000")).getChargeableWeight()).isEqualByComparingTo("5.000");
+    }
+
+    @Test
+    @DisplayName("customer minimum 25 kg replaces the company's 15 kg: a 16 kg booking prices at 25 kg")
+    void customerMinimumHigherThanCompany() {
+        customerMinimum("25.000");
+
+        Shipment created = service.create(customerBooking("16.000"));
+
+        assertThat(created.getChargeableWeight()).isEqualByComparingTo("25.000");
+        assertThat(engineMinimum()).isEqualByComparingTo("25.000");
+    }
+
+    @Test
+    @DisplayName("a business customer with no minimum set keeps the company's 15 kg")
+    void customerWithoutMinimumKeepsCompanyFloor() {
+        customerMinimum(null);
+
+        assertThat(service.create(customerBooking("8.000")).getChargeableWeight()).isEqualByComparingTo("15.000");
+        assertThat(engineMinimum()).isEqualByComparingTo("15.000");
+    }
+
+    @Test
+    @DisplayName("no business customer: the company's 15 kg applies and no customer is loaded")
+    void noBusinessCustomerKeepsCompanyFloor() {
+        Shipment created = service.create(command());
+
+        assertThat(created.getChargeableWeight()).isEqualByComparingTo("15.000");
+        verify(customerService, never()).getById(any());
+    }
+
+    @Test
+    @DisplayName("the booking preview shows the same chargeable weight as the saved booking")
+    void previewEqualsSavedWithCustomerMinimum() {
+        customerMinimum("5.000");
+
+        ShipmentService.ShipmentPreview preview = service.preview(customerBooking("8.000"));
+        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+        Shipment created = service.create(customerBooking("8.000"));
+
+        assertThat(preview.chargeableWeight()).isEqualByComparingTo("8.000");
+        assertThat(preview.chargeableWeight()).isEqualByComparingTo(created.getChargeableWeight());
+    }
+
+    @Test
+    @DisplayName("editing a business customer's booking uses the customer's minimum")
+    void editUsesCustomerMinimum() {
+        customerMinimum("5.000");
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setBusinessCustomerId(MIN_CUSTOMER);
+        existing.setChargeableWeight(new BigDecimal("15.000"));
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.empty());
+
+        Shipment updated = service.update(existing.getId(), updateCommand(0L));
+
+        // updateCommand() carries one 5 kg item: priced at 5 kg, not the company's 15 kg.
+        assertThat(updated.getChargeableWeight()).isEqualByComparingTo("5.000");
+        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+    }
+
+    @Test
+    @DisplayName("an admin weight edit (weight / Rate per kg) uses the customer's minimum")
+    void weightEditUsesCustomerMinimum() {
+        customerMinimum("5.000");
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setBusinessCustomerId(MIN_CUSTOMER);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(stored));
+
+        service.previewRatePerKg(existing.getId(), null, new BigDecimal("8"));
+
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("8.000")) == 0),
+                any(), any(), any());
+        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup re-rate prices with the customer's minimum, not the company's")
+    void reRateUsesCustomerMinimum() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        s.setBusinessCustomerId(MIN_CUSTOMER);
+        customerMinimum("5.000");
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced());
+
+        assertThat(service.applyPendingRate(s.getId())).isEqualTo(ShipmentService.PendingRateOutcome.APPLIED);
+        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+    }
+
     private static Shipment existingShipment(ShipmentStatus status) {
         Shipment shipment = Shipment.builder()
                 .shipmentNumber("SHP2607300000001")

@@ -340,6 +340,35 @@ class CustomerServiceImplTest {
         assertThat(updated.getRateType()).isEqualTo(CustomerRateType.PER_BOX);
     }
 
+    // ------------------------------------------------- minimum chargeable weight
+
+    @Test
+    @DisplayName("a customer saves its own minimum chargeable weight; an update changes or clears it")
+    void minimumChargeableWeightSavedAndCleared() {
+        Customer created = service.create(new CreateCustomerCommand(null, CustomerType.INDIVIDUAL, null, "Asha",
+                null, "Shah", "9876543210", null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, new java.math.BigDecimal("5.000")));
+        assertThat(created.getMinChargeableWeightKg()).isEqualByComparingTo("5.000");
+
+        Customer existing = existing("CUST1", "9876500000");
+        existing.setVersion(2L);
+        existing.setMinChargeableWeightKg(new java.math.BigDecimal("5.000"));
+        when(repository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+
+        Customer raised = service.update(existing.getId(), new UpdateCustomerCommand(
+                CustomerType.INDIVIDUAL, null, "Asha", null, "Shah",
+                "9876500000", null, null, null, null, true, true, true,
+                null, null, null, null, null, null, null, null, 2L, null, null, null, null,
+                new java.math.BigDecimal("25.000")));
+        assertThat(raised.getMinChargeableWeightKg()).isEqualByComparingTo("25.000");
+
+        Customer cleared = service.update(existing.getId(), new UpdateCustomerCommand(
+                CustomerType.INDIVIDUAL, null, "Asha", null, "Shah",
+                "9876500000", null, null, null, null, true, true, true,
+                null, null, null, null, null, null, null, null, 2L, null, null, null, null, null));
+        assertThat(cleared.getMinChargeableWeightKg()).isNull();
+    }
+
     // ------------------------------------------------- rate type is company-admin-only
 
     @Test

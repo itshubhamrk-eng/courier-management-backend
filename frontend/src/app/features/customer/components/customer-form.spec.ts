@@ -68,6 +68,28 @@ describe('CustomerForm — GST is mandatory only for a TBB customer', () => {
     expect(body!.gstNumber).toBe('27ABCDE1234F1Z5');
   });
 
+  it('sends the minimum chargeable weight, and null when left blank', () => {
+    group().patchValue({ customerType: 'BUSINESS', gstNumber: '27AAPFU0939F1ZV', minChargeableWeightKg: 5 });
+    expect(emitted()?.minChargeableWeightKg).toBe(5);
+
+    group().patchValue({ minChargeableWeightKg: '' });
+    expect(emitted()?.minChargeableWeightKg).toBeNull();
+  });
+
+  it('refuses a negative minimum chargeable weight', () => {
+    group().patchValue({ customerType: 'BUSINESS', gstNumber: '27AAPFU0939F1ZV', minChargeableWeightKg: -1 });
+    expect(emitted()).toBeUndefined();
+  });
+
+  it('shows the company default in the minimum chargeable weight hint', () => {
+    group().patchValue({ customerType: 'BUSINESS' });
+    fixture.componentRef.setInput('companyMinWeightKg', 15);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Minimum chargeable weight (kg)');
+    const input = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[placeholder*="company default"]');
+    expect(input?.placeholder).toBe('Empty = company default (15 kg)');
+  });
+
   it('generates no code client-side — a blank customerCode is sent as null', () => {
     group().patchValue({ customerType: 'INDIVIDUAL' });
     fixture.detectChanges();

@@ -860,6 +860,9 @@ export interface AddShipmentDocumentRequest {
  */
 export interface PricingRequest {
   bookingBranchId: string;
+  /** The business (TBB/credit) customer being booked, if any: the server then floors the
+   *  chargeable weight at that customer's own minimum instead of the company default. */
+  businessCustomerId?: string | null;
   /** No longer resolved or sent by Shipment Booking — a destination pincode has no
    *  delivery branch at booking any more (Manifest Creation is where one gets assigned).
    *  Optional purely because the backend DTO still accepts one from other callers. */

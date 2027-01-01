@@ -150,3 +150,50 @@ describe('QuickBooking weight', () => {
     }
   });
 });
+
+describe('QuickBooking minimum chargeable weight', () => {
+  function create() {
+    TestBed.configureTestingModule({
+      imports: [QuickBooking],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { data: {} } } },
+        { provide: PermissionService, useValue: { can: () => true } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: BusinessCustomerService, useValue: {
+          businessCustomers: () => of({ content: [customer('low', null), customer('none', null)] })
+        } },
+        { provide: CustomerService, useValue: {
+          get: (id: string) => of({ ...customer(id, null), minChargeableWeightKg: id === 'low' ? 5 : null })
+        } },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
+        { provide: SettingsService, useValue: { get: () => of({ shipment: { defaultChargeableWeightKg: 15 } }) } },
+        { provide: ShipmentService, useValue: {} },
+        { provide: FreightCalculationService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+      ],
+    }).overrideComponent(QuickBooking, { remove: { imports: [ActAsBranch] }, add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] } });
+    const fixture = TestBed.createComponent(QuickBooking);
+    fixture.detectChanges();
+    const screen = fixture.componentInstance as unknown as {
+      pickClient(id: string): void; weight: { set(v: string): void }; chargeableKg(): number;
+    };
+    return screen;
+  }
+
+  it('uses the picked client\'s own minimum in place of the company default, lower or not set', () => {
+    const screen = create();
+    screen.weight.set('8');
+    expect(screen.chargeableKg()).toBe(15);
+
+    screen.pickClient('low');
+    expect(screen.chargeableKg()).toBe(8);
+    screen.weight.set('3');
+    expect(screen.chargeableKg()).toBe(5);
+
+    screen.pickClient('none');
+    expect(screen.chargeableKg()).toBe(15);
+  });
+});

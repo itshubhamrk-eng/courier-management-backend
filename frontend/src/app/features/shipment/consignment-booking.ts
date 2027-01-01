@@ -221,7 +221,7 @@ const FOV_LINE = 'FOV';
                 <input class="f__i" type="number" min="0" step="0.01" [formControl]="c('declaredValue')" /></label>
             </div>
             <p class="sub-h gap-top">Items (weight, L × B × H and value per package)</p>
-            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="defaultChargeableWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
+            <app-item-entry-grid class="items" [initial]="voiceItems()" [defaultWeightKg]="effectiveMinWeightKg()" [cft]="businessCustomerCft()" [gst]="ewayBillOpen()" (itemsChange)="onItems($event)" (weightChange)="onWeight($event)" (packagesChange)="onPackages($event)" />
             @if (hubBooking()) {
               <div class="f gap-top booked-at">
                 <span class="f__l">Booked at:</span>

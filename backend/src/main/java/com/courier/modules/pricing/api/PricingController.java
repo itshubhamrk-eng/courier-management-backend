@@ -30,6 +30,7 @@ public class PricingController {
     private final PricingEngine pricingEngine;
     private final PricingMapper mapper;
     private final com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
+    private final com.courier.modules.customer.application.CustomerService customerService;
 
     @PostMapping("/calculate")
     @Operation(summary = "Calculate a shipment's charges", description = "Validates the "
@@ -38,6 +39,13 @@ public class PricingController {
             + "without booking — no data is persisted.")
     public ApiResponse<PricingResponse> calculate(@Valid @RequestBody PricingRequest request) {
         var command = mapper.toCommand(request);
+        // A business customer's own minimum chargeable weight replaces the company default,
+        // as booking does (ShipmentServiceImpl.minimumChargeableFor) — so preview == saved.
+        if (request.businessCustomerId() != null) {
+            var customer = customerService.getById(request.businessCustomerId());
+            command = command.withMinimumChargeableWeight(
+                    customer == null ? null : customer.getMinChargeableWeightKg());
+        }
         var result = pricingEngine.calculate(command);
         PricingResponse response = mapper.toResponse(command, result);
         // Owner's rule 2026-12-31: a TBB shipment's price is shown to Company Admin only.

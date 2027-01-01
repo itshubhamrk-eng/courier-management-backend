@@ -269,6 +269,30 @@ describe('Booking screens — a per-box TBB customer', () => {
     });
   }
 
+  for (const [name, type] of [['Shipment Booking', ShipmentCreate], ['Consignment Booking', ConsignmentBooking]] as const) {
+    it(`${name} prefills and floors the item grid at the picked customer's own minimum chargeable weight`, () => {
+      const { screen, pickCustomer } = create(type, 'PER_KG', KG_RESULT,
+        of({ id: 'c1', displayName: 'Acme', mobile: '9876543210', rateType: 'PER_KG', addresses: [],
+          minChargeableWeightKg: 5 }));
+      const min = () => (screen as unknown as { effectiveMinWeightKg(): number | null }).effectiveMinWeightKg();
+      (screen as unknown as { defaultChargeableWeightKg: { set(v: number): void } }).defaultChargeableWeightKg.set(15);
+      expect(min()).toBe(15);
+
+      pickCustomer();
+      expect(min()).toBe(5);
+
+      screen.businessCustomerCtl.setValue('');
+      expect(min()).toBe(15);
+    });
+
+    it(`${name} keeps the company default for a customer with no minimum of its own`, () => {
+      const { screen, pickCustomer } = create(type, 'PER_KG', KG_RESULT);
+      (screen as unknown as { defaultChargeableWeightKg: { set(v: number): void } }).defaultChargeableWeightKg.set(15);
+      pickCustomer();
+      expect((screen as unknown as { effectiveMinWeightKg(): number | null }).effectiveMinWeightKg()).toBe(15);
+    });
+  }
+
   it('Shipment Booking leaves a priced booking\'s charges on show (Company Admin view unchanged)', () => {
     const { fixture, screen, settle, pickCustomer, fillLane, el } = create(ShipmentCreate, 'PER_KG', KG_RESULT);
     pickCustomer();

@@ -39,8 +39,26 @@ public record CreateCustomerCommand(
         /** Parent business customer; null for none. */
         UUID parentCustomerId,
         /** Null means {@code PER_KG}. */
-        CustomerRateType rateType
+        CustomerRateType rateType,
+        /** Minimum chargeable weight (kg); null keeps the company default. */
+        BigDecimal minChargeableWeightKg
 ) {
+    /** The shape before the customer minimum chargeable weight: company default. */
+    public CreateCustomerCommand(String customerCode, CustomerType customerType, String companyName,
+                                 String firstName, String middleName, String lastName, String mobile,
+                                 String alternateMobile, String email, String gstNumber, String panNumber,
+                                 Boolean whatsappEnabled, Boolean smsEnabled, Boolean emailEnabled,
+                                 String contactPerson, CustomerPaymentMode defaultPaymentMode,
+                                 BillingFrequency billingFrequency, String billingAddressLine1,
+                                 String billingAddressLine2, String billingCity, String billingState,
+                                 String billingPincode, BigDecimal cft, UUID parentCustomerId,
+                                 CustomerRateType rateType) {
+        this(customerCode, customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile,
+                email, gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson,
+                defaultPaymentMode, billingFrequency, billingAddressLine1, billingAddressLine2, billingCity,
+                billingState, billingPincode, cft, parentCustomerId, rateType, null);
+    }
+
     /** The shape before the rate type: per kg. */
     public CreateCustomerCommand(String customerCode, CustomerType customerType, String companyName,
                                  String firstName, String middleName, String lastName, String mobile,
@@ -53,7 +71,7 @@ public record CreateCustomerCommand(
         this(customerCode, customerType, companyName, firstName, middleName, lastName, mobile, alternateMobile,
                 email, gstNumber, panNumber, whatsappEnabled, smsEnabled, emailEnabled, contactPerson,
                 defaultPaymentMode, billingFrequency, billingAddressLine1, billingAddressLine2, billingCity,
-                billingState, billingPincode, cft, parentCustomerId, null);
+                billingState, billingPincode, cft, parentCustomerId, (CustomerRateType) null);
     }
 
     /** The shape before CFT: no customer CFT. */

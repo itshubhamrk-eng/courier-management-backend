@@ -6,6 +6,28 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Minimum chargeable weight per business customer
+
+- Owner request: a credit (business / TBB) customer's bookings use that customer's own minimum
+  chargeable weight. New optional field "Minimum chargeable weight (kg)" on the business customer
+  form (hint "Empty = company default (X kg)"), shown on the customer page; V212 adds the nullable
+  `customers.min_chargeable_weight_kg DECIMAL(12,3)`; API field `minChargeableWeightKg` (>= 0, up to
+  7 digits and 3 decimals), kept in the customer audit trail.
+- Rule: when a booking has a business customer whose minimum is set, it REPLACES the company default
+  minimum (Company Settings → Shipment), lower or higher: chargeable = max(actual, volumetric,
+  customer minimum). Empty → company default as before; no business customer → company default.
+  One minimum per customer for all lanes; a zone rate's own per-lane minimum still applies on top.
+- Applied everywhere the floor applies for that shipment: booking (Shipment Booking, TBB Customer
+  Booking, Consignment Booking, Instant Booking), the booking preview, full edit, weight / Rate per kg
+  edit and its preview, payment-mode switch repricing, and the Rate Not Setup re-rate. The Pricing
+  Engine takes the minimum on `PricingCommand.minimumChargeableWeight`, so its applicable-charge
+  slabs use the same weight; `POST /pricing/calculate` takes an optional `businessCustomerId`.
+- Booking screens: picking a business customer prefills the untouched item row and floors the
+  chargeable preview at the customer's minimum (company default when none); a weight the user typed
+  is kept. Instant Booking's rate cards use it too.
+- Old bookings are not repriced. An edit or weight edit of an older shipment recomputes its weight
+  and so picks up the customer's current minimum (recalculations that keep the stored weight do not).
+
 ## 2027-01-01 — No commission on TBB shipments
 
 - Owner rule: a TBB (To Be Billed / credit) shipment earns no commission of any kind. The booking

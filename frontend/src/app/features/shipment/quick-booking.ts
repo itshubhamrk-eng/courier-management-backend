@@ -444,6 +444,8 @@ export class QuickBooking implements OnInit {
   private paymentModes: SelectOption[] = [];
   private gstPct = 18;
   private minWeightKg: number | null = null;
+  /** The picked client's own minimum chargeable weight; replaces the company default when set. */
+  private clientMinWeightKg: number | null = null;
   private toPayCharge = 0;
   private roundOffRule = 'NEAREST_ONE';
 
@@ -460,7 +462,8 @@ export class QuickBooking implements OnInit {
   private weightKg(): number { return Number(this.weight()) || 0; }
   private chargeableKg(): number {
     const w = this.weightKg();
-    return this.minWeightKg == null ? w : Math.max(w, this.minWeightKg);
+    const min = this.clientMinWeightKg ?? this.minWeightKg;
+    return min == null ? w : Math.max(w, min);
   }
 
   protected readyForRates(): boolean {
@@ -589,7 +592,7 @@ export class QuickBooking implements OnInit {
   protected onClientInput(e: Event): void {
     this.clientText.set(this.val(e));
     this.clientOpen.set(true);
-    if (this.clientId()) { this.clientId.set(''); this.scheduleRates(); }
+    if (this.clientId()) { this.clientId.set(''); this.clientMinWeightKg = null; this.scheduleRates(); }
   }
   protected closeClient(): void { setTimeout(() => this.clientOpen.set(false), 150); }
 
@@ -597,7 +600,7 @@ export class QuickBooking implements OnInit {
     const opt = this.clientOptions().find((o) => o.value === id);
     if (!opt) return;
     // The GSTIN belongs to the client: never carry the last one's over, even if this one fails to load.
-    if (id !== this.clientId()) this.setEway('consignorGstin', '');
+    if (id !== this.clientId()) { this.setEway('consignorGstin', ''); this.clientMinWeightKg = null; }
     this.clientText.set(opt.label);
     this.clientId.set(id);
     this.clientOpen.set(false);
@@ -606,6 +609,7 @@ export class QuickBooking implements OnInit {
         if (this.clientId() !== id) return; // another client was picked meanwhile
         this.consignor.set(c.displayName);
         this.consignorMobile = c.mobile;
+        this.clientMinWeightKg = c.minChargeableWeightKg != null ? Number(c.minChargeableWeightKg) : null;
         // The credit client is the consignor: its GSTIN goes on the E-Way Bill unless one is typed.
         if (c.gstNumber && !this.eway().consignorGstin.trim()) this.setEway('consignorGstin', c.gstNumber);
         const from = consignorFromCustomer(c);
@@ -736,7 +740,7 @@ export class QuickBooking implements OnInit {
           this.service.preview({
             bookingBranchId: this.myBranchId as string, pickupPincode: this.senderPincode(), deliveryPincode: this.receiverPincode(),
             serviceTypeId: s.value, paymentModeId: payId, actualWeight: chargeable, totalActualWeight: this.weightKg(),
-            declaredValue: declared, numberOfPackages: pieces
+            declaredValue: declared, numberOfPackages: pieces, businessCustomerId: this.clientId() || null
           }).pipe(
             map((p): ServiceRate => rateNotSetState(tbb, p, f) === 'note'
               ? { id: s.value, label: s.label, net: null, error: null, rateNotSet: true }

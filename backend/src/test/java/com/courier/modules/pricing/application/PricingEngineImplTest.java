@@ -301,6 +301,39 @@ class PricingEngineImplTest {
     }
 
     @Test
+    void calculate_customerMinimumReplacesTheCompanyFloor_onBothPaths() {
+        when(companySettingsService.get()).thenReturn(
+                com.courier.modules.company.domain.CompanySettings.builder()
+                        .gstPercentage(BigDecimal.ZERO).defaultChargeableWeightKg(new BigDecimal("15.000")).build());
+        // Freight Factor fallback: 8 kg with a customer minimum of 5 kg prices at 8 kg, not 15.
+        PricingCommand fallback = new PricingCommand(UUID.randomUUID(), UUID.randomUUID(),
+                "411001", "400001", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("8.000"), null, null, null, null,
+                LocalDate.of(2026, 6, 1), null, null, null, null, null, new BigDecimal("5.000"));
+        when(routeValidation.validate(fallback)).thenThrow(new RouteRateUnavailableException("No route."));
+        when(freightFactorService.tryCalculate(any())).thenReturn(java.util.Optional.empty());
+
+        assertThat(engine.calculate(fallback).chargeableWeight()).isEqualByComparingTo("8.000");
+
+        // Rate path: 16 kg with a customer minimum of 25 kg prices at 25 kg.
+        Route route = new Route();
+        route.setId(UUID.randomUUID());
+        LocalDate bookingDate = LocalDate.of(2026, 6, 1);
+        PricingCommand priced = new PricingCommand(UUID.randomUUID(), UUID.randomUUID(),
+                "411001", "400001", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("16.000"), null, null, null, null,
+                bookingDate, null, null, null, null, null, new BigDecimal("25.000"));
+        when(routeValidation.validate(priced)).thenReturn(route);
+        when(bookingValidation.validate(priced)).thenReturn(bookingDate);
+        when(rateValidation.validate(route.getId(), priced, bookingDate)).thenReturn(List.of());
+        when(pricingFactory.resolve(any())).thenReturn(strategy);
+        engine.calculate(priced);
+        ArgumentCaptor<PricingContext> captor = ArgumentCaptor.forClass(PricingContext.class);
+        verify(strategy).price(captor.capture());
+        assertThat(captor.getValue().chargeableWeight()).isEqualByComparingTo("25.000");
+    }
+
+    @Test
     void calculate_doesNotFallBack_onAPricingRefusalUnrelatedToRouteRateAvailability() {
         PricingCommand command = new PricingCommand(UUID.randomUUID(), UUID.randomUUID(),
                 "411001", "400001", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),

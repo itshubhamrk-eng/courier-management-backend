@@ -80,6 +80,9 @@ const ADDRESS_DELETERS = [AppRole.COMPANY_ADMIN];
               <dt>Payment Mode</dt><dd>{{ paymentLabel(customer()!.defaultPaymentMode) }}</dd>
               <dt>Billing Frequency</dt><dd>{{ frequencyLabel(customer()!.billingFrequency) }}</dd>
               <dt>CFT</dt><dd>{{ customer()!.cft ? customer()!.cft + ' kg / cu ft' : 'Standard' }}</dd>
+              @if (customer()!.customerType === 'BUSINESS') {
+                <dt>Minimum chargeable weight</dt><dd>{{ customer()!.minChargeableWeightKg != null ? customer()!.minChargeableWeightKg + ' kg' : 'Company default' }}</dd>
+              }
               <dt>Billing Address</dt><dd>{{ billingAddress() || '—' }}</dd>
             </dl>
           </app-card>

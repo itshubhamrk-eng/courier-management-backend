@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { MatIconModule } from '@angular/material/icon';
 import { QUANTITY_UNITS, ShipmentItemRequest } from '@core/models/shipment.model';
@@ -234,7 +234,8 @@ export class ItemEntryGrid {
     return floor == null ? raw : Math.max(raw, floor);
   });
 
-  private seededDefaultWeight = false;
+  /** The weight the untouched first row was last prefilled with. */
+  private seededWeight: number = FALLBACK_DEFAULT_WEIGHT_KG;
 
   constructor() {
     effect(() => {
@@ -251,19 +252,21 @@ export class ItemEntryGrid {
       }
     });
 
-    // Re-seeds the still-pristine first row once the company's own default weight
-    // arrives — `rows` is initialised eagerly with FALLBACK_DEFAULT_WEIGHT_KG (see
-    // above), before `defaultWeightKg()` can resolve to the real, parent-bound value.
-    // Runs at most once (`seededDefaultWeight`), and never in edit mode (`initial`).
+    // Re-seeds the still-pristine first row whenever the default weight changes — first
+    // when the company's own default arrives (`rows` is initialised eagerly with
+    // FALLBACK_DEFAULT_WEIGHT_KG, before `defaultWeightKg()` can resolve), then when a
+    // business customer with its own minimum chargeable weight is picked or dropped. A
+    // weight the user typed is never touched (the row is pristine only while it still
+    // holds the last seeded value), and edit mode (`initial`) is never re-seeded.
     effect(() => {
       const def = this.defaultWeightKg();
-      if (def == null || this.seededDefaultWeight || this.initial()?.length) return;
-      this.seededDefaultWeight = true;
-      const current = this.rows();
-      if (current.length === 1 && current[0].itemName === 'Package'
-          && current[0].weight === FALLBACK_DEFAULT_WEIGHT_KG) {
+      if (def == null || this.initial()?.length) return;
+      const current = untracked(() => this.rows());
+      if (def !== this.seededWeight && current.length === 1 && current[0].itemName === 'Package'
+          && current[0].weight === this.seededWeight) {
         this.rows.set([emptyRow(def)]);
       }
+      this.seededWeight = def;
     });
 
     effect(() => { this.itemsChange.emit(this.toRequests()); });

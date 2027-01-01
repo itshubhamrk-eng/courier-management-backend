@@ -8,9 +8,10 @@ import { NotificationService } from '@core/services/notification.service';
 import { CreateCustomerRequest, CustomerType, UpdateCustomerRequest } from '@core/models/customer.model';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
 import { FallbackScope } from '@core/models/pricing-zone.model';
-import { Observable, concatMap, from, last, of, throwError } from 'rxjs';
+import { Observable, catchError, concatMap, from, last, map, of, throwError } from 'rxjs';
 import { CustomerForm } from './components/customer-form';
 import { CustomerService } from './customer.service';
+import { SettingsService } from '@features/settings/settings.service';
 
 /** Create Customer — wraps CustomerForm in create mode and posts. */
 @Component({
@@ -23,7 +24,7 @@ import { CustomerService } from './customer.service';
       <header class="page__head">
         <div><h1 class="text-h1">New Customer</h1><p class="text-caption">Register reusable customer master data for your company.</p></div>
       </header>
-      <app-customer-form #form mode="create" [initialType]="initialType" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
+      <app-customer-form #form mode="create" [companyMinWeightKg]="companyMinWeightKg()" [initialType]="initialType" [parentOptions]="parentOptions()" [saving]="saving()" (saved)="save($event)" (cancelled)="cancel()" />
     </div>
   `
 })
@@ -34,6 +35,13 @@ export class CustomerCreate {
   private readonly zones = inject(BusinessCustomerService);
   private readonly form = viewChild(CustomerForm);
   private readonly breadcrumb = inject(BreadcrumbService);
+  /** Company Settings → Shipment → default chargeable weight, for the form's hint. */
+  protected readonly companyMinWeightKg = toSignal(inject(SettingsService).get().pipe(
+    map((d) => {
+      const kg = (d as { shipment?: { defaultChargeableWeightKg?: number | null } })?.shipment?.defaultChargeableWeightKg;
+      return kg == null ? null : Number(kg);
+    }),
+    catchError(() => of(null))), { initialValue: null as number | null });
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
 

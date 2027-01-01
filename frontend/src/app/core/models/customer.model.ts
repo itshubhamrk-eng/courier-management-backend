@@ -65,6 +65,9 @@ export interface CustomerBusinessFields {
   /** CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = cubic
    *  feet x CFT. Null uses the standard volumetric divisor. */
   cft?: number | null;
+  /** Minimum chargeable weight (kg) for this business customer's bookings: replaces the
+   *  company default when set (lower or higher). Null keeps the company default. */
+  minChargeableWeightKg?: number | null;
   rateType?: CustomerRateType;
   billingAddressLine1?: string | null;
   billingAddressLine2?: string | null;
