@@ -48,7 +48,7 @@ const STATUS_OPTIONS: SelectOption[] = [
       </header>
 
       <div class="filters">
-        <app-search placeholder="Shipment / AWB no.…" (changed)="onSearch($event)" />
+        <app-search placeholder="Shipment no.…" (changed)="onSearch($event)" />
         <app-select class="from" [control]="fromBranchControl" label="From branch" [options]="fromOptions()"
                     placeholder="All branches" [allowEmpty]="true" emptyLabel="All branches" />
         <app-select [control]="statusControl" label="Status" [options]="statusOptions" placeholder="Any status…" [allowEmpty]="true" emptyLabel="Any status" />

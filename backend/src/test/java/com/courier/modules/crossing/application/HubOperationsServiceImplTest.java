@@ -136,7 +136,7 @@ class HubOperationsServiceImplTest {
 
         assertThat(outcomes).hasSize(1);
         assertThat(outcomes.get(0).success()).isFalse();
-        assertThat(outcomes.get(0).message()).contains("No such tracking number");
+        assertThat(outcomes.get(0).message()).contains("No such shipment number");
         verify(hubOutScanRepository, never()).save(any());
     }
 
@@ -208,6 +208,22 @@ class HubOperationsServiceImplTest {
         verify(hubOutScanRepository).save(saved.capture());
         assertThat(saved.getValue().getPackageNo()).isEqualTo(2);
         assertThat(saved.getValue().getShipmentId()).isEqualTo(shipment.getId());
+    }
+
+    @Test
+    @DisplayName("outScan of a label that carries the shipment number records that package")
+    void outScanReadsAShipmentNumberLabel() {
+        Manifest manifest = manifest(UUID.randomUUID(), ManifestStatus.CREATED);
+        Shipment shipment = shipment(UUID.randomUUID(), manifest.getId(), ShipmentStatus.MANIFEST_CREATED);
+        when(shipment.getNumberOfPackages()).thenReturn(2);
+        when(shipment.getShipmentNumber()).thenReturn("PUN-000123");
+        when(manifestService.getById(manifest.getId())).thenReturn(manifest);
+        when(shipmentService.getByTrackingNumber("pun-000123-002")).thenReturn(shipment);
+
+        MovementOutcome outcome = service.outScan(manifest.getId(), HUB, List.of("pun-000123-002")).get(0);
+
+        assertThat(outcome.success()).isTrue();
+        assertThat(outcome.message()).contains("package 2 of 2");
     }
 
     @Test

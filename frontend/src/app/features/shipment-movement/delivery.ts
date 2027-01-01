@@ -20,7 +20,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '@features/shipment/components/shipment-status-badge';
 import { ShipmentService } from '@features/shipment/shipment.service';
-import { scanCandidates } from '@features/shipment/shipment-label-print.util';
+import { matchesScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
 import { Shipment, ShipmentStatus } from '@core/models/shipment.model';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
@@ -344,10 +344,9 @@ export class Delivery implements OnInit {
   protected readonly filteredShipments = computed(() => {
     const q = (this.searchText() ?? '').trim().toLowerCase();
     if (!q) return this.shipments();
-    const awb = scanCandidates(q)[1];
     return this.shipments().filter((s) =>
       s.trackingNumber.toLowerCase().includes(q) ||
-      (awb !== undefined && s.trackingNumber.toLowerCase() === awb) ||
+      matchesScan(s, q) ||
       s.shipmentNumber.toLowerCase().includes(q) ||
       s.receiverName.toLowerCase().includes(q));
   });

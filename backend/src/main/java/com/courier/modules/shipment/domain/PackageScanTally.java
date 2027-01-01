@@ -29,7 +29,7 @@ public final class PackageScanTally {
             if (raw == null || raw.isBlank()) continue;
             String value = raw.trim();
             PackageId.parse(value).ifPresentOrElse(
-                    p -> tally.packagesByAwb.computeIfAbsent(key(p.awb()), k -> new TreeSet<>()).add(p.packageNo()),
+                    p -> tally.packagesByAwb.computeIfAbsent(key(p.number()), k -> new TreeSet<>()).add(p.packageNo()),
                     () -> tally.plainAwbs.add(key(value)));
         }
         return tally;

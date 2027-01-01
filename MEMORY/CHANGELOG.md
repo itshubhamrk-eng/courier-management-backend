@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Shipment number in label barcodes, and no AWB text left
+
+- Website label barcodes now hold `<shipment number>-NNN` instead of `<AWB>-NNN`. Labels already printed keep working: every reader accepts both (`PackageId`, tracking lookup, In Scan, hub out-scan, shipment search; web `recordPackageScan`, `findByScan`, `matchesScan`). A whole shipment number ending in `-NNN` wins over reading it as a label.
+- Clients still send `<AWB>-NNN` in `scannedPackages`; nothing changes in the API.
+- Generate DRS ticks a shipment when its package label is scanned (before, only the plain number worked).
+- POD check: a photo showing the parcel's own label barcode is no longer scored as another shipment's, and bulk POD upload matches by that barcode.
+- Shortage and SLA tickets name shipments by shipment number (`ShipmentSlaPort.Candidate.shipmentNumber`). "No such tracking number" is now "No such shipment number". Hub Received report and its Excel lose the AWB; Rate Not Setup heads its column "Shipment No.".
+- Deploy this before installing a mobile app that prints the new barcode.
+
 ## 2027-01-01 — Faster Customer Rates page and Activity Log filters
 
 - `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about

@@ -159,7 +159,7 @@ export class HubExceptions implements OnInit {
           error: (e) => { this.raising.set(false); this.notify.error(e.error?.message ?? 'Could not raise exception.'); }
         });
       },
-      error: () => { this.raising.set(false); this.notify.error('No such tracking number.'); }
+      error: () => { this.raising.set(false); this.notify.error('No such shipment number.'); }
     });
   }
 

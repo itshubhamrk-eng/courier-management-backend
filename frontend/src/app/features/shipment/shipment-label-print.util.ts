@@ -28,24 +28,24 @@ export interface ShipmentLabelData {
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-/** Package-level identifier, e.g. `AWB10001-002` — what the barcode/QR on each label encodes.
- *  Starts with the AWB so a scan resolves the shipment; the suffix says which package. */
-export function packageId(awb: string, index: number): string {
-  return `${awb}-${String(index).padStart(3, '0')}`;
+/** Package-level identifier, e.g. `PUN-000103-002` — what the barcode on each label encodes: the
+ *  shipment no. (the AWB on labels printed before 2027), then which package it is. */
+export function packageId(number: string, index: number): string {
+  return `${number}-${String(index).padStart(3, '0')}`;
 }
 
-/** Parses a scanned package id back into AWB + package number; null when it is a plain AWB. */
-export function parsePackageId(scanned: string): { awb: string; packageNo: number } | null {
+/** Parses a scanned package id back into shipment no. (or AWB) + package number; null when it has no package part. */
+export function parsePackageId(scanned: string): { number: string; packageNo: number } | null {
   const m = /^(.+)-(\d{3})$/.exec(scanned.trim());
-  return m ? { awb: m[1], packageNo: parseInt(m[2], 10) } : null;
+  return m ? { number: m[1], packageNo: parseInt(m[2], 10) } : null;
 }
 
-/** The identifiers a scanned value could mean, lower-cased: itself, plus its AWB when it is a
- *  package id. Exact AWB first-class, so a real tracking number ending `-NNN` still matches. */
+/** The identifiers a scanned value could mean, lower-cased: itself, plus the number before
+ *  the package part when it is a package id. */
 export function scanCandidates(raw: string): string[] {
   const r = raw.trim().toLowerCase();
   const p = parsePackageId(r);
-  return p ? [r, p.awb] : [r];
+  return p ? [r, p.number] : [r];
 }
 
 /** True when a scanned/typed value (AWB, shipment no., or a label's package id) names this shipment. */
@@ -54,16 +54,24 @@ export function matchesScan(s: { trackingNumber: string; shipmentNumber: string 
   return c.includes(s.trackingNumber.toLowerCase()) || c.includes(s.shipmentNumber.toLowerCase());
 }
 
+/** The shipment a scanned/typed value names. One whose whole number it is wins over one whose
+ *  package label it could be (`PUN-26-103` is a shipment no. and looks like package 103 of `PUN-26`). */
+export function findByScan<T extends { trackingNumber: string; shipmentNumber: string }>(list: readonly T[], raw: string): T | undefined {
+  const r = raw.trim().toLowerCase();
+  return list.find((s) => s.trackingNumber.toLowerCase() === r || s.shipmentNumber.toLowerCase() === r)
+    ?? list.find((s) => matchesScan(s, raw));
+}
+
 /** Booking date as printed on a label: `2026-10-02` (or an ISO date-time) becomes `02-10-2026`. */
 export function labelDate(iso: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
   return m ? `${m[3]}-${m[2]}-${m[1]}` : (iso ?? '—');
 }
 
-/** The label shows the shipment no. as its headline and never prints the AWB as text; the
- *  barcode still encodes the AWB-based package id, which is what In Scan reads. */
+/** The label shows the shipment no. as its headline and in its barcode
+ *  (`<shipment no.>-NNN`), and never prints the AWB. */
 function label(d: ShipmentLabelData, n: number): string {
-  const pkgId = packageId(d.trackingNumber, n);
+  const pkgId = packageId(d.shipmentNumber || d.trackingNumber, n);
   const weight = d.weight % 1 === 0 ? d.weight.toFixed(0) : d.weight.toFixed(3);
   return `
   <section class="label">
@@ -99,10 +107,10 @@ function label(d: ShipmentLabelData, n: number): string {
   </section>`;
 }
 
-/** Compact label for 2x3in rolls: only what a sorter needs at a glance. The barcode/QR still
- *  encode the package id, so hub scanning resolves the shipment exactly as on the big label. */
+/** Compact label for 2x3in rolls: only what a sorter needs at a glance. The barcode still
+ *  encodes the package id, so hub scanning resolves the shipment exactly as on the big label. */
 function mobileLabel(d: ShipmentLabelData, n: number): string {
-  const pkgId = packageId(d.trackingNumber, n);
+  const pkgId = packageId(d.shipmentNumber || d.trackingNumber, n);
   return `
   <section class="label m">
     <div class="m-top"><span class="m-brand">${esc(d.companyName)}</span><span class="m-pkg">${n}/${d.numberOfPackages}</span></div>

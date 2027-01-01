@@ -44,7 +44,12 @@ describe('Delivery worklist', () => {
   it('filters the list while typing', () => {
     const f = create();
     expect(f.nativeElement.textContent).toContain('AAA1');
-    f.componentInstance.searchControl.setValue('bbb');
+    for (const label of ['BBB2-001', 'bbb']) {
+      f.componentInstance.searchControl.setValue(label);
+      f.detectChanges();
+      expect(f.nativeElement.textContent).not.toContain('AAA1');
+      expect(f.nativeElement.textContent).toContain('BBB2');
+    }
     f.detectChanges();
     expect(f.nativeElement.textContent).not.toContain('AAA1');
     expect(f.nativeElement.textContent).toContain('BBB2');
