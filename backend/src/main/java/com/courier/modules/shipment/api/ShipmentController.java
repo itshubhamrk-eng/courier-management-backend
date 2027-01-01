@@ -37,6 +37,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -152,6 +153,18 @@ public class ShipmentController {
         return ApiResponse.success(
                 mapper.toResponse(updated, shipmentService.getItems(id),
                         shipmentService.getEwayBill(id).orElse(null)), "Shipment updated");
+    }
+
+    @PatchMapping("/{id}/booked-at")
+    @Operation(summary = "Change a shipment's Booked at (Hub / Customer)",
+            description = "Only while `BOOKED` and on no manifest; Customer only for a hub booking, never MSRTC. "
+                    + "Shipment editors and the staff of the booking branch/hub may call it. Same value = no change.")
+    public ApiResponse<ShipmentResponse> changeBookedAt(@PathVariable UUID id,
+            @Valid @RequestBody com.courier.modules.shipment.api.dto.ChangeBookedAtRequest request) {
+        Shipment updated = shipmentService.changeBookedAt(id, request.bookedAt(), request.version());
+        return ApiResponse.success(
+                mapper.toResponse(updated, shipmentService.getItems(id),
+                        shipmentService.getEwayBill(id).orElse(null)), "Booked at updated");
     }
 
     @GetMapping("/{id}/rate-per-kg/preview")

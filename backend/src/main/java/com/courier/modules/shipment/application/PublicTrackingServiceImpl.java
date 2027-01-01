@@ -91,6 +91,8 @@ public class PublicTrackingServiceImpl implements PublicTrackingService {
 
         var timeline = shipmentStatusHistoryRepository.findAllByShipmentIdOrderByChangedAtAsc(shipment.getId())
                 .stream()
+                // A row that changed no status (e.g. "Booked at changed to Customer") is no step.
+                .filter(h -> h.getPreviousStatus() == null || h.getPreviousStatus() != h.getStatus())
                 .map(h -> new PublicTrackEventResponse(h.getStatus(), h.getChangedAt()))
                 .toList();
 

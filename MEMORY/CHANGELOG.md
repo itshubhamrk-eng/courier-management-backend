@@ -34,6 +34,23 @@ All notable changes to this project. Format based on
   (customer's own, else company default); the edit item grid floors at it. The booking grid keeps a
   weight the user typed even when it equals the old prefill.
 
+## 2027-01-01 — Change Booked at from the shipment page
+
+- Owner request: on a tracked shipment (Track page / Hub Dashboard track box open `/shipments/:id`)
+  staff can switch "Booked at" between Hub and Customer without opening the full edit.
+- Server: `PATCH /api/v1/shipments/{id}/booked-at` with `{"bookedAt":"HUB"|"CUSTOMER","version":n}`
+  returns the shipment. Same rules as the edit: only while BOOKED and on no manifest; Customer only
+  for a hub booking, never MSRTC. Same value = no change. A change writes a history row ("Booked at
+  changed to Customer" / "... to Hub", status unchanged), an activity entry and an audit record.
+  Track and public tracking skip rows that change no status, so no second "Booked" step appears.
+  `version` optional (stale = 409). No migration; pricing does not depend on Booked at.
+- Who: anyone with Update on Shipment Search, Company Admin, platform users, and the staff of the
+  booking branch/hub itself (user's branch, else hub - as for a pickup manifest) who hold Shipment
+  Search READ or a booking screen's CREATE tick, even without edit rights. Anyone else: "You can change Booked at only for shipments booked at your own branch or hub."
+- Shipment page: a "Booked at" line always shows (Hub / Customer, with "received at hub <time>" once
+  a customer booking is scanned in). When changeable it is a Hub / Customer toggle; choosing the other
+  value asks "Change Booked at to ...?", saves, reloads and toasts; the server's message shows on error.
+
 ## 2027-01-01 — No commission on TBB shipments
 
 - Owner rule: a TBB (To Be Billed / credit) shipment earns no commission of any kind. The booking
