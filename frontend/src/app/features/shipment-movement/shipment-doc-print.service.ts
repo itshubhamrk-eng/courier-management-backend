@@ -11,7 +11,7 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { PrintLogService } from '@features/print-log/print-log.service';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { renderDrsHtml } from './drs-print.util';
 import { renderLoadingSheetHtml } from './loading-sheet-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
@@ -84,11 +84,12 @@ export class ShipmentDocPrintService {
       flags: this.paymentModeFlags()
     }).subscribe(({ shipments, branches, flags }) => {
       const names = new Map(branches.map((b) => [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`]));
+      const printNames = new Map(branches.map((b) => [b.id, branchPrintName(b)]));
       const html = renderLoadingSheetHtml(m, shipments, {
         topayModeIds: flags.topay,
         companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
         fromLabel: m.pickupFromName || (names.get(m.bookingBranchId) ?? null),
-        toLabel: m.deliveryBranchId ? names.get(m.deliveryBranchId) ?? null : null
+        toLabel: m.deliveryBranchId ? printNames.get(m.deliveryBranchId) ?? null : null
       });
       this.printLog.printWindow(win, html, 'LOADING_SHEET', m.id, m.manifestNumber);
     });

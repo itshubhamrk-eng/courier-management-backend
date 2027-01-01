@@ -14,6 +14,14 @@ export function branchLabel(b: BranchLabelSource): string {
   return person ? `${base} · ${person}` : base;
 }
 
+/** Branch name for the manifest prints (Manifest Finalization / Trip Hire Challan, Loading Sheet):
+ *  like `branchLabel` plus the city, but without the `(CODE)` — on request, 2027-01-01. */
+export function branchPrintName(b: BranchLabelSource & { city?: string | null }): string {
+  const person = shownPerson(b);
+  const city = b.city?.trim();
+  return `${b.branchName}${person ? ' · ' + person : ''}${city ? ' — ' + city : ''}`;
+}
+
 /** The branch's own user, unless the branch is a hub or the name just repeats the branch's. */
 export function shownPerson(b: BranchLabelSource): string | null {
   const person = b.branchUserName?.trim();

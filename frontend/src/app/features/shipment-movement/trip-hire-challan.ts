@@ -31,7 +31,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
 import { ManifestCard } from './components/manifest-card';
 import { TruckIllustration } from '@shared/components/illustrations/truck-illustration';
 import { SettingsService } from '@features/settings/settings.service';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 
 /** Manifest Finalization — renamed from "Dispatch" on direct request; the dispatch
@@ -58,17 +58,8 @@ import { ALL_ROWS } from '@core/models/page.model';
  *  code and date make it human-readable on paper, the suffix keeps it unique without a new
  *  backend sequence. Its TO PAY FREIGHT column only shows a figure for `topayModeIds` —
  *  `collectAtDelivery` but not `cashOnDelivery` — since COD cash and billed/paid freight
- *  aren't the trip's to-pay amount; the footer total only adds up that column. INVOICE NO
- *  is each shipment's own current E-Way Bill invoice number — `Shipment.invoiceNumber`,
- *  batch-fetched server-side by `/manifests/{id}/shipments` the same "one query, not one
- *  per row" way as `netAmount`/`deliveredAt` already are (see `ShipmentService
- *  .invoiceNumbersFor`) — blank ("—") for a shipment with no E-Way Bill, the normal case
- *  below the mandatory-value threshold. E-WAY BILL NO is the distinct, government-issued
- *  number itself (`Shipment.ewayBillNumber`, `ShipmentService.ewayBillNumbersFor`) — also
- *  blank until Part-A has actually succeeded, which for a shipment dispatched right after
- *  booking may still be in flight or `FAILED`; Part-B (this dispatch's own vehicle/
- *  transport details) is filled in server-side right after this Manifest Finalization is generated, not
- *  reflected on the printed copy itself. The QR code encodes the challan number as plain
+ *  aren't the trip's to-pay amount; the footer total only adds up that column. The print has no INVOICE NO or
+ *  E-WAY BILL NO columns (removed on request, 2027-01-01). The QR code encodes the challan number as plain
  *  text (same `qrcode-generator` lib `consignment-print.util.ts` already uses for the LR's
  *  own QR, no CDN dependency). */
 @Component({
@@ -354,6 +345,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
   readonly openManifests = signal<Manifest[]>([]);
   readonly loadingManifests = signal(true);
   readonly branchNames = signal<Map<string, string>>(new Map());
+  /** Same branches without the (CODE), for the printed document only. */
+  private readonly printBranchNames = signal<Map<string, string>>(new Map());
   readonly branchCodes = signal<Map<string, string>>(new Map());
   /** Driver id -> {name, mobile} for the THC's own DRIVER MOBILE field — same
    *  `userDirectory()` lookup DRS Report/Detail already uses for the same reason
@@ -439,6 +432,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
       this.branchNames.set(new Map(list.map((b) =>
         [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));
       this.branchCodes.set(new Map(list.map((b) => [b.id, b.branchCode])));
+      this.printBranchNames.set(new Map(list.map((b) => [b.id, branchPrintName(b)])));
     });
     this.masterData.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.topayModeIds.set(new Set(p.content
@@ -744,6 +738,12 @@ export class TripHireChallan implements OnInit, OnDestroy {
     return (m.deliveryBranchId ? this.branchNames().get(m.deliveryBranchId) : null) ?? '—';
   }
 
+  /** TO on the printed Manifest Finalization: the destination without its (CODE). */
+  private manifestPrintToLabel(m: Manifest): string {
+    if (m.deliveryMode === 'DIRECT_COMPANY_DELIVERY') return 'Direct Company Delivery';
+    return (m.deliveryBranchId ? this.printBranchNames().get(m.deliveryBranchId) : null) ?? '—';
+  }
+
   private esc(s: string | null | undefined): string {
     return (s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
@@ -764,7 +764,8 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   /** Mirrors the branded KTC-style Manifest Finalization layout. TO PAY FREIGHT only carries a
    *  figure for `topayModeIds` (collectAtDelivery, not cashOnDelivery) — see that signal's
-   *  doc. INVOICE NO is the shipment's E-Way Bill invoice number, blank where none exists. */
+   *  doc. INVOICE NO and E-WAY BILL NO were taken off the print on request (2027-01-01), and TO
+   *  shows the destination without its (CODE). */
   private renderThcHtml(m: Manifest, shipments: Shipment[]): string {
     const topayIds = this.topayModeIds();
     const topayFreight = (s: Shipment): number | null => topayIds.has(s.paymentModeId) ? (s.netAmount ?? 0) : null;
@@ -776,8 +777,6 @@ export class TripHireChallan implements OnInit, OnDestroy {
     const rows = shipments.map((s, i) => `<tr>
       <td class="center">${i + 1}</td>
       <td>${this.esc(s.shipmentNumber)}</td>
-      <td>${this.esc(s.invoiceNumber) || '—'}</td>
-      <td>${this.esc(s.ewayBillNumber) || '—'}</td>
       <td>${this.esc(s.senderName)}</td>
       <td>${this.esc(s.receiverName)}</td>
       <td>${this.esc(s.fromCity) || '—'}</td>
@@ -867,7 +866,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
           <div><span class="label">DATE</span>${dispatchedDate ? this.esc(dispatchedDate.toLocaleDateString('en-GB')) : '—'}</div>
           <div><span class="label">TIME</span>${dispatchedDate ? this.esc(dispatchedDate.toLocaleTimeString()) : '—'}</div>
           <div><span class="label">FROM</span>${this.esc(m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? '—'))}</div>
-          <div><span class="label">TO</span>${this.esc(this.manifestToLabel(m))}</div>
+          <div><span class="label">TO</span>${this.esc(this.manifestPrintToLabel(m))}</div>
           <div><span class="label">VEHICLE NO</span>${this.esc(this.label(m.vehicleId, this.vehicleOptions()))}</div>
           <div><span class="label">DRIVER NAME</span>${this.esc(m.driverName || this.label(m.driverUserId, this.driverOptions()))}</div>
           <div><span class="label">DRIVER MOBILE</span>${this.esc(driver?.mobile) || '—'}</div>
@@ -878,8 +877,6 @@ export class TripHireChallan implements OnInit, OnDestroy {
           <thead><tr>
             <th class="c-sr">SR<br>NO.</th>
             <th>SHIPMENT NO</th>
-            <th>INVOICE NO</th>
-            <th>E-WAY BILL NO</th>
             <th>CONSIGNOR NAME</th>
             <th>CONSIGNEE NAME</th>
             <th>FROM CITY</th>
@@ -889,9 +886,9 @@ export class TripHireChallan implements OnInit, OnDestroy {
             <th class="c-weight">WEIGHT</th>
             <th class="c-freight">TO PAY<br>FREIGHT</th>
           </tr></thead>
-          <tbody>${rows || '<tr><td colspan="11" class="center">No shipments</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="10" class="center">No shipments</td></tr>'}</tbody>
           <tfoot><tr class="total-row">
-            <td colspan="8" class="right">Total</td>
+            <td colspan="7" class="right">Total</td>
             <td class="right">${totalQty}</td>
             <td class="right">${totalWeight}</td>
             <td class="right">${totalFreight}</td>

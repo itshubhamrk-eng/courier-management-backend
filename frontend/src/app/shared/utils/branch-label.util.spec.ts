@@ -1,4 +1,4 @@
-import { branchLabel, branchOption, isVendorBranch } from './branch-label.util';
+import { branchLabel, branchOption, isVendorBranch, branchPrintName } from './branch-label.util';
 
 describe('branch-label.util', () => {
   const cp = { id: 'c1', branchName: 'Bhosari', branchCode: 'CP-BHOSARI', branchType: 'CP' };
@@ -44,5 +44,22 @@ describe('branchLabel — person name hidden for hubs and repeats', () => {
   it('still shows the person of a CP', () => {
     expect(branchLabel({ branchName: 'AKLUJ', branchCode: 'CP-AKLJ', branchType: 'CP', branchUserName: 'Sudarshan Desai' }))
       .toBe('AKLUJ (CP-AKLJ) · Sudarshan Desai');
+  });
+});
+
+describe('branchPrintName (manifest prints: no code)', () => {
+  it('drops the (CODE) and keeps the person and city', () => {
+    expect(branchPrintName({ branchName: 'Hyderabad Express Logistics', branchCode: 'VND-HYDERABAD-EXPRESS-LOGISTICS',
+      branchType: 'PICKUP_DELIVERY_PARTNER', branchUserName: 'Naveen Vendor', city: 'Hyderabad' }))
+      .toBe('Hyderabad Express Logistics · Naveen Vendor — Hyderabad');
+  });
+
+  it('hub: name and city only', () => {
+    expect(branchPrintName({ branchName: 'PUNE', branchCode: 'HB-PUN', branchType: 'HUB', branchUserName: 'Ravi', city: 'Pune' }))
+      .toBe('PUNE — Pune');
+  });
+
+  it('no city, no person: just the name', () => {
+    expect(branchPrintName({ branchName: 'Mumbai', branchCode: 'MUM', city: null })).toBe('Mumbai');
   });
 });

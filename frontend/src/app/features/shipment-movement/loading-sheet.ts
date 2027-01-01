@@ -25,7 +25,7 @@ import { Manifest, Shipment } from '@core/models/shipment.model';
 import { ManifestService } from '@features/manifest/manifest.service';
 import { ManifestCard } from './components/manifest-card';
 import { WarehouseIllustration } from '@shared/components/illustrations/warehouse-illustration';
-import { branchLabel } from '@shared/utils/branch-label.util';
+import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 
 /**
@@ -207,6 +207,8 @@ export class LoadingSheet implements OnInit {
   readonly branchOptions = signal<SelectOption[]>([]);
   readonly loadingBranches = signal(true);
   readonly branchNames = signal<Map<string, string>>(new Map());
+  /** Same branches without the (CODE), for the printed Loading Sheet only. */
+  private readonly printBranchNames = signal<Map<string, string>>(new Map());
   readonly openManifests = signal<Manifest[]>([]);
   readonly loadingManifests = signal(true);
   /** Ids of payment modes that are `collectAtDelivery` but NOT `cashOnDelivery` — same
@@ -302,6 +304,7 @@ export class LoadingSheet implements OnInit {
       this.assignedHubId.set(list.find((b) => b.id === this.myBranchId)?.assignedHubId ?? null);
       this.branchNames.set(new Map(list.map((b) =>
         [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`])));
+      this.printBranchNames.set(new Map(list.map((b) => [b.id, branchPrintName(b)])));
       this.pickDefaultMode();
       this.loadEligibleDeliveryBranches();
     });
@@ -516,7 +519,7 @@ export class LoadingSheet implements OnInit {
     this.printLog.printWindow(win, renderLoadingSheetHtml(m, shipments, {
       topayModeIds: this.topayModeIds(), companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
       fromLabel: m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? null),
-      toLabel: m.deliveryBranchId ? this.branchNames().get(m.deliveryBranchId) ?? null : null
+      toLabel: m.deliveryBranchId ? this.printBranchNames().get(m.deliveryBranchId) ?? null : null
     }), 'LOADING_SHEET', m.id, m.manifestNumber,
       (count) => this.printCounts.update((c) => ({ ...c, [m.id]: count })));
   }

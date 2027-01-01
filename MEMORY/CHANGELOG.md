@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Manifest prints: no Invoice/E-Way columns, TO without code
+
+- Manifest Finalization (Trip Hire Challan) print: INVOICE NO and E-WAY BILL NO columns removed
+  (owner request); the Total row now spans the right columns.
+- TO on the Manifest Finalization print and TO BRANCH on the Loading Sheet print show the
+  destination without its (CODE): `branchPrintName` in `shared/utils/branch-label.util.ts`
+  (name · person — city). Screens keep the code; FROM on the prints is unchanged.
+- Frontend only. Tests: frontend 991/991, build OK.
+
 ## 2027-01-01 — A4 movement prints no longer cut at the paper edge
 
 - Manifest Finalization (Trip Hire Challan), Loading Sheet, DRS and hub Manifest prints now use
