@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Booked at Customer (summary)
+
+- A hub can book a parcel at the customer's place ("Booked at: Customer"), print labels there, and
+  bring it in on a "Pickup to my hub" manifest (hub to the same hub, dispatched on creation, vehicle
+  optional, From = customer names). The hub receives it by scanning every package label; only then
+  does the normal flow (onward manifest to hub/vendor, or DRS) start. Parts 1-4 below (server) and
+  the two website entries below carry the detail.
+- Database: V211 (`shipments.booked_at`, `shipments.pickup_received_at`, `manifests.pickup_to_hub`,
+  `manifests.pickup_from_name`). Existing rows stay Booked at Hub.
+- Mobile app: branch `feat/booked-at-customer` in courier-mobile-app (built as 1.0.7+8; the final
+  version number is set when it merges, as another 1.0.7 build exists). Deploy the server first.
+
 ## 2027-01-01 — Hub receives pickup parcels by scan only (server, part 4)
 
 - In Scan of a "Pickup to my hub" manifest receives a parcel only when every package label is scanned: it
