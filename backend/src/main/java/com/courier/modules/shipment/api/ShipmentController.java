@@ -213,7 +213,18 @@ public class ShipmentController {
         trackedBy(shipment, "SHIPMENT_VIEWED", "opened");
         return ApiResponse.success(mapper.toResponse(shipment, shipmentService.getItems(id),
                 shipmentService.getDeliveryAssignment(id), shipmentService.getAssets(id),
-                shipmentService.getEwayBill(id).orElse(null), shipmentService.minimumChargeableWeight(shipment)));
+                shipmentService.getEwayBill(id).orElse(null), shipmentService.minimumChargeableWeight(shipment))
+                .withToDistrict(toDistrict(shipment)));
+    }
+
+    /** The destination district, from the same lookup as the list row's {@code toDistrict}. */
+    private String toDistrict(Shipment s) {
+        if (s.getDeliveryPincode() == null || s.getDeliveryPincode().isBlank()) return null;
+        var q = new com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort.DistrictQuery(
+                s.getDeliveryPincode(), s.getDestinationAreaId());
+        Map<String, String> names = pincodeCoverage.districtNames(List.of(q));
+        return names == null ? null : names.get(com.courier.modules.districtfreight.domain.PincodeCoverageLookupPort
+                .districtKey(s.getDeliveryPincode(), s.getDestinationAreaId()));
     }
 
     @GetMapping("/{id}/invoices")
@@ -236,7 +247,8 @@ public class ShipmentController {
         trackedBy(shipment, "SHIPMENT_TRACKED", "looked up by " + trackingNumber);
         return ApiResponse.success(mapper.toResponse(shipment, shipmentService.getItems(shipment.getId()),
                 shipmentService.getDeliveryAssignment(shipment.getId()), shipmentService.getAssets(shipment.getId()),
-                shipmentService.getEwayBill(shipment.getId()).orElse(null)));
+                shipmentService.getEwayBill(shipment.getId()).orElse(null))
+                .withToDistrict(toDistrict(shipment)));
     }
 
     @PostMapping("/track/bulk")

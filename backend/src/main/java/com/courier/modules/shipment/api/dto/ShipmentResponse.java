@@ -59,8 +59,27 @@ public record ShipmentResponse(
         @Schema(description = "Business (TBB/credit) customer; null for a walk-in booking") UUID businessCustomerId,
         @Schema(description = "Minimum chargeable weight (kg) this shipment is priced at: the business "
                 + "customer's own when set, else the company default. Only on the single-shipment fetch; "
-                + "null elsewhere") BigDecimal minChargeableWeightKg
+                + "null elsewhere") BigDecimal minChargeableWeightKg,
+        @Schema(description = "District the destination pincode (and picked area) resolves to; same source "
+                + "as the list row's toDistrict. Only on the single-shipment fetch; null elsewhere or when "
+                + "unresolved") String toDistrict
 ) {
+    /** Same shipment with its destination district filled in. */
+    public ShipmentResponse withToDistrict(String district) {
+        return new ShipmentResponse(id, companyId, shipmentNumber, trackingNumber, bookingDate,
+                bookingBranchId, deliveryBranchId, manifestId, fromCity, toCity, currentLocationId, nextLocationId,
+                pickupPincode, deliveryPincode, destinationAreaId, senderName, senderAddress, senderContact,
+                receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId,
+                shipmentType, expectedDeliveryDate, actualWeight, volumetricWeight, chargeableWeight,
+                declaredValue, numberOfPackages, status, remarks, appointmentDelivery, appointmentDate,
+                appointmentTimeSlot, insuranceApplicable, deliveryType, deliveredAt, podPhotoUrl, podSignatureUrl,
+                shipmentImageUrl, invoiceValue, ewayBillRequired, ewayBill, createdBy, createdByName, createdDate,
+                updatedBy, updatedDate, version, flowType, items, invoiceNumber, dodText, codText,
+                senderGstin, senderTradeName, senderPlace, senderStateCode,
+                receiverGstin, receiverTradeName, receiverPlace, receiverStateCode,
+                rateNotSet, bookedAt, pickupReceivedAt, businessCustomerId, minChargeableWeightKg, district);
+    }
+
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain
      *  package, only its application interface (see {@code ShipmentMapper}). */

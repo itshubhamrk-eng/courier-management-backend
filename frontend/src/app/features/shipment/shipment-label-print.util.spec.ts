@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { barcodeSvg } from './consignment-print.util';
-import { findByScan, matchesScan, packageId, parsePackageId, renderLabelsHtml, ShipmentLabelData } from './shipment-label-print.util';
+import { findByScan, labelDestination, matchesScan, packageId, parsePackageId, renderLabelsHtml, ShipmentLabelData } from './shipment-label-print.util';
 
 const data: ShipmentLabelData = {
   companyName: 'Acme', companyLogo: null, trackingNumber: 'AWB10001', shipmentNumber: 'CP-KRD-000020', bookingDate: '2026-10-02',
@@ -77,5 +77,31 @@ describe('shipment labels', () => {
     expect(matchesScan(ship, 'SHP-1')).toBe(true);
     expect(matchesScan(ship, 'SHP-1-002')).toBe(true);
     expect(matchesScan(ship, 'AWB10002-001')).toBe(false);
+  });
+
+  describe('destination: city - district - pincode', () => {
+    it('joins the three parts with " - ", upper case', () => {
+      expect(labelDestination('Hadapsar', 'Pune', '411028')).toBe('HADAPSAR - PUNE - 411028');
+    });
+    it('skips blank parts', () => {
+      expect(labelDestination('Raipur', null, '492001')).toBe('RAIPUR - 492001');
+      expect(labelDestination('Raipur', '  ', null)).toBe('RAIPUR');
+      expect(labelDestination(null, 'Pune', '411001')).toBe('PUNE - 411001');
+      expect(labelDestination('', undefined, '')).toBe('');
+    });
+    it('shows the district once when it equals the city (trimmed, any case)', () => {
+      expect(labelDestination('Pune', ' PUNE ', '411001')).toBe('PUNE - 411001');
+    });
+    it('is printed on every label size', () => {
+      const d = { ...data, destinationLabel: 'Hadapsar', destinationDistrict: 'Pune', destinationPincode: '411028' };
+      for (const size of ['a4', 'thermal', 'mobile'] as const) {
+        const text = renderLabelsHtml(d, undefined, false, size).replace(/<[^>]+>/g, '');
+        expect(text).toContain('Hadapsar - Pune - 411028'.toUpperCase());
+      }
+    });
+    it('without a district prints city - pincode', () => {
+      const text = renderLabelsHtml(data, undefined, false, 'thermal').replace(/<[^>]+>/g, '');
+      expect(text).toContain('RAIPUR - 492001');
+    });
   });
 });

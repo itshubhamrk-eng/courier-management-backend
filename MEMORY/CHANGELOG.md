@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Label: city - district - pincode
+
+- Owner request: the package label's destination line now reads `CITY - DISTRICT - PINCODE` (upper case, blank parts skipped, district shown once when it is the same as the city). One helper `labelDestination` in `shipment-label-print.util.ts`; pincode kept bold in its own span.
+- Sizes: thermal 100x150 destination 16pt (was city 20pt + pincode 20pt on two lines), A4 11pt (was 13pt), 2x3in mobile 9pt (was 10pt); the line wraps rather than overflows.
+- Server: `ShipmentResponse` gains `toDistrict` (same lookup as the list row's), filled on `GET /shipments/{id}` and `GET /shipments/track/{no}`; null elsewhere. The mobile app can read the same field. No migration.
+
 ## 2027-01-01 — Six hub login faults fixed
 
 - DRS Report listed nothing for a hub: a hub's DRS was saved without a branch. It now saves the
