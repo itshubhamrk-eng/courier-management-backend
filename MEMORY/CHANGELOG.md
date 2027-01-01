@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Faster Customer Rates page and Activity Log filters
+
+- `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about
+  4,400 queries for 1,463 zones, 8 s on prod). It now reads rates and slabs in one query each and
+  each customer's name once (`ZoneRateSlabRepository.findByRates`).
+- `GET /api/v1/activity-logs/filter-options` took 0.8–2.8 s: three `select distinct` queries read
+  every company row. V210 adds `(company_id, module)`, `(company_id, action)` and
+  `(company_id, entity_type)` indexes so each answers from the index alone.
+- Timed 60+ other GET endpoints on prod: all under 0.5 s, no change needed.
+
 ## 2026-12-31 — Website: TBB bookings without a rate ("Rate Not Setup")
 
 - Shipment Booking, Consignment Booking and Instant Booking: when the server answers `rateNotSet` for a TBB (credit) customer, the charges area says "No rate set for this customer on this route — it will be booked as Rate Not Setup and priced automatically once the rate is added." and Save goes through. Shown to admins and non-admins; the TBB charges-hidden note stays as it was.

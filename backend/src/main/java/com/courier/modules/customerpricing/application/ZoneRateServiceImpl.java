@@ -26,6 +26,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -136,8 +138,29 @@ public class ZoneRateServiceImpl implements ZoneRateService {
     @PreAuthorize(TBB_ADMIN)
     public List<ZoneRateView> search(UUID customerId) {
         UUID companyId = requireCompany();
-        return zones.search(companyId, customerId, null, null).stream()
-                .flatMap(z -> rates.findByZone(companyId, z.getId()).map(r -> view(companyId, z, r)).stream())
+        List<PricingZone> found = zones.search(companyId, customerId, null, null);
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        // Bulk reads: one query each for rates and slabs, one name lookup per customer
+        // (a query per zone took 8 s for 1463 zones on prod).
+        Map<UUID, ZoneRate> rateByZone = rates.findByZones(companyId,
+                        found.stream().map(PricingZone::getId).toList()).stream()
+                .collect(Collectors.toMap(ZoneRate::getZoneId, r -> r, (a, b) -> a));
+        if (rateByZone.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<ZoneRateSlab>> slabsByRate = slabs.findByRates(companyId,
+                        rateByZone.values().stream().map(ZoneRate::getId).toList()).stream()
+                .collect(Collectors.groupingBy(ZoneRateSlab::getRateId));
+        Map<UUID, String> names = new HashMap<>();
+        return found.stream()
+                .filter(z -> rateByZone.containsKey(z.getId()))
+                .map(z -> {
+                    ZoneRate r = rateByZone.get(z.getId());
+                    String name = names.computeIfAbsent(z.getCustomerId(), this::customerName);
+                    return new ZoneRateView(r, z, name, slabsByRate.getOrDefault(r.getId(), List.of()));
+                })
                 .toList();
     }
 
@@ -252,13 +275,16 @@ public class ZoneRateServiceImpl implements ZoneRateService {
         // customerService.getById is a company read, but keep the same flush-first rule as
         // PricingZoneServiceImpl.view so a dirty rate is never flushed under another binding.
         rates.flush();
-        String customerName = null;
+        return new ZoneRateView(rate, zone, customerName(zone.getCustomerId()), slabs.findByRate(companyId, rate.getId()));
+    }
+
+    /** Display name, or null when the customer was soft-deleted (the rate stays readable, just unnamed). */
+    private String customerName(UUID customerId) {
         try {
-            customerName = customerService.getById(zone.getCustomerId()).displayName();
+            return customerService.getById(customerId).displayName();
         } catch (ResourceNotFoundException ignored) {
-            // customer soft-deleted: the rate stays readable, just unnamed
+            return null;
         }
-        return new ZoneRateView(rate, zone, customerName, slabs.findByRate(companyId, rate.getId()));
     }
 
     private PricingZone loadZone(UUID id, UUID companyId) {
