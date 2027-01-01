@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — A4 movement prints no longer cut at the paper edge
+
+- Manifest Finalization (Trip Hire Challan), Loading Sheet, DRS and hub Manifest prints now use
+  `@page { margin: 0 }` with a 10mm white border as body padding (`shared/utils/a4-print-page.ts`).
+- Before, picking Margins "None" in the print dialog printed to the paper edge and the printer
+  cut the SR column and the "Printed by" line (photo from the office, 2027-01-01). Default and
+  None now print the same; the browser's URL/date header and footer are gone too.
+- Frontend only. Tests: frontend 988/988, build OK.
+
 ## 2027-01-01 — Not delivered from the website
 
 - Owner request: office staff can mark a parcel on a DRS (status OUT_FOR_DELIVERY) as not delivered

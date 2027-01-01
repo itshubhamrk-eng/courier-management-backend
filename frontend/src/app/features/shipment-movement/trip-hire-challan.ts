@@ -1,3 +1,4 @@
+import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { PrintLogService } from '@features/print-log/print-log.service';
@@ -842,10 +843,9 @@ export class TripHireChallan implements OnInit, OnDestroy {
         .expenses div:last-child { border-right: 0; }
         .expenses .total { font-weight: bold; }
         @media print {
-          body { background: #fff; padding: 0; margin: 0; }
+          ${A4_PORTRAIT_SAFE_PRINT_CSS}
           .toolbar { display: none; }
           .challan { width: 100%; }
-          @page { size: A4 portrait; margin: 8mm; }
         }
         @media screen and (max-width: 950px) { .challan, .toolbar { width: 100%; overflow-x: auto; } }
       </style></head><body>

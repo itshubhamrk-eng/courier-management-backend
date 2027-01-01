@@ -1,3 +1,4 @@
+import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { PRINT_HEADER_CSS, renderPrintHeader } from '@features/shipment/consignment-print.util';
 
 export interface DrsPrintRow {
@@ -78,10 +79,9 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
         .footer-right { text-align: center; padding: 5px; font-weight: bold; }
         .signature { height: 22px; margin-top: 2px; }
         @media print {
-          body { background: #fff; padding: 0; margin: 0; }
+          ${A4_PORTRAIT_SAFE_PRINT_CSS}
           .toolbar { display: none; }
           .sheet { width: 100%; }
-          @page { size: A4 portrait; margin: 8mm; }
         }
         @media screen and (max-width: 950px) { .sheet, .toolbar { width: 100%; overflow-x: auto; } }
       </style></head><body>

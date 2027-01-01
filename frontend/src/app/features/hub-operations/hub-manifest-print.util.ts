@@ -1,3 +1,4 @@
+import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 
 export interface HubManifestPrintInfo {
@@ -52,7 +53,7 @@ export function renderHubManifestHtml(m: Manifest, shipments: Shipment[], info: 
       .sign { display: grid; grid-template-columns: 1fr 1fr; min-height: 60px; }
       .sign div { padding: 6px; border-right: 1px solid #777; font-weight: bold; }
       .sign div:last-child { border-right: 0; }
-      @media print { body { background: #fff; padding: 0; } .toolbar { display: none; } .sheet { width: 100%; } @page { size: A4 portrait; margin: 8mm; } }
+      @media print { ${A4_PORTRAIT_SAFE_PRINT_CSS} .toolbar { display: none; } .sheet { width: 100%; } }
     </style></head><body>
     <div class="toolbar"><button onclick="window.print()">Print</button></div>
     <div class="sheet">

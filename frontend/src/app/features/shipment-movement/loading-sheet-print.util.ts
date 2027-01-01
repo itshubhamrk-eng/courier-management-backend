@@ -1,3 +1,4 @@
+import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { Manifest, Shipment } from '@core/models/shipment.model';
 
 export interface LoadingSheetPrintOptions {
@@ -75,10 +76,9 @@ export function renderLoadingSheetHtml(m: Manifest, shipments: Shipment[], o: Lo
       .footer-right { text-align: center; padding: 5px; font-weight: bold; }
       .signature { height: 22px; margin-top: 2px; }
       @media print {
-        body { background: #fff; padding: 0; margin: 0; }
+        ${A4_PORTRAIT_SAFE_PRINT_CSS}
         .toolbar { display: none; }
         .challan { width: 100%; border: 1px solid #000; }
-        @page { size: A4 portrait; margin: 8mm; }
       }
       @media screen and (max-width: 950px) { .challan, .toolbar { width: 100%; overflow-x: auto; } }
     </style></head><body>
