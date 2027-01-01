@@ -77,7 +77,7 @@ import { AppRole } from '@core/models/role.model';
               <div class="fact"><dt><mat-icon>badge</mat-icon>Driver</dt>
                 <dd>{{ manifest().driverName }}@if (manifest().driverMobile) { · <a class="link" [href]="'tel:' + manifest().driverMobile">{{ manifest().driverMobile }}</a> }</dd></div>
             }
-            <div class="fact"><dt><mat-icon>inventory_2</mat-icon>Load</dt><dd>{{ totalParcels() }} parcel{{ totalParcels() === 1 ? '' : 's' }} · {{ totalWeight() }} kg</dd></div>
+            <div class="fact"><dt><mat-icon>inventory_2</mat-icon>Load</dt><dd>{{ totalParcels() }} shipment{{ totalParcels() === 1 ? '' : 's' }} · {{ totalPackages() }} pkg{{ totalPackages() === 1 ? '' : 's' }} · {{ totalWeight() }} kg</dd></div>
           </dl>
         </div>
 
@@ -128,7 +128,7 @@ import { AppRole } from '@core/models/role.model';
           <table class="tbl">
             <thead>
               <tr>
-                <th class="tbl--num">#</th><th>Shipment No.</th><th>Sender / Receiver</th><th>Route</th><th class="tbl--right">Weight</th><th>Status</th>
+                <th class="tbl--num">#</th><th>Shipment No.</th><th>Sender / Receiver</th><th>Route</th><th class="tbl--right">Qty</th><th class="tbl--right">Weight</th><th>Status</th>
                 @if (showRemoveAction()) { <th></th> }
               </tr>
             </thead>
@@ -145,6 +145,7 @@ import { AppRole } from '@core/models/role.model';
                     <span class="two__a">{{ s.toCity || '—' }}</span>
                     <span class="two__b">from {{ s.fromCity || '—' }}</span>
                   </td>
+                  <td class="tbl--right tbl--w tbl--qty">{{ s.numberOfPackages ?? 0 }}</td>
                   <td class="tbl--right tbl--w">{{ s.chargeableWeight }} kg</td>
                   <td><app-shipment-status-badge [status]="s.status" /></td>
                   @if (showRemoveAction()) {
@@ -300,6 +301,9 @@ export class ManifestCard implements OnInit {
   protected readonly totalWeight = computed(() =>
     this.shipments().reduce((sum, s) => sum + (s.chargeableWeight ?? 0), 0));
   protected readonly totalParcels = computed(() => this.shipments().length);
+  /** Packages (QTY) across the manifest's shipments. */
+  protected readonly totalPackages = computed(() =>
+    this.shipments().reduce((sum, s) => sum + (s.numberOfPackages ?? 0), 0));
   /** Shipments still awaiting receipt. Only DISPATCHED can be in-scanned (DISPATCHED -> IN_SCAN);
    *  one already received and since moved on (DRS, DELIVERED…) is not pending again. */
   protected readonly pendingCount = computed(() =>

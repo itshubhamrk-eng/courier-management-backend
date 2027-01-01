@@ -9,7 +9,7 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { ManifestCard } from './manifest-card';
 
-const ship = (id: string, status: string) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}`, status, chargeableWeight: 1 });
+const ship = (id: string, status: string, i = 0) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}`, status, chargeableWeight: 1, numberOfPackages: i + 2 });
 
 describe('ManifestCard', () => {
   function create(statuses: string[]) {
@@ -17,7 +17,7 @@ describe('ManifestCard', () => {
       providers: [
         provideRouter([]),
         { provide: AuthService, useValue: { hasAnyRole: () => false } },
-        { provide: ManifestService, useValue: { shipments: () => of(statuses.map((s, i) => ship(`S${i}`, s))) } },
+        { provide: ManifestService, useValue: { shipments: () => of(statuses.map((s, i) => ship(`S${i}`, s, i))) } },
         { provide: NotificationService, useValue: { error: vi.fn(), success: vi.fn() } },
         { provide: DialogService, useValue: { confirm: vi.fn() } }
       ]
@@ -46,5 +46,17 @@ describe('ManifestCard', () => {
   it('reports the shipment and AWB numbers it carries, for the worklist search', () => {
     const { loaded } = create(['DISPATCHED', 'IN_SCAN']);
     expect(loaded.mock.calls[0][0].numbers).toEqual(['S0', 'T-S0', 'S1', 'T-S1']);
+  });
+
+  it('shows each shipment\'s package QTY and the total packages on the manifest', async () => {
+    const { f } = create(['DISPATCHED', 'DISPATCHED', 'DISPATCHED']);
+    await f.whenStable();
+    f.detectChanges();
+    const el: HTMLElement = f.nativeElement;
+    const heads = Array.from(el.querySelectorAll('thead th')).map((t) => t.textContent?.trim());
+    expect(heads).toContain('Qty');
+    const qtyCells = Array.from(el.querySelectorAll('tbody td.tbl--qty')).map((t) => t.textContent?.trim());
+    expect(qtyCells).toEqual(['2', '3', '4']);
+    expect(el.textContent).toContain('3 shipments · 9 pkgs');
   });
 });
