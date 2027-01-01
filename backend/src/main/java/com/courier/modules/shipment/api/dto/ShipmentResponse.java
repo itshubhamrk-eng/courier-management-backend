@@ -55,7 +55,11 @@ public record ShipmentResponse(
                 + "charges, priced automatically once the rate is added") boolean rateNotSet,
         @Schema(description = "HUB, or CUSTOMER for a hub booking taken at the customer's premises") BookedAt bookedAt,
         @Schema(description = "When the hub received a CUSTOMER booking; null while it is still at the customer")
-        Instant pickupReceivedAt
+        Instant pickupReceivedAt,
+        @Schema(description = "Business (TBB/credit) customer; null for a walk-in booking") UUID businessCustomerId,
+        @Schema(description = "Minimum chargeable weight (kg) this shipment is priced at: the business "
+                + "customer's own when set, else the company default. Only on the single-shipment fetch; "
+                + "null elsewhere") BigDecimal minChargeableWeightKg
 ) {
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain

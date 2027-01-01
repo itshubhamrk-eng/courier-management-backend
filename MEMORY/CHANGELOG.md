@@ -27,6 +27,12 @@ All notable changes to this project. Format based on
   is kept. Instant Booking's rate cards use it too.
 - Old bookings are not repriced. An edit or weight edit of an older shipment recomputes its weight
   and so picks up the customer's current minimum (recalculations that keep the stored weight do not).
+- Recalculations on the stored weight (payment-mode switch, Rate/KG-only change, Rate Not Setup
+  re-rate) hand the Pricing Engine a zero minimum, so a raised customer minimum never reprices an
+  older 15 kg shipment at 25 kg while its chargeable weight stays 15.
+- Shipment Edit: `GET /shipments/{id}` now returns `businessCustomerId` and `minChargeableWeightKg`
+  (customer's own, else company default); the edit item grid floors at it. The booking grid keeps a
+  weight the user typed even when it equals the old prefill.
 
 ## 2027-01-01 — No commission on TBB shipments
 

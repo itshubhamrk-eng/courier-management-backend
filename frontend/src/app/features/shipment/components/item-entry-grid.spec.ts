@@ -145,6 +145,15 @@ describe('ItemEntryGrid — weight preview', () => {
     expect(weight).toEqual({ actual: 8, volumetric: 0, chargeable: 25 });
   });
 
+  it('keeps a typed weight that equals the old prefill when the customer changes', () => {
+    fixture.componentRef.setInput('defaultWeightKg', 15);
+    fixture.detectChanges();
+    internals.patch(0, { weight: 15 });
+    fixture.componentRef.setInput('defaultWeightKg', 5);
+    fixture.detectChanges();
+    expect(weight).toEqual({ actual: 15, volumetric: 0, chargeable: 15 });
+  });
+
   it('emits HSN, unit and tax rates once typed, and only those', () => {
     internals.patch(0, { hsnCode: ' 8471 ', quantityUnit: 'NOS', igstRate: 18 });
     fixture.detectChanges();

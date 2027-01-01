@@ -680,7 +680,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getDeliveryPincode(), shipment.getServiceTypeId(), shipment.getPackageTypeId(),
                 shipment.getPaymentModeId(), shipment.getChargeableWeight(), shipment.getDeclaredValue(),
                 shipment.getBookingDate(), null, shipment.getActualWeight(), totalQuantity(items),
-                minimumChargeableFor(shipment.getBusinessCustomerId()));
+                STORED_WEIGHT_FINAL);
         PaymentMode mode = paymentModeService.getById(shipment.getPaymentModeId());
         ShipmentCharge stored = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId).orElse(null);
         Map<String, Object> before = snapshot(shipment, stored);
@@ -1101,7 +1101,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getPickupPincode(), shipment.getDeliveryPincode(), shipment.getServiceTypeId(),
                 shipment.getPackageTypeId(), paymentModeId, chargeableWeight,
                 shipment.getDeclaredValue(), shipment.getBookingDate(), stored.getAppliedFreightFactor(),
-                actualWeight, totalQuantity(items), minimumChargeableFor(shipment.getBusinessCustomerId()));
+                actualWeight, totalQuantity(items), STORED_WEIGHT_FINAL);
         com.courier.modules.company.domain.Branch bookingBranch =
                 branchService.getById(shipment.getBookingBranchId());
         ShipmentCharge fresh = toCharge(priced, stored.getOtherCharges(), stored.getOdaCharge(), bookingBranch,
@@ -1875,6 +1875,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
         return invoiceRepository.findAllByShipmentIdWithinCompany(shipment.getId(), companyId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
+    public BigDecimal minimumChargeableWeight(Shipment shipment) {
+        try {
+            return minimumChargeableFor(shipment.getBusinessCustomerId());
+        } catch (ResourceNotFoundException customerGone) {
+            // A display hint only: a shipment must still open if its customer cannot be read.
+            return companySettingsService.get().getDefaultChargeableWeightKg();
+        }
     }
 
     @Override
@@ -4033,6 +4045,13 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         return pricingProperties.toConfiguration().volumetricDivisor();
     }
+
+    /** The Pricing Engine minimum for a chargeable weight that is already final — the stored
+     *  weight (floored when it was booked or last weight-edited) or {@link #planWeight}'s
+     *  freshly floored one. Zero, so the engine never floors it again at a minimum that has
+     *  changed since (a raised customer minimum must not reprice an older 15 kg shipment at 25 kg
+     *  while its chargeable weight stays 15). */
+    private static final BigDecimal STORED_WEIGHT_FINAL = BigDecimal.ZERO;
 
     /** The booking's business customer, or null when it has none. */
     private com.courier.modules.customer.domain.Customer businessCustomer(UUID businessCustomerId) {

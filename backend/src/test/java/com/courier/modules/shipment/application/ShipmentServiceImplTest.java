@@ -2401,7 +2401,111 @@ class ShipmentServiceImplTest {
         verify(freightCalculationService).calculate(any(), any(), any(),
                 org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("8.000")) == 0),
                 any(), any(), any());
-        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("8.000");
+        assertThat(engineCommand().minimumChargeableWeight()).isLessThanOrEqualTo(new BigDecimal("8.000"));
+    }
+
+    @Test
+    @DisplayName("a weight edit below a raised customer minimum (25 kg) prices at 25 kg")
+    void weightEditFloorsAtRaisedCustomerMinimum() {
+        customerMinimum("25.000");
+        Shipment existing = storedCustomerShipment("15.000");
+
+        service.previewRatePerKg(existing.getId(), null, new BigDecimal("8"));
+
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("25.000")) == 0),
+                any(), any(), any());
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("25.000");
+    }
+
+    /** A booked shipment of MIN_CUSTOMER whose stored chargeable weight is {@code kg}. */
+    private Shipment storedCustomerShipment(String kg) {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        existing.setBusinessCustomerId(MIN_CUSTOMER);
+        existing.setChargeableWeight(new BigDecimal(kg));
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        stored.setShipmentId(existing.getId());
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(stored));
+        return existing;
+    }
+
+    private com.courier.modules.pricing.application.command.PricingCommand engineCommand() {
+        ArgumentCaptor<com.courier.modules.pricing.application.command.PricingCommand> c =
+                ArgumentCaptor.forClass(com.courier.modules.pricing.application.command.PricingCommand.class);
+        verify(pricingEngine, org.mockito.Mockito.atLeastOnce()).calculate(c.capture());
+        return c.getValue();
+    }
+
+    @Test
+    @DisplayName("a shipment's minimum chargeable weight: its customer's own, else the company's")
+    void minimumChargeableWeightOfShipment() {
+        customerMinimum("5.000");
+        Shipment withCustomer = existingShipment(ShipmentStatus.BOOKED);
+        withCustomer.setBusinessCustomerId(MIN_CUSTOMER);
+        assertThat(service.minimumChargeableWeight(withCustomer)).isEqualByComparingTo("5.000");
+
+        assertThat(service.minimumChargeableWeight(existingShipment(ShipmentStatus.BOOKED)))
+                .isEqualByComparingTo("15.000");
+    }
+
+    @Test
+    @DisplayName("a Rate/KG-only recalculation keeps the stored 15 kg after the customer minimum was raised to 25 kg")
+    void storedWeightRecalculationIsNotRefloored() {
+        customerMinimum("25.000");
+        Shipment existing = storedCustomerShipment("15.000");
+
+        service.previewRatePerKg(existing.getId(), new BigDecimal("30"), null);
+
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("15.000")) == 0),
+                any(), any(), any());
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("15.000");
+        assertThat(engineCommand().minimumChargeableWeight()).isLessThanOrEqualTo(new BigDecimal("15.000"));
+    }
+
+    @Test
+    @DisplayName("a payment-mode switch keeps the stored 15 kg after the customer minimum was raised to 25 kg")
+    void paymentModeSwitchIsNotRefloored() {
+        customerMinimum("25.000");
+        Shipment existing = storedCustomerShipment("15.000");
+        PaymentMode current = paymentMode(false);
+        current.setId(PAYMENT_MODE);
+        PaymentMode paid = paymentMode(true);
+        paid.setId(UUID.randomUUID());
+        when(paymentModeService.getById(PAYMENT_MODE)).thenReturn(current);
+        when(paymentModeService.search(any(), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(current, paid)));
+        when(walletService.walletNotApplicable(any())).thenReturn(true);
+
+        service.paymentModeChangeOptions(existing.getId());
+
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("15.000");
+        assertThat(engineCommand().minimumChargeableWeight()).isLessThanOrEqualTo(new BigDecimal("15.000"));
+    }
+
+    @Test
+    @DisplayName("edit and weight edit of a shipment with no business customer keep the company's 15 kg")
+    void noCustomerEditKeepsCompanyFloor() {
+        Shipment existing = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.of(existing));
+        when(chargeRepository.findByShipmentIdWithinCompany(existing.getId(), COMPANY)).thenReturn(Optional.empty());
+
+        assertThat(service.update(existing.getId(), updateCommand(0L)).getChargeableWeight())
+                .isEqualByComparingTo("15.000");
+
+        Shipment other = existingShipment(ShipmentStatus.BOOKED);
+        when(shipmentRepository.findByIdWithinCompany(other.getId(), COMPANY)).thenReturn(Optional.of(other));
+        ShipmentCharge stored = ShipmentCharge.builder().netAmount(new BigDecimal("136.00"))
+                .gstAmount(BigDecimal.ZERO).build();
+        when(chargeRepository.findByShipmentIdWithinCompany(other.getId(), COMPANY)).thenReturn(Optional.of(stored));
+        org.mockito.Mockito.clearInvocations(freightCalculationService);
+        service.previewRatePerKg(other.getId(), null, new BigDecimal("8"));
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("15.000")) == 0),
+                any(), any(), any());
+        verify(customerService, never()).getById(any());
     }
 
     @Test
@@ -2414,7 +2518,43 @@ class ShipmentServiceImplTest {
                 .thenReturn(zonePriced());
 
         assertThat(service.applyPendingRate(s.getId())).isEqualTo(ShipmentService.PendingRateOutcome.APPLIED);
-        assertThat(engineMinimum()).isEqualByComparingTo("5.000");
+        // The stored weight was floored at booking: the engine must not floor it again.
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("5.000");
+        assertThat(engineCommand().minimumChargeableWeight()).isLessThanOrEqualTo(new BigDecimal("5.000"));
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup re-rate keeps the stored 15 kg after the customer minimum was raised to 25 kg")
+    void reRateIsNotRefloored() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        s.setBusinessCustomerId(MIN_CUSTOMER);
+        s.setChargeableWeight(new BigDecimal("15.000"));
+        customerMinimum("25.000");
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced());
+
+        service.applyPendingRate(s.getId());
+
+        verify(freightCalculationService).calculate(any(), any(), any(),
+                org.mockito.ArgumentMatchers.argThat(w -> w.compareTo(new BigDecimal("15.000")) == 0),
+                any(), any(), any());
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("15.000");
+        assertThat(engineCommand().minimumChargeableWeight()).isLessThanOrEqualTo(new BigDecimal("15.000"));
+    }
+
+    @Test
+    @DisplayName("Rate Not Setup re-rate for a customer with no minimum keeps the stored (company-floored) weight")
+    void reRateWithoutCustomerMinimumKeepsStoredWeight() {
+        Shipment s = pendingShipment(ShipmentStatus.BOOKED);
+        s.setChargeableWeight(new BigDecimal("15.000"));
+        when(customerService.getById(TBB_CUSTOMER)).thenReturn(
+                com.courier.modules.customer.domain.Customer.builder().build());
+        when(freightCalculationService.calculate(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(zonePriced());
+
+        service.applyPendingRate(s.getId());
+
+        assertThat(engineCommand().actualWeight()).isEqualByComparingTo("15.000");
     }
 
     private static Shipment existingShipment(ShipmentStatus status) {

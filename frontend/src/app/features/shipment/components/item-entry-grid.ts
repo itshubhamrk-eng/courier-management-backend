@@ -234,6 +234,9 @@ export class ItemEntryGrid {
     return floor == null ? raw : Math.max(raw, floor);
   });
 
+  /** Set once the user types any row's weight: from then on a default change never re-seeds,
+   *  even when the typed weight equals the old prefill. */
+  private weightTyped = false;
   /** The weight the untouched first row was last prefilled with. */
   private seededWeight: number = FALLBACK_DEFAULT_WEIGHT_KG;
 
@@ -262,8 +265,8 @@ export class ItemEntryGrid {
       const def = this.defaultWeightKg();
       if (def == null || this.initial()?.length) return;
       const current = untracked(() => this.rows());
-      if (def !== this.seededWeight && current.length === 1 && current[0].itemName === 'Package'
-          && current[0].weight === this.seededWeight) {
+      if (def !== this.seededWeight && !this.weightTyped && current.length === 1
+          && current[0].itemName === 'Package' && current[0].weight === this.seededWeight) {
         this.rows.set([emptyRow(def)]);
       }
       this.seededWeight = def;
@@ -295,6 +298,7 @@ export class ItemEntryGrid {
   }
 
   protected patch(index: number, changes: Partial<ItemRow>): void {
+    if ('weight' in changes) this.weightTyped = true;
     const next = this.rows().slice();
     next[index] = { ...next[index], ...changes };
     this.rows.set(next);

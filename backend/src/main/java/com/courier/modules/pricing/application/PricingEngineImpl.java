@@ -100,6 +100,33 @@ public class PricingEngineImpl implements PricingEngine {
         }
     }
 
+    /** The caller's own minimum chargeable weight (a business customer's) when given; it
+     *  replaces the company default. Otherwise {@code CompanySettings.defaultChargeableWeightKg}. */
+    private static BigDecimal minimumChargeable(PricingCommand command, CompanySettings settings) {
+        return command.minimumChargeableWeight() != null
+                ? command.minimumChargeableWeight() : settings.getDefaultChargeableWeightKg();
+    }
+
+    /**
+     * The final net amount's round-off is company-configurable ({@code
+     * CompanySettings.roundOffRule}), overriding the deployment-wide {@code
+     * PricingProperties.roundingRule} default when the company has set one. Stored as a
+     * plain string on {@code CompanySettings} (so that module stays free of a dependency
+     * on this one) — resolved to the real enum here, falling back to the deployment
+     * default on a blank or since-renamed value rather than failing the whole booking.
+     */
+    private RoundingRule resolveRoundingRule(CompanySettings settings) {
+        String stored = settings.getRoundOffRule();
+        if (stored == null || stored.isBlank()) {
+            return properties.getRoundingRule();
+        }
+        try {
+            return RoundingRule.valueOf(stored);
+        } catch (IllegalArgumentException invalid) {
+            return properties.getRoundingRule();
+        }
+    }
+
     /**
      * Fallback when there's no route, an inactive route, no active rate, or no weight
      * slab for this lane at all: the company-level Freight Factor grid ({@code freight =
@@ -139,33 +166,6 @@ public class PricingEngineImpl implements PricingEngine {
      * is), so a stale geocode on either branch must never block a real booking. See
      * {@code FreightFactorServiceImpl.tryCalculate}.
      */
-    /**
-     * The final net amount's round-off is company-configurable ({@code
-     * CompanySettings.roundOffRule}), overriding the deployment-wide {@code
-     * PricingProperties.roundingRule} default when the company has set one. Stored as a
-     * plain string on {@code CompanySettings} (so that module stays free of a dependency
-     * on this one) — resolved to the real enum here, falling back to the deployment
-     * default on a blank or since-renamed value rather than failing the whole booking.
-     */
-    /** The caller's own minimum chargeable weight (a business customer's) when given; it
-     *  replaces the company default. Otherwise {@code CompanySettings.defaultChargeableWeightKg}. */
-    private static BigDecimal minimumChargeable(PricingCommand command, CompanySettings settings) {
-        return command.minimumChargeableWeight() != null
-                ? command.minimumChargeableWeight() : settings.getDefaultChargeableWeightKg();
-    }
-
-    private RoundingRule resolveRoundingRule(CompanySettings settings) {
-        String stored = settings.getRoundOffRule();
-        if (stored == null || stored.isBlank()) {
-            return properties.getRoundingRule();
-        }
-        try {
-            return RoundingRule.valueOf(stored);
-        } catch (IllegalArgumentException invalid) {
-            return properties.getRoundingRule();
-        }
-    }
-
     private PricingResult priceByDistanceAndWeight(PricingCommand command, BigDecimal actualWeight,
                                                     BigDecimal volumetricWeight) {
         // Fetched once, up front — needed for the floor below (before grid matching, so a

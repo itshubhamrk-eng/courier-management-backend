@@ -143,6 +143,11 @@ export interface BulkTrackResponse {
 
 /** Full representation, with its item grid — mirrors backend `ShipmentResponse`. */
 export interface ShipmentResponse {
+  /** Business (TBB/credit) customer; null for a walk-in booking. */
+  businessCustomerId?: string | null;
+  /** Minimum chargeable weight (kg) the server prices this shipment at — the business
+   *  customer's own when set, else the company default. Only on GET /shipments/{id}. */
+  minChargeableWeightKg?: number | null;
   /** Where the booking was taken; absent = HUB. */
   bookedAt?: 'HUB' | 'CUSTOMER';
   /** When a CUSTOMER booking was received at the hub; null while still at the customer. */

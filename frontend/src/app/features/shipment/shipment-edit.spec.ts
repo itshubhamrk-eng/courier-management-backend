@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editedInvoiceValue, editedPackageCount } from './shipment-edit';
+import { editMinWeightKg, editedInvoiceValue, editedPackageCount } from './shipment-edit';
 
 describe('editedInvoiceValue', () => {
   it('mirrors Declared Value for a shipment booked with an Invoice Value', () => {
@@ -32,5 +32,18 @@ describe('editedPackageCount', () => {
 
   it('never sends less than one', () => {
     expect(editedPackageCount([], null)).toBe(1);
+  });
+});
+
+describe('editMinWeightKg', () => {
+  it('floors the item grid at the minimum the server prices this shipment at (its customer\'s own)', () => {
+    expect(editMinWeightKg(5, 15)).toBe(5);
+    expect(editMinWeightKg(25, 15)).toBe(25);
+  });
+
+  it('falls back to the company default until the shipment says otherwise', () => {
+    expect(editMinWeightKg(null, 15)).toBe(15);
+    expect(editMinWeightKg(undefined, 15)).toBe(15);
+    expect(editMinWeightKg(undefined, null)).toBeNull();
   });
 });
