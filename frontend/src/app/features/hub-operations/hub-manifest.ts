@@ -344,6 +344,8 @@ export class HubManifest implements OnInit {
     if (on === this.pickup()) return;
     this.pickup.set(on);
     this.clearForm();
+    // The other type's booking branches differ, and with one left the dropdown is hidden.
+    this.fromBranchControl.reset(null);
     if (on && !this.vehicleOptions().length) {
       this.vehicleService.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (v) => this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber }))),

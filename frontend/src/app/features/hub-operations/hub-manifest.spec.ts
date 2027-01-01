@@ -258,4 +258,13 @@ describe('HubManifest', () => {
     expect(p.pickupForm.value.driverName).toBeNull();
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ awaitingPickup: false }));
   });
+
+  it('clears the From branch filter when the manifest type changes', () => {
+    const p = create().componentInstance;
+    p.fromBranchControl.setValue('b1');
+    stock = [row('C1', { status: 'BOOKED', bookingBranchId: 'h1' })];
+    p.setPickup(true);
+    expect(p.fromBranchControl.value).toBeNull();
+    expect(p.visible().map((s) => s.id)).toEqual(['C1']);
+  });
 });
