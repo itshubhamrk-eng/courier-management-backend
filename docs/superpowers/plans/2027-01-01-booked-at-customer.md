@@ -157,3 +157,7 @@
 - [ ] **Step 1:** `MEMORY/CHANGELOG.md` entry `## 2027-01-01 — Booked at Customer` (what, V211, app version).
 - [ ] **Step 2:** backend full suite, frontend full tests + build → green; record counts.
 - [ ] **Step 3:** Commit `docs: changelog for Booked at Customer`.
+
+## Addendum (user, 2027-01-01)
+
+Vehicle details on a pickup manifest are optional: web (Task 6) and app (Task 7) show vehicle, driver name and driver mobile as optional fields; server (Task 3) saves them when given (vehicle must be an active vehicle if given) and requires none.
