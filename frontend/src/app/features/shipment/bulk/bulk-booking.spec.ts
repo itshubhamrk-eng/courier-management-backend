@@ -9,6 +9,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { CustomerService } from '@features/customer/customer.service';
+import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentPrintDataService } from '../shipment-print-data.service';
 import { BulkBooking } from './bulk-booking';
 import { BulkBookingService } from './bulk-booking.service';
@@ -16,6 +17,7 @@ import { BulkRowResult } from './bulk-booking.model';
 
 describe('BulkBooking page', () => {
   let branch = 'b1';
+  let branches: { id: string; branchType: string }[] = [];
   let service: {
     template: ReturnType<typeof vi.fn>; parse: ReturnType<typeof vi.fn>;
     validate: ReturnType<typeof vi.fn>; book: ReturnType<typeof vi.fn>;
@@ -28,6 +30,7 @@ describe('BulkBooking page', () => {
         provideRouter([]),
         { provide: BulkBookingService, useValue: service },
         { provide: CustomerService, useValue: { businessCustomers: () => of([]) } },
+        { provide: MasterDataService, useValue: { branchDirectory: () => of(branches) } },
         { provide: ActingBranchService, useValue: { effectiveId: () => branch, canAct: () => true } },
         { provide: ShipmentPrintDataService, useValue: { buildMany: () => of([]) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
@@ -41,6 +44,7 @@ describe('BulkBooking page', () => {
 
   beforeEach(() => {
     branch = 'b1';
+    branches = [{ id: 'b1', branchType: 'CP' }, { id: 'h1', branchType: 'HUB' }];
     service = {
       template: vi.fn(),
       parse: vi.fn(() => of({
@@ -162,7 +166,7 @@ describe('BulkBooking page', () => {
   it('booking type is a two-option switch and filters are tabs with counts', () => {
     const fixture = create();
     const el: HTMLElement = fixture.nativeElement;
-    const types = Array.from(el.querySelectorAll('[role=radio]')) as HTMLElement[];
+    const types = Array.from(el.querySelectorAll('[aria-label="Booking type"] [role=radio]')) as HTMLElement[];
     expect(types.map((t) => t.getAttribute('aria-checked'))).toEqual(['false', 'true']);
     fixture.componentInstance.setMode('TBB');
     fixture.detectChanges();
@@ -185,5 +189,66 @@ describe('BulkBooking page', () => {
     fixture.detectChanges();
     const clear = fixture.nativeElement.querySelector('[data-test=clear]') as HTMLButtonElement;
     expect(clear.classList).toContain('bb-btn--danger');
+  });
+  describe('Booked at', () => {
+    const switchEl = (f: { nativeElement: HTMLElement }) => f.nativeElement.querySelector('[data-test=booked-at]') as HTMLElement | null;
+    const opts = (f: { nativeElement: HTMLElement }) =>
+      Array.from(f.nativeElement.querySelectorAll('[aria-label="Booked at"] [role=radio]')) as HTMLButtonElement[];
+    const labels = (f: { nativeElement: HTMLElement }) =>
+      (Array.from(f.nativeElement.querySelectorAll('.bb-step__label')) as HTMLElement[]).map((l) => l.textContent?.trim());
+
+    it('is hidden for a branch that is not a hub, and rows go as HUB', () => {
+      const fixture = create();
+      expect(switchEl(fixture)).toBeNull();
+      expect(labels(fixture)).toEqual(['1 · Booking type', '2 · Excel']);
+      fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+      expect(service.validate.mock.calls[0][0].bookedAt).toBe('HUB');
+    });
+
+    it('shows for a hub as a Hub / At customer switch, Hub by default, and renumbers the steps', () => {
+      branch = 'h1';
+      const fixture = create();
+      expect(switchEl(fixture)).not.toBeNull();
+      expect(opts(fixture).map((o) => o.textContent?.trim())).toEqual(['warehouseHub', 'storefrontAt customer']);
+      expect(opts(fixture).map((o) => o.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+      expect(labels(fixture)).toEqual(['1 · Booking type', '2 · Booked at', '3 · Excel']);
+      fixture.componentInstance.setMode('TBB');
+      fixture.detectChanges();
+      expect(labels(fixture)).toEqual(['1 · Booking type', '2 · Booked at', '4 · Excel']);
+      expect(fixture.componentInstance.steps().customer).toBe(3);
+    });
+
+    it('At customer is sent with validate and book and shown beside the file name', () => {
+      branch = 'h1';
+      service.book.mockReturnValue(of([]));
+      const fixture = create();
+      opts(fixture)[1].click();
+      fixture.detectChanges();
+      fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+
+      expect(service.validate.mock.calls[0][0]).toMatchObject({ branchId: 'h1', bookedAt: 'CUSTOMER' });
+      expect(service.book.mock.calls[0][0]).toMatchObject({ branchId: 'h1', bookedAt: 'CUSTOMER' });
+      const info = fixture.nativeElement.querySelector('[data-test=file-info]') as HTMLElement;
+      expect(info.textContent?.replace(/\s+/g, ' ').trim()).toBe('b.xlsx · 2 rows · Booked at customer');
+    });
+
+    it('is locked after upload and fixed in the batch', () => {
+      branch = 'h1';
+      service.book.mockReturnValue(of([]));
+      const fixture = create();
+      fixture.componentInstance.setBookedAt('CUSTOMER');
+      fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+      fixture.detectChanges();
+
+      expect(opts(fixture).every((o) => o.disabled)).toBe(true);
+      fixture.componentInstance.setBookedAt('HUB');
+      expect(fixture.componentInstance.bookedAt()).toBe('CUSTOMER');
+      // Even if the choice changed some other way, the rows keep the one they were checked with.
+      fixture.componentInstance.bookedAt.set('HUB');
+      (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+      expect(service.book.mock.calls[0][0].bookedAt).toBe('CUSTOMER');
+    });
   });
 });

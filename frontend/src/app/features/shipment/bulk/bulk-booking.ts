@@ -12,6 +12,8 @@ import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomple
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { CustomerService } from '@features/customer/customer.service';
+import { MasterDataService } from '@features/masters/master-data.service';
+import { BookedAt } from '@core/utils/booked-at.util';
 import { ShipmentPrintDataService } from '../shipment-print-data.service';
 import { printShipmentCopies } from '../shipment-copy-print.util';
 import { BulkBookingService } from './bulk-booking.service';
@@ -19,7 +21,7 @@ import { BULK_COLUMNS, BulkGridRow, BulkMode, BulkRowCheck, BulkRowResult } from
 import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, markUnknown, summary, toGridRows } from './bulk-booking.util';
 
 type Filter = 'ALL' | 'ERROR' | 'READY' | 'BOOKED';
-type Batch = { branchId: string; customerId: string | null };
+type Batch = { branchId: string; customerId: string | null; bookedAt: BookedAt };
 /** A book call either answered with per-row results, or got no answer for these rows. */
 type BookOutcome = { results?: BulkRowResult[]; unknown?: number[] };
 
@@ -58,22 +60,33 @@ const RECHECK_MS = 400;
                     [disabled]="locked()" (click)="setMode('CASH')"><mat-icon aria-hidden="true">payments</mat-icon>Normal (cash)</button>
           </div>
         </div>
+        @if (hubBranch()) {
+          <div class="bb-step" data-test="booked-at">
+            <span class="bb-step__label">{{ steps().bookedAt }} · Booked at</span>
+            <div class="bb-seg" role="radiogroup" aria-label="Booked at">
+              <button type="button" role="radio" class="bb-seg__opt" [class.on]="bookedAt() === 'HUB'" [attr.aria-checked]="bookedAt() === 'HUB'"
+                      [disabled]="locked()" (click)="setBookedAt('HUB')"><mat-icon aria-hidden="true">warehouse</mat-icon>Hub</button>
+              <button type="button" role="radio" class="bb-seg__opt" [class.on]="bookedAt() === 'CUSTOMER'" [attr.aria-checked]="bookedAt() === 'CUSTOMER'"
+                      [disabled]="locked()" (click)="setBookedAt('CUSTOMER')"><mat-icon aria-hidden="true">storefront</mat-icon>At customer</button>
+            </div>
+          </div>
+        }
         @if (mode() === 'TBB') {
           <div class="bb-step bb-step--grow">
-            <app-autocomplete label="2 · TBB customer" [control]="customerCtrl" [options]="customerOptions()" placeholder="Type a customer name…" />
+            <app-autocomplete [label]="steps().customer + ' · TBB customer'" [control]="customerCtrl" [options]="customerOptions()" placeholder="Type a customer name…" />
           </div>
         }
       </div>
 
       <div class="bb-file">
-        <span class="bb-step__label">{{ mode() === 'TBB' ? '3' : '2' }} · Excel</span>
+        <span class="bb-step__label">{{ steps().excel }} · Excel</span>
         <button type="button" class="bb-btn" (click)="downloadTemplate()"><mat-icon aria-hidden="true">download</mat-icon>Download template</button>
         <label class="bb-btn bb-btn--primary" [class.disabled]="!canUpload()">
           <mat-icon aria-hidden="true">upload</mat-icon>Upload Excel
           <input type="file" accept=".xlsx" hidden [disabled]="!canUpload()" (change)="onFile($event)" />
         </label>
         @if (rows().length && fileName()) {
-          <span class="bb-file__info"><mat-icon aria-hidden="true">description</mat-icon><span data-test="file-info">{{ fileName() }} · {{ stats().total }} row{{ stats().total === 1 ? '' : 's' }}</span></span>
+          <span class="bb-file__info"><mat-icon aria-hidden="true">description</mat-icon><span data-test="file-info">{{ fileName() }} · {{ stats().total }} row{{ stats().total === 1 ? '' : 's' }}@if (batch()?.bookedAt === 'CUSTOMER') { · Booked at customer}</span></span>
         }
         @if (rows().length) {
           <button type="button" class="bb-btn bb-btn--danger bb-file__clear" data-test="clear" [disabled]="booking()" (click)="clear()"><mat-icon aria-hidden="true">delete</mat-icon>Clear table</button>
@@ -217,6 +230,7 @@ export class BulkBooking {
   private readonly notify = inject(NotificationService);
   private readonly dialog = inject(DialogService);
   private readonly printData = inject(ShipmentPrintDataService);
+  private readonly masters = inject(MasterDataService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
 
@@ -231,7 +245,21 @@ export class BulkBooking {
   /** Name of the uploaded Excel file, shown beside Upload. */
   readonly fileName = signal<string | null>(null);
   /** Branch and customer the rows were checked for, fixed at upload: every check and booking uses these. */
-  private readonly batch = signal<Batch | null>(null);
+  protected readonly batch = signal<Batch | null>(null);
+  /** Booked at picked for the whole file; only offered when the booking branch is a hub. */
+  readonly bookedAt = signal<BookedAt>('HUB');
+  private readonly branches = toSignal(this.masters.branchDirectory().pipe(catchError(() => of([]))), { initialValue: [] });
+  /** Booked at Customer is for hub bookings only (the server refuses it elsewhere). */
+  readonly hubBranch = computed(() => {
+    const id = this.acting.effectiveId();
+    return !!id && this.branches().some((b) => b.id === id && b.branchType === 'HUB');
+  });
+  /** Step numbers: Booking type, Booked at (hubs only), TBB customer (TBB only), Excel. */
+  readonly steps = computed(() => {
+    const bookedAt = this.hubBranch() ? 2 : 0;
+    const customer = (bookedAt || 1) + 1;
+    return { bookedAt, customer, excel: this.mode() === 'TBB' ? customer + 1 : customer };
+  });
 
   readonly columns = computed(() => BULK_COLUMNS[this.mode()]);
   readonly stats = computed(() => summary(this.rows()));
@@ -267,6 +295,11 @@ export class BulkBooking {
     if (this.locked()) return;
     this.mode.set(mode);
     this.fileErrors.set([]);
+  }
+
+  setBookedAt(value: BookedAt): void {
+    if (this.locked()) return;
+    this.bookedAt.set(value);
   }
 
   err(row: BulkGridRow, key: string): string | null {
@@ -315,7 +348,7 @@ export class BulkBooking {
         if (res.fileErrors.length) return;
         if (!res.rows.length) { this.fileErrors.set(['The file has no rows to book.']); return; }
         this.filter.set('ALL');
-        this.batch.set({ branchId, customerId });
+        this.batch.set({ branchId, customerId, bookedAt: this.hubBranch() ? this.bookedAt() : 'HUB' });
         this.fileName.set(file.name);
         this.rows.set(toGridRows(res.rows));
         this.check(res.rows.map((r) => r.rowNo));
@@ -441,6 +474,7 @@ export class BulkBooking {
       mode: this.mode(),
       branchId: batch.branchId,
       customerId: batch.customerId,
+      bookedAt: batch.bookedAt,
       rows: part.map((r) => ({ rowNo: r.rowNo, cells: r.cells })),
     };
   }

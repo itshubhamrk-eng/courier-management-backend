@@ -169,6 +169,15 @@ class BookedAtCustomerBookingTest {
     }
 
     @Test
+    void previewAtCpWithCustomer_rejected() {
+        branchIs(BranchType.CP);
+
+        assertThatThrownBy(() -> service.preview(create(BookedAt.CUSTOMER)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage(NOT_HUB);
+    }
+
+    @Test
     void createMsrtcWithCustomer_rejected() {
         assertThatThrownBy(() -> service.create(create(BookedAt.CUSTOMER, com.courier.modules.shipment.domain.FlowType.MSRTC)))
                 .isInstanceOf(BusinessRuleException.class)

@@ -2,6 +2,7 @@ package com.courier.modules.shipment.api.dto;
 
 import com.courier.modules.shipment.application.bulk.BulkMode;
 import com.courier.modules.shipment.application.bulk.BulkRow;
+import com.courier.modules.shipment.domain.BookedAt;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -31,9 +32,16 @@ public final class BulkBookingDtos {
      * The rows to check or book.
      *
      * @param customerId the TBB customer; required in TBB mode, ignored for cash
+     * @param bookedAt   where every row is booked; null means HUB. CUSTOMER only for a hub branch
      */
     public record BulkBookingRequest(@NotNull BulkMode mode, @NotNull UUID branchId, UUID customerId,
-                                     @NotNull @Size(max = 500) List<@Valid BulkRowDto> rows) {
+                                     @NotNull @Size(max = 500) List<@Valid BulkRowDto> rows, BookedAt bookedAt) {
+
+        /** Shape before {@code bookedAt}: every row booked at the hub. */
+        public BulkBookingRequest(BulkMode mode, UUID branchId, UUID customerId, List<BulkRowDto> rows) {
+            this(mode, branchId, customerId, rows, null);
+        }
+
 
         public List<BulkRow> toRows() {
             return rows.stream().map(BulkRowDto::toRow).toList();

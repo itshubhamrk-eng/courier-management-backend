@@ -89,7 +89,7 @@ public class BulkBookingController {
     @Operation(summary = "Check Bulk Booking rows",
             description = "Each row is priced and checked exactly as a single booking would be; nothing is saved.")
     public ApiResponse<List<BulkRowCheck>> validate(@Valid @RequestBody BulkBookingRequest request) {
-        return ApiResponse.success(service.validate(request.mode(), request.branchId(), request.customerId(),
+        return ApiResponse.success(service.validate(request.mode(), request.branchId(), request.customerId(), request.bookedAt(),
                 request.toRows()));
     }
 
@@ -98,7 +98,7 @@ public class BulkBookingController {
             description = "At most 50 rows per call. Each row is booked on its own: one failing row does not "
                     + "undo the others. Returns each row's shipment number or why it was not booked.")
     public ApiResponse<List<BulkRowResult>> book(@Valid @RequestBody BulkBookingRequest request) {
-        return ApiResponse.success(service.book(request.mode(), request.branchId(), request.customerId(),
+        return ApiResponse.success(service.book(request.mode(), request.branchId(), request.customerId(), request.bookedAt(),
                 request.toRows()));
     }
 }

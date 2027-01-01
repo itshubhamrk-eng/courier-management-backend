@@ -16,6 +16,7 @@ import com.courier.modules.shipment.application.bulk.BulkBookingExcel;
 import com.courier.modules.shipment.application.bulk.BulkBookingService;
 import com.courier.modules.shipment.application.bulk.BulkMode;
 import com.courier.modules.shipment.application.bulk.BulkRow;
+import com.courier.modules.shipment.domain.BookedAt;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,14 +56,14 @@ class BulkBookingControllerTest {
         UUID branch = UUID.randomUUID();
         UUID customer = UUID.randomUUID();
         BulkBookingRequest request = new BulkBookingRequest(BulkMode.TBB, branch, customer,
-                List.of(new BulkRowDto(7, Map.of("receiverName", "Asha"))));
+                List.of(new BulkRowDto(7, Map.of("receiverName", "Asha"))), BookedAt.CUSTOMER);
 
         controller.validate(request);
         controller.book(request);
 
         ArgumentCaptor<List<BulkRow>> rows = ArgumentCaptor.forClass(List.class);
-        verify(service).validate(eq(BulkMode.TBB), eq(branch), eq(customer), rows.capture());
+        verify(service).validate(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), rows.capture());
         assertThat(rows.getValue()).containsExactly(new BulkRow(7, Map.of("receiverName", "Asha")));
-        verify(service).book(eq(BulkMode.TBB), eq(branch), eq(customer), anyList());
+        verify(service).book(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), anyList());
     }
 }

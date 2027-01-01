@@ -6,6 +6,17 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Bulk Booking: Booked at Hub or Customer
+
+- Owner request: on Bulk Booking a hub picks where the whole file is booked. New "Booked at" switch
+  (Hub / At customer, same look as Booking type), shown only when the booking branch is a HUB;
+  default Hub. Steps renumber: 1 · Booking type, 2 · Booked at, 3 · TBB customer, 4 · Excel.
+- Fixed at upload like branch and customer (kept in the upload batch, switch locked while rows are
+  in the table). File row shows "· Booked at customer" when picked.
+- `bookedAt` sent with `/shipments/bulk/validate` and `/book`, passed into each row's create command.
+- Hub rule moved from `create` into the shared booking quote, so `preview` (the bulk row check) also
+  refuses Customer for a non-hub branch with the same message; MSRTC rule unchanged. No migration.
+
 ## 2027-01-01 — Six hub login faults fixed
 
 - DRS Report listed nothing for a hub: a hub's DRS was saved without a branch. It now saves the

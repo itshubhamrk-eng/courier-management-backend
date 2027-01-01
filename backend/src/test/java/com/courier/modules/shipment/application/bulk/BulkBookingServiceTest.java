@@ -15,6 +15,7 @@ import com.courier.modules.shipment.application.ShipmentService;
 import com.courier.modules.shipment.application.ShipmentService.ShipmentCharges;
 import com.courier.modules.shipment.application.ShipmentService.ShipmentPreview;
 import com.courier.modules.shipment.application.command.CreateShipmentCommand;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.Shipment;
 import com.courier.modules.shipment.domain.ShipmentCharge;
 import com.courier.shared.exception.BusinessRuleException;
@@ -39,7 +40,7 @@ class BulkBookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(mapper.context(BulkMode.CASH, BRANCH, null)).thenReturn(ctx);
+        when(mapper.context(BulkMode.CASH, BRANCH, null, null)).thenReturn(ctx);
         when(mapper.map(any(), eq(ctx), anyBoolean())).thenAnswer(inv -> {
             BulkRow row = inv.getArgument(0);
             if (row.cells().containsKey("bad")) {
@@ -88,7 +89,7 @@ class BulkBookingServiceTest {
 
     @Test
     void validateReturnsFreightForGoodRow() {
-        List<BulkRowCheck> checks = service.validate(BulkMode.CASH, BRANCH, null, List.of(row(2)));
+        List<BulkRowCheck> checks = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2)));
 
         assertThat(checks).hasSize(1);
         assertThat(checks.get(0).rowNo()).isEqualTo(2);
@@ -116,7 +117,7 @@ class BulkBookingServiceTest {
                 new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                         user, null, user.authorities()));
         try {
-            BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, List.of(row(2))).get(0);
+            BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2))).get(0);
 
             assertThat(check.errors()).isEmpty();
             assertThat(check.freight()).isNull();
@@ -130,7 +131,7 @@ class BulkBookingServiceTest {
     void previewRefusalMapsToColumn() {
         when(shipments.preview(any())).thenThrow(new BusinessRuleException("Delivery pincode 999999 is not serviceable."));
 
-        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, List.of(row(2))).get(0);
+        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2))).get(0);
 
         assertThat(check.errors()).containsExactly(
                 new BulkCellError("receiverPincode", "Delivery pincode 999999 is not serviceable."));
@@ -141,7 +142,7 @@ class BulkBookingServiceTest {
     void ewayRequiredAddsEwayCheck() {
         when(shipments.preview(any())).thenReturn(preview(true));
 
-        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, List.of(row(2))).get(0);
+        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2))).get(0);
 
         assertThat(check.ewayBillRequired()).isTrue();
         assertThat(check.errors()).extracting(BulkCellError::column).containsExactly("ewayBillNo");
@@ -149,7 +150,7 @@ class BulkBookingServiceTest {
 
     @Test
     void duplicateShipmentNoFlagsBothRows() {
-        List<BulkRowCheck> checks = service.validate(BulkMode.CASH, BRANCH, null,
+        List<BulkRowCheck> checks = service.validate(BulkMode.CASH, BRANCH, null, null,
                 List.of(row(2, "shipmentNo", "SN1"), row(3), row(5, "shipmentNo", "sn1")));
 
         BulkCellError expected = new BulkCellError("shipmentNo", "Shipment No SN1 is used on rows 2 and 5.");
@@ -168,7 +169,7 @@ class BulkBookingServiceTest {
             return booked("SHP-" + c.remarks());
         });
 
-        List<BulkRowResult> results = service.book(BulkMode.CASH, BRANCH, null, List.of(row(2), row(3), row(4)));
+        List<BulkRowResult> results = service.book(BulkMode.CASH, BRANCH, null, null, List.of(row(2), row(3), row(4)));
 
         assertThat(results).extracting(BulkRowResult::rowNo).containsExactly(2, 3, 4);
         assertThat(results.get(0).shipmentNumber()).isEqualTo("SHP-row2");
@@ -182,7 +183,7 @@ class BulkBookingServiceTest {
     void bookSkipsRowsThatFailValidation() {
         when(shipments.create(any())).thenReturn(booked("SHP1"));
 
-        List<BulkRowResult> results = service.book(BulkMode.CASH, BRANCH, null, List.of(row(2, "bad", "x"), row(3)));
+        List<BulkRowResult> results = service.book(BulkMode.CASH, BRANCH, null, null, List.of(row(2, "bad", "x"), row(3)));
 
         assertThat(results.get(0).error()).isEqualTo("Pieces is required.");
         assertThat(results.get(1).shipmentNumber()).isEqualTo("SHP1");
@@ -196,7 +197,7 @@ class BulkBookingServiceTest {
             rows.add(row(i + 2));
         }
 
-        assertThatThrownBy(() -> service.book(BulkMode.CASH, BRANCH, null, rows))
+        assertThatThrownBy(() -> service.book(BulkMode.CASH, BRANCH, null, null, rows))
                 .isInstanceOf(BusinessRuleException.class)
                 .hasMessage("Book at most 50 rows at a time.");
         verify(shipments, never()).create(any());
@@ -207,5 +208,33 @@ class BulkBookingServiceTest {
         assertThat(BulkBookingService.class.isAnnotationPresent(Transactional.class)).isFalse();
         assertThat(Arrays.stream(BulkBookingService.class.getDeclaredMethods())
                 .noneMatch(m -> m.isAnnotationPresent(Transactional.class))).isTrue();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("Booked at from the upload reaches the row context on validate and book")
+    void bookedAtIsPassedToContext() {
+        BulkRowMapper.BulkContext atCustomer = new BulkRowMapper.BulkContext(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER);
+        when(mapper.context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER)).thenReturn(atCustomer);
+        when(mapper.map(any(), eq(atCustomer), anyBoolean())).thenAnswer(inv ->
+                new BulkRowMapper.Mapped(command(((BulkRow) inv.getArgument(0)).rowNo()), List.of()));
+        when(shipments.create(any())).thenReturn(booked("SHP1"));
+
+        service.validate(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, List.of(row(2)));
+        service.book(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, List.of(row(2)));
+
+        verify(mapper, times(2)).context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER);
+        verify(mapper, times(2)).map(any(), eq(atCustomer), anyBoolean());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("a non-hub branch booking at customer: preview refuses, the row shows why")
+    void customerAtNonHubShowsRowError() {
+        when(shipments.preview(any())).thenThrow(new BusinessRuleException("Booked at Customer is only for hub bookings."));
+
+        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2))).get(0);
+
+        assertThat(check.errors()).extracting(BulkCellError::message)
+                .containsExactly("Booked at Customer is only for hub bookings.");
+        assertThat(check.errors().get(0).column()).isNull();
     }
 }

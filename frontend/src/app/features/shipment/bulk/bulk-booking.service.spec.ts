@@ -29,9 +29,10 @@ describe('BulkBookingService', () => {
   });
 
   it('book posts the request to /shipments/bulk/book', () => {
-    service.book({ mode: 'TBB', branchId: 'b1', customerId: 'c1', rows: [] }).subscribe();
+    service.book({ mode: 'TBB', branchId: 'b1', customerId: 'c1', bookedAt: 'CUSTOMER', rows: [] }).subscribe();
     const req = http.expectOne(`${base}/shipments/bulk/book`);
     expect(req.request.body.customerId).toBe('c1');
+    expect(req.request.body.bookedAt).toBe('CUSTOMER');
     req.flush({ success: true, data: [] });
   });
 

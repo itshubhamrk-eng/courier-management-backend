@@ -55,6 +55,8 @@ export interface BulkBookingRequest {
   mode: BulkMode;
   branchId: string;
   customerId: string | null;
+  /** Where every row is booked; CUSTOMER only for a hub branch. */
+  bookedAt: 'HUB' | 'CUSTOMER';
   rows: BulkRowDto[];
 }
 

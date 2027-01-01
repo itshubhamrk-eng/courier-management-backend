@@ -363,10 +363,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal toPayCharge = q.toPayCharge();
         BigDecimal netAmount = q.netAmount();
 
+        // Checked in quote(): CUSTOMER only for a hub booking branch.
         BookedAt bookedAt = command.bookedAt() == null ? BookedAt.HUB : command.bookedAt();
-        if (bookedAt == BookedAt.CUSTOMER) {
-            requireHubBooking(bookingBranch);
-        }
 
         if (paymentMode.isCollectAtBooking()) {
             requireSufficientBalance(command.bookingBranchId(), netAmount);
@@ -526,6 +524,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         FlowType flowType = command.flowType() == null ? FlowType.STANDARD : command.flowType();
         if (flowType == FlowType.MSRTC && command.bookedAt() == BookedAt.CUSTOMER) {
             throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
+        }
+        // In the quote, so preview (Bulk Booking's row check) refuses it as create does.
+        if (command.bookedAt() == BookedAt.CUSTOMER) {
+            requireHubBooking(bookingBranch);
         }
         UUID msrtcDeliveryBranchId = null;
         if (flowType == FlowType.MSRTC) {

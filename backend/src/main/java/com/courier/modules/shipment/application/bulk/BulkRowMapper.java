@@ -17,6 +17,7 @@ import com.courier.modules.shipment.application.command.CreateShipmentCommand;
 import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
 import com.courier.modules.shipment.application.command.ShipmentGstCommand;
 import com.courier.modules.shipment.application.command.ShipmentItemCommand;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentType;
 import com.courier.shared.company.CompanyContext;
@@ -50,8 +51,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class BulkRowMapper {
 
-    /** Who and where the file books for, resolved once per request. */
-    public record BulkContext(BulkMode mode, UUID branchId, Customer customer) {
+    /**
+     * Who and where the file books for, resolved once per request.
+     *
+     * @param bookedAt where every row is booked: HUB, or CUSTOMER (hub branches only — the
+     *                 single-booking preview and create refuse it elsewhere)
+     */
+    public record BulkContext(BulkMode mode, UUID branchId, Customer customer, BookedAt bookedAt) {
+
+        public BulkContext {
+            bookedAt = bookedAt == null ? BookedAt.HUB : bookedAt;
+        }
+
+        public BulkContext(BulkMode mode, UUID branchId, Customer customer) {
+            this(mode, branchId, customer, BookedAt.HUB);
+        }
     }
 
     /** The row's command, or why there is none. */
@@ -88,8 +102,12 @@ public class BulkRowMapper {
     }
 
     public BulkContext context(BulkMode mode, UUID branchId, UUID customerId) {
+        return context(mode, branchId, customerId, BookedAt.HUB);
+    }
+
+    public BulkContext context(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt) {
         if (mode != BulkMode.TBB) {
-            return new BulkContext(mode, branchId, null);
+            return new BulkContext(mode, branchId, null, bookedAt);
         }
         if (customerId == null) {
             throw new BusinessRuleException("Pick the TBB customer to book for.");
@@ -97,7 +115,7 @@ public class BulkRowMapper {
         Customer customer = customers.findByIdWithinCompany(customerId, CompanyContext.requireCompanyId())
                 .filter(c -> c.getCustomerType() == CustomerType.BUSINESS)
                 .orElseThrow(() -> new ResourceNotFoundException("TBB customer", customerId));
-        return new BulkContext(mode, branchId, customer);
+        return new BulkContext(mode, branchId, customer, bookedAt);
     }
 
     public Mapped map(BulkRow row, BulkContext ctx, boolean withEwayBill) {
@@ -204,7 +222,7 @@ public class BulkRowMapper {
                 eway, areaId, null, null, null, null, null, null, DeliveryType.DOOR, null,
                 null, null, businessCustomerId, null,
                 invoiceNumbers.isEmpty() ? null : String.join(", ", invoiceNumbers),
-                null, null, null, null, gst);
+                null, null, null, null, gst, null, ctx.bookedAt());
         return new Mapped(command, List.of());
     }
 

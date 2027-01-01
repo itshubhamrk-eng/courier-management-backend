@@ -302,4 +302,21 @@ class BulkRowMapperTest {
         assertThat(c.invoiceNumber()).isEqualTo("A1, A2");
         assertThat(c.items().get(0).declaredValue()).isEqualByComparingTo(new BigDecimal("1500"));
     }
+
+    @Test
+    void bookedAtFromContextGoesOnTheCommand() {
+        BulkRowMapper.Mapped mapped = mapper.map(row(cashCells()),
+                mapper.context(BulkMode.CASH, BRANCH, null, com.courier.modules.shipment.domain.BookedAt.CUSTOMER), false);
+
+        assertThat(mapped.errors()).isEmpty();
+        assertThat(mapped.command().bookedAt()).isEqualTo(com.courier.modules.shipment.domain.BookedAt.CUSTOMER);
+    }
+
+    @Test
+    void bookedAtDefaultsToHub() {
+        assertThat(mapper.map(row(cashCells()), cash(), false).command().bookedAt())
+                .isEqualTo(com.courier.modules.shipment.domain.BookedAt.HUB);
+        assertThat(mapper.context(BulkMode.CASH, BRANCH, null, null).bookedAt())
+                .isEqualTo(com.courier.modules.shipment.domain.BookedAt.HUB);
+    }
 }

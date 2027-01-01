@@ -2,6 +2,7 @@ package com.courier.modules.shipment.application.bulk;
 
 import com.courier.modules.shipment.application.ShipmentService;
 import com.courier.modules.shipment.application.ShipmentService.ShipmentPreview;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.Shipment;
 import com.courier.modules.shipment.domain.ShipmentCharge;
 import com.courier.shared.exception.ApiException;
@@ -47,8 +48,9 @@ public class BulkBookingService {
     private com.courier.modules.master.application.TbbChargeVisibility tbbVisibility;
 
     @PreAuthorize(CAN_BULK_BOOK)
-    public List<BulkRowCheck> validate(BulkMode mode, UUID branchId, UUID customerId, List<BulkRow> rows) {
-        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId);
+    public List<BulkRowCheck> validate(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
+                                       List<BulkRow> rows) {
+        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt);
         Map<Integer, BulkCellError> duplicates = duplicateShipmentNumbers(rows);
         java.util.function.Predicate<UUID> hidden = tbbVisibility == null ? id -> false : tbbVisibility.hiddenModes();
         return rows.stream().map(row -> {
@@ -60,11 +62,12 @@ public class BulkBookingService {
     }
 
     @PreAuthorize(CAN_BULK_BOOK)
-    public List<BulkRowResult> book(BulkMode mode, UUID branchId, UUID customerId, List<BulkRow> rows) {
+    public List<BulkRowResult> book(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
+                                    List<BulkRow> rows) {
         if (rows.size() > MAX_BOOK_ROWS) {
             throw new BusinessRuleException("Book at most " + MAX_BOOK_ROWS + " rows at a time.");
         }
-        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId);
+        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt);
         Map<Integer, BulkCellError> duplicates = duplicateShipmentNumbers(rows);
         List<BulkRowResult> results = new ArrayList<>();
         for (BulkRow row : rows) {
