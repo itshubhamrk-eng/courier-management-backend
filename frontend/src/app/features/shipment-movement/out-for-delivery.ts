@@ -20,6 +20,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
+import { findByScan, matchesScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
@@ -268,11 +269,11 @@ export class OutForDelivery implements OnInit, OnDestroy {
   readonly scanControl = new FormControl('');
   readonly scanText = signal('');
   readonly activeIdx = signal(-1);
-  /** The rows on screen: everything, or only those whose number or AWB contains what was typed. */
+  /** The rows on screen: everything, or only those whose number or AWB contains what was typed, or whose label was scanned. */
   readonly visible = computed(() => {
     const q = this.scanText().trim().toLowerCase();
     if (!q) return this.shipments();
-    return this.shipments().filter((s) => s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q));
+    return this.shipments().filter((s) => s.shipmentNumber.toLowerCase().includes(q) || (s.trackingNumber ?? '').toLowerCase().includes(q) || matchesScan(s, q));
   });
   readonly paymentModeOptions = signal<SelectOption[]>([]);
   /** Ids of payment modes flagged `collectAtDelivery` (TO_PAY / COD) — the only ones the
@@ -561,7 +562,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     const q = n.toLowerCase();
     const rows = this.visible();
     const hit = rows[this.activeIdx()]
-      ?? rows.find((s) => s.shipmentNumber.toLowerCase() === q || (s.trackingNumber ?? '').toLowerCase() === q)
+      ?? findByScan(rows, q)
       ?? (rows.length === 1 ? rows[0] : undefined);
     if (hit) { this.pick(hit); return; }
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}" — pick one from the list.`); return; }

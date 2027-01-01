@@ -77,7 +77,7 @@ export type HubReportTab = 'received' | 'booked' | 'manifests';
                        emptyTitle="Nothing received" emptyHint="No shipment was received at this hub in these dates.">
               <ng-template #row let-r>
                 <td class="nowrap">{{ r.receivedAt | date: 'dd MMM yyyy, HH:mm' }}</td>
-                <td><span class="main mono">{{ r.shipmentNumber }}</span><span class="sub">{{ r.trackingNumber }}</span></td>
+                <td><span class="main mono">{{ r.shipmentNumber }}</span></td>
                 <td class="mono">{{ r.manifestNumber || '—' }}</td>
                 <td>{{ hubName(r.fromBranchId) }}</td>
                 <td><span class="main">{{ r.toCity || '—' }}</span><span class="sub">{{ hubName(r.deliveryBranchId) }}</span></td>
@@ -260,7 +260,7 @@ export class HubReports implements OnInit {
   }
 
   searchHint(): string {
-    return this.tab() === 'manifests' ? 'Search manifest no.…' : 'Search shipment no. / AWB…';
+    return this.tab() === 'manifests' ? 'Search manifest no.…' : 'Search shipment no.…';
   }
 
   selectTab(t: HubReportTab): void {
@@ -357,7 +357,6 @@ export class HubReports implements OnInit {
             columns: [
               { header: 'Received', value: (r) => formatDateTime(r.receivedAt) },
               { header: 'Shipment No.', value: (r) => r.shipmentNumber },
-              { header: 'AWB', value: (r) => r.trackingNumber ?? '' },
               { header: 'Manifest No.', value: (r) => r.manifestNumber ?? '' },
               { header: 'From Branch', value: (r) => this.hubName(r.fromBranchId) },
               { header: 'Destination', value: (r) => r.toCity ?? '' },

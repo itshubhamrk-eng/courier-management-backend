@@ -37,7 +37,7 @@ export interface RateNotSetupRow {
   daysPending: number | null;
 }
 
-export const RATE_NOT_SETUP_HEADERS = ['Sr No', 'Booking Date', 'AWB No', 'Customer', 'From', 'From District',
+export const RATE_NOT_SETUP_HEADERS = ['Sr No', 'Booking Date', 'Shipment No.', 'Customer', 'From', 'From District',
   'To District', 'To Pincode', 'Pieces', 'Chargeable Weight', 'Booked By Branch', 'Days Pending'];
 
 const pad = (n: number) => String(n).padStart(2, '0');

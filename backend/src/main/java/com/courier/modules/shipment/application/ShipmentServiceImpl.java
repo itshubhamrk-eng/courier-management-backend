@@ -117,6 +117,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -2296,9 +2297,17 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (shorts.isEmpty()) {
             return null;
         }
+        // The ticket is read by people, who know a shipment by its shipment number; the entries keep the AWB.
+        Map<String, String> numbers = new HashMap<>();
+        shipmentRepository.findAllByCompanyIdAndTrackingNumberIn(companyId,
+                        shorts.stream().map(ShipmentEvent.ShortEntry::trackingNumber).toList())
+                .forEach(s -> numbers.put(s.getTrackingNumber(), s.getShipmentNumber()));
         List<String> lines = shorts.stream()
-                .map(e -> e.packagesTotal() == null ? e.trackingNumber()
-                        : "%s (%d of %d packages scanned)".formatted(e.trackingNumber(), e.packagesScanned(), e.packagesTotal()))
+                .map(e -> {
+                    String number = numbers.getOrDefault(e.trackingNumber(), e.trackingNumber());
+                    return e.packagesTotal() == null ? number
+                            : "%s (%d of %d packages scanned)".formatted(number, e.packagesScanned(), e.packagesTotal());
+                })
                 .toList();
         String ticketNumber = raiseShortageTicket(receivingBranchId, manifestNumber, lines);
         eventPublisher.publishEvent(new ShipmentEvent.ShortageReported(companyId, receivingBranchId, manifestNumber,
@@ -2337,30 +2346,38 @@ public class ShipmentServiceImpl implements ShipmentService {
         return ticket.getTicketNumber();
     }
 
-    /** Exact tracking number first; failing that, a label's package id ({@code AWB-002}) resolves
-     *  to its shipment when the package number is within the shipment's {@code numberOfPackages}. */
     /**
-     * A scanned or typed value: AWB, label package id ({@code <AWB>-001}) or shipment number
-     * (consignment-note QR codes carry the shipment number). Used by tracking lookup, In Scan
-     * and hub out-scan, so all three accept the same values.
+     * A scanned or typed value: AWB, shipment number, or a label's package id — labels carry
+     * {@code <shipment number>-001}, those printed before 2027 {@code <AWB>-001}. A package id
+     * counts only when its number is within the shipment's {@code numberOfPackages}, and a whole
+     * shipment number that happens to end in {@code -NNN} wins over reading it as a label. Used by
+     * tracking lookup, In Scan and hub out-scan, so all three accept the same values.
      */
     private Optional<Shipment> findByTrackingOrPackageId(UUID companyId, String scanned) {
         if (scanned == null || scanned.isBlank()) return Optional.empty();
         String value = scanned.trim();
         Optional<Shipment> exact = shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, value);
         if (exact.isPresent()) return exact;
-        Optional<Shipment> byPackage = PackageId.parse(value)
-                .flatMap(p -> shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, p.awb())
-                        .filter(s -> p.packageNo() <= (s.getNumberOfPackages() == null ? 1 : s.getNumberOfPackages())));
+        Optional<PackageId> label = PackageId.parse(value);
+        Optional<Shipment> byPackage = label
+                .flatMap(p -> shipmentRepository.findByCompanyIdAndTrackingNumber(companyId, p.number())
+                        .filter(s -> hasPackage(s, p.packageNo())));
         if (byPackage.isPresent()) return byPackage;
-        return shipmentRepository.findByCompanyIdAndShipmentNumber(companyId, value);
+        Optional<Shipment> byNumber = shipmentRepository.findByCompanyIdAndShipmentNumber(companyId, value);
+        if (byNumber.isPresent()) return byNumber;
+        return label.flatMap(p -> shipmentRepository.findByCompanyIdAndShipmentNumber(companyId, p.number())
+                .filter(s -> hasPackage(s, p.packageNo())));
+    }
+
+    private static boolean hasPackage(Shipment s, int packageNo) {
+        return packageNo <= (s.getNumberOfPackages() == null ? 1 : s.getNumberOfPackages());
     }
 
     private MovementOutcome scanOneIn(UUID companyId, UUID receivingBranchId, String trackingNumber,
                                        String remarks, String photoUrl) {
         Optional<Shipment> found = findByTrackingOrPackageId(companyId, trackingNumber);
         if (found.isEmpty()) {
-            return new MovementOutcome(trackingNumber, false, "No such tracking number.");
+            return new MovementOutcome(trackingNumber, false, "No such shipment number.");
         }
         Shipment shipment = found.get();
         if (shipment.getStatus() != ShipmentStatus.DISPATCHED) {

@@ -116,7 +116,8 @@ describe('HubReports', () => {
     expect(dl.filename()).toMatch(/^hub-received-.*\.xlsx$/);
     const rows = await dl.rows();
     expect(rows[0]).toEqual(['Shipments Received at Hub']);
-    expect(rows.find((r) => r[1] === 'SHP-1')!.slice(7, 10)).toEqual(['2', '3', 'Ravi']);
+    expect(rows.find((r) => r[1] === 'SHP-1')!.slice(6, 9)).toEqual(['2', '3', 'Ravi']);
+    expect(rows.flat()).not.toContain('AWB');
     expect(rows[rows.length - 1][0]).toBe('Total');
     p.selectTab('booked');
     p.exportExcel();

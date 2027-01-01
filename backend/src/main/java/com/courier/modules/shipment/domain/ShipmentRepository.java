@@ -477,7 +477,7 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
      *  required, not optional — a native query bypasses the Hibernate {@code companyFilter}
      *  the same way every other native query in this codebase documents. */
     @Query(value = """
-            SELECT s.id AS shipmentId, s.tracking_number AS trackingNumber,
+            SELECT s.id AS shipmentId, s.shipment_number AS shipmentNumber,
                    s.current_location_id AS branchId, s.status AS status,
                    h.changed_at AS enteredAt
             FROM shipments s
@@ -509,7 +509,7 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
     /** Native-query projection for {@link #findSlaBreachCandidates}. */
     interface ShipmentSlaCandidateRow {
         byte[] getShipmentId();
-        String getTrackingNumber();
+        String getShipmentNumber();
         byte[] getBranchId();
         String getStatus();
         /** Raw driver value — {@code Timestamp}, {@code LocalDateTime} or {@code Instant}

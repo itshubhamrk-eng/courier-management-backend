@@ -124,17 +124,17 @@ public class ShipmentSlaSweepService {
                 .build());
 
         log.info("SLA breach ticket {} raised for shipment {} ({}), {}h elapsed",
-                ticket.getTicketNumber(), candidate.trackingNumber(), candidate.stage(), candidate.hoursElapsed());
+                ticket.getTicketNumber(), candidate.shipmentNumber(), candidate.stage(), candidate.hoursElapsed());
     }
 
     private String subjectFor(ShipmentSlaPort.Candidate candidate) {
-        return "SLA Breach: %s — shipment %s".formatted(label(candidate.stage()), candidate.trackingNumber());
+        return "SLA Breach: %s — shipment %s".formatted(label(candidate.stage()), candidate.shipmentNumber());
     }
 
     private String descriptionFor(ShipmentSlaPort.Candidate candidate) {
         return ("Shipment %s has been in its current stage for %d hours, past the "
                 + "configured SLA for \"%s\". Raised automatically by the SLA sweep.")
-                .formatted(candidate.trackingNumber(), candidate.hoursElapsed(), label(candidate.stage()));
+                .formatted(candidate.shipmentNumber(), candidate.hoursElapsed(), label(candidate.stage()));
     }
 
     private String label(ShipmentSlaStage stage) {

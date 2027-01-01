@@ -17,7 +17,8 @@ export function packageCount(s: PackageScanShipment): number {
 }
 
 /**
- * One scan in the package-by-package In Scan. A label carries `<AWB>-NNN`; a plain AWB or
+ * One scan in the package-by-package In Scan. A label carries `<shipment no.>-NNN`
+ * (`<AWB>-NNN` when printed before 2027); a plain AWB or
  * shipment number (consignment-note barcode/QR) stands for package 1 of a one-package
  * shipment only. Returns the outcome and the updated tally (the input is never changed).
  */
@@ -27,14 +28,16 @@ export function recordPackageScan(shipments: readonly PackageScanShipment[], sca
   const next = new Map([...scanned].map(([k, v]) => [k, new Set(v)]));
   const value = raw.trim().toLowerCase();
   const pkg = parsePackageId(value);
-  const byPackage = pkg ? shipments.find((s) => s.trackingNumber.toLowerCase() === pkg.awb) : undefined;
+  const byPackage = pkg ? shipments.find((s) => s.trackingNumber.toLowerCase() === pkg.number) : undefined;
   const plain = shipments.find((s) =>
     s.trackingNumber.toLowerCase() === value || s.shipmentNumber.toLowerCase() === value);
+  // A whole shipment no. that ends in -NNN is not a label, so this counts only when nothing matches plainly.
+  const byLabel = byPackage ?? (pkg && !plain ? shipments.find((s) => s.shipmentNumber.toLowerCase() === pkg.number) : undefined);
 
   let shipment: PackageScanShipment | undefined;
   let packageNo: number;
-  if (byPackage && pkg) {
-    shipment = byPackage;
+  if (byLabel && pkg) {
+    shipment = byLabel;
     packageNo = pkg.packageNo;
   } else if (plain) {
     if (packageCount(plain) > 1) return { outcome: 'scan-package-label', trackingNumber: plain.trackingNumber, scanned: next };

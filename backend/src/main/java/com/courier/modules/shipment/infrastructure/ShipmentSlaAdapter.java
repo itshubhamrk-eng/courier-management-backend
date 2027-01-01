@@ -47,7 +47,7 @@ public class ShipmentSlaAdapter implements ShipmentSlaPort {
                     Instant enteredAt = toInstant(row.getEnteredAt());
                     return new Candidate(
                         TimeOrderedUuid.fromBytes(row.getShipmentId()),
-                        row.getTrackingNumber(),
+                        row.getShipmentNumber(),
                         row.getBranchId() == null ? null : TimeOrderedUuid.fromBytes(row.getBranchId()),
                         STAGE_BY_STATUS.get(row.getStatus()),
                         enteredAt,
