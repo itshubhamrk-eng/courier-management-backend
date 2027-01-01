@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Package QTY on manifest cards
+
+- Manifest cards (Manifest Receive, Manifest Dispatch and other manifest worklists) show each
+  shipment's package count in a Qty column; the Load line reads "N shipments · M pkgs · W kg".
+- Frontend only (`shipment-movement/components/manifest-card.ts`).
+
 ## 2027-01-01 — Vendor code hidden everywhere
 
 - Owner request "from everywhere remove vendor code": a vendor (branch of type
