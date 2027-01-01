@@ -404,7 +404,7 @@ export class ShipmentEdit implements OnInit {
         if (canChangeBookedAt(s)) this.c('bookedAt').enable();
         else this.c('bookedAt').disable();
         this.masters.branchDirectory().subscribe((list) =>
-          this.hubBooking.set(list.find((b) => b.id === s.bookingBranchId)?.branchType === 'HUB'));
+          this.hubBooking.set(s.flowType !== 'MSRTC' && list.find((b) => b.id === s.bookingBranchId)?.branchType === 'HUB'));
         const toRequest = (i: (typeof s.items)[number], invoiceNumber: string | null) => ({
           itemName: i.itemName, quantity: i.quantity, weight: i.weight, lengthCm: i.lengthCm,
           widthCm: i.widthCm, heightCm: i.heightCm, declaredValue: i.declaredValue,
@@ -463,7 +463,7 @@ export class ShipmentEdit implements OnInit {
       appointmentDeliveryCharge: v.appointmentDelivery ? (v.appointmentDeliveryCharge || null) : null,
       insuranceApplicable: v.insuranceApplicable || null,
       deliveryType: v.deliveryType,
-      // Always sent: an absent value means HUB to the server.
+      // The server treats an absent value as unchanged; the stored or picked one is sent.
       bookedAt: v.bookedAt,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (v.doorDeliveryCharge || null) : null
     };

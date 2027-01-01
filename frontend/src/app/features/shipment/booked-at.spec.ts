@@ -1,4 +1,4 @@
-import { CUSTOM_ELEMENTS_SCHEMA, Type } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, Type, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -43,24 +43,26 @@ const PRICING = {
     discount: 0, roundOff: 0, netAmount: 0, applicableCharges: 0, applicableChargeLines: [] }
 };
 
-function setup<T>(type: Type<T>, branchType: string, shipment: object = {}) {
+function setup<T>(type: Type<T>, branchType: string, shipment: object = {}, data: object = {}) {
+  /** b1 is the branch under test; b2 is a CP, to switch to. */
+  const branchId = signal('b1');
   const create = vi.fn(() => of({ id: 's1', shipmentNumber: 'N1' }));
   const update = vi.fn(() => of({}));
   TestBed.configureTestingModule({
     imports: [type],
     providers: [
       provideRouter([{ path: '**', children: [] }]), // booking and saving navigate away
-      { provide: ActivatedRoute, useValue: { snapshot: { data: {}, queryParamMap: { get: () => null }, paramMap: { get: () => 's1' } } } },
+      { provide: ActivatedRoute, useValue: { snapshot: { data, queryParamMap: { get: () => null }, paramMap: { get: () => 's1' } } } },
       { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => null } },
       { provide: PermissionService, useValue: { can: () => true, hasRole: () => false } },
-      { provide: ActingBranchService, useValue: { effectiveId: () => 'b1', canAct: () => false } },
+      { provide: ActingBranchService, useValue: { effectiveId: branchId, canAct: () => false } },
       { provide: BreadcrumbService, useValue: { set: vi.fn() } },
       { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
       { provide: BusinessCustomerService, useValue: { businessCustomers: () => of({ content: [] }) } },
       { provide: CustomerService, useValue: { list: () => of({ content: [] }) } },
       { provide: MasterDataService, useValue: {
         options: () => of([]), serviceTypeDirectory: () => of([]), list: () => of({ content: [] }), pincodeAreas: () => of([]),
-        branchDirectory: () => of([{ id: 'b1', branchType }])
+        branchDirectory: () => of([{ id: 'b1', branchType }, { id: 'b2', branchType: 'CP' }])
       } },
       { provide: SettingsService, useValue: { get: () => of({}) } },
       { provide: CompanyProfileService, useValue: {} },
@@ -84,7 +86,7 @@ function setup<T>(type: Type<T>, branchType: string, shipment: object = {}) {
   const el = fixture.nativeElement as HTMLElement;
   const radios = () => Array.from(el.querySelectorAll<HTMLInputElement>('.booked-at input[type="radio"]'));
   const pickCustomer = () => { radios()[1].click(); fixture.detectChanges(); };
-  return { fixture, el, radios, pickCustomer, create, update, screen: fixture.componentInstance as any };
+  return { fixture, el, radios, pickCustomer, branchId, create, update, screen: fixture.componentInstance as any };
 }
 
 const sentBody = (fn: ReturnType<typeof vi.fn>, arg = 0) => (fn.mock.calls[0] as unknown as Record<string, unknown>[])[arg];
@@ -139,6 +141,27 @@ describe('Booked at on the booking screens', () => {
       book(s);
       expect(sentBody(s.create)['bookedAt']).toBe('CUSTOMER');
     });
+
+    it(`${name} drops a Customer pick when the acting branch switches to a non-hub`, () => {
+      const s = setup(screenType, 'HUB');
+      s.pickCustomer();
+      s.branchId.set('b2');
+      s.fixture.detectChanges();
+      expect(s.el.querySelector('.booked-at')).toBeNull();
+      expect(s.screen.form.get('bookedAt').value).toBe('HUB');
+      book(s);
+      expect(sentBody(s.create)['bookedAt']).toBeUndefined();
+    });
+
+    it(`${name} never offers or sends Customer on MSRTC booking`, () => {
+      const s = setup(screenType, 'HUB', {}, { flowType: 'MSRTC' });
+      expect(s.el.querySelector('.booked-at')).toBeNull();
+      s.screen.form.get('bookedAt').setValue('CUSTOMER');
+      s.screen.msrtcPickedBranch.set('b2');
+      book(s);
+      expect(s.create).toHaveBeenCalled();
+      expect(sentBody(s.create)['bookedAt']).toBeUndefined();
+    });
   }
 
   describe('Instant Booking', () => {
@@ -165,6 +188,17 @@ describe('Booked at on the booking screens', () => {
       expect(sentBody(s.create)['bookedAt']).toBe('CUSTOMER');
       s.fixture.detectChanges();
       expect(s.radios()[1].checked).toBe(true);
+    });
+
+    it('drops a Customer pick when the acting branch switches to a non-hub', () => {
+      const s = setup(QuickBooking, 'HUB');
+      s.pickCustomer();
+      s.branchId.set('b2');
+      s.fixture.detectChanges();
+      expect(s.el.querySelector('.booked-at')).toBeNull();
+      expect(s.screen.bookedAt()).toBe('HUB');
+      book(s);
+      expect(sentBody(s.create)['bookedAt']).toBeUndefined();
     });
   });
 });
@@ -203,6 +237,11 @@ describe('Booked at on Edit Shipment', () => {
       expect(s.save()['bookedAt']).toBe('CUSTOMER');
     });
   }
+
+  it('is not offered on an MSRTC shipment', () => {
+    const s = edit({ bookedAt: 'HUB', flowType: 'MSRTC' });
+    expect(s.el.querySelector('.booked-at')).toBeNull();
+  });
 
   it('is not offered on a booking of a branch that is not a hub', () => {
     const s = edit({ bookedAt: 'HUB' }, 'CP');

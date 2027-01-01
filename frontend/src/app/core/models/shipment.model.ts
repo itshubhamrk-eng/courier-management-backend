@@ -725,7 +725,7 @@ export interface CreateShipmentRequest extends ShipmentFields {
  *  is absent — immutable once booked. Carries `version`. */
 export interface UpdateShipmentRequest extends ShipmentFields {
   version: number;
-  /** Changeable only while BOOKED and on no manifest; omit = HUB, so always send the stored value. */
+  /** Changeable only while BOOKED and on no manifest; omit = unchanged. */
   bookedAt?: 'HUB' | 'CUSTOMER';
 }
 

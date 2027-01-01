@@ -1454,7 +1454,8 @@ export class ShipmentCreate implements OnInit {
     });
     this.hubBooking.set(false);
     this.masters.branchDirectory().subscribe((list) => {
-      this.hubBooking.set(list.find((b) => b.id === branchId)?.branchType === 'HUB');
+      // Never MSRTC: pickup manifests are STANDARD-flow only.
+      this.hubBooking.set(!this.isMsrtc && list.find((b) => b.id === branchId)?.branchType === 'HUB');
       // A "Customer" pick never carries over to a branch that may not use it.
       if (!this.hubBooking()) this.c('bookedAt').setValue('HUB');
       if (this.isMsrtc) {
