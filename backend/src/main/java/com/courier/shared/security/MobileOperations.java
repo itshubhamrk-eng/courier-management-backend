@@ -33,6 +33,8 @@ public final class MobileOperations {
             "ADDRESS_READ", "ADDRESS_CREATE", "ADDRESS_UPDATE",
             "SHIPMENT_READ", "SHIPMENT_SEARCH", "SHIPMENT_CREATE", "SHIPMENT_UPDATE",
             "SHIPMENT_PRINT", "SHIPMENT_UPLOAD",
+            // Booking above the E-Way Bill limit saves the bill with the shipment.
+            "EWAY_BILL_CREATE",
             "MANIFEST_READ", "MANIFEST_SEARCH", "MANIFEST_CREATE", "MANIFEST_UPDATE",
             "MANIFEST_PRINT", "MANIFEST_DISPATCH", "MANIFEST_RECEIVE",
             "HUB_IN_SCAN", "HUB_OUT_SCAN", "HUB_EXCEPTION_MANAGE",

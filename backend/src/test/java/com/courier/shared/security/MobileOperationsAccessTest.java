@@ -6,6 +6,7 @@ import com.courier.modules.company.application.UserServiceImpl;
 import com.courier.modules.crossing.application.CrossingServiceImpl;
 import com.courier.modules.crossing.application.HubOperationsServiceImpl;
 import com.courier.modules.customer.application.CustomerServiceImpl;
+import com.courier.modules.ewaybill.application.EwayBillServiceImpl;
 import com.courier.modules.manifest.application.ManifestServiceImpl;
 import com.courier.modules.manifest.application.VehicleServiceImpl;
 import com.courier.modules.pod.application.PodVerificationServiceImpl;
@@ -29,13 +30,15 @@ class MobileOperationsAccessTest {
 
     private static final List<Class<?>> SERVICES = List.of(UserServiceImpl.class, CrossingServiceImpl.class,
             HubOperationsServiceImpl.class, CustomerServiceImpl.class, ManifestServiceImpl.class,
-            VehicleServiceImpl.class, PodVerificationServiceImpl.class,
+            VehicleServiceImpl.class, PodVerificationServiceImpl.class, EwayBillServiceImpl.class,
             com.courier.modules.shipment.application.ShipmentServiceImpl.class);
 
     @ParameterizedTest
     @CsvSource({
             "CustomerServiceImpl, create", "CustomerServiceImpl, update",
             "VehicleServiceImpl, createHired",
+            // Booking runs these when the invoice value needs an E-Way Bill, or one was typed.
+            "EwayBillServiceImpl, generatePartAForShipment", "EwayBillServiceImpl, upsertForShipment",
             "ManifestServiceImpl, create", "ManifestServiceImpl, dispatch",
             "CrossingServiceImpl, createLegs", "CrossingServiceImpl, arriveAt",
             "HubOperationsServiceImpl, outScan", "HubOperationsServiceImpl, raiseException",
