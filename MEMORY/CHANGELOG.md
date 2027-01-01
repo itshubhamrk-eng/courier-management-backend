@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Hub receives pickup parcels by scan only (server, part 4)
+
+- In Scan of a "Pickup to my hub" manifest receives a parcel only when every package label is scanned: it
+  becomes READY_FOR_MANIFEST at the hub, off the pickup manifest, with history "Received at <hub name>". The
+  manifest completes once nothing on it is still DISPATCHED. No crossing hop and no booking commission at this
+  receive (same as a parcel booked at the counter).
+- The tick-box In Scan (no `scannedPackages`), and a label id or shipment number typed as a tracking number,
+  refuse a parcel still at the customer: "Scan every package label of <AWB> — pickup parcels cannot be ticked."
+- Part-scanned parcels stay DISPATCHED and are reported short as before.
+- A received Customer parcel can go on a DRS at its own hub, goes back to READY_FOR_MANIFEST after a failed
+  delivery, and returns to READY_FOR_MANIFEST (not BOOKED) when removed from a later manifest.
+
 ## 2027-01-01 — "Pickup to my hub" manifest (server, part 3)
 
 - `POST /api/v1/manifests` takes `pickupToHub: true`: booking and delivery branch are the same hub, STANDARD flow
