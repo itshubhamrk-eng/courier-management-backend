@@ -218,6 +218,11 @@ public class ShipmentServiceImpl implements ShipmentService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private EntityActivityRecorder activity;
 
+    /** Permission ticks for checks made inside a method (Booked at change). Optional for
+     *  hand-built unit tests: null means "no tick". */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.courier.shared.security.Ticks ticks;
+
     /** Owner's rule 2026-12-31: TBB money is for Company Admin only. Report totals leave TBB
      *  amounts out for everyone else. Optional for hand-built unit tests: null hides nothing. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -1123,6 +1128,65 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!shipment.isEditable() && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
             throw new BusinessRuleException(("Shipment %s can only be edited while BOOKED; after that only a "
                     + "company admin can edit it.").formatted(shipment.getShipmentNumber()));
+        }
+    }
+
+    /**
+     * Who may change Booked at from the shipment page: anyone who may edit shipments, plus
+     * the staff of the booking branch/hub (branch, else hub - like a pickup manifest), who
+     * must be able to fix their own booking without full edit rights.
+     */
+    @Override
+    @Transactional
+    @PreAuthorize(READERS)
+    public Shipment changeBookedAt(UUID id, BookedAt bookedAt, Long expectedVersion) {
+        UUID companyId = requireCompany();
+        if (bookedAt == null) {
+            throw new BusinessRuleException("Choose Hub or Customer.");
+        }
+        Shipment shipment = loadOrThrow(id, companyId);
+        requireMayChangeBookedAt(shipment);
+        requireCurrentVersion(shipment, expectedVersion);
+        if (bookedAt == shipment.getBookedAt()) {
+            return shipment;
+        }
+        requireBookedAtChangeable(shipment, bookedAt);
+        BookedAt previous = shipment.getBookedAt();
+        shipment.setBookedAt(bookedAt);
+        Shipment saved = shipmentRepository.save(shipment);
+
+        String remark = "Booked at changed to " + (bookedAt == BookedAt.CUSTOMER ? "Customer" : "Hub");
+        ShipmentStatusHistory entry = ShipmentStatusHistory.builder()
+                .shipmentId(saved.getId())
+                .branchId(saved.getBookingBranchId())
+                .status(saved.getStatus())
+                .previousStatus(saved.getStatus())
+                .remarks(remark)
+                .changedBy(SecurityUtils.getCurrentUserId().orElse(null))
+                .changedAt(Instant.now())
+                .build();
+        entry.setCompanyId(companyId);
+        historyRepository.save(entry);
+        trail(EntityActivityRecorder.SHIPMENT, saved.getId(), "BOOKED_AT_CHANGED",
+                remark + " for shipment " + saved.getShipmentNumber(),
+                Map.of("bookedAt", String.valueOf(previous)), Map.of("bookedAt", bookedAt.name()));
+        auditService.record(AuditAction.SHIPMENT_UPDATED, ENTITY, saved.getId(),
+                Map.of("shipmentNumber", saved.getShipmentNumber(), "bookedAt", bookedAt.name()));
+        return saved;
+    }
+
+    private void requireMayChangeBookedAt(Shipment shipment) {
+        com.courier.shared.security.AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
+        if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)
+                || (ticks != null && ticks.can("shipment-search", "UPDATE"))) {
+            return;
+        }
+        var me = userService.getCurrent();
+        // Some users are assigned a hub only, with no branch.
+        UUID own = me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        if (own == null || !own.equals(shipment.getBookingBranchId())) {
+            throw new BusinessRuleException(
+                    "You can change Booked at only for shipments booked at your own branch or hub.");
         }
     }
 

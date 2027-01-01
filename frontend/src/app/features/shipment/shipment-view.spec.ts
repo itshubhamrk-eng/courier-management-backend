@@ -2,7 +2,7 @@ import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthService } from '@core/auth/auth.service';
 import { PermissionService } from '@core/auth/permission.service';
@@ -48,7 +48,7 @@ describe('ShipmentView — Rate/KG field', () => {
         } },
         { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
         { provide: PermissionService, useValue: { can: () => true, canAccess: () => true } },
-        { provide: MasterDataService, useValue: { options: () => of([]) } },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
         { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: ShipmentMovementService, useValue: { userDirectory: () => of(new Map()) } },
@@ -131,7 +131,7 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
         } },
         { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
         { provide: PermissionService, useValue: { can: () => true, canAccess: () => true } },
-        { provide: MasterDataService, useValue: { options: () => of([]) } },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
         { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: ShipmentMovementService, useValue: { userDirectory: () => of(new Map([['u1', { name: 'Ravi', mobile: '99' }]])) } },
@@ -236,5 +236,118 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
     render({ print: 'manifest' });
     expect(printManifest).not.toHaveBeenCalled();
     expect(notifyError).toHaveBeenCalledWith('Not on a manifest yet.');
+  });
+});
+
+/** Track → shipment page: a hub user fixes "Booked at" (Hub / Customer) while it is still BOOKED. */
+describe('ShipmentView — change Booked at', () => {
+  const changeBookedAt = vi.fn();
+  const confirm = vi.fn();
+  const notifySuccess = vi.fn();
+  const notifyError = vi.fn();
+  const HUB = { id: 'hub1', branchType: 'HUB' };
+  const CP = { id: 'cp1', branchType: 'CP' };
+
+  function render(opts: { shipment?: object; branch?: object; canUpdate?: boolean; user?: object | null; ok?: boolean }) {
+    changeBookedAt.mockReset(); confirm.mockReset(); notifySuccess.mockReset(); notifyError.mockReset();
+    confirm.mockReturnValue(of(opts.ok ?? true));
+    const shipment = { ...SHIPMENT, bookingBranchId: 'hub1', bookedAt: 'HUB', manifestId: null, ...(opts.shipment ?? {}) };
+    changeBookedAt.mockReturnValue(of({ ...shipment, bookedAt: 'CUSTOMER' }));
+    TestBed.configureTestingModule({
+      imports: [ShipmentView],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 's1' }, queryParamMap: { get: () => null } } } },
+        { provide: ShipmentService, useValue: {
+          get: () => of(shipment), timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
+          paymentModeChange: () => of(null), charges: () => of({ freight: 900 }), changeBookedAt
+        } },
+        { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => opts.user ?? null } },
+        { provide: PermissionService, useValue: { can: () => opts.canUpdate ?? true, canAccess: () => true } },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([opts.branch ?? HUB]) } },
+        { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: ShipmentMovementService, useValue: { userDirectory: () => of(new Map()) } },
+        { provide: ManifestService, useValue: {} },
+        { provide: VehicleService, useValue: {} },
+        { provide: EwayBillService, useValue: {} },
+        { provide: EwayBillActionsService, useValue: {} },
+        { provide: CompanyProfileService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+        { provide: ShipmentDocPrintService, useValue: {} },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: notifySuccess, error: notifyError } },
+        { provide: DialogService, useValue: { confirm } },
+        { provide: MatDialog, useValue: {} }
+      ]
+    }).overrideComponent(ShipmentView, {
+      remove: { imports: [ShipmentHistoryCard, TrackingCard, ShipmentBusCrossingCard, ShipmentCommunicationCard, ChargeSummary] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+    });
+    const fixture = TestBed.createComponent(ShipmentView);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+  const option = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('.booked-at__choice button')).find((b) => b.textContent?.trim() === label);
+
+  it('shows Booked at: Hub with a Hub / Customer choice on a booked hub shipment', () => {
+    const el = render({});
+    expect(el.querySelector('.booked-at')?.textContent).toContain('Booked at');
+    expect(option(el, 'Hub')).toBeTruthy();
+    expect(option(el, 'Customer')).toBeTruthy();
+  });
+
+  it('confirms, calls the server and reports success', () => {
+    const el = render({});
+    option(el, 'Customer')!.click();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('Change Booked at to Customer?') }));
+    expect(changeBookedAt).toHaveBeenCalledWith('s1', 'CUSTOMER', 1);
+    expect(notifySuccess).toHaveBeenCalledWith('Booked at changed to Customer.');
+  });
+
+  it('does nothing when the confirm is declined', () => {
+    const el = render({ ok: false });
+    option(el, 'Customer')!.click();
+    expect(changeBookedAt).not.toHaveBeenCalled();
+  });
+
+  it('shows the server message when the change is refused', () => {
+    const el = render({});
+    changeBookedAt.mockReturnValue(throwError(() => ({ error: { message: 'Booked at can only change while the shipment is booked and on no manifest.' } })));
+    option(el, 'Customer')!.click();
+    expect(notifyError).toHaveBeenCalledWith('Booked at can only change while the shipment is booked and on no manifest.');
+  });
+
+  it('is plain text once the shipment is on a manifest', () => {
+    const el = render({ shipment: { bookedAt: 'CUSTOMER', manifestId: 'm1', pickupReceivedAt: '2027-01-01T10:09:00Z' } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
+    expect(el.querySelector('.booked-at')?.textContent).toContain('Customer — received at hub');
+  });
+
+  it('is plain text past BOOKED', () => {
+    const el = render({ shipment: { status: 'MANIFEST_CREATED' } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
+    expect(el.querySelector('.booked-at')?.textContent).toContain('Hub');
+  });
+
+  it('is plain text for an MSRTC booking', () => {
+    const el = render({ shipment: { flowType: 'MSRTC' } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
+  });
+
+  it('is plain text for a branch (non-hub) booking', () => {
+    const el = render({ branch: { ...CP, id: 'hub1' } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
+  });
+
+  it('is offered to the booking hub user without edit rights', () => {
+    const el = render({ canUpdate: false, user: { branchId: null, hubId: 'hub1' } });
+    expect(option(el, 'Customer')).toBeTruthy();
+  });
+
+  it('is hidden from another branch user without edit rights', () => {
+    const el = render({ canUpdate: false, user: { branchId: 'other', hubId: null } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
   });
 });
