@@ -125,12 +125,13 @@ describe('Delivery: Not delivered', () => {
   const list = vi.fn(() => of({ content: rows }));
   const openNotDelivered = vi.fn();
 
-  function create(roles: string[], permissions: string[] = []) {
+  function create(roles: string[] | (() => string[]), permissions: string[] = []) {
+    const rolesOf = typeof roles === 'function' ? roles : () => roles;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
-        { provide: AuthService, useValue: { user: signal(null), roles: () => roles, permissions: () => permissions } },
+        { provide: AuthService, useValue: { user: signal(null), roles: rolesOf, permissions: () => permissions } },
         { provide: ActingBranchService, useValue: { effectiveId: signal('br-1'), canAct: () => true, acting: () => null, set: vi.fn() } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
         { provide: ShipmentService, useValue: { list } },
@@ -179,5 +180,14 @@ describe('Delivery: Not delivered', () => {
       .find((r) => r.textContent?.includes('BBB2'))!;
     Array.from(tr.querySelectorAll('button')).find((b) => b.textContent?.includes('Not delivered'))!.click();
     expect(list).not.toHaveBeenCalled();
+  });
+
+  it('follows a role change after the screen is open', () => {
+    const roles = signal(['ACCOUNTS']);
+    const f = create(roles);
+    expect(buttonsIn(f, 'Not delivered')).toEqual([]);
+    roles.set(['BRANCH_MANAGER']);
+    f.detectChanges();
+    expect(buttonsIn(f, 'Not delivered')).toEqual(['BBB2']);
   });
 });

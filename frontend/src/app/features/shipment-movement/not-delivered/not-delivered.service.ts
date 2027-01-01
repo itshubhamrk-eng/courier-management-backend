@@ -17,7 +17,8 @@ export class NotDeliveredService {
   /** @param branchName names the branch/hub id the parcel went back to, for the toast. */
   open(data: NotDeliveredData, branchName?: (id: string) => string | undefined): Observable<DeliveryAttempt | undefined> {
     return this.dialog.open<NotDeliveredDialog, NotDeliveredData, DeliveryAttempt | undefined>(NotDeliveredDialog,
-      { data, autoFocus: false, panelClass: 'app-dialog' })
+      // disableClose: Esc/backdrop while the save is in flight would lose the toast and refresh.
+      { data, autoFocus: false, disableClose: true, ariaLabelledBy: 'nd-title', panelClass: 'app-dialog' })
       .afterClosed()
       .pipe(map((attempt) => {
         if (!attempt) return undefined;

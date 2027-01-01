@@ -73,12 +73,13 @@ describe('DrsDetailPage: Not delivered', () => {
   }));
   const open = vi.fn();
 
-  function create(roles: string[]) {
+  function create(roles: string[] | (() => string[])) {
+    const rolesOf = typeof roles === 'function' ? roles : () => roles;
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { params: { deliveryUserId: 'none', deliveryBranchId: 'b', runDate: '2026-12-08' }, queryParams: {} } } },
-        { provide: AuthService, useValue: { user: signal(null), roles: () => roles, permissions: () => [], companyName: () => '', companyLogo: () => null } },
+        { provide: AuthService, useValue: { user: signal(null), roles: rolesOf, permissions: () => [], companyName: () => '', companyLogo: () => null } },
         { provide: NotificationService, useValue: { error: vi.fn() } },
         { provide: CompanyProfileService, useValue: { get: () => of(null) } },
         { provide: VehicleService, useValue: { list: () => of([]) } },
@@ -111,5 +112,14 @@ describe('DrsDetailPage: Not delivered', () => {
   it('is not offered to a report-only reader', () => {
     const f = create(['ACCOUNTS']);
     expect(cardsWith(f.nativeElement as HTMLElement)).toEqual([]);
+  });
+
+  it('follows a role change after the page is open', () => {
+    const roles = signal(['ACCOUNTS']);
+    const f = create(roles);
+    expect(cardsWith(f.nativeElement as HTMLElement)).toEqual([]);
+    roles.set(['BRANCH_MANAGER']);
+    f.detectChanges();
+    expect(cardsWith(f.nativeElement as HTMLElement)).toEqual(['S1']);
   });
 });

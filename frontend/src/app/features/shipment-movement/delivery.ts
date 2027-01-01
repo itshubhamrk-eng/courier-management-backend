@@ -111,7 +111,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                       <td class="tbl--right">
                         @if (s.status === 'OUT_FOR_DELIVERY') {
                           <span class="row-actions" (click)="$event.stopPropagation()">
-                            @if (canNotDeliver) {
+                            @if (canNotDeliver()) {
                               <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
                             }
                             <app-button icon="task_alt" (pressed)="selectShipment(s)">Deliver</app-button>
@@ -134,7 +134,7 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
               <span class="text-caption">{{ s.senderName }} → {{ s.receiverName }}, {{ s.receiverContact }}</span><br>
               <span class="text-caption">{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }} &nbsp;·&nbsp; {{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</span></div>
             <div class="sh__actions">
-              @if (canNotDeliver && s.status === 'OUT_FOR_DELIVERY') {
+              @if (canNotDeliver() && s.status === 'OUT_FOR_DELIVERY') {
                 <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
               }
               <app-button variant="stroked" icon="close" (pressed)="reset()">Back to List</app-button>
@@ -321,7 +321,8 @@ export class Delivery implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly notDelivered = inject(NotDeliveredService);
   /** Same gate the server puts on a failed delivery (and on Deliver). */
-  protected readonly canNotDeliver = canMarkNotDelivered(inject(PermissionService));
+  private readonly perms = inject(PermissionService);
+  protected readonly canNotDeliver = computed(() => canMarkNotDelivered(this.perms));
 
   protected readonly acting = inject(ActingBranchService);
   /** Own branch, or — for a branch-less admin — the branch/hub picked in "Act as". */

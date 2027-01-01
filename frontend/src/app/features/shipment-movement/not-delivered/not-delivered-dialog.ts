@@ -30,7 +30,7 @@ export interface NotDeliveredData {
       <div class="nd__head">
         <mat-icon class="nd__icon">report_problem</mat-icon>
         <div>
-          <h2 class="text-h2">Could not deliver?</h2>
+          <h2 class="text-h2" id="nd-title">Could not deliver?</h2>
           <p class="text-caption">{{ data.shipmentNumber }}@if (nextAttempt(); as n) { · Attempt {{ n }} of {{ maxAttempts() }}}</p>
         </div>
       </div>
@@ -48,6 +48,7 @@ export interface NotDeliveredData {
 
       <label class="nd__label" for="nd-remarks">{{ reason() === 'OTHER' ? 'Remarks (required)' : 'Remarks (optional)' }}</label>
       <textarea id="nd-remarks" class="nd__remarks" rows="2" maxlength="400" name="remarks"
+                [attr.aria-required]="reason() === 'OTHER' ? 'true' : null"
                 [disabled]="saving()" [value]="remarks()" (input)="onRemarks($event)"></textarea>
 
       <p class="nd__note">
@@ -135,7 +136,7 @@ export class NotDeliveredDialog implements OnInit {
       next: (attempt) => { this.saving.set(false); this.ref.close(attempt); },
       error: (e: HttpErrorResponse) => {
         this.saving.set(false);
-        this.error.set(e.status === 0 || e.status === 504
+        this.error.set(e.status === 0 || e.status >= 502
           ? 'The server did not answer in time. The attempt may or may not have been recorded: open the shipment and check its history before trying again.'
           : (e.error?.message ?? 'Could not record the failed delivery.'));
       }

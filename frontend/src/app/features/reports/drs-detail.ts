@@ -103,7 +103,7 @@ import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@share
                 <div><dt>E-Way Bill</dt><dd>{{ s.ewayBillNumber || '—' }}</dd></div>
                 <div><dt>Delivered at</dt><dd>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</dd></div>
               </dl>
-              @if (canNotDeliver && s.status === 'OUT_FOR_DELIVERY') {
+              @if (canNotDeliver() && s.status === 'OUT_FOR_DELIVERY') {
                 <div class="ship__actions">
                   <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
                 </div>
@@ -154,7 +154,8 @@ export class DrsDetailPage implements OnInit {
 
   private readonly notDelivered = inject(NotDeliveredService);
   /** Same gate the server puts on a failed delivery: report-only readers don't get it. */
-  protected readonly canNotDeliver = canMarkNotDelivered(inject(PermissionService));
+  private readonly perms = inject(PermissionService);
+  protected readonly canNotDeliver = computed(() => canMarkNotDelivered(this.perms));
 
   protected readonly loading = signal(true);
   protected readonly detail = signal<DrsDetail | null>(null);

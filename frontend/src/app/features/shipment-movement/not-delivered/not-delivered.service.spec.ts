@@ -43,4 +43,17 @@ describe('NotDeliveredService', () => {
     expect(warn).not.toHaveBeenCalled();
     expect(done).toBeUndefined();
   });
+
+  it('opens a named dialog that only Cancel can close, so a save in flight is not lost', () => {
+    const { service, open } = setup(undefined);
+    service.open({ shipmentId: 's1', shipmentNumber: 'PNQH-000002' }).subscribe();
+    expect(open).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ disableClose: true, ariaLabelledBy: 'nd-title' }));
+  });
+
+  it('says "the branch" when the branch has no name', () => {
+    const { service, success } = setup({ attemptNo: 1, maxAttempts: 3, outcome: 'RETRY', reason: 'CUSTOMER_REFUSED', deliveryBranchId: 'b9' });
+    service.open({ shipmentId: 's1', shipmentNumber: 'PNQH-000002' }, () => undefined).subscribe();
+    expect(success).toHaveBeenCalledWith('PNQH-000002 is back at the branch for the next DRS (Customer refused).');
+  });
 });
