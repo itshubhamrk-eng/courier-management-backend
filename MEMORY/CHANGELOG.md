@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Bulk Booking: new buttons and selection
+
+- Owner picked the design: numbered steps (1 · Booking type, 2 · TBB customer, 3 · Excel), a
+  maroon TBB / Normal (cash) switch, full-width customer search, outline Download template and
+  filled Upload Excel, file name + row count after upload, Clear table as a red outline button on
+  the right, All / Errors / Ready / Booked as tabs with red/green counts, bold Ready freight next
+  to a maroon Book button. App theme tokens, works in dark mode.
+- Table unchanged, except its header now uses the theme colour (it stayed white in dark mode).
+- Frontend only (`shipment/bulk/bulk-booking.ts`). Tests: frontend 1002/1002, build OK.
+
 ## 2027-01-01 — Package QTY on manifest cards
 
 - Manifest cards (Manifest Receive, Manifest Dispatch and other manifest worklists) show each

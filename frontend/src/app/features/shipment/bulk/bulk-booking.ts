@@ -48,23 +48,35 @@ const RECHECK_MS = 400;
     </header>
 
     <section class="card">
-      <div class="bb-setup">
-        <div class="bb-modes" role="radiogroup" aria-label="Booking type">
-          <button type="button" class="chip" [class.on]="mode() === 'TBB'" [disabled]="locked()" (click)="setMode('TBB')">TBB customer</button>
-          <button type="button" class="chip" [class.on]="mode() === 'CASH'" [disabled]="locked()" (click)="setMode('CASH')">Normal (cash)</button>
+      <div class="bb-pick">
+        <div class="bb-step">
+          <span class="bb-step__label">1 · Booking type</span>
+          <div class="bb-seg" role="radiogroup" aria-label="Booking type">
+            <button type="button" role="radio" class="bb-seg__opt" [class.on]="mode() === 'TBB'" [attr.aria-checked]="mode() === 'TBB'"
+                    [disabled]="locked()" (click)="setMode('TBB')"><mat-icon aria-hidden="true">apartment</mat-icon>TBB customer</button>
+            <button type="button" role="radio" class="bb-seg__opt" [class.on]="mode() === 'CASH'" [attr.aria-checked]="mode() === 'CASH'"
+                    [disabled]="locked()" (click)="setMode('CASH')"><mat-icon aria-hidden="true">payments</mat-icon>Normal (cash)</button>
+          </div>
         </div>
         @if (mode() === 'TBB') {
-          <div class="bb-customer">
-            <app-autocomplete label="TBB Customer" [control]="customerCtrl" [options]="customerOptions()" placeholder="Type a customer name…" />
+          <div class="bb-step bb-step--grow">
+            <app-autocomplete label="2 · TBB customer" [control]="customerCtrl" [options]="customerOptions()" placeholder="Type a customer name…" />
           </div>
         }
-        <button type="button" class="btn" (click)="downloadTemplate()"><mat-icon>download</mat-icon> Download template</button>
-        <label class="btn btn--primary" [class.disabled]="!canUpload()">
-          <mat-icon>upload</mat-icon> Upload Excel
+      </div>
+
+      <div class="bb-file">
+        <span class="bb-step__label">{{ mode() === 'TBB' ? '3' : '2' }} · Excel</span>
+        <button type="button" class="bb-btn" (click)="downloadTemplate()"><mat-icon aria-hidden="true">download</mat-icon>Download template</button>
+        <label class="bb-btn bb-btn--primary" [class.disabled]="!canUpload()">
+          <mat-icon aria-hidden="true">upload</mat-icon>Upload Excel
           <input type="file" accept=".xlsx" hidden [disabled]="!canUpload()" (change)="onFile($event)" />
         </label>
+        @if (rows().length && fileName()) {
+          <span class="bb-file__info"><mat-icon aria-hidden="true">description</mat-icon><span data-test="file-info">{{ fileName() }} · {{ stats().total }} row{{ stats().total === 1 ? '' : 's' }}</span></span>
+        }
         @if (rows().length) {
-          <button type="button" class="btn" [disabled]="booking()" (click)="clear()">Clear table</button>
+          <button type="button" class="bb-btn bb-btn--danger bb-file__clear" data-test="clear" [disabled]="booking()" (click)="clear()"><mat-icon aria-hidden="true">delete</mat-icon>Clear table</button>
         }
       </div>
       @if (mode() === 'TBB' && !customerCtrl.value) {
@@ -78,20 +90,22 @@ const RECHECK_MS = 400;
     @if (rows().length) {
       <section class="card">
         <div class="bb-bar">
-          <div class="bb-filters">
-            <button type="button" class="chip" [class.on]="filter() === 'ALL'" (click)="filter.set('ALL')">All {{ stats().total }}</button>
-            <button type="button" class="chip" [class.on]="filter() === 'ERROR'" (click)="filter.set('ERROR')">Errors {{ stats().errors + stats().failed + stats().unknown }}</button>
-            <button type="button" class="chip" [class.on]="filter() === 'READY'" (click)="filter.set('READY')">Ready {{ stats().ready }}</button>
-            <button type="button" class="chip" [class.on]="filter() === 'BOOKED'" (click)="filter.set('BOOKED')">Booked {{ stats().booked }}</button>
+          <div class="bb-tabs" role="tablist" aria-label="Rows to show">
+            <button type="button" role="tab" class="bb-tab" [class.on]="filter() === 'ALL'" [attr.aria-selected]="filter() === 'ALL'" (click)="filter.set('ALL')">All <span class="bb-count">{{ stats().total }}</span></button>
+            <button type="button" role="tab" class="bb-tab" [class.on]="filter() === 'ERROR'" [attr.aria-selected]="filter() === 'ERROR'" (click)="filter.set('ERROR')">Errors <span class="bb-count bb-count--bad">{{ stats().errors + stats().failed + stats().unknown }}</span></button>
+            <button type="button" role="tab" class="bb-tab" [class.on]="filter() === 'READY'" [attr.aria-selected]="filter() === 'READY'" (click)="filter.set('READY')">Ready <span class="bb-count bb-count--ok">{{ stats().ready }}</span></button>
+            <button type="button" role="tab" class="bb-tab" [class.on]="filter() === 'BOOKED'" [attr.aria-selected]="filter() === 'BOOKED'" (click)="filter.set('BOOKED')">Booked <span class="bb-count">{{ stats().booked }}</span></button>
           </div>
-          <span class="bb-total">Ready freight ₹{{ stats().readyFreight | number: '1.2-2' }}</span>
-          @if (stats().failed) {
-            <button type="button" class="btn" [disabled]="booking()" (click)="recheckFailed()">Check failed rows again</button>
-          }
-          @if (stats().booked) {
-            <button type="button" class="btn" (click)="printBooked()"><mat-icon>print</mat-icon> Print booked</button>
-          }
-          <button type="button" class="btn btn--primary" data-test="book" [disabled]="!canBook()" (click)="book()">{{ bookLabel() }}</button>
+          <div class="bb-act">
+            @if (stats().failed) {
+              <button type="button" class="bb-btn" [disabled]="booking()" (click)="recheckFailed()"><mat-icon aria-hidden="true">refresh</mat-icon>Check failed rows again</button>
+            }
+            @if (stats().booked) {
+              <button type="button" class="bb-btn" (click)="printBooked()"><mat-icon aria-hidden="true">print</mat-icon>Print booked</button>
+            }
+            <span class="bb-total"><span class="bb-total__label">Ready freight</span> ₹{{ stats().readyFreight | number: '1.2-2' }}</span>
+            <button type="button" class="bb-btn bb-btn--primary" data-test="book" [disabled]="!canBook()" (click)="book()"><mat-icon aria-hidden="true">check</mat-icon><span class="bb-btn__label">{{ bookLabel() }}</span></button>
+          </div>
         </div>
 
         <div class="bb-scroll">
@@ -145,20 +159,42 @@ const RECHECK_MS = 400;
   styles: [`
     :host { display: block; }
     .card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 12px; }
-    .bb-setup, .bb-bar, .bb-filters, .bb-modes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .bb-bar { margin-bottom: 8px; }
-    .bb-filters { margin-right: auto; }
-    .bb-customer { min-width: 280px; }
-    .chip { border: 1px solid var(--border, #cbd5e1); background: transparent; border-radius: 16px; padding: 4px 12px; cursor: pointer; }
-    .chip.on { background: var(--primary, #2563eb); color: #fff; border-color: transparent; }
-    .btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border, #cbd5e1); background: transparent; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-    .btn--primary { background: var(--primary, #2563eb); color: #fff; border-color: transparent; }
-    .btn:disabled, .btn.disabled { opacity: .5; cursor: not-allowed; }
+    .bb-pick { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; }
+    .bb-step { display: flex; flex-direction: column; gap: 6px; }
+    .bb-step--grow { flex: 1 1 320px; min-width: 260px; }
+    .bb-step__label { font-size: 12px; font-weight: 600; color: var(--content-muted, #64748b); white-space: nowrap; }
+    .bb-seg { display: inline-flex; border: 1px solid var(--brand-600); border-radius: 8px; overflow: hidden; }
+    .bb-seg__opt { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; white-space: nowrap; border: 0; background: transparent; color: var(--brand-600); font: inherit; font-weight: 500; cursor: pointer; }
+    .bb-seg__opt + .bb-seg__opt { border-left: 1px solid var(--brand-600); }
+    .bb-seg__opt.on { background: var(--brand-600); color: var(--on-brand, #fff); }
+    .bb-seg__opt:disabled { cursor: not-allowed; }
+    .bb-seg__opt:disabled:not(.on) { opacity: .5; }
+    .bb-seg__opt mat-icon, .bb-btn mat-icon, .bb-file__info mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .bb-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--surface-border, #e2e8f0); }
+    .bb-file__info { display: inline-flex; align-items: center; gap: 4px; color: var(--content-muted, #64748b); font-size: 13px; }
+    .bb-file__clear { margin-left: auto; }
+    .bb-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--surface-border, #cbd5e1); background: transparent; color: var(--content-fg, inherit); border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 500; cursor: pointer; }
+    .bb-btn:hover:not(:disabled):not(.disabled) { background: var(--surface-muted, #f1f5f9); }
+    .bb-btn--primary { background: var(--brand-600); color: var(--on-brand, #fff); border-color: var(--brand-600); }
+    .bb-btn--primary:hover:not(:disabled):not(.disabled) { background: var(--brand-700); }
+    .bb-btn--danger { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626); }
+    .bb-btn--danger:hover:not(:disabled) { background: var(--danger-bg, #fef2f2); }
+    .bb-btn:disabled, .bb-btn.disabled { opacity: .5; cursor: not-allowed; }
+    .bb-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin-bottom: 10px; border-bottom: 1px solid var(--surface-border, #e2e8f0); }
+    .bb-tabs { display: flex; gap: 4px; margin-right: auto; }
+    .bb-tab { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--content-fg, inherit); font: inherit; cursor: pointer; margin-bottom: -1px; }
+    .bb-tab.on { border-bottom-color: var(--brand-600); color: var(--brand-600); font-weight: 600; }
+    .bb-count { border-radius: 10px; padding: 0 8px; font-size: 12px; background: var(--surface-muted, #f1f5f9); color: var(--content-muted, #64748b); }
+    .bb-count--bad { background: var(--danger-bg, #fef2f2); color: var(--danger, #dc2626); }
+    .bb-count--ok { background: var(--success-bg, #f0fdf4); color: var(--success, #15803d); }
+    .bb-act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 8px; }
+    .bb-total { font-weight: 700; white-space: nowrap; }
+    .bb-total__label { font-weight: 400; color: var(--content-muted, #64748b); font-size: 13px; }
     .bb-hint { color: var(--muted, #64748b); margin: 8px 0 0; }
     .bb-file-error { color: var(--danger, #dc2626); display: flex; align-items: center; gap: 4px; margin: 8px 0 0; }
     .bb-scroll { overflow: auto; max-height: 65vh; }
     .bb-table { border-collapse: collapse; font-size: 13px; }
-    .bb-table th { position: sticky; top: 0; background: var(--surface-2, #f1f5f9); text-align: left; padding: 4px 6px; white-space: nowrap; }
+    .bb-table th { position: sticky; top: 0; background: var(--surface-muted, #f1f5f9); text-align: left; padding: 4px 6px; white-space: nowrap; }
     .bb-table td { padding: 2px 4px; border-top: 1px solid var(--border, #e2e8f0); }
     .bb-table input { width: 120px; padding: 3px 5px; border: 1px solid transparent; border-radius: 4px; background: transparent; }
     .bb-table input:focus { border-color: var(--primary, #2563eb); outline: none; }
@@ -192,6 +228,8 @@ export class BulkBooking {
   readonly fileErrors = signal<string[]>([]);
   readonly filter = signal<Filter>('ALL');
   readonly booking = signal(false);
+  /** Name of the uploaded Excel file, shown beside Upload. */
+  readonly fileName = signal<string | null>(null);
   /** Branch and customer the rows were checked for, fixed at upload: every check and booking uses these. */
   private readonly batch = signal<Batch | null>(null);
 
@@ -278,6 +316,7 @@ export class BulkBooking {
         if (!res.rows.length) { this.fileErrors.set(['The file has no rows to book.']); return; }
         this.filter.set('ALL');
         this.batch.set({ branchId, customerId });
+        this.fileName.set(file.name);
         this.rows.set(toGridRows(res.rows));
         this.check(res.rows.map((r) => r.rowNo));
       },
@@ -307,7 +346,7 @@ export class BulkBooking {
 
   clear(): void {
     const unbooked = this.rows().some((r) => r.status !== 'BOOKED');
-    const done = () => { this.rows.set([]); this.batch.set(null); this.fileErrors.set([]); this.filter.set('ALL'); };
+    const done = () => { this.rows.set([]); this.batch.set(null); this.fileName.set(null); this.fileErrors.set([]); this.filter.set('ALL'); };
     if (!unbooked) { done(); return; }
     this.dialog.confirm({
       title: 'Clear the table',

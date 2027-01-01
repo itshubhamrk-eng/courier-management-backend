@@ -76,7 +76,7 @@ describe('BulkBooking page', () => {
     fixture.detectChanges();
 
     const book = fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement;
-    expect(book.textContent?.trim()).toBe('Book 1 ready row');
+    expect(book.querySelector('.bb-btn__label')?.textContent?.trim()).toBe('Book 1 ready row');
     expect(book.disabled).toBe(false);
     const bad = fixture.nativeElement.querySelector('tr[data-row="3"] input[data-key="pieces"]') as HTMLInputElement;
     expect(bad.classList).toContain('bad');
@@ -149,5 +149,41 @@ describe('BulkBooking page', () => {
     fixture.componentInstance.clear();
     fixture.detectChanges();
     expect(fixture.componentInstance.customerCtrl.disabled).toBe(false);
+  });
+
+  it('after upload shows the file name and row count beside Upload', () => {
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'riyansh_jan01.xlsx'));
+    fixture.detectChanges();
+    const info = fixture.nativeElement.querySelector('[data-test=file-info]') as HTMLElement;
+    expect(info.textContent?.replace(/\s+/g, ' ').trim()).toBe('riyansh_jan01.xlsx · 2 rows');
+  });
+
+  it('booking type is a two-option switch and filters are tabs with counts', () => {
+    const fixture = create();
+    const el: HTMLElement = fixture.nativeElement;
+    const types = Array.from(el.querySelectorAll('[role=radio]')) as HTMLElement[];
+    expect(types.map((t) => t.getAttribute('aria-checked'))).toEqual(['false', 'true']);
+    fixture.componentInstance.setMode('TBB');
+    fixture.detectChanges();
+    expect(types.map((t) => t.getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    fixture.componentInstance.setMode('CASH');
+
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+    const tabs = Array.from(el.querySelectorAll('[role=tab]')) as HTMLElement[];
+    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['All 2', 'Errors 1', 'Ready 1', 'Booked 0']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('Clear table is a danger button on the right of the file row', () => {
+    const fixture = create();
+    fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+    fixture.detectChanges();
+    const clear = fixture.nativeElement.querySelector('[data-test=clear]') as HTMLButtonElement;
+    expect(clear.classList).toContain('bb-btn--danger');
   });
 });
