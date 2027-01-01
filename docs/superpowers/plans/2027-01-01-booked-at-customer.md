@@ -161,3 +161,5 @@
 ## Addendum (user, 2027-01-01)
 
 Vehicle details on a pickup manifest are optional: web (Task 6) and app (Task 7) show vehicle, driver name and driver mobile as optional fields; server (Task 3) saves them when given (vehicle must be an active vehicle if given) and requires none.
+
+Pickup manifest "From" is the customer name, not the hub: V211 adds `manifests.pickup_from_name VARCHAR(500) NULL`; Task 3 fills it on create with the distinct customer names of its shipments (business customer display name, else sender name), joined ", ", max 500 chars, JSON `pickupFromName`; Tasks 6 and 7 show it as From (lists, receive header, manifest print) for pickup manifests.
