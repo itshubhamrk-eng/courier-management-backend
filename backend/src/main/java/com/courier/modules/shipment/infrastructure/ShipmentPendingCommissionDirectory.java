@@ -80,7 +80,11 @@ public class ShipmentPendingCommissionDirectory implements PendingCommissionPort
         String trigger = companySettingsService.get().getCommissionCreditTrigger();
         boolean onDelivery = "DELIVERED".equals(trigger);
         boolean atHub = "HUB_IN_SCAN".equals(trigger);
-        BigDecimal bookingPending = open.stream()
+        // A TBB shipment earns no commission, so it is never pending (owner rule, 2027-01-01).
+        List<Shipment> earning = open.stream()
+                .filter(s -> !PaymentMode.isTbb(paymentModes.get(s.getPaymentModeId())))
+                .toList();
+        BigDecimal bookingPending = earning.stream()
                 .filter(s -> s.getBookingCommissionCreditedAt() == null)
                 .filter(s -> PRE_INSCAN.contains(s.getStatus()))
                 .filter(s -> !onDelivery)
@@ -88,7 +92,7 @@ public class ShipmentPendingCommissionDirectory implements PendingCommissionPort
                 .map(s -> commissionOf(charges.get(s.getId())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal deliveryPending = open.stream()
+        BigDecimal deliveryPending = earning.stream()
                 .filter(s -> s.getBookingCommissionCreditedAt() == null)
                 .filter(s -> onDelivery || (!atHub && paymentModes.get(s.getPaymentModeId()).isCollectAtDelivery()))
                 .map(s -> commissionOf(charges.get(s.getId())))

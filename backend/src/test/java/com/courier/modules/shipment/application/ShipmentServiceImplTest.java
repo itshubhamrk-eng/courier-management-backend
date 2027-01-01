@@ -1446,6 +1446,52 @@ class ShipmentServiceImplTest {
         });
     }
 
+    private static final UUID TBB_MODE = UUID.randomUUID();
+
+    /** A delivered shipment whose booking commission was already credited, at a 20% branch. */
+    private void commissionAlreadyCredited(Shipment existing) {
+        existing.setBookingCommissionCreditedAt(java.time.Instant.now());
+        existing.setBookingCommissionCreditedAmount(BigDecimal.ZERO);
+        when(branchService.getById(any())).thenReturn(Branch.builder().branchCode("PUNE")
+                .commissionOnBasicFreight(new BigDecimal("20.00")).build());
+        when(branchService.instantCommissionOf(any())).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("TBB: editing an old TBB shipment never moves its commission (none earned, none reversed)")
+    void tbbEditNeverMovesCommission() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        PaymentMode tbb = paymentMode(false);
+        tbb.setCode("TBB");
+        tbb.setRequiresCreditAccount(true);
+        existing.setPaymentModeId(TBB_MODE);
+        when(paymentModeService.getById(TBB_MODE)).thenReturn(tbb);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(TBB_MODE, DELIVERY_PINCODE));
+
+        org.mockito.ArgumentCaptor<com.courier.modules.finance.application.command.ShipmentRepostCommand> captor =
+                org.mockito.ArgumentCaptor.forClass(com.courier.modules.finance.application.command.ShipmentRepostCommand.class);
+        verify(walletService, org.mockito.Mockito.atMost(1)).repostShipment(captor.capture());
+        assertThat(captor.getAllValues()).flatMap(c -> c.lines())
+                .noneMatch(l -> l.category() == com.courier.modules.finance.domain.SubTransactionType.COM);
+        assertThat(existing.getBookingCommissionCreditedAmount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("PAID: the same edit on a PAID shipment still moves its credited commission")
+    void paidEditStillMovesCommission() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE));
+
+        assertThat(repostedLines()).extracting(l -> l.category())
+                .contains(com.courier.modules.finance.domain.SubTransactionType.COM);
+    }
+
     @Test
     @DisplayName("an admin switching a delivered shipment PAID to TO_PAY refunds the booking and charges TO_PAY")
     void paidToToPayOnDeliveredShipment() {
