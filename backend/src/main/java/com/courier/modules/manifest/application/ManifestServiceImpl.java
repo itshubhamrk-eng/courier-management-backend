@@ -336,7 +336,10 @@ public class ManifestServiceImpl implements ManifestService {
         if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)) {
             return;
         }
-        if (!hubId.equals(userService.getCurrent().getBranchId())) {
+        var me = userService.getCurrent();
+        // Some users are assigned a hub only, with no branch.
+        UUID own = me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        if (!hubId.equals(own)) {
             throw new BusinessRuleException("You can only make a pickup manifest for your own hub.");
         }
     }

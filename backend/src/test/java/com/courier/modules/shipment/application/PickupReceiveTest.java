@@ -135,6 +135,20 @@ class PickupReceiveTest {
     }
 
     @Test
+    void inScan_withoutPackageScans_awaitingParcelOnNoManifest_refusedForItsStatus() {
+        Shipment shipment = parcel(BookedAt.CUSTOMER, ShipmentStatus.BOOKED, null);
+        when(shipmentRepository.findByCompanyIdAndTrackingNumber(COMPANY, AWB)).thenReturn(Optional.of(shipment));
+
+        var result = service.inScan(HUB, List.of(AWB), null, null, null, null, null);
+
+        assertThat(result.results()).singleElement().satisfies(o -> {
+            assertThat(o.success()).isFalse();
+            assertThat(o.message()).isEqualTo("Cannot be received — currently BOOKED.");
+        });
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
     void inScan_packageIdTypedAsTrackingNumber_pickupParcel_refused() {
         // A label id in trackingNumbers misses the exact-AWB lookup; it must not slip past the tally.
         Shipment shipment = onPickupManifest(2);

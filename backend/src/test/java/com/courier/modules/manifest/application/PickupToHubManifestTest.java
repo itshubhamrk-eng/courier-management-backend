@@ -202,6 +202,18 @@ class PickupToHubManifestTest {
     }
 
     @Test
+    void create_pickupToHub_callerWithHubIdOnly_allowed() {
+        actAs(Roles.HUB_MANAGER);
+        User me = mock(User.class);
+        when(me.getHubId()).thenReturn(HUB);
+        when(userService.getCurrent()).thenReturn(me);
+
+        Manifest created = service.create(pickup(HUB, HUB, List.of(S1)));
+
+        assertThat(created.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+    }
+
+    @Test
     void create_pickupToHub_callerOfSameHub_allowed() {
         actAs(Roles.OPERATOR);
         callerBranch(HUB);

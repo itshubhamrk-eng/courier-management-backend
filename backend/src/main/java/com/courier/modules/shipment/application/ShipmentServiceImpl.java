@@ -2476,11 +2476,13 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     /** An in-scan with no package tally behind it (a tick box, or a bare tracking number): a parcel
-     *  still at the customer is refused — pickup parcels are received only by scanning every label. */
+     *  still at the customer is refused — pickup parcels are received only by scanning every label.
+     *  One on no manifest yet gets scanOneIn's usual status refusal instead. */
     private MovementOutcome scanOneInWithoutTally(UUID companyId, UUID receivingBranchId, String trackingNumber,
                                                   String remarks, String photoUrl) {
         Optional<Shipment> found = findByTrackingOrPackageId(companyId, trackingNumber);
-        if (found.isPresent() && found.get().isAwaitingPickup()) {
+        if (found.isPresent() && found.get().isAwaitingPickup()
+                && found.get().getStatus() == ShipmentStatus.DISPATCHED) {
             return new MovementOutcome(trackingNumber, false,
                     "Scan every package label of %s — pickup parcels cannot be ticked."
                             .formatted(found.get().getTrackingNumber()));

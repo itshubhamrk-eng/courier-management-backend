@@ -17,6 +17,8 @@ All notable changes to this project. Format based on
   `manifests.pickup_from_name`). Existing rows stay Booked at Hub.
 - Mobile app: branch `feat/booked-at-customer` in courier-mobile-app (built as 1.0.7+8; the final
   version number is set when it merges, as another 1.0.7 build exists). Deploy the server first.
+- Review fixes: Manifest Creation no longer lists parcels still at the customer; a user assigned only a hub can
+  make a pickup manifest; a cancelled Customer booking no longer shows "At customer".
 
 ## 2027-01-01 — Hub receives pickup parcels by scan only (server, part 4)
 
