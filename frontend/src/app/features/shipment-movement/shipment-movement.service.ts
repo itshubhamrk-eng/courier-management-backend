@@ -1,11 +1,13 @@
 import { Injectable, inject } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
 import { map } from 'rxjs/operators';
-import { ApiService } from '@core/services/api.service';
+import { ApiService, SILENT_ERRORS } from '@core/services/api.service';
 import { API } from '@core/config/api-endpoints';
 import {
   BulkMovementResult, DispatchManifestRequest, DispatchManifestResponse,
   InScanRequest, OutForDeliveryRequest, DeliverRequest, ShipmentResponse,
-  DrsSummary, DrsDetail, OverrideStatusRequest, OverrideStatusResponse
+  DrsSummary, DrsDetail, OverrideStatusRequest, OverrideStatusResponse,
+  DeliveryAttempt, DeliveryFailureReason, FailedDeliveryRequest
 } from '@core/models/shipment.model';
 import { UserService, Lookup } from '@features/users/user.service';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -57,6 +59,22 @@ export class ShipmentMovementService {
   }
   deliver(body: DeliverRequest) {
     return this.api.post<ShipmentResponse>(`${API.shipmentMovement}/deliver`, body);
+  }
+
+  /** Records a failed delivery of an OUT_FOR_DELIVERY shipment, same call as the Ambox app's
+   *  "Could not deliver". Not idempotent: every call counts one more attempt, and the last
+   *  allowed one returns the shipment to origin (RTO). OTHER needs remarks (server checks too). */
+  recordFailedDelivery(shipmentId: string, reason: DeliveryFailureReason, remarks?: string | null) {
+    const trimmed = remarks?.trim();
+    const body: FailedDeliveryRequest = { reason, remarks: trimmed ? trimmed : null };
+    return this.api.post<DeliveryAttempt>(`${API.shipmentMovement}/${shipmentId}/delivery-failed`, body);
+  }
+
+  /** Earlier failed delivery attempts of a shipment, oldest first. A failed read is quiet:
+   *  the caller only uses it to show "Attempt N of 3". */
+  deliveryAttempts(shipmentId: string) {
+    return this.api.get<DeliveryAttempt[]>(`${API.shipments}/${shipmentId}/delivery-attempts`, undefined,
+      new HttpContext().set(SILENT_ERRORS, true));
   }
 
   /** Opt-in per company (Company Settings > Shipment > Manual Status Override).

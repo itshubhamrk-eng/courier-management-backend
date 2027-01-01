@@ -1307,6 +1307,33 @@ export interface DrsSummary {
   vendorId?: string | null;
 }
 
+/** Why a delivery failed — mirrors backend `DeliveryFailureReason`. OTHER needs remarks. */
+export type DeliveryFailureReason =
+  | 'CUSTOMER_REFUSED' | 'ADDRESS_NOT_FOUND' | 'CUSTOMER_UNAVAILABLE'
+  | 'RESCHEDULE_REQUESTED' | 'PAYMENT_NOT_READY' | 'OTHER';
+
+/** Body of POST /shipment-movement/{id}/delivery-failed — mirrors `FailedDeliveryRequest`. */
+export interface FailedDeliveryRequest {
+  reason: DeliveryFailureReason;
+  remarks: string | null;
+}
+
+/** One failed delivery attempt — mirrors `DeliveryAttemptResponse`. RETRY: back where it
+ *  waited for its DRS. RTO: the last allowed attempt, shipment RETURNED. */
+export interface DeliveryAttempt {
+  id: string;
+  shipmentId: string;
+  attemptNo: number;
+  maxAttempts: number;
+  reason: DeliveryFailureReason;
+  remarks: string | null;
+  outcome: 'RETRY' | 'RTO';
+  deliveryUserId: string | null;
+  deliveryBranchId: string | null;
+  drsNumber: string | null;
+  attemptedAt: string;
+}
+
 /** One shipment row of GET /shipment-movement/drs/detail — mirrors `DrsShipmentRowResponse`. */
 export interface DrsShipmentRow {
   /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */

@@ -27,6 +27,7 @@ import { EwayBillService } from './eway-bill.service';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { ShipmentView } from './shipment-view';
 import { ShipmentService } from './shipment.service';
+import { NotDeliveredService } from '@features/shipment-movement/not-delivered/not-delivered.service';
 
 const SHIPMENT = {
   id: 's1', shipmentNumber: 'PUNE000001', status: 'BOOKED', version: 1, actualWeight: 10, chargeableWeight: 10,
@@ -47,7 +48,7 @@ describe('ShipmentView — Rate/KG field', () => {
           paymentModeChange: () => of(null), charges: () => of({ freight: 900, perBoxCustomer })
         } },
         { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
-        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true } },
+        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true, hasAnyRole: () => true, hasPermission: () => true } },
         { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
         { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
@@ -130,7 +131,7 @@ describe('ShipmentView — Print DRS / Print Manifest', () => {
           paymentModeChange: () => of(null), charges: () => of({ freight: 900 })
         } },
         { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
-        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true } },
+        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true, hasAnyRole: () => true, hasPermission: () => true } },
         { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
         { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
@@ -266,7 +267,7 @@ describe('ShipmentView — change Booked at', () => {
           paymentModeChange: () => of(null), charges: () => of({ freight: 900 }), changeBookedAt
         } },
         { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => opts.user ?? null } },
-        { provide: PermissionService, useValue: { can: () => opts.canUpdate ?? true, canAccess: () => true } },
+        { provide: PermissionService, useValue: { can: () => opts.canUpdate ?? true, canAccess: () => true, hasAnyRole: () => true, hasPermission: () => true } },
         { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([opts.branch ?? HUB]) } },
         { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
         { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
@@ -376,5 +377,66 @@ describe('ShipmentView — change Booked at', () => {
   it('is hidden from another branch user without edit rights', () => {
     const el = render({ canUpdate: false, user: { branchId: 'other', hubId: null } });
     expect(el.querySelector('.booked-at__choice')).toBeNull();
+  });
+});
+
+describe('ShipmentView — Not delivered', () => {
+  const open = vi.fn();
+  function render(status: string, allowed = true) {
+    const get = vi.fn(() => of({ ...SHIPMENT, status }));
+    TestBed.configureTestingModule({
+      imports: [ShipmentView],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 's1' }, queryParamMap: { get: () => null } } } },
+        { provide: ShipmentService, useValue: {
+          get, timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
+          paymentModeChange: () => of(null), charges: () => of(null)
+        } },
+        { provide: AuthService, useValue: { hasRole: () => true, hasAnyRole: () => true, user: () => null } },
+        { provide: PermissionService, useValue: { can: () => true, canAccess: () => true, hasAnyRole: () => allowed, hasPermission: () => false } },
+        { provide: MasterDataService, useValue: { options: () => of([]), branchDirectory: () => of([]) } },
+        { provide: TicketService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: FollowUpService, useValue: { search: () => of(EMPTY_PAGE) } },
+        { provide: ShipmentMovementService, useValue: { userDirectory: () => of(new Map()) } },
+        { provide: ManifestService, useValue: {} },
+        { provide: VehicleService, useValue: {} },
+        { provide: EwayBillService, useValue: {} },
+        { provide: EwayBillActionsService, useValue: {} },
+        { provide: CompanyProfileService, useValue: {} },
+        { provide: ShipmentPrintDataService, useValue: {} },
+        { provide: ShipmentDocPrintService, useValue: {} },
+        { provide: BreadcrumbService, useValue: { set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: DialogService, useValue: {} },
+        { provide: MatDialog, useValue: {} },
+        { provide: NotDeliveredService, useValue: { open } }
+      ]
+    }).overrideComponent(ShipmentView, {
+      remove: { imports: [ShipmentHistoryCard, TrackingCard, ShipmentBusCrossingCard, ShipmentCommunicationCard, ChargeSummary] },
+      add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] }
+    });
+    const fixture = TestBed.createComponent(ShipmentView);
+    fixture.detectChanges();
+    const button = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent?.includes('Not delivered'));
+    return { button, get };
+  }
+
+  it('is offered only while the shipment is out for delivery', () => {
+    expect(render('OUT_FOR_DELIVERY').button).toBeTruthy();
+    TestBed.resetTestingModule();
+    expect(render('DELIVERED').button).toBeUndefined();
+    TestBed.resetTestingModule();
+    expect(render('OUT_FOR_DELIVERY', false).button).toBeUndefined();
+  });
+
+  it('reloads the shipment after the attempt is recorded', () => {
+    open.mockReset().mockReturnValue(of({ attemptNo: 1, outcome: 'RETRY' }));
+    const { button, get } = render('OUT_FOR_DELIVERY');
+    get.mockClear();
+    button!.click();
+    expect(open).toHaveBeenCalledWith({ shipmentId: 's1', shipmentNumber: 'PUNE000001' }, expect.any(Function));
+    expect(get).toHaveBeenCalledTimes(1);
   });
 });
