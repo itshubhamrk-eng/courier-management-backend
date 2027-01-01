@@ -59,6 +59,23 @@ public final class ShipmentMoneyPlanner {
     private static final Set<ShipmentStatus> TO_PAY_DUE =
             Set.of(ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED, ShipmentStatus.RETURNED);
 
+    /** Commission-type entries: the booking branch's commission and the delivery branch's credits. */
+    private static final Set<SubTransactionType> COMMISSION_ENTRIES = Set.of(
+            SubTransactionType.COM, SubTransactionType.DRS, SubTransactionType.DWC, SubTransactionType.ODA);
+
+    /**
+     * As {@link #deltas(MoneyState, MoneyState, UUID, UUID)}; with {@code commissionFrozen} (a TBB
+     * shipment on either side of the edit) commission entries do not move at all: a TBB shipment
+     * earns none going forward, and what an old one was already credited is never reversed.
+     */
+    public static List<Delta> deltas(MoneyState before, MoneyState after, UUID bookingBranchId, UUID deliveryBranchId,
+                                     boolean commissionFrozen) {
+        List<Delta> all = deltas(before, after, bookingBranchId, deliveryBranchId);
+        return commissionFrozen
+                ? all.stream().filter(d -> !COMMISSION_ENTRIES.contains(d.category())).toList()
+                : all;
+    }
+
     public static List<Delta> deltas(MoneyState before, MoneyState after, UUID bookingBranchId, UUID deliveryBranchId) {
         List<Delta> out = new ArrayList<>();
         add(out, SubTransactionType.SBK, bookingBranchId, bookingDebit(before), bookingDebit(after));

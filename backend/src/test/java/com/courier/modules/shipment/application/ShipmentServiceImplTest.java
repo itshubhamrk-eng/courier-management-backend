@@ -1396,13 +1396,18 @@ class ShipmentServiceImplTest {
     private static final UUID PAID_MODE = UUID.randomUUID();
 
     private static UpdateShipmentCommand updateCommand(UUID paymentModeId, String deliveryPincode) {
+        return updateCommand(paymentModeId, deliveryPincode, 1, new BigDecimal("5.000"));
+    }
+
+    private static UpdateShipmentCommand updateCommand(UUID paymentModeId, String deliveryPincode,
+                                                       int quantity, BigDecimal weight) {
         return new UpdateShipmentCommand(
                 0L, PICKUP_PINCODE, deliveryPincode,
                 "Asha Shah", "221B Baker Street, Pune", "9876543210",
                 "Rahul Verma (updated)", "12 MG Road, Mumbai", "9876500000",
                 SERVICE_TYPE, PACKAGE_TYPE, paymentModeId,
                 null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, "updated", null, null, null,
-                List.of(new ShipmentItemCommand("Box", 1, new BigDecimal("5.000"),
+                List.of(new ShipmentItemCommand("Box", quantity, weight,
                         null, null, null, null, false, false)),
                 null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null, null);
@@ -1444,6 +1449,89 @@ class ShipmentServiceImplTest {
             assertThat(l.branchId()).isEqualTo(BOOKING_BRANCH);
             assertThat(l.delta()).isEqualByComparingTo(delta);
         });
+    }
+
+    private static final UUID TBB_MODE = UUID.randomUUID();
+
+    /** A delivered shipment whose booking commission and delivery-branch credits were already
+     *  credited, at a branch with 20% commission, DRS 2/qty and 1/kg delivery-weight commission. */
+    private void commissionAlreadyCredited(Shipment existing) {
+        existing.setBookingCommissionCreditedAt(java.time.Instant.now());
+        existing.setBookingCommissionCreditedAmount(BigDecimal.ZERO);
+        existing.setCommissionCredited(true);
+        when(branchService.getById(any())).thenReturn(Branch.builder().branchCode("PUNE")
+                .commissionOnBasicFreight(new BigDecimal("20.00"))
+                .drsChargePerQty(new BigDecimal("2.00"))
+                .deliveryCommissionRatePerKg(new BigDecimal("1.00"))
+                .deliveryCommissionMinWeightKg(BigDecimal.ZERO).build());
+        when(branchService.instantCommissionOf(any())).thenReturn(true);
+    }
+
+    private PaymentMode creditTbbMode() {
+        PaymentMode tbb = paymentMode(false);
+        tbb.setCode("TBB");
+        tbb.setName("TBB");
+        tbb.setCollectAtDelivery(false);
+        tbb.setRequiresCreditAccount(true);
+        tbb.setId(TBB_MODE);
+        when(paymentModeService.getById(TBB_MODE)).thenReturn(tbb);
+        return tbb;
+    }
+
+    @Test
+    @DisplayName("TBB: editing an old TBB shipment whose commission was credited moves no wallet entry at all")
+    void tbbEditNeverMovesCommission() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        creditTbbMode();
+        existing.setPaymentModeId(TBB_MODE);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(TBB_MODE, DELIVERY_PINCODE));
+
+        // TBB has no booking debit, TO_PAY or COD entry, and its commission entries are frozen.
+        verify(walletService, never()).repostShipment(any());
+        assertThat(existing.getBookingCommissionCreditedAmount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    @DisplayName("TBB: a weight / quantity edit on a delivered TBB shipment moves no DRS or weight commission")
+    void tbbWeightEditMovesNoDeliveryCredits() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        creditTbbMode();
+        existing.setPaymentModeId(TBB_MODE);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(TBB_MODE, DELIVERY_PINCODE, 3, new BigDecimal("20.000")));
+
+        verify(walletService, never()).repostShipment(any());
+    }
+
+    @Test
+    @DisplayName("PAID: the same weight / quantity edit still moves the delivery-weight commission")
+    void paidWeightEditStillMovesDeliveryCredits() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE, 3, new BigDecimal("20.000")));
+
+        assertThat(repostedLines()).extracting(l -> l.category())
+                .contains(com.courier.modules.finance.domain.SubTransactionType.DWC);
+    }
+
+    @Test
+    @DisplayName("PAID: the same edit on a PAID shipment still moves its credited commission")
+    void paidEditStillMovesCommission() {
+        Shipment existing = existingShipment(ShipmentStatus.DELIVERED);
+        deliveredPaid(existing);
+        commissionAlreadyCredited(existing);
+
+        service.update(existing.getId(), updateCommand(PAID_MODE, DELIVERY_PINCODE));
+
+        assertThat(repostedLines()).extracting(l -> l.category())
+                .contains(com.courier.modules.finance.domain.SubTransactionType.COM);
     }
 
     @Test

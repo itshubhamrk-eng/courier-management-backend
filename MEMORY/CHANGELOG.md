@@ -6,6 +6,29 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — No commission on TBB shipments
+
+- Owner rule: a TBB (To Be Billed / credit) shipment earns no commission of any kind. The booking
+  branch's commission is no longer credited at hub in-scan, final-branch in-scan, Direct Company
+  Delivery or delivery; the delivery branch gets no DRS charge credit, delivery-weight commission or
+  ODA credit on it. The shipment is still marked "commission done" at delivery + POD, so a later POD
+  approval or edit never credits it after the fact.
+- The test is read when the commission would be credited (`PaymentMode.isTbb`, now the one shared
+  helper: requiresCreditAccount or code TBB), so a payment-mode edit is followed.
+- Commission Ledger and the wallet's pending-commission figures never show a TBB shipment as
+  pending; the admin "credit commission" action refuses it: "No commission on TBB shipments."
+- Edits that re-post money (edit, weight / Rate per kg, customer rate added) never move commission
+  entries (COM, DRS, DWC, ODA) on a shipment that is TBB before or after the edit; the booking debit
+  and other entries still move as before.
+- Reports: Vendor Audit / Branch Statement "Booking commission" and "Commission earned", and the
+  Commission Summary's branch commission columns, leave out TBB shipments (an older TBB shipment
+  credited before the rule still counts). Vendor Audit's DRS-rate delivery commission leaves out every
+  delivered TBB shipment (old and new cannot be told apart there; the wallet's DRS credits stay exact).
+  A non-admin's Vendor Audit booking commission leaves out TBB entirely (TBB money is admin-only).
+- Going forward only: commission already credited on older TBB shipments is not reversed, and no data
+  is migrated. Customer charges (freight, invoice amounts) are unchanged. Every other payment mode
+  behaves exactly as before.
+
 ## 2027-01-01 — Booked at Customer (summary)
 
 - A hub can book a parcel at the customer's place ("Booked at: Customer"), print labels there, and

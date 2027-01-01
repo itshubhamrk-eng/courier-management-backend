@@ -60,6 +60,12 @@ public class PaymentMode extends MasterDataEntity {
     @Column(name = "is_cash_on_delivery", nullable = false)
     private boolean cashOnDelivery = false;
 
+    /** A TBB (To Be Billed / credit) mode: billed to the customer's account, or coded TBB. The one
+     *  shared test (same rule as {@code PaymentModeRepository.findTbbModeIds}); null is not TBB. */
+    public static boolean isTbb(PaymentMode mode) {
+        return mode != null && (mode.isRequiresCreditAccount() || "TBB".equalsIgnoreCase(mode.getCode()));
+    }
+
     @Override
     protected void applySpecificInvariants() {
         if (collectAtBooking && collectAtDelivery) {

@@ -697,7 +697,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         ShipmentCharge after = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId).orElse(null);
         String moved = moneyBefore == null || after == null ? null
                 : repostMoney(shipment, moneyBefore, moneyState(shipment, after, mode, companyId),
-                        "Shipment " + shipment.getShipmentNumber() + " priced: customer rate added");
+                        "Shipment " + shipment.getShipmentNumber() + " priced: customer rate added", isTbb(mode));
 
         shipment.setRateNotSet(false);
         shipment.setRateNotSetSince(null);
@@ -747,8 +747,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         Map<String, Object> before = snapshot(shipment, companyId);
         ShipmentCharge chargeBefore = chargeRepository.findByShipmentIdWithinCompany(id, companyId).orElse(null);
+        PaymentMode modeBefore = paymentModeService.getById(shipment.getPaymentModeId());
         ShipmentMoneyPlanner.MoneyState moneyBefore = chargeBefore == null ? null
-                : moneyState(shipment, chargeBefore, paymentModeService.getById(shipment.getPaymentModeId()), companyId);
+                : moneyState(shipment, chargeBefore, modeBefore, companyId);
         BigDecimal[] billedBefore = billed(chargeBefore);
 
         // Charges are an admin-only edit after booking: anyone else's edit keeps every charge
@@ -938,9 +939,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         ShipmentCharge chargeAfter = chargeRepository.findByShipmentIdWithinCompany(saved.getId(), companyId).orElse(null);
         if (moneyBefore != null && chargeAfter != null) {
             requireNotInvoiced(saved, companyId, billedBefore, chargeAfter);
-            moved = repostMoney(saved, moneyBefore,
-                    moneyState(saved, chargeAfter, paymentModeService.getById(saved.getPaymentModeId()), companyId),
-                    "Shipment " + saved.getShipmentNumber() + " edited");
+            PaymentMode modeAfter = paymentModeService.getById(saved.getPaymentModeId());
+            moved = repostMoney(saved, moneyBefore, moneyState(saved, chargeAfter, modeAfter, companyId),
+                    "Shipment " + saved.getShipmentNumber() + " edited", isTbb(modeBefore) || isTbb(modeAfter));
         }
 
         trailChange(saved, "SHIPMENT_EDITED", moved == null ? "Shipment edited:" : "Shipment edited (wallet " + moved + "):",
@@ -1010,7 +1011,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         chargeRepository.save(stored);
         requireNotInvoiced(shipment, companyId, billedBefore, stored);
         String moved = repostMoney(shipment, moneyBefore, moneyState(shipment, stored, mode, companyId),
-                "Shipment " + shipment.getShipmentNumber() + " weight / Rate per kg changed");
+                "Shipment " + shipment.getShipmentNumber() + " weight / Rate per kg changed", isTbb(mode));
 
         log.info("Shipment {} ({}) weight/rate edited (weight {}, Rate/KG {}) by {}", shipment.getShipmentNumber(), id,
                 w[1], recalculated.getRatePerKgOverride(), currentActor());
@@ -1173,11 +1174,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 deliveryCredited, credits.drs(), credits.weight(), credits.oda());
     }
 
-    /** Posts what an edit changed in the shipment's wallet entries; returns a short summary, or null. */
+    /** Posts what an edit changed in the shipment's wallet entries; returns a short summary, or null.
+     *  {@code commissionFrozen}: a TBB shipment on either side of the edit — its commission entries
+     *  never move (none earned going forward, none already credited reversed). */
     private String repostMoney(Shipment s, ShipmentMoneyPlanner.MoneyState before, ShipmentMoneyPlanner.MoneyState after,
-                               String reason) {
-        List<ShipmentMoneyPlanner.Delta> deltas =
-                ShipmentMoneyPlanner.deltas(before, after, s.getBookingBranchId(), s.getDeliveryBranchId());
+                               String reason, boolean commissionFrozen) {
+        List<ShipmentMoneyPlanner.Delta> deltas = ShipmentMoneyPlanner.deltas(
+                before, after, s.getBookingBranchId(), s.getDeliveryBranchId(), commissionFrozen);
         if (deltas.isEmpty()) {
             return null;
         }
@@ -1185,7 +1188,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 s.getShipmentNumber(), deltas.stream().map(d ->
                         new com.courier.modules.finance.application.command.ShipmentRepostCommand.Line(
                                 d.category(), d.branchId(), d.amount())).toList(), reason));
-        if (after.bookingCommissionCredited()) {
+        if (after.bookingCommissionCredited() && !commissionFrozen) {
             s.setBookingCommissionCreditedAmount(after.bookingCommission());
         }
         return deltas.stream().map(d -> d.category() + " " + (d.amount().signum() > 0 ? "+" : "")
@@ -1249,7 +1252,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         // Both sides move in this transaction: a booking branch that cannot cover a new PAID
         // debit refuses the whole switch, never leaving a PAID shipment undebited.
         String moved = repostMoney(shipment, moneyBefore, moneyState(shipment, stored, target, companyId),
-                "Shipment " + shipment.getShipmentNumber() + " changed " + current.getName() + " to " + target.getName());
+                "Shipment " + shipment.getShipmentNumber() + " changed " + current.getName() + " to " + target.getName(),
+                isTbb(current) || isTbb(target));
         Shipment saved = shipmentRepository.save(shipment);
         String direction = moved == null ? "unchanged" : moved;
 
@@ -1460,6 +1464,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria)).stream()
                 .filter(s -> !hidden.test(s.getPaymentModeId())).toList();
         Map<UUID, ShipmentCharge> charges = chargesFor(matches.stream().map(Shipment::getId).toList());
+        // Optional lookup: a removed payment mode counts as not TBB instead of failing the report.
+        UUID companyId = requireCompany();
+        Map<UUID, PaymentMode> modes = new java.util.HashMap<>();
+        matches.stream().map(Shipment::getPaymentModeId).filter(Objects::nonNull).distinct().forEach(id ->
+                paymentModeService.findByIdUnguarded(companyId, id).ifPresent(m -> modes.put(id, m)));
+        java.util.function.Predicate<Shipment> earns = earnsBranchCommission(modes);
         return matches.stream()
                 .filter(s -> charges.containsKey(s.getId()))
                 .collect(Collectors.groupingBy(Shipment::getBookingBranchId))
@@ -1467,14 +1477,17 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .map(e -> {
                     List<ShipmentCharge> branchCharges = e.getValue().stream()
                             .map(s -> charges.get(s.getId())).toList();
+                    // The branch's own commission lines leave out TBB it never receives.
+                    List<ShipmentCharge> earning = e.getValue().stream().filter(earns)
+                            .map(s -> charges.get(s.getId())).toList();
                     return new BranchCommissionSummary(
                             e.getKey(),
                             branchCharges.size(),
                             sum(branchCharges, ShipmentCharge::getNetAmount),
-                            sum(branchCharges, ShipmentCharge::getCommissionOnBasicFreight),
-                            sum(branchCharges, ShipmentCharge::getBranchCommissionOnOtherAmount),
+                            sum(earning, ShipmentCharge::getCommissionOnBasicFreight),
+                            sum(earning, ShipmentCharge::getBranchCommissionOnOtherAmount),
                             sum(branchCharges, ShipmentCharge::getCompanyCommissionOnBasicFreight),
-                            sum(branchCharges, ShipmentCharge::getTotalCommission));
+                            sum(earning, ShipmentCharge::getTotalCommission));
                 })
                 .sorted(Comparator.comparing(BranchCommissionSummary::totalCommission).reversed())
                 .toList();
@@ -1503,7 +1516,9 @@ public class ShipmentServiceImpl implements ShipmentService {
             BigDecimal commission = credited && s.getBookingCommissionCreditedAmount() != null
                     ? s.getBookingCommissionCreditedAmount()
                     : charge.getCommissionOnBasicFreight().add(charge.getBranchCommissionOnOtherAmount());
-            if (commission.compareTo(BigDecimal.ZERO) <= 0 || (!credited && !instant.get(s.getBookingBranchId()))) {
+            if (commission.compareTo(BigDecimal.ZERO) <= 0 || (!credited && !instant.get(s.getBookingBranchId()))
+                    || (!credited && isTbb(mode))) {
+                // A TBB shipment is never pending; one credited before the rule stays listed.
                 continue;
             }
             String trigger = commissionCreditTrigger();
@@ -1531,6 +1546,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         if (shipment.getBookingCommissionCreditedAt() != null) {
             throw new BusinessRuleException("Commission for this shipment is already credited.");
+        }
+        if (isTbbNow(shipment)) {
+            throw new BusinessRuleException("No commission on TBB shipments.");
         }
         ShipmentCharge charge = chargeRepository.findByShipmentIdWithinCompany(shipmentId, companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("ShipmentCharge", shipmentId));
@@ -1646,6 +1664,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         // ODA and Other charges are a TBB customer's charges too: left out for a non-admin.
         java.util.function.Predicate<UUID> tbbHidden = tbbHidden();
+        java.util.function.Predicate<Shipment> earns = earnsBranchCommission(paymentModes);
         return branchIds.stream().map(branchId -> {
             List<Shipment> booked = byBookingBranch.getOrDefault(branchId, List.of());
             List<Shipment> bookedShown = booked.stream().filter(s -> !tbbHidden.test(s.getPaymentModeId())).toList();
@@ -1661,14 +1680,21 @@ public class ShipmentServiceImpl implements ShipmentService {
             BigDecimal paidAmount = sumCharge(paid, charges, ShipmentCharge::getNetAmount);
             BigDecimal topayAmount = sumCharge(topay, charges, ShipmentCharge::getNetAmount);
             BigDecimal paidCommission = sumCharge(paid, charges, ShipmentCharge::getTotalCommission);
-            BigDecimal bookingTotalCommission = sumCharge(booked, charges, ShipmentCharge::getTotalCommission);
+            // Only commission the branch really gets: not a TBB shipment's (owner rule 2027-01-01) unless
+            // it was credited before the rule; and, from bookedShown, no TBB figure for a non-admin.
+            BigDecimal bookingTotalCommission = sumCharge(bookedShown.stream().filter(earns).toList(),
+                    charges, ShipmentCharge::getTotalCommission);
             BigDecimal odaCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOdaCharge);
             BigDecimal otherCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOtherCharges);
             long cancelledCount = booked.stream()
                     .filter(s -> s.getStatus() == ShipmentStatus.CANCELLED).count();
 
             BigDecimal drsRate = drsRates.getOrDefault(branchId, BigDecimal.ZERO);
-            long deliveredQty = sumQty(delivered, quantities);
+            // A TBB delivery earns the branch no DRS charge. Old TBB deliveries (credited before the
+            // rule) cannot be told apart here, so they are left out too; the wallet's own DRS credits
+            // (drsChargeCredited) stay the exact record.
+            long deliveredQty = sumQty(delivered.stream()
+                    .filter(s -> !PaymentMode.isTbb(paymentModes.get(s.getPaymentModeId()))).toList(), quantities);
             BigDecimal deliveryCommission = drsRate.multiply(BigDecimal.valueOf(deliveredQty));
 
             WalletService.PeriodSummary wallet = hasRange
@@ -2265,7 +2291,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     // at booking, and the booking branch itself has instantCommission on. Caller already
     // checked paymentMode.isCollectAtBooking().
     private void publishInScanCommissionIfEarned(Shipment shipment, UUID companyId, ShipmentCharge charge) {
-        if (shipment.getBookingCommissionCreditedAt() != null) {
+        if (shipment.getBookingCommissionCreditedAt() != null || isTbbNow(shipment)) {
             return;
         }
         BigDecimal branchCommission = eligibleBranchCommission(shipment.getBookingBranchId(), charge);
@@ -2276,6 +2302,20 @@ public class ShipmentServiceImpl implements ShipmentService {
         eventPublisher.publishEvent(new ShipmentEvent.InScanCommissionEarned(
                 shipment.getId(), companyId, shipment.getBookingBranchId(), shipment.getShipmentNumber(),
                 branchCommission, Instant.now()));
+    }
+
+    // Owner rule (2027-01-01): a TBB (credit) shipment earns no commission of any kind — not the
+    // booking branch's, not the delivery branch's DRS / weight / ODA credits. Read at the moment
+    // the commission would be credited, so a later payment-mode change is followed. Going forward
+    // only: what an old TBB shipment was already credited stays.
+    private boolean isTbbNow(Shipment shipment) {
+        return isTbb(paymentModeService.getById(shipment.getPaymentModeId()));
+    }
+
+    // For commission reports: a shipment whose booking commission the branch does (or did) get —
+    // any non-TBB shipment, and a TBB one only if it was credited before the rule (history).
+    private static java.util.function.Predicate<Shipment> earnsBranchCommission(Map<UUID, PaymentMode> modes) {
+        return s -> !PaymentMode.isTbb(modes.get(s.getPaymentModeId())) || s.getBookingCommissionCreditedAt() != null;
     }
 
     // Company setting: HUB_IN_SCAN | DELIVERY_BRANCH_IN_SCAN | DELIVERED. TO_PAY/COD ignore it
@@ -2300,7 +2340,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     // commission on a TO_PAY order was never credited at all. Caller already checked
     // paymentMode.isCollectAtDelivery().
     private void publishDeliveryCommissionIfEarned(Shipment shipment, UUID companyId, ShipmentCharge charge) {
-        if (shipment.getBookingCommissionCreditedAt() != null) {
+        if (shipment.getBookingCommissionCreditedAt() != null || isTbbNow(shipment)) {
             return;
         }
         BigDecimal branchCommission = eligibleBranchCommission(shipment.getBookingBranchId(), charge);
@@ -3168,7 +3208,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         // configured rates, credited to that branch's wallet — a Direct Company Delivery
         // shipment has no delivery branch to own either rate or receive either credit, so
         // both are skipped for it entirely, on direct request (not deferred anywhere else).
-        if (shipment.getDeliveryBranchId() != null) {
+        // No delivery-branch credit on a TBB shipment either; it is still marked done below, so a
+        // later POD approval or payment-mode edit never credits it after the fact.
+        if (shipment.getDeliveryBranchId() != null && !isTbb(paymentMode)) {
             // A Vendor is a delivery branch like any other here: its own DRS charge, delivery
             // commission and ODA amount are credited to its wallet (no separate rate-card accrual).
             // DRS = rate x total qty; delivery-weight commission = rate x max(ACTUAL weight, branch
@@ -4270,7 +4312,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     /** A TBB (credit) payment mode — billed to the customer's account, or coded TBB. Same rule as
      *  {@code PaymentModeRepository.findTbbModeIds}. */
     static boolean isTbb(PaymentMode mode) {
-        return mode != null && (mode.isRequiresCreditAccount() || "TBB".equalsIgnoreCase(mode.getCode()));
+        return PaymentMode.isTbb(mode);
     }
 
     /** The Pricing Engine's result with every amount zero (weights and matches kept): a "Rate Not
