@@ -54,4 +54,28 @@ describe('ShipmentMovementService', () => {
     expect(request.request.body.receiverName).toBe('Rahul Verma');
     request.flush({ success: true, data: {} });
   });
+
+  it('records a failed delivery with the reason and trimmed remarks', () => {
+    service.recordFailedDelivery('shp-1', 'OTHER', '  gate locked ').subscribe();
+    const request = http.expectOne(`${base}/shipment-movement/shp-1/delivery-failed`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ reason: 'OTHER', remarks: 'gate locked' });
+    request.flush({ success: true, data: {} });
+  });
+
+  it('sends blank remarks as null', () => {
+    service.recordFailedDelivery('shp-1', 'CUSTOMER_REFUSED', '   ').subscribe();
+    const request = http.expectOne(`${base}/shipment-movement/shp-1/delivery-failed`);
+    expect(request.request.body).toEqual({ reason: 'CUSTOMER_REFUSED', remarks: null });
+    request.flush({ success: true, data: {} });
+  });
+
+  it('reads the earlier failed attempts of a shipment', () => {
+    let got: unknown;
+    service.deliveryAttempts('shp-1').subscribe((a) => (got = a));
+    const request = http.expectOne(`${base}/shipments/shp-1/delivery-attempts`);
+    expect(request.request.method).toBe('GET');
+    request.flush({ success: true, data: [{ attemptNo: 1 }] });
+    expect(got).toEqual([{ attemptNo: 1 }]);
+  });
 });

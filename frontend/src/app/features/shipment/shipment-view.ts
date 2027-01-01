@@ -45,6 +45,8 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
 import { ShipmentDocPrintService } from '@features/shipment-movement/shipment-doc-print.service';
+import { NotDeliveredService } from '@features/shipment-movement/not-delivered/not-delivered.service';
+import { canMarkNotDelivered } from '@features/shipment-movement/not-delivered/not-delivered.util';
 import { canEditShipment } from './shipment-edit-rules.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
@@ -155,6 +157,9 @@ const TIMELINE_ICONS: Record<string, string> = {
           }
           @if (can().update && canEdit(shipment()!.status)) {
             <app-button variant="stroked" icon="edit" (pressed)="edit()">Edit</app-button>
+          }
+          @if (canNotDeliver() && shipment()!.status === 'OUT_FOR_DELIVERY') {
+            <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered()">Not delivered</app-button>
           }
           @if (can().cancel && cancellable()) {
             <app-button variant="danger" icon="cancel" (pressed)="cancel()">Cancel</app-button>
@@ -611,6 +616,10 @@ export class ShipmentView implements OnInit {
   private readonly packageTypeOptions = signal<SelectOption[]>([]);
   private readonly paymentModeOptions = signal<SelectOption[]>([]);
 
+  private readonly notDelivered = inject(NotDeliveredService);
+  /** Same gate the server puts on a failed delivery (and on Deliver). */
+  readonly canNotDeliver = computed(() => canMarkNotDelivered(this.perms));
+
   readonly can = computed(() => ({
     update: this.perms.can('shipment-search', 'UPDATE', { roles: WRITERS, permissions: ['SHIPMENT_UPDATE'] }),
     cancel: this.perms.can('shipment-search', 'DELETE', { roles: WRITERS, permissions: ['SHIPMENT_DELETE'] })
@@ -960,6 +969,15 @@ export class ShipmentView implements OnInit {
     return !!s && (isTbbLabel(this.paymentModeLabel(s.paymentModeId)) || !!this.charge()?.chargesHidden);
   }
   paymentModeLabel(id: string): string { return this.paymentModeOptions().find((o) => o.value === id)?.label ?? id; }
+
+  /** "Not delivered" while the parcel is out on a DRS: records the failed attempt, then reloads
+   *  so the status, timeline and history show where it went (next DRS, or RTO). */
+  markNotDelivered(): void {
+    const s = this.shipment();
+    if (!s) return;
+    this.notDelivered.open({ shipmentId: s.id, shipmentNumber: s.shipmentNumber }, (id) => this.branchOptions().find((o) => o.value === id)?.label)
+      .subscribe((attempt) => { if (attempt) this.load(); });
+  }
 
   edit(): void { this.router.navigate(['/shipments', this.id, 'edit']); }
 

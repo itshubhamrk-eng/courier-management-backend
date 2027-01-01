@@ -12,6 +12,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { Delivery } from './delivery';
 import { ShipmentMovementService } from './shipment-movement.service';
+import { NotDeliveredService } from './not-delivered/not-delivered.service';
 
 const row = (id: string) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}`, receiverName: 'R', status: 'IN_SCAN' });
 
@@ -112,5 +113,71 @@ describe('Delivery worklist', () => {
       expect(verify).toHaveBeenCalledTimes(1);
       expect(deliver).toHaveBeenCalledTimes(2);
     });
+  });
+});
+
+describe('Delivery: Not delivered', () => {
+  const rows = [
+    { ...row('AAA1'), status: 'IN_SCAN' },
+    { ...row('BBB2'), status: 'OUT_FOR_DELIVERY' },
+    { ...row('CCC3'), status: 'DELIVERED' }
+  ];
+  const list = vi.fn(() => of({ content: rows }));
+  const openNotDelivered = vi.fn();
+
+  function create(roles: string[], permissions: string[] = []) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        { provide: AuthService, useValue: { user: signal(null), roles: () => roles, permissions: () => permissions } },
+        { provide: ActingBranchService, useValue: { effectiveId: signal('br-1'), canAct: () => true, acting: () => null, set: vi.fn() } },
+        { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ShipmentService, useValue: { list } },
+        { provide: ShipmentMovementService, useValue: { deliver: vi.fn() } },
+        { provide: NotDeliveredService, useValue: { open: openNotDelivered } },
+        { provide: PodService, useValue: { verify: vi.fn(), getLatest: () => throwError(() => new Error('none')) } },
+        { provide: MasterDataService, useValue: { branchDirectory: () => of([{ id: 'br-1', name: 'Pune', code: 'PNQ' }]), get: () => of(null) } }
+      ]
+    });
+    const f = TestBed.createComponent(Delivery);
+    f.detectChanges();
+    return f;
+  }
+  const buttonsIn = (f: { nativeElement: HTMLElement }, text: string) =>
+    Array.from(f.nativeElement.querySelectorAll('tbody tr'))
+      .filter((tr) => Array.from(tr.querySelectorAll('button')).some((b) => b.textContent?.includes(text)))
+      .map((tr) => tr.querySelectorAll('td')[1].textContent);
+
+  it('shows Not delivered only on DRS (out for delivery) rows', () => {
+    const f = create(['BRANCH_MANAGER']);
+    expect(buttonsIn(f, 'Not delivered')).toEqual(['BBB2']);
+  });
+
+  it('hides it from a user the server would refuse', () => {
+    const f = create(['BOOKING_OPERATOR'], ['SHIPMENT_CREATE']);
+    expect(buttonsIn(f, 'Not delivered')).toEqual([]);
+  });
+
+  it('opens the dialog for that row without opening the delivery form, then refreshes the list', () => {
+    openNotDelivered.mockReset().mockReturnValue(of({ attemptNo: 1, outcome: 'RETRY' }));
+    const f = create(['DELIVERY_OPERATOR'], ['DELIVERY_UPDATE']);
+    list.mockClear();
+    const tr = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tbody tr'))
+      .find((r) => r.textContent?.includes('BBB2'))!;
+    Array.from(tr.querySelectorAll('button')).find((b) => b.textContent?.includes('Not delivered'))!.click();
+    expect(openNotDelivered).toHaveBeenCalledWith({ shipmentId: 'BBB2', shipmentNumber: 'BBB2' }, expect.any(Function));
+    expect(f.componentInstance.shipment()).toBeNull();
+    expect(list).toHaveBeenCalled();
+  });
+
+  it('does not refresh when the dialog is cancelled', () => {
+    openNotDelivered.mockReset().mockReturnValue(of(undefined));
+    const f = create(['COMPANY_ADMIN']);
+    list.mockClear();
+    const tr = Array.from((f.nativeElement as HTMLElement).querySelectorAll('tbody tr'))
+      .find((r) => r.textContent?.includes('BBB2'))!;
+    Array.from(tr.querySelectorAll('button')).find((b) => b.textContent?.includes('Not delivered'))!.click();
+    expect(list).not.toHaveBeenCalled();
   });
 });

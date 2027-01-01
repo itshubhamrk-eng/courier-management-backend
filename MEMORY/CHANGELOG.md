@@ -6,6 +6,24 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Not delivered from the website
+
+- Owner request: office staff can mark a parcel on a DRS (status OUT_FOR_DELIVERY) as not delivered
+  from the website, same rules as the Ambox app's "Could not deliver". Uses the existing
+  `POST /shipment-movement/{id}/delivery-failed`; no backend change.
+- "Not delivered" button on: the Delivery screen (each DRS row, and the opened shipment), the DRS
+  Report detail page (each parcel still out for delivery) and the shipment detail page (while
+  OUT_FOR_DELIVERY). Shown to the server's writers (Company Admin, Branch Manager, Operator) or a
+  DELIVERY_UPDATE grant (Hub Manager, Delivery Operator by default), same gate as Deliver.
+- Dialog (shared `NotDeliveredDialog`): the app's six reasons (Customer refused, Address not found,
+  Customer not available, Customer asked to reschedule, Payment not ready, Other), remarks required
+  for Other, "Attempt N of 3" from `GET /shipments/{id}/delivery-attempts` with an RTO warning on the
+  last one, button "Mark not delivered". A refusal stays in the dialog with the server's message.
+- After saving: toast "<shipment no.> is back at <branch> for the next DRS (<reason>)", or
+  "<shipment no.> marked RTO after 3 attempts"; the list / DRS / shipment reloads.
+- The attempt shows in the shipment's History (remarks "Delivery attempt 1 of 3 failed: …"). The
+  tracking timeline shows it only as another In Scan step (no "not delivered" label) — unchanged.
+
 ## 2027-01-01 — Minimum chargeable weight per business customer
 
 - Owner request: a credit (business / TBB) customer's bookings use that customer's own minimum

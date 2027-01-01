@@ -21,6 +21,9 @@ import { renderDrsHtml } from '@features/shipment-movement/drs-print.util';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
+import { PermissionService } from '@core/auth/permission.service';
+import { NotDeliveredService } from '@features/shipment-movement/not-delivered/not-delivered.service';
+import { canMarkNotDelivered } from '@features/shipment-movement/not-delivered/not-delivered.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
@@ -100,6 +103,11 @@ import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@share
                 <div><dt>E-Way Bill</dt><dd>{{ s.ewayBillNumber || '—' }}</dd></div>
                 <div><dt>Delivered at</dt><dd>{{ s.deliveredAt ? (s.deliveredAt | date: 'dd MMM y, h:mm a') : '—' }}</dd></div>
               </dl>
+              @if (canNotDeliver && s.status === 'OUT_FOR_DELIVERY') {
+                <div class="ship__actions">
+                  <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
+                </div>
+              }
             </li>
           }
         </ul>
@@ -121,6 +129,7 @@ import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@share
     .ship { display:flex; flex-direction:column; gap:14px; font:400 16px/1.45 var(--font-sans); color:var(--content-fg); }
     .ship__head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
     .ship__head h3 { font:700 17px var(--font-sans); overflow-wrap:anywhere; }
+    .ship__actions { display:flex; justify-content:flex-end; }
     .strong { font-weight:600; }
     .muted { color:var(--content-muted); }
     .facts--ship { grid-template-columns:1fr 1fr; gap:10px 16px; margin-top:auto; padding-top:14px; border-top:1px solid var(--surface-border); }
@@ -142,6 +151,10 @@ export class DrsDetailPage implements OnInit {
   protected readonly printCount = signal(0);
   private readonly letterhead = signal<CompanyLetterhead | null>(null);
   private readonly collectIds = signal<Set<string>>(new Set());
+
+  private readonly notDelivered = inject(NotDeliveredService);
+  /** Same gate the server puts on a failed delivery: report-only readers don't get it. */
+  protected readonly canNotDeliver = canMarkNotDelivered(inject(PermissionService));
 
   protected readonly loading = signal(true);
   protected readonly detail = signal<DrsDetail | null>(null);
@@ -181,16 +194,27 @@ export class DrsDetailPage implements OnInit {
     this.masters.list(MASTER_DEFINITIONS['payment-modes'], { page: 0, size: ALL_ROWS, status: 'ACTIVE' }).subscribe((p) =>
       this.collectIds.set(new Set(p.content.filter((r) => r['collectAtDelivery'] === true).map((r) => r.id))));
 
+    this.loadDetail(true);
+  }
+
+  private loadDetail(first = false): void {
     const { deliveryUserId, deliveryBranchId, runDate } = this.route.snapshot.params;
     const q = this.route.snapshot.queryParams;
     this.movementService.drsDetail(deliveryUserId === 'none' ? null : deliveryUserId, deliveryBranchId, runDate,
       q['name'], q['mobile']).subscribe({
       next: (d) => {
         this.detail.set(d); this.loading.set(false);
-        if (d.drsNumber) this.printLog.history('DRS', d.drsNumber).subscribe({ next: (h) => this.printCount.set(h.count), error: () => undefined });
+        if (first && d.drsNumber) this.printLog.history('DRS', d.drsNumber).subscribe({ next: (h) => this.printCount.set(h.count), error: () => undefined });
       },
       error: () => { this.loading.set(false); this.notify.error('Could not load this DRS run.'); }
     });
+  }
+
+  /** Records a failed delivery for a parcel still out on this DRS, then reloads the run so
+   *  its status (next DRS, or RTO) shows. */
+  protected markNotDelivered(s: DrsShipmentRow): void {
+    this.notDelivered.open({ shipmentId: s.shipmentId, shipmentNumber: s.shipmentNumber }, (id) => this.branches().get(id))
+      .subscribe((attempt) => { if (attempt) this.loadDetail(); });
   }
 
   protected userLabel(d: DrsDetail): string {

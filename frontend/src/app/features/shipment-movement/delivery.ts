@@ -22,6 +22,9 @@ import { ShipmentStatusBadge } from '@features/shipment/components/shipment-stat
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { matchesScan } from '@features/shipment/shipment-label-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
+import { PermissionService } from '@core/auth/permission.service';
+import { NotDeliveredService } from './not-delivered/not-delivered.service';
+import { canMarkNotDelivered } from './not-delivered/not-delivered.util';
 import { Shipment, ShipmentStatus } from '@core/models/shipment.model';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
 import { MasterDataService } from '@features/masters/master-data.service';
@@ -107,7 +110,12 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
                       <td><app-shipment-status-badge [status]="s.status" /></td>
                       <td class="tbl--right">
                         @if (s.status === 'OUT_FOR_DELIVERY') {
-                          <app-button icon="task_alt" (pressed)="selectShipment(s)">Deliver</app-button>
+                          <span class="row-actions" (click)="$event.stopPropagation()">
+                            @if (canNotDeliver) {
+                              <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
+                            }
+                            <app-button icon="task_alt" (pressed)="selectShipment(s)">Deliver</app-button>
+                          </span>
                         }
                       </td>
                     </tr>
@@ -125,7 +133,12 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
             <div><strong>{{ s.shipmentNumber }}</strong>
               <span class="text-caption">{{ s.senderName }} → {{ s.receiverName }}, {{ s.receiverContact }}</span><br>
               <span class="text-caption">{{ branchNames().get(s.bookingBranchId) || '—' }} → {{ s.deliveryBranchId ? (branchNames().get(s.deliveryBranchId) || '—') : 'Direct Company Delivery' }} &nbsp;·&nbsp; {{ s.fromCity || '—' }} → {{ s.toCity || '—' }}</span></div>
-            <app-button variant="stroked" icon="close" (pressed)="reset()">Back to List</app-button>
+            <div class="sh__actions">
+              @if (canNotDeliver && s.status === 'OUT_FOR_DELIVERY') {
+                <app-button variant="stroked" icon="report_problem" (pressed)="markNotDelivered(s)">Not delivered</app-button>
+              }
+              <app-button variant="stroked" icon="close" (pressed)="reset()">Back to List</app-button>
+            </div>
           </div>
           @if (paymentMode(); as pm) {
             <div class="pay">
@@ -260,6 +273,8 @@ const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVER
     .qr-video { display:none; width:220px; height:165px; border-radius:var(--r-field); border:1px solid var(--surface-border); object-fit:cover; background:#000; }
     .qr-video--active { display:block; margin-top:8px; }
     .sh { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .sh__actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+    .row-actions { display:inline-flex; gap:8px; }
     .sh strong { display:block; font:600 18px var(--font-sans); }
     .pay { display:flex; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap; }
     .pay__badge { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px;
@@ -304,6 +319,9 @@ export class Delivery implements OnInit {
   private readonly podService = inject(PodService);
   private readonly masters = inject(MasterDataService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly notDelivered = inject(NotDeliveredService);
+  /** Same gate the server puts on a failed delivery (and on Deliver). */
+  protected readonly canNotDeliver = canMarkNotDelivered(inject(PermissionService));
 
   protected readonly acting = inject(ActingBranchService);
   /** Own branch, or — for a branch-less admin — the branch/hub picked in "Act as". */
@@ -467,6 +485,16 @@ export class Delivery implements OnInit {
       next: (v) => this.verification.set(v),
       error: () => this.verification.set(null)
     });
+  }
+
+  /** Records a failed delivery ("Not delivered") for a DRS parcel, then refreshes the list:
+   *  the parcel leaves OUT_FOR_DELIVERY either way (next DRS, or RTO on the last attempt). */
+  markNotDelivered(s: Shipment): void {
+    this.notDelivered.open({ shipmentId: s.id, shipmentNumber: s.shipmentNumber }, (id) => this.branchNames().get(id))
+      .subscribe((attempt) => {
+        if (!attempt) return;
+        if (this.shipment()) this.reset(); else this.load();
+      });
   }
 
   reset(): void {
