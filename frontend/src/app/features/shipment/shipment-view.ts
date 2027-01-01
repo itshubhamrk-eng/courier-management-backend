@@ -694,9 +694,7 @@ export class ShipmentView implements OnInit {
     const s = this.shipment();
     if (!s || this.bookedAtSaving() || target === this.currentBookedAt()) return;
     const label = target === 'CUSTOMER' ? 'Customer' : 'Hub';
-    const message = target === 'CUSTOMER'
-      ? 'The parcel is still at the customer: it must be received at the hub on a "Pickup to my hub" manifest before it can move onward. Change Booked at to Customer?'
-      : 'The parcel is already at the hub. Change Booked at to Hub?';
+    const message = `Change Booked at to ${label}?`;
     this.confirmDialog.confirm({ title: 'Change Booked at', message, confirmLabel: `Change to ${label}` }).subscribe((ok) => {
       if (!ok) return;
       this.bookedAtSaving.set(true);
@@ -709,6 +707,8 @@ export class ShipmentView implements OnInit {
         error: (e) => {
           this.bookedAtSaving.set(false);
           this.notify.error(e?.error?.message ?? 'Could not change Booked at.');
+          // Fresh copy (and version) for the next try, e.g. after a 409.
+          this.load();
         }
       });
     });

@@ -245,6 +245,8 @@ describe('ShipmentView — change Booked at', () => {
   const confirm = vi.fn();
   const notifySuccess = vi.fn();
   const notifyError = vi.fn();
+  const get = vi.fn();
+  let fixture: { detectChanges(): void };
   const HUB = { id: 'hub1', branchType: 'HUB' };
   const CP = { id: 'cp1', branchType: 'CP' };
 
@@ -253,13 +255,14 @@ describe('ShipmentView — change Booked at', () => {
     confirm.mockReturnValue(of(opts.ok ?? true));
     const shipment = { ...SHIPMENT, bookingBranchId: 'hub1', bookedAt: 'HUB', manifestId: null, ...(opts.shipment ?? {}) };
     changeBookedAt.mockReturnValue(of({ ...shipment, bookedAt: 'CUSTOMER' }));
+    get.mockReset(); get.mockReturnValue(of(shipment));
     TestBed.configureTestingModule({
       imports: [ShipmentView],
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 's1' }, queryParamMap: { get: () => null } } } },
         { provide: ShipmentService, useValue: {
-          get: () => of(shipment), timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
+          get, timeline: () => of([]), history: () => of([]), deliveryRun: () => of(null),
           paymentModeChange: () => of(null), charges: () => of({ freight: 900 }), changeBookedAt
         } },
         { provide: AuthService, useValue: { hasRole: () => false, hasAnyRole: () => false, user: () => opts.user ?? null } },
@@ -284,9 +287,10 @@ describe('ShipmentView — change Booked at', () => {
       remove: { imports: [ShipmentHistoryCard, TrackingCard, ShipmentBusCrossingCard, ShipmentCommunicationCard, ChargeSummary] },
       add: { schemas: [CUSTOM_ELEMENTS_SCHEMA] }
     });
-    const fixture = TestBed.createComponent(ShipmentView);
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
+    const f = TestBed.createComponent(ShipmentView);
+    fixture = f;
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
   }
   const option = (el: HTMLElement, label: string) =>
     Array.from(el.querySelectorAll<HTMLButtonElement>('.booked-at__choice button')).find((b) => b.textContent?.trim() === label);
@@ -301,7 +305,7 @@ describe('ShipmentView — change Booked at', () => {
   it('confirms, calls the server and reports success', () => {
     const el = render({});
     option(el, 'Customer')!.click();
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('Change Booked at to Customer?') }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Change Booked at to Customer?' }));
     expect(changeBookedAt).toHaveBeenCalledWith('s1', 'CUSTOMER', 1);
     expect(notifySuccess).toHaveBeenCalledWith('Booked at changed to Customer.');
   });
@@ -319,10 +323,33 @@ describe('ShipmentView — change Booked at', () => {
     expect(notifyError).toHaveBeenCalledWith('Booked at can only change while the shipment is booked and on no manifest.');
   });
 
-  it('is plain text once the shipment is on a manifest', () => {
-    const el = render({ shipment: { bookedAt: 'CUSTOMER', manifestId: 'm1', pickupReceivedAt: '2027-01-01T10:09:00Z' } });
+  it('reloads after a refused save, so Hub stays chosen and the buttons work again', () => {
+    const el = render({});
+    changeBookedAt.mockReturnValue(throwError(() => ({ status: 409, error: { message: 'Changed by someone else.' } })));
+    option(el, 'Customer')!.click();
+    fixture.detectChanges();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(option(el, 'Hub')!.classList).toContain('active');
+    expect(option(el, 'Customer')!.classList).not.toContain('active');
+    expect(option(el, 'Hub')!.disabled).toBe(false);
+    expect(option(el, 'Customer')!.disabled).toBe(false);
+  });
+
+  it('asks "Change Booked at to Hub?" when going back to Hub', () => {
+    const el = render({ shipment: { bookedAt: 'CUSTOMER' } });
+    option(el, 'Hub')!.click();
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Change Booked at to Hub?' }));
+  });
+
+  it('is plain text once received at the hub, with the received time', () => {
+    const el = render({ shipment: { bookedAt: 'CUSTOMER', status: 'READY_FOR_MANIFEST', manifestId: null, pickupReceivedAt: '2027-01-01T10:09:00Z' } });
     expect(el.querySelector('.booked-at__choice')).toBeNull();
-    expect(el.querySelector('.booked-at')?.textContent).toContain('Customer — received at hub');
+    expect(el.querySelector('.booked-at')?.textContent).toContain('Customer — received at hub 01 Jan 2027');
+  });
+
+  it('is plain text while on a manifest', () => {
+    const el = render({ shipment: { manifestId: 'm1' } });
+    expect(el.querySelector('.booked-at__choice')).toBeNull();
   });
 
   it('is plain text past BOOKED', () => {

@@ -1156,9 +1156,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment saved = shipmentRepository.save(shipment);
 
         String remark = "Booked at changed to " + (bookedAt == BookedAt.CUSTOMER ? "Customer" : "Hub");
+        // Not appendHistory: that also records a STATUS_<x> activity ("Shipment ... booked"), which
+        // would read as a status change. branchId stays null like the other BOOKED rows. The row
+        // keeps status == previousStatus, so Track / public tracking skip it as a step.
         ShipmentStatusHistory entry = ShipmentStatusHistory.builder()
                 .shipmentId(saved.getId())
-                .branchId(saved.getBookingBranchId())
                 .status(saved.getStatus())
                 .previousStatus(saved.getStatus())
                 .remarks(remark)
@@ -1181,9 +1183,13 @@ public class ShipmentServiceImpl implements ShipmentService {
                 || (ticks != null && ticks.can("shipment-search", "UPDATE"))) {
             return;
         }
-        var me = userService.getCurrent();
+        // The booking branch/hub's desk staff only (Shipment Search or a booking screen ticked):
+        // drivers, viewers and customer users of that hub are refused.
+        boolean deskStaff = ticks != null && ticks.canAny("shipment-search:READ", "booking:CREATE",
+                "quick-booking:CREATE", "business-booking:CREATE", "consignment-booking:CREATE");
+        var me = deskStaff ? userService.getCurrent() : null;
         // Some users are assigned a hub only, with no branch.
-        UUID own = me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        UUID own = me == null ? null : me.getBranchId() != null ? me.getBranchId() : me.getHubId();
         if (own == null || !own.equals(shipment.getBookingBranchId())) {
             throw new BusinessRuleException(
                     "You can change Booked at only for shipments booked at your own branch or hub.");
@@ -3496,6 +3502,8 @@ public class ShipmentServiceImpl implements ShipmentService {
         // both legs (manifest, dispatch, receive twice) instead of only the last of each.
         List<TimelineStep> steps = new ArrayList<>();
         for (ShipmentStatusHistory h : log) {
+            // A row that changed no status (e.g. "Booked at changed to Customer") is no step.
+            if (h.getPreviousStatus() != null && h.getPreviousStatus() == h.getStatus()) continue;
             ShipmentStatus milestone = h.getStatus();
             // A receive at an intermediate hub never writes IN_SCAN (the shipment goes
             // DISPATCHED -> READY_FOR_MANIFEST, see scanOneIn): it is that leg's Received step.

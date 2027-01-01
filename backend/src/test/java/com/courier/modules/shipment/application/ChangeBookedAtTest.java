@@ -169,6 +169,7 @@ class ChangeBookedAtTest {
     void ownHubUser_withoutEditTick_allowed() {
         signIn(Roles.OPERATOR);
         when(ticks.can("shipment-search", "UPDATE")).thenReturn(false);
+        deskTick(true);
         User me = org.mockito.Mockito.mock(User.class);
         when(me.getBranchId()).thenReturn(BRANCH);
         when(userService.getCurrent()).thenReturn(me);
@@ -182,6 +183,7 @@ class ChangeBookedAtTest {
     void hubOnlyUser_ofBookingHub_allowed() {
         signIn(Roles.OPERATOR);
         when(ticks.can("shipment-search", "UPDATE")).thenReturn(false);
+        deskTick(true);
         User me = org.mockito.Mockito.mock(User.class);
         when(me.getHubId()).thenReturn(BRANCH);
         when(userService.getCurrent()).thenReturn(me);
@@ -195,6 +197,7 @@ class ChangeBookedAtTest {
     void otherBranchUser_withoutEditTick_refused() {
         signIn(Roles.OPERATOR);
         when(ticks.can("shipment-search", "UPDATE")).thenReturn(false);
+        deskTick(true);
         User me = org.mockito.Mockito.mock(User.class);
         when(me.getBranchId()).thenReturn(UUID.randomUUID());
         when(userService.getCurrent()).thenReturn(me);
@@ -216,6 +219,77 @@ class ChangeBookedAtTest {
 
         assertThat(service.changeBookedAt(shipment.getId(), BookedAt.CUSTOMER, 0L).getBookedAt())
                 .isEqualTo(BookedAt.CUSTOMER);
+    }
+
+    @Test
+    void ownHubDriver_withoutDeskTicks_refused() {
+        signIn("DRIVER");
+        when(ticks.can("shipment-search", "UPDATE")).thenReturn(false);
+        deskTick(false);
+        User me = org.mockito.Mockito.mock(User.class);
+        when(me.getBranchId()).thenReturn(BRANCH);
+        when(userService.getCurrent()).thenReturn(me);
+        Shipment shipment = existing(BookedAt.HUB, ShipmentStatus.BOOKED, null);
+
+        assertThatThrownBy(() -> service.changeBookedAt(shipment.getId(), BookedAt.CUSTOMER, 0L))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(NOT_YOURS);
+        verifyNothingSaved();
+    }
+
+    @Test
+    void ownHubUser_withOnlyBookingTick_allowed() {
+        signIn(Roles.OPERATOR);
+        when(ticks.can(any(), any())).thenReturn(false);
+        when(ticks.canAny(any(String[].class))).thenAnswer(i -> {
+            for (Object a : i.getArguments()) {
+                Object[] pairs = a instanceof Object[] arr ? arr : new Object[] {a};
+                for (Object p : pairs) {
+                    if ("booking:CREATE".equals(p)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        });
+        User me = org.mockito.Mockito.mock(User.class);
+        when(me.getHubId()).thenReturn(BRANCH);
+        when(userService.getCurrent()).thenReturn(me);
+        Shipment shipment = existing(BookedAt.HUB, ShipmentStatus.BOOKED, null);
+
+        assertThat(service.changeBookedAt(shipment.getId(), BookedAt.CUSTOMER, 0L).getBookedAt())
+                .isEqualTo(BookedAt.CUSTOMER);
+    }
+
+    @Test
+    void historyRow_hasNoBranch_likeOtherBookedRows() {
+        Shipment shipment = existing(BookedAt.HUB, ShipmentStatus.BOOKED, null);
+
+        service.changeBookedAt(shipment.getId(), BookedAt.CUSTOMER, 0L);
+
+        ArgumentCaptor<ShipmentStatusHistory> row = ArgumentCaptor.forClass(ShipmentStatusHistory.class);
+        verify(historyRepository).save(row.capture());
+        assertThat(row.getValue().getBranchId()).isNull();
+    }
+
+    @Test
+    void timeline_skipsBookedAtRows() {
+        Shipment shipment = existing(BookedAt.CUSTOMER, ShipmentStatus.BOOKED, null);
+        when(historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(java.util.List.of(
+                historyRow(shipment, null, ShipmentStatus.BOOKED, "Booked"),
+                historyRow(shipment, ShipmentStatus.BOOKED, ShipmentStatus.BOOKED, "Booked at changed to Customer")));
+
+        var reached = service.timeline(shipment.getId()).stream().filter(ShipmentService.TimelineStep::completed).toList();
+
+        assertThat(reached).extracting(ShipmentService.TimelineStep::status).containsExactly(ShipmentStatus.BOOKED);
+    }
+
+    private static ShipmentStatusHistory historyRow(Shipment s, ShipmentStatus previous, ShipmentStatus status, String remarks) {
+        return ShipmentStatusHistory.builder().shipmentId(s.getId()).previousStatus(previous).status(status)
+                .remarks(remarks).changedAt(java.time.Instant.now()).build();
+    }
+
+    private void deskTick(boolean allowed) {
+        when(ticks.canAny(any(String[].class))).thenReturn(allowed);
     }
 
     @Test
