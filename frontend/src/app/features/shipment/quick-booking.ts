@@ -29,6 +29,7 @@ import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { customerLabel } from '@shared/utils/customer-label';
 import { isTbbLabel } from '@core/utils/tbb.util';
+import { BOOKED_AT_OPTIONS, BookedAt } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_LABEL, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
 
 
@@ -114,6 +115,20 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
             <textarea class="in in--area" aria-label="Consignor Address" placeholder="Filled from the client; edit if needed"
                       [value]="consignorAddress()" (input)="consignorAddress.set(val($event))"></textarea>
           </div>
+
+          @if (hubBooking()) {
+            <div class="fld booked-at">
+              <span class="fld__l">Booked at</span>
+              <div class="row">
+                @for (o of bookedAtOptions; track o.value) {
+                  <label class="radio">
+                    <input type="radio" name="qbBookedAt" [checked]="bookedAt() === o.value" (change)="bookedAt.set(o.value)" />
+                    <span>{{ o.label }}</span>
+                  </label>
+                }
+              </div>
+            </div>
+          }
         </section>
 
         <!-- ───────── 2 To ───────── -->
@@ -313,6 +328,8 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
     .pick__list li { padding:8px 10px; border-radius:8px; cursor:pointer; font:400 14px 'Inter',sans-serif; }
     .pick__list li:hover { background:#fdeef1; }
     .keep { font-size:12px; }
+    .radio { display:flex; align-items:center; gap:6px; margin-right:12px; font:400 14px 'Inter',sans-serif; cursor:pointer; }
+    .radio input { width:16px; height:16px; accent-color:var(--rose); }
     .icon-btn { flex-shrink:0; width:34px; height:34px; border-radius:10px; border:1px solid var(--line); background:#fff;
                        color:var(--sub); display:grid; place-items:center; cursor:pointer; }
     .icon-btn mat-icon { font-size:18px; width:18px; height:18px; }
@@ -403,6 +420,10 @@ export class QuickBooking implements OnInit {
   protected readonly gstReason = computed(() =>
     quickGstReason(this.ewayRequired(), this.invoices(), Number(this.declared()) || null, this.eway()));
   protected readonly serviceId = signal<string | null>(null);
+  /** Only a hub may book at the customer's premises, so only a hub sees "Booked at". */
+  protected readonly hubBooking = signal(false);
+  protected readonly bookedAt = signal<BookedAt>('HUB');
+  protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
 
   // ---- derived / remote ----
   protected readonly areaMsg = signal<string | null>(null);
@@ -507,8 +528,11 @@ export class QuickBooking implements OnInit {
 
   private loadBranchContext(force: boolean): void {
     const id = this.myBranchId;
+    this.hubBooking.set(false);
     this.masters.branchDirectory().subscribe((list) => {
       const mine = list.find((b) => b.id === id);
+      this.hubBooking.set(mine?.branchType === 'HUB');
+      if (!this.hubBooking()) this.bookedAt.set('HUB');
       // The hub's pincode is only a default: a picked Credit Client's own pincode wins.
       if (mine?.postalCode && ((force && !this.clientId()) || !this.senderPincode())) this.senderPincode.set(mine.postalCode);
       if (mine?.gstPercentage != null) this.gstPct = mine.gstPercentage;
@@ -796,7 +820,8 @@ export class QuickBooking implements OnInit {
       ewayBill: quickEwayBillBlock(this.ewayRequired(), this.invoices(), this.eway()),
       destinationAreaId: this.areaId, businessCustomerId: this.clientId(),
       invoiceNumber: invoiceText,
-      deliveryType: 'DOOR'
+      deliveryType: 'DOOR',
+      ...(this.hubBooking() ? { bookedAt: this.bookedAt() } : {})
     } as CreateShipmentRequest;
 
     this.submitting.set(true);

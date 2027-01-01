@@ -49,6 +49,7 @@ import { parseVoiceBooking } from './voice-booking.util';
 import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillReason } from './booking-eway-bill.util';
 import { gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
 import { TBB_HIDDEN_NOTE, ZERO_CHARGE_BREAKUP, isTbbLabel } from '@core/utils/tbb.util';
+import { BOOKED_AT_OPTIONS, BookedAt } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
 import { customerLabel } from '@shared/utils/customer-label';
 
@@ -191,6 +192,19 @@ type FreightOutcome =
 
           <app-card title="Delivery Preferences" subtitle="How this shipment is delivered, and any add-ons.">
             <div class="pref-grid">
+              @if (hubBooking()) {
+                <div class="pref-box booked-at">
+                  <span class="pref-box__title">Booked at</span>
+                  <div class="radio-row">
+                    @for (o of bookedAtOptions; track o.value) {
+                      <label class="radio">
+                        <input type="radio" name="bookedAt" [value]="o.value" [formControl]="c('bookedAt')" />
+                        <span>{{ o.label }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              }
               <div class="pref-box">
                 <span class="pref-box__title">Delivery Type</span>
                 <div class="radio-row">
@@ -947,6 +961,9 @@ export class ShipmentCreate implements OnInit {
    *  rate (rateSource CP_BOX), so there is no Rate/KG to type or raise. Read from the branch's own
    *  `rateType`; a CP_BOX freight result also sets it, for when the branch record cannot be read. */
   protected readonly bookingBranchPerBox = signal(false);
+  /** Only a hub may book at the customer's premises, so only a hub sees "Booked at". */
+  protected readonly hubBooking = signal(false);
+  protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
   protected readonly businessPickupCtl = new FormControl<string>('', { nonNullable: true });
   private businessPickupAddresses: CustomerAddress[] = [];
   protected readonly senderSuggestions = signal<Customer[]>([]);
@@ -991,6 +1008,7 @@ export class ShipmentCreate implements OnInit {
     appointmentTimeSlot: ['', Validators.maxLength(20)],
     insuranceApplicable: [false],
     deliveryType: ['DOOR' as DeliveryType],
+    bookedAt: ['HUB' as BookedAt],
     invoiceValue: [null as number | null],
     ewayBillNumber: ['', Validators.maxLength(14)],
     ewayBillInvoiceNumber: ['', Validators.maxLength(50)],
@@ -1434,7 +1452,12 @@ export class ShipmentCreate implements OnInit {
       this.myBranchName.set(o.find((opt) => opt.value === branchId)?.label ?? null);
       this.branchOptions.set(o.filter((opt) => opt.value !== branchId));
     });
+    this.hubBooking.set(false);
     this.masters.branchDirectory().subscribe((list) => {
+      // Never MSRTC: pickup manifests are STANDARD-flow only.
+      this.hubBooking.set(!this.isMsrtc && list.find((b) => b.id === branchId)?.branchType === 'HUB');
+      // A "Customer" pick never carries over to a branch that may not use it.
+      if (!this.hubBooking()) this.c('bookedAt').setValue('HUB');
       if (this.isMsrtc) {
         this.branchPostalCodes = new Map(list.filter((b) => !!b.postalCode).map((b) => [b.id, b.postalCode]));
       }
@@ -2069,6 +2092,7 @@ export class ShipmentCreate implements OnInit {
       insuranceApplicable: v.insuranceApplicable || null,
       deliveryType: v.deliveryType,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (this.doorDeliveryCharge() || null) : null,
+      ...(this.hubBooking() ? { bookedAt: v.bookedAt as BookedAt } : {}),
       ...(this.isMsrtc ? { flowType: 'MSRTC' as const, deliveryBranchId: this.msrtcDeliveryBranchId() } : {}),
       ewayBill: bookingEwayBill(v as BookingEwayBillForm, this.ewayBillOpen(), today())
     };

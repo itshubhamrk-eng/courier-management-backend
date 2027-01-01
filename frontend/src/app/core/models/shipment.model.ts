@@ -61,6 +61,10 @@ export interface ShipmentItem {
 
 /** List-row projection — mirrors backend `ShipmentSummaryResponse` (GET /shipments). */
 export interface Shipment {
+  /** Where the booking was taken; absent = HUB. */
+  bookedAt?: 'HUB' | 'CUSTOMER';
+  /** When a CUSTOMER booking was received at the hub; null while still at the customer. */
+  pickupReceivedAt?: string | null;
   /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
   rateNotSet?: boolean;
   /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
@@ -139,6 +143,10 @@ export interface BulkTrackResponse {
 
 /** Full representation, with its item grid — mirrors backend `ShipmentResponse`. */
 export interface ShipmentResponse {
+  /** Where the booking was taken; absent = HUB. */
+  bookedAt?: 'HUB' | 'CUSTOMER';
+  /** When a CUSTOMER booking was received at the hub; null while still at the customer. */
+  pickupReceivedAt?: string | null;
   /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
   rateNotSet?: boolean;
   flowType?: FlowType;
@@ -675,6 +683,8 @@ export type FlowType = 'STANDARD' | 'MSRTC';
 
 export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
+  /** Hub bookings only; omit = HUB. */
+  bookedAt?: 'HUB' | 'CUSTOMER';
   /** Omit for the normal flow. MSRTC requires `deliveryBranchId`. */
   flowType?: FlowType;
   deliveryBranchId?: string | null;
@@ -715,6 +725,8 @@ export interface CreateShipmentRequest extends ShipmentFields {
  *  is absent — immutable once booked. Carries `version`. */
 export interface UpdateShipmentRequest extends ShipmentFields {
   version: number;
+  /** Changeable only while BOOKED and on no manifest; omit = unchanged. */
+  bookedAt?: 'HUB' | 'CUSTOMER';
 }
 
 /** Advanced-filter criteria for GET /shipments. All optional; merged into the page query. */
