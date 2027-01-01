@@ -6,6 +6,12 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — App: hub users can book when an E-Way Bill is needed
+
+- Booking in the mobile app failed with "You do not have permission to perform this action" for a user with a branch or hub whose role is not manager or operator, whenever the invoice value was above the E-Way Bill limit or an E-Way Bill number was typed. Smaller bookings worked.
+- Saving the E-Way Bill asks for `EWAY_BILL_CREATE`, which was missing from the app's rights. It is now in `MobileOperations.PERMISSIONS`. Website rights are unchanged.
+- Backend only; no app update needed. Users must sign in again or wait for their session to refresh.
+
 ## 2027-01-01 — Shipment number in label barcodes, and no AWB text left
 
 - Website label barcodes now hold `<shipment number>-NNN` instead of `<AWB>-NNN`. Labels already printed keep working: every reader accepts both (`PackageId`, tracking lookup, In Scan, hub out-scan, shipment search; web `recordPackageScan`, `findByScan`, `matchesScan`). A whole shipment number ending in `-NNN` wins over reading it as a label.
