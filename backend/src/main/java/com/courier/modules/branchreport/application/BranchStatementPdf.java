@@ -176,11 +176,15 @@ public final class BranchStatementPdf {
         band.addCell(right);
         doc.add(band);
 
-        PdfPTable info = new PdfPTable(new float[] {1f, 1f, 1f});
+        // No code (a vendor's is never printed): the BRANCH CODE box is left out.
+        boolean withCode = s.branchCode() != null && !s.branchCode().isBlank();
+        PdfPTable info = new PdfPTable(withCode ? new float[] {1f, 1f, 1f} : new float[] {1f, 1f});
         info.setWidthPercentage(100);
         info.setSpacingBefore(pad(10f));
         info.addCell(infoCell("BRANCH", s.branchName()));
-        info.addCell(infoCell("BRANCH CODE", s.branchCode()));
+        if (withCode) {
+            info.addCell(infoCell("BRANCH CODE", s.branchCode()));
+        }
         info.addCell(infoCell("STATEMENT PERIOD", DAY.format(s.from()) + " to " + DAY.format(s.to())));
         doc.add(info);
     }

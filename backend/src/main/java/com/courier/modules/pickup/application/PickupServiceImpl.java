@@ -297,10 +297,10 @@ public class PickupServiceImpl implements PickupService {
             throw new BusinessRuleException("Branch %s is not a Vendor.".formatted(b.getBranchCode()));
         }
         if (!b.isActive()) {
-            throw new BusinessRuleException("Vendor %s is inactive.".formatted(b.getBranchCode()));
+            throw new BusinessRuleException("Vendor %s is inactive.".formatted(b.getBranchName()));
         }
         if (!b.isAllowPickup()) {
-            throw new BusinessRuleException("Vendor %s is not allowed to do pickups.".formatted(b.getBranchCode()));
+            throw new BusinessRuleException("Vendor %s is not allowed to do pickups.".formatted(b.getBranchName()));
         }
         return b;
     }

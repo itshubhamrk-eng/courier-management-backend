@@ -108,6 +108,7 @@ public class CompanyBranchDirectory implements BranchDirectoryPort,
 
     private BranchRef toRef(Branch branch) {
         return new BranchRef(branch.getId(), branch.getCompanyId(), branch.getBranchCode(),
-                branch.getBranchName(), branch.isActive());
+                branch.getBranchName(), branch.isActive(),
+                branch.getBranchType() == null ? null : branch.getBranchType().name());
     }
 }

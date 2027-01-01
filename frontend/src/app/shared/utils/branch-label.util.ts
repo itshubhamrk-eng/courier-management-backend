@@ -1,6 +1,7 @@
 /** The one place a branch/CP is turned into display text: `Name (CODE) · First Last`, the last
  *  part being the branch's own user (its BRANCH_MANAGER account) when the API supplied one.
- *  Left off (on request, 2026-12-30) for a hub, and when it only repeats the branch name. */
+ *  Left off (on request, 2026-12-30) for a hub, and when it only repeats the branch name.
+ *  A vendor never shows its `(CODE)` (owner, 2027-01-01) — pass `branchType` through. */
 export interface BranchLabelSource {
   branchName: string;
   branchCode: string;
@@ -9,7 +10,8 @@ export interface BranchLabelSource {
 }
 
 export function branchLabel(b: BranchLabelSource): string {
-  const base = `${b.branchName} (${b.branchCode})`;
+  const code = shownBranchCode(b);
+  const base = code ? `${b.branchName} (${code})` : b.branchName;
   const person = shownPerson(b);
   return person ? `${base} · ${person}` : base;
 }
@@ -36,6 +38,14 @@ export function isVendorBranch(b: { branchType?: string | null }): boolean {
   return b.branchType === VENDOR_BRANCH_TYPE;
 }
 
+/** The code to show next to a branch's name: none for a vendor (owner, 2027-01-01 — "from
+ *  everywhere remove vendor code"), the branch's own code otherwise. The code stays in the data
+ *  (search, forms), it is only not displayed. */
+export function shownBranchCode(b: { branchCode?: string | null; branchType?: string | null }): string | null {
+  if (isVendorBranch(b)) return null;
+  return b.branchCode?.trim() ? b.branchCode : null;
+}
+
 /** Branch types offered in branch dropdowns: Channel Partners and Hubs only. Offices of type
  *  BRANCH and vendors (PICKUP_DELIVERY_PARTNER) are never offered; vendors have their own
  *  vendor pickers. */
@@ -52,7 +62,7 @@ export function isPickableBranch(b: { branchType?: string | null }): boolean {
  */
 export function branchOption(b: BranchLabelSource & { id: string; branchType?: string | null }):
     { value: string; label: string; hint?: string | null; hidden?: boolean } {
-  // "Name (CODE)" in the box; the branch's own user is the muted second line in the list.
+  // "Name (CODE)" in the box (a vendor: name only); the branch's own user is the muted second line in the list.
   const label = branchLabel({ ...b, branchUserName: null });
   const hint = shownPerson(b);
   return isPickableBranch(b) ? { value: b.id, label, hint } : { value: b.id, label, hint, hidden: true };

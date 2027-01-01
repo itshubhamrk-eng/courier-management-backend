@@ -94,7 +94,8 @@ public class BranchStatementServiceImpl implements BranchStatementService {
         WalletService.PeriodSummary wallet =
                 walletService.periodSummaryUnguarded(companyId, ref.branchId(), start, end);
         VendorAuditRow row = audit != null ? audit : zeroRow(ref.branchId());
-        return new BranchStatement(ref.branchId(), ref.branchCode(), ref.branchName(), from, to, row,
+        // A vendor's code is not printed on its statement (owner, 2027-01-01).
+        return new BranchStatement(ref.branchId(), ref.vendor() ? null : ref.branchCode(), ref.branchName(), from, to, row,
                 wallet, walletService.transactionsBetween(companyId, ref.branchId(), start, end));
     }
 

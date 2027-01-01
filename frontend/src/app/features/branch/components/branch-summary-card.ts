@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { MatIconModule } from '@angular/material/icon';
 import { BranchStatusBadge } from './branch-status-badge';
 import { BranchResponse } from '@core/models/branch.model';
+import { shownBranchCode } from '@shared/utils/branch-label.util';
 
 /**
  * Identity banner for the branch detail view — avatar, name, code, type/status, the
@@ -18,7 +19,7 @@ import { BranchResponse } from '@core/models/branch.model';
       <div class="bs__body">
         <div class="bs__name"><h1 class="text-h1">{{ branch().branchName }}</h1>
           <app-branch-status-badge [status]="branch().status" /></div>
-        <p class="text-caption mono">{{ branch().branchCode }}</p>
+        @if (code(); as c) { <p class="text-caption mono">{{ c }}</p> }
         @if (branch().branchUserName) { <p class="text-caption">{{ branch().branchUserName }}</p> }
         <div class="bs__tags">
           <span class="tag tag--brand">{{ pretty(branch().branchType) }}</span>
@@ -51,6 +52,8 @@ export class BranchSummaryCard {
   readonly branch = input.required<BranchResponse>();
   readonly managerName = input('Unassigned');
 
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  readonly code = computed(() => shownBranchCode(this.branch()));
   pretty(v: string): string { return (v || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()); }
 
   readonly location = computed(() => {

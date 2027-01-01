@@ -142,6 +142,21 @@ class ShipmentActivityServiceTest {
     }
 
     @Test
+    void vendorLocationIsNamedWithoutItsCode() {
+        UUID vendorId = UUID.randomUUID();
+        when(branches.findBranch(vendorId, companyId)).thenReturn(Optional.of(new BranchLookupPort.BranchRef(
+                vendorId, "VND-HYDERABAD-EXPRESS-LOGISTICS", "Hyderabad Express Logistics", true, "PICKUP_DELIVERY_PARTNER")));
+        when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
+                eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(
+                row("STATUS_DISPATCHED", t0, "{\"status\":\"MANIFEST_CREATED\"}",
+                        "{\"status\":\"DISPATCHED\",\"branchId\":\"" + vendorId + "\"}", null, null)));
+        when(shipmentService.getHistory(shipmentId)).thenReturn(List.of());
+
+        assertThat(service.history(shipmentId)).singleElement()
+                .satisfies(e -> assertThat(e.location()).isEqualTo("Hyderabad Express Logistics"));
+    }
+
+    @Test
     void viewsAreMarkedSoTheyCanBeHidden() {
         when(repository.findByCompanyIdAndModuleAndEntityTypeAndEntityIdOrderByOccurredAtAsc(
                 eq(companyId), anyString(), anyString(), eq(shipmentId.toString()))).thenReturn(List.of(

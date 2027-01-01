@@ -97,7 +97,7 @@ export class BranchCreate implements OnInit {
     this.dialog
       .open(BranchCredentialsDialog, {
         data: {
-          branchCode: branch.branchCode, branchName: branch.branchName, user,
+          branchCode: branch.branchCode, branchName: branch.branchName, branchType: branch.branchType, user,
           companyCode: this.auth.companyCode
         },
         autoFocus: false, disableClose: true, panelClass: 'app-dialog'

@@ -141,7 +141,7 @@ class PickupServiceImplTest {
         PickupRequest p = created(null);
 
         assertThatThrownBy(() -> service.assign(p.getId(), dead))
-                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("inactive");
+                .isInstanceOf(BusinessRuleException.class).hasMessage("Vendor Partner is inactive.");   // name, not the vendor code
     }
 
     @Test

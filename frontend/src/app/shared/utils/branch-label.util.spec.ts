@@ -1,4 +1,4 @@
-import { branchLabel, branchOption, isVendorBranch, branchPrintName } from './branch-label.util';
+import { branchLabel, branchOption, isVendorBranch, branchPrintName, shownBranchCode } from './branch-label.util';
 
 describe('branch-label.util', () => {
   const cp = { id: 'c1', branchName: 'Bhosari', branchCode: 'CP-BHOSARI', branchType: 'CP' };
@@ -20,7 +20,7 @@ describe('branch-label.util', () => {
     expect(branchOption(cp)).toEqual({ value: 'c1', label: 'Bhosari (CP-BHOSARI)', hint: null });
     expect(branchOption(hub)).toEqual({ value: 'h1', label: 'Pune Hub (HUB-PUNE)', hint: null });
     expect(branchOption(branch)).toEqual({ value: 'b1', label: 'Pune Main (PUNE_MAIN)', hint: null, hidden: true });
-    expect(branchOption(vendor)).toEqual({ value: 'v1', label: 'Fast Couriers (V-FAST)', hint: null, hidden: true });
+    expect(branchOption(vendor)).toEqual({ value: 'v1', label: 'Fast Couriers', hint: null, hidden: true });
   });
 
   it("puts the branch's own user in the hint, not the label", () => {
@@ -38,12 +38,32 @@ describe('branchLabel — person name hidden for hubs and repeats', () => {
 
   it('leaves the person off when it repeats the branch name', () => {
     expect(branchLabel({ branchName: 'Ritesh Solapurkar', branchCode: 'VND-RITESH-SOLAPURKAR', branchType: 'PICKUP_DELIVERY_PARTNER', branchUserName: ' ritesh solapurkar ' }))
-      .toBe('Ritesh Solapurkar (VND-RITESH-SOLAPURKAR)');
+      .toBe('Ritesh Solapurkar');
   });
 
   it('still shows the person of a CP', () => {
     expect(branchLabel({ branchName: 'AKLUJ', branchCode: 'CP-AKLJ', branchType: 'CP', branchUserName: 'Sudarshan Desai' }))
       .toBe('AKLUJ (CP-AKLJ) · Sudarshan Desai');
+  });
+});
+
+describe('vendor code hidden (owner, 2027-01-01)', () => {
+  it('labels a vendor without its code, keeping its user', () => {
+    expect(branchLabel({ branchName: 'Hyderabad Express Logistics', branchCode: 'VND-HYDERABAD-EXPRESS-LOGISTICS',
+      branchType: 'PICKUP_DELIVERY_PARTNER', branchUserName: 'Naveen Vendor' }))
+      .toBe('Hyderabad Express Logistics · Naveen Vendor');
+  });
+
+  it('keeps the code for CP, hub and branch', () => {
+    expect(branchLabel({ branchName: 'AKLUJ', branchCode: 'CP-AKLJ', branchType: 'CP' })).toBe('AKLUJ (CP-AKLJ)');
+    expect(branchLabel({ branchName: 'PUNE', branchCode: 'HB-PUN', branchType: 'HUB' })).toBe('PUNE (HB-PUN)');
+    expect(branchLabel({ branchName: 'Pune Main', branchCode: 'PUNE_MAIN' })).toBe('Pune Main (PUNE_MAIN)');
+  });
+
+  it('shownBranchCode is null for a vendor, the code otherwise', () => {
+    expect(shownBranchCode({ branchCode: 'V-FAST', branchType: 'PICKUP_DELIVERY_PARTNER' })).toBeNull();
+    expect(shownBranchCode({ branchCode: 'CP-AKLJ', branchType: 'CP' })).toBe('CP-AKLJ');
+    expect(shownBranchCode({ branchCode: null, branchType: 'CP' })).toBeNull();
   });
 });
 

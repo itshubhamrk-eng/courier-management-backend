@@ -15,6 +15,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { BranchWalletService } from './branch-wallet.service';
 import { RechargeDialog } from './components/recharge-dialog';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { FinanceAccessService } from './finance-access';
 
 /** Same gate as the Recharge button on Branch Wallet. */
@@ -85,7 +86,7 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
         <ng-template #row let-a>
           <td><div class="tc">{{ a.createdAt | date:'dd MMM y' }}</div>
               <div class="tc__sub">{{ a.createdAt | date:'HH:mm:ss' }}</div></td>
-          <td>{{ a.branchName || '—' }}<div class="tc__sub">{{ a.branchCode }}</div><app-branch-user [code]="a.branchCode" /></td>
+          <td>{{ a.branchName || '—' }}<div class="tc__sub">{{ vendorCodes.shown(a.branchCode, a.branchId) }}</div><app-branch-user [code]="a.branchCode" /></td>
           <td><span class="mono">{{ a.transactionNo }}</span></td>
           <td><app-status-badge [value]="a.mode" [label]="a.mode === 'ONLINE' ? 'Razorpay' : 'Manual'"
                                  [tone]="a.mode === 'ONLINE' ? 'info' : 'neutral'" /></td>
@@ -147,6 +148,8 @@ const STATUS_TABS: { value: RechargeAttemptStatus | null; label: string }[] = [
   `]
 })
 export class WalletRechargeReport implements OnInit {
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly vendorCodes = inject(VendorCodes);
   private readonly service = inject(BranchWalletService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
@@ -282,7 +285,7 @@ export class WalletRechargeReport implements OnInit {
       ]),
       columns: [
         { header: 'Started', value: (a) => formatDateTime(a.createdAt) },
-        { header: 'Branch Code', value: (a) => a.branchCode ?? '' },
+        { header: 'Branch Code', value: (a) => this.vendorCodes.shown(a.branchCode, a.branchId) ?? '' },
         { header: 'Branch', value: (a) => a.branchName ?? '' },
         { header: 'Transaction No', value: (a) => a.transactionNo },
         { header: 'Mode', value: (a) => a.mode === 'ONLINE' ? 'Razorpay' : 'Manual' },

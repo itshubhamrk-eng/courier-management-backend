@@ -20,6 +20,7 @@ import { AssignManagerDialog } from './components/assign-manager-dialog';
 import { BranchService, Lookup } from './branch.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { shownBranchCode } from '@shared/utils/branch-label.util';
 
 const UPDATERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
 const WRITERS = [AppRole.COMPANY_ADMIN];
@@ -209,7 +210,7 @@ export class BranchList implements OnInit {
   private download(rows: Branch[]): void {
     const header = ['branchCode', 'branchName', 'branchType', 'city', 'state', 'postalCode', 'contactNumber', 'manager', 'allowBooking', 'allowDelivery', 'status'];
     const lines = rows.map((r) => [
-      r.branchCode, r.branchName, r.branchType, r.city, r.state, r.postalCode, r.mobile ?? '',
+      shownBranchCode(r) ?? '', r.branchName, r.branchType, r.city, r.state, r.postalCode, r.mobile ?? '',
       r.managerId ? (this.managerNames().get(r.managerId) ?? r.managerId) : '', r.allowBooking, r.allowDelivery, r.status
     ]);
     downloadCsv(`branches-${localIsoDate()}.csv`, header, lines);

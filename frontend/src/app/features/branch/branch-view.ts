@@ -10,6 +10,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { BranchResponse } from '@core/models/branch.model';
+import { isVendorBranch } from '@shared/utils/branch-label.util';
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
@@ -137,7 +138,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
 
           <app-card title="Audit">
             <dl class="kv">
-              <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd>
+              @if (!isVendor(branch()!)) { <dt>Branch Code</dt><dd class="mono">{{ branch()!.branchCode }}</dd> }
               <dt>Branch User</dt><dd>{{ branch()!.branchUserName || '—' }}</dd>
               <dt>Created</dt><dd>{{ branch()!.createdDate ? (branch()!.createdDate | date:'medium') : '—' }}</dd>
               <dt>Created By</dt><dd>{{ userName(branch()!.createdBy) }}</dd>
@@ -173,6 +174,8 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   `]
 })
 export class BranchView implements OnInit {
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly isVendor = isVendorBranch;
   private readonly service = inject(BranchService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

@@ -33,7 +33,7 @@ import { BranchUser } from '@shared/components/branch-user/branch-user';
                  emptyTitle="No vendors yet" emptyHint="Create a Vendor to get started."
                  (sortChange)="onSort($event)" rowLink (rowClick)="open($event)" idKey="id">
         <ng-template #row let-p>
-          <td><div class="cs">{{ p.branchName }}</div><div class="text-caption">{{ p.branchCode }}</div><app-branch-user [code]="p.branchCode" /></td>
+          <td><div class="cs">{{ p.branchName }}</div><app-branch-user [code]="p.branchCode" /></td>
           <td>{{ p.city || '—' }}</td>
           <td>{{ p.state || '—' }}</td>
           <td><app-status-badge [value]="p.status" /></td>

@@ -13,6 +13,7 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { FreightCalculationService } from '@features/shipment/freight-calculation.service';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 
 /**
  * Prices a lane by From Pincode -> To Pincode with the same District Level Freight call
@@ -60,7 +61,7 @@ import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
     @if (result(); as r) {
       <div class="result">
         <header class="result__head">
-          <span class="result__code mono">{{ r.bookingBranchCode }} → {{ r.destinationPincode }}</span>
+          <span class="result__code mono">{{ vendorCodes.shown(r.bookingBranchCode, r.bookingBranchId) ?? r.bookingBranchName }} → {{ r.destinationPincode }}</span>
           <span class="result__name">{{ r.districtName }}{{ r.destinationCityName ? ' · ' + r.destinationCityName : '' }}</span>
         </header>
         <dl class="kv">
@@ -111,11 +112,13 @@ export class PincodeRateCalculatorForm {
   readonly error = signal<string | null>(null);
   readonly result = signal<FreightCalculationResponse | null>(null);
 
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly vendorCodes = inject(VendorCodes);
   protected readonly branchOptions = signal<SelectOption[]>([]);
   protected readonly areaOptions = signal<SelectOption[]>([]);
   protected readonly areaHint = signal<string | null>(null);
   protected readonly fromHint = signal<string | null>(null);
-  private branches: { id: string; branchName: string; branchCode: string; postalCode?: string | null }[] = [];
+  private branches: { id: string; branchName: string; branchCode: string; branchType?: string | null; postalCode?: string | null }[] = [];
 
   protected readonly form: FormGroup = this.fb.group({
     fromPincode: [''],
@@ -144,7 +147,7 @@ export class PincodeRateCalculatorForm {
         const hit = this.branches.find((b) => b.postalCode === code);
         if (hit) {
           this.c('bookingBranchId').setValue(hit.id);
-          this.fromHint.set(`Branch: ${hit.branchName} (${hit.branchCode})`);
+          this.fromHint.set(`Branch: ${branchLabel({ ...hit, branchUserName: null })}`);
         } else {
           this.fromHint.set('No branch has this postal code — pick a Booking Branch');
         }

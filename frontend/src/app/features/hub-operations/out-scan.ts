@@ -19,6 +19,7 @@ import { ALL_ROWS } from '@core/models/page.model';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
+import { branchLabel } from '@shared/utils/branch-label.util';
 import { PENDING_PAGE_SIZE, nextShownCount } from '@features/shipment-movement/pending-manifest-filter.util';
 
 /**
@@ -208,7 +209,7 @@ export class HubOutScan implements OnInit {
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Hub Operations' }, { label: 'Out Scan' }]);
     this.masterData.branchDirectory().subscribe((list) =>
-      this.branchNames.set(new Map(list.map((b) => [b.id, `${b.branchName} (${b.branchCode})`]))));
+      this.branchNames.set(new Map(list.map((b) => [b.id, branchLabel({ ...b, branchUserName: null })]))));
   }
 
   loadOpenManifests(): void {

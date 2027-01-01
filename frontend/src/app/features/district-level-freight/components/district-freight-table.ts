@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatIconModule } from '@angular/material/icon';
@@ -6,6 +6,7 @@ import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DistrictLevelFreight } from '@core/models/district-level-freight.model';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 
 /** Which row actions the caller may see. Drives the kebab menu; the list computes it. */
 export interface DistrictFreightPerms { update: boolean; lifecycle: boolean; delete: boolean; }
@@ -26,7 +27,7 @@ export type DistrictFreightAction = 'view' | 'edit' | 'activate' | 'deactivate' 
                emptyTitle="No District Level Freight rates" emptyHint="Add a rate for a From Station + District (or a whole State) to get started."
                (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-r>
-        <td><div class="cs">{{ r.branchName || '—' }}</div><span class="mono muted">{{ r.branchCode }}</span><app-branch-user [code]="r.branchCode" /></td>
+        <td><div class="cs">{{ r.branchName || '—' }}</div><span class="mono muted">{{ vendorCodes.shown(r.branchCode, r.branchId) }}</span><app-branch-user [code]="r.branchCode" /></td>
         <td>
           @if (r.level === 'STATE') {
             <div class="cs">{{ r.stateName || '—' }} <span class="chip">State</span></div><span class="mono muted">{{ r.stateCode }}</span>
@@ -76,6 +77,7 @@ export type DistrictFreightAction = 'view' | 'edit' | 'activate' | 'deactivate' 
   `]
 })
 export class DistrictFreightTable {
+  protected readonly vendorCodes = inject(VendorCodes);
   readonly rows = input<DistrictLevelFreight[]>([]);
   readonly startIndex = input(0);
   readonly loading = input(false);

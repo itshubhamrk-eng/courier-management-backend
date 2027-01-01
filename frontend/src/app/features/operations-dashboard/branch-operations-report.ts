@@ -7,6 +7,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { downloadXlsx } from '@shared/utils/xlsx-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 import {
   LrCard, OperationsSummary as Summary, StageCount, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook
 } from './operations-export';
@@ -54,7 +55,7 @@ interface LrRow extends LrCard { branch: string; }
               @for (b of s.branches; track b.branchId ?? 'none'; let i = $index) {
                 <tr>
                   <td class="idx">{{ i + 1 }}</td>
-                  <td>{{ b.branchName }}@if (b.branchCode) { <span class="muted"> · {{ b.branchCode }}</span> }</td>
+                  <td>{{ b.branchName }}@if (b.branchCode && !isVendor(b)) { <span class="muted"> · {{ b.branchCode }}</span> }</td>
                   @for (st of s.stages; track st.stage) {
                     <td class="num">
                       @if ((b.counts[st.stage] ?? 0) > 0 && b.branchId) {
@@ -159,6 +160,10 @@ export class BranchOperationsReport implements OnInit {
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   private readonly router = inject(Router);
+  private readonly vendorCodes = inject(VendorCodes);
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly isVendor = (b: { branchId: string | null; branchCode: string | null }) =>
+    this.vendorCodes.isVendor(b.branchCode, b.branchId);
 
   protected readonly summary = signal<Summary | null>(null);
   protected readonly error = signal(false);
@@ -229,7 +234,7 @@ export class BranchOperationsReport implements OnInit {
     this.exportingShipments.set(true);
     loadAllStageDetails(this.api, s, this.dateQuery()).subscribe({
       next: (details) => {
-        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to()));
+        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to()), this.isVendor);
         downloadXlsx(`branch-operations-shipments-${localIsoDate()}.xlsx`, sheets);
         this.exportingShipments.set(false);
         this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${details.length} stage(s).`);
@@ -242,7 +247,7 @@ export class BranchOperationsReport implements OnInit {
   exportCounts(): void {
     const s = this.summary();
     if (!s) { return; }
-    downloadXlsx(`branch-operations-report-${localIsoDate()}.xlsx`, operationsWorkbook(s, null, filterLines(this.from(), this.to())));
+    downloadXlsx(`branch-operations-report-${localIsoDate()}.xlsx`, operationsWorkbook(s, null, filterLines(this.from(), this.to()), this.isVendor));
     this.notify.info(`Downloaded ${s.branches.length} branch(es).`);
   }
 }

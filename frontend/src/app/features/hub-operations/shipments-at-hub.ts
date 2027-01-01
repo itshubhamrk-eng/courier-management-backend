@@ -117,14 +117,14 @@ export class ShipmentsAtHub implements OnInit {
   /** Every row loaded so far: the first 20, then 20 more each time the list is scrolled to its end. */
   readonly rows = signal<Shipment[]>([]);
   readonly loadingMore = signal(false);
-  private readonly branches = signal<{ id: string; branchName: string; branchCode: string }[]>([]);
+  private readonly branches = signal<{ id: string; branchName: string; branchCode: string; branchType?: string | null }[]>([]);
   /** Narrows the list to shipments booked at one branch (server-side). */
   readonly fromBranchControl = new FormControl<string | null>(null);
   /** Every branch but the hub itself. */
   readonly fromOptions = computed((): SelectOption[] => {
     const me = this.acting.effectiveId();
     return this.branches().filter((b) => b.id !== me)
-      .map((b) => ({ value: b.id, label: `${b.branchName} (${b.branchCode})` }));
+      .map((b) => ({ value: b.id, label: branchLabel({ ...b, branchUserName: null }) }));
   });
   readonly sort = signal<SortState | null>(null);
   readonly branchNames = signal<Map<string, string>>(new Map());

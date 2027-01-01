@@ -6,6 +6,27 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Vendor code hidden everywhere
+
+- Owner request "from everywhere remove vendor code": a vendor (branch of type
+  PICKUP_DELIVERY_PARTNER) is now shown by name only — `Hyderabad Express Logistics · Naveen
+  Vendor — Hyderabad`, no `(VND-…)`. CPs, hubs and branches keep their code.
+- Frontend: `branchLabel`/`branchOption` drop the code for a vendor (new `shownBranchCode` in
+  `shared/utils/branch-label.util.ts`), so every picker, report, Excel export and print built on
+  them follows. New `shared/services/vendor-codes.service.ts` (`VendorCodes`) checks the cached
+  branch directory for screens whose rows carry only a code (wallets, finance report, district
+  freight, operations dashboard + export). Vendor screens (Vendors, rates, earnings, billing,
+  statements, PDP dashboard, pickups) no longer show the code; Branch list/view/summary,
+  credentials dialog, bus depots, user branch picker, hub out-scan/shipments-at-hub, rate
+  calculator hint and pincode-conflict message hide it for vendors.
+- Backend: shipment history place (`ShipmentActivityService`) and the branch statement PDF
+  leave a vendor's code out; pickup errors name the vendor instead of its code. API fields
+  (`branchCode`) unchanged; the code stays on the vendor create/edit form and in search.
+- Left as is: shipment numbers and the Manifest Finalization number built from the booking
+  branch code (identifiers), audit-log data, error messages about non-vendors.
+- Ambox app not changed: its shipment copy (`document_service.dart:199`) and wallet header
+  (`wallet_page.dart:154`) still show the code.
+
 ## 2027-01-01 — Manifest prints: no Invoice/E-Way columns, TO without code
 
 - Manifest Finalization (Trip Hire Challan) print: INVOICE NO and E-WAY BILL NO columns removed

@@ -62,7 +62,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
           <td><div class="cs">{{ p.contactName }}</div><div class="text-caption">{{ p.contactMobile }}</div></td>
           <td>{{ p.addressLine }}<div class="text-caption">{{ p.city || '' }} {{ p.pincode }}</div></td>
           <td>{{ p.actualWeightKg ?? p.expectedWeightKg ?? '—' }}<div class="text-caption">{{ p.actualParcels ?? p.expectedParcels }} parcel(s)</div></td>
-          <td>{{ p.pdpBranchName || '—' }}<div class="text-caption">{{ p.pdpBranchCode || '' }}</div></td>
+          <td>{{ p.pdpBranchName || '—' }}</td>
           <td><app-status-badge [value]="p.status" [label]="label(p.status)" />
             @if (p.shipmentNo) { <div class="text-caption">{{ p.shipmentNo }}</div> }
             @if (p.status === 'REQUESTED' && p.rejectReason) { <div class="text-caption warn">Rejected: {{ p.rejectReason }}</div> }

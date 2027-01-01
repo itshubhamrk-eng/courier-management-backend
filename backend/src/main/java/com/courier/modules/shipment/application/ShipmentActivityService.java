@@ -218,7 +218,7 @@ public class ShipmentActivityService {
         return cache.computeIfAbsent(branchId, id -> {
             try {
                 return branchLookup.findBranch(id, companyId)
-                        .map(b -> b.branchName() + (b.branchCode() == null ? "" : " (" + b.branchCode() + ")"))
+                        .map(BranchLookupPort.BranchRef::displayName)
                         .orElse(null);
             } catch (RuntimeException e) {
                 log.warn("Could not resolve branch {} for shipment history", id, e);

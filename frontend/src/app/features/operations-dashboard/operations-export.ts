@@ -30,9 +30,11 @@ export function loadAllStageDetails(api: ApiService, summary: OperationsSummary,
  * row per pending shipment, with its stage and the branch it is at).
  *
  * @param filters lines describing the filters in force, shown above each table
+ * @param isVendor a vendor's Branch Code cell is left blank (owner, 2027-01-01)
  */
 export function operationsWorkbook(summary: OperationsSummary, details: StageDetail[] | null,
-                                   filters: string[]): XlsxSheet[] {
+                                   filters: string[],
+                                   isVendor: (b: { branchId: string | null; branchCode: string | null }) => boolean = () => false): XlsxSheet[] {
   const title = (name: string) => [name, ...filters, `Generated ${new Date().toLocaleString('en-IN')}`];
   const stages = summary.stages;
   const total = stages.reduce((n, s) => n + s.count, 0);
@@ -47,7 +49,7 @@ export function operationsWorkbook(summary: OperationsSummary, details: StageDet
 
   const branchRows: XlsxCell[][] = summary.branches.map((b, i) => {
     const counts = stages.map((s) => b.counts[s.stage] ?? 0);
-    return [i + 1, b.branchName, b.branchCode ?? '', ...counts, counts.reduce((n, c) => n + c, 0)];
+    return [i + 1, b.branchName, isVendor(b) ? '' : (b.branchCode ?? ''), ...counts, counts.reduce((n, c) => n + c, 0)];
   });
   branchRows.push(['', 'Total', '', ...stages.map((s) => s.count), total]);
   const branchSheet: XlsxSheet = {

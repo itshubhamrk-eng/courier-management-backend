@@ -124,7 +124,7 @@ const PICKUP_STAGES: { key: string; label: string }[] = [
             <tbody>
               @for (p of d().partners; track p.branchId) {
                 <tr class="click" (click)="partnerCtl.setValue(p.branchId)">
-                  <td class="b">{{ p.branchName }}<div class="text-caption">{{ p.branchCode }}</div><app-branch-user [code]="p.branchCode" /></td>
+                  <td class="b">{{ p.branchName }}<app-branch-user [code]="p.branchCode" /></td>
                   <td class="r">{{ p.openPickups }}</td><td class="r">{{ p.pickedUpThisMonth }}</td><td class="r">{{ p.atPartner }}</td>
                   <td class="r">{{ p.deliveredThisMonth }}</td>
                   <td class="r">{{ p.accruedAmount | number: '1.2-2' }}</td><td class="r">{{ p.outstandingPayable | number: '1.2-2' }}</td>

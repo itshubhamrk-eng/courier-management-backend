@@ -12,6 +12,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { downloadXlsx } from '@shared/utils/xlsx-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { isVendorBranch } from '@shared/utils/branch-label.util';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook } from './operations-export';
 
 /**
@@ -62,7 +64,7 @@ import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDet
                 <div class="bcard__id">
                   <h3 class="bcard__name">{{ g.branchName }}</h3>
                   <p class="bcard__sub">
-                    @if (g.branchCode) { <span class="chip">{{ g.branchCode }}</span> }
+                    @if (g.branchCode && !isVendor(g.branchId, g.branchCode)) { <span class="chip">{{ g.branchCode }}</span> }
                     @if (info(g.branchId)?.branchType; as t) { <span class="chip chip--type">{{ t }}</span> }
                     @if (info(g.branchId)?.city) { <span><mat-icon class="mi">place</mat-icon>{{ info(g.branchId)!.city }}</span> }
                     @if (info(g.branchId)?.branchUserName) { <span><mat-icon class="mi">person</mat-icon>{{ info(g.branchId)!.branchUserName }}</span> }
@@ -189,6 +191,11 @@ export class OperationsDashboard implements OnInit {
   protected readonly to = signal('');
   private readonly branchInfo = signal<Record<string, { branchType?: string; city?: string | null; branchUserName?: string | null }>>({});
   protected info(id: string | null) { return id ? this.branchInfo()[id] : undefined; }
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected isVendor(id: string | null, code?: string | null): boolean {
+    return isVendorBranch(this.info(id) ?? {}) || this.vendorCodes.isVendor(code, id);
+  }
+  private readonly vendorCodes = inject(VendorCodes);
   protected readonly branchLabel = () => this.branchOptions().find((o) => o.value === this.branchId())?.label ?? '';
   protected readonly summary = signal<Summary | null>(null);
   protected readonly error = signal(false);
@@ -262,7 +269,8 @@ export class OperationsDashboard implements OnInit {
     this.exporting.set(true);
     loadAllStageDetails(this.api, s, this.query()).subscribe({
       next: (details) => {
-        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to(), this.branchLabel()));
+        const sheets = operationsWorkbook(s, details, filterLines(this.from(), this.to(), this.branchLabel()),
+          (b) => this.isVendor(b.branchId, b.branchCode));
         downloadXlsx(`operations-dashboard-${localIsoDate()}.xlsx`, sheets);
         this.exporting.set(false);
         this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${s.stages.filter((x) => x.count > 0).length} stage(s).`);

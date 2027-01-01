@@ -15,6 +15,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { DistrictLevelFreightService } from './district-level-freight.service';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
@@ -58,7 +59,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
       <div class="rv__grid">
         <app-card title="Route">
           <dl class="kv">
-            <dt>From Station</dt><dd>{{ row()!.branchName || '—' }} <span class="mono muted">{{ row()!.branchCode }}</span><app-branch-user [code]="row()!.branchCode" /></dd>
+            <dt>From Station</dt><dd>{{ row()!.branchName || '—' }} <span class="mono muted">{{ vendorCodes.shown(row()!.branchCode, row()!.branchId) }}</span><app-branch-user [code]="row()!.branchCode" /></dd>
             <dt>Level</dt><dd>{{ row()!.level === 'STATE' ? 'State (fallback when no district rate)' : 'District' }}</dd>
             @if (row()!.level === 'STATE') {
               <dt>State</dt><dd>{{ row()!.stateName || '—' }} <span class="mono muted">{{ row()!.stateCode }}</span></dd>
@@ -113,6 +114,7 @@ const WRITERS = [AppRole.COMPANY_ADMIN];
   `]
 })
 export class DistrictFreightView implements OnInit {
+  protected readonly vendorCodes = inject(VendorCodes);
   private readonly service = inject(DistrictLevelFreightService);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);

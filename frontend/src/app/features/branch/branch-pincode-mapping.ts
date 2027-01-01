@@ -134,6 +134,12 @@ export class BranchPincodeMapping implements OnInit {
   readonly branchControl = new FormControl<string | null>(null);
   readonly branchOptions = signal<SelectOption[]>([]);
 
+  /** The branch a conflicting pincode is mapped to, by its label — a vendor without its code
+   *  (owner, 2027-01-01); the raw code only when the branch is not in the directory. */
+  private conflictBranch(branchId: string, branchCode: string): string {
+    return this.branchOptions().find((o) => o.value === branchId)?.label ?? branchCode;
+  }
+
   readonly mapped = signal<BranchPincode[]>([]);
   readonly loadingMapped = signal(false);
   readonly removing = signal<ReadonlySet<string>>(new Set());
@@ -209,7 +215,7 @@ export class BranchPincodeMapping implements OnInit {
         if (result.added.length) this.notify.success(`Mapped ${result.added.length} pincode(s).`);
         if (result.conflicts.length) {
           this.notify.error(
-            result.conflicts.map((c) => `${c.pincodeCode} is already mapped to ${c.branchCode}`).join('; '));
+            result.conflicts.map((c) => `${c.pincodeCode} is already mapped to ${this.conflictBranch(c.branchId, c.branchCode)}`).join('; '));
         }
       },
       error: (e) => {

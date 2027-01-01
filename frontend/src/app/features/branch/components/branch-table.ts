@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { UiTable, TableColumn, SortState } from '@shared/components/ui-table/ui-table';
 import { BranchStatusBadge } from './branch-status-badge';
 import { Branch } from '@core/models/branch.model';
+import { shownBranchCode } from '@shared/utils/branch-label.util';
 
 /** Which row actions the caller may see. Drives the kebab menu; the list computes it. */
 export interface BranchPerms { update: boolean; delete: boolean; impersonate: boolean; }
@@ -28,7 +29,7 @@ export type BranchAction = 'view' | 'edit' | 'activate' | 'deactivate' | 'assign
                emptyTitle="No branches" emptyHint="Create your first branch to get started."
                (sortChange)="sortChange.emit($event)" rowLink (rowClick)="act('view', $event)">
       <ng-template #row let-b>
-        <td><span class="mono">{{ b.branchCode }}</span></td>
+        <td><span class="mono">{{ code(b) || '—' }}</span></td>
         <td><div class="cs">{{ b.branchName }}</div>@if (b.branchUserName) { <span class="muted">{{ b.branchUserName }}</span> }</td>
         <td>{{ pretty(b.branchType) }}</td>
         <td>{{ location(b) }}</td>
@@ -102,6 +103,8 @@ export class BranchTable {
   ];
 
   act(type: BranchAction, branch: Branch): void { this.action.emit({ type, branch }); }
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  code(b: Branch): string | null { return shownBranchCode(b); }
   pretty(v: string): string { return (v || '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()); }
   location(b: Branch): string { return [b.city, b.state].filter(Boolean).join(', ') || '—'; }
   managerName(id?: string | null): string { return id ? (this.managerNames().get(id) ?? '—') : 'Unassigned'; }

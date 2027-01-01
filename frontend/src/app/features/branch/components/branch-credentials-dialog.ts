@@ -3,10 +3,13 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatIconModule } from '@angular/material/icon';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchUserResponse } from '@core/models/branch.model';
+import { branchLabel } from '@shared/utils/branch-label.util';
 
 export interface BranchCredentialsData {
   branchCode: string;
   branchName: string;
+  /** A vendor (PICKUP_DELIVERY_PARTNER) is named without its code. */
+  branchType?: string | null;
   user: BranchUserResponse;
   /** The code the branch's own login page needs (see AuthService.companyCode). Null
    *  when this session has none stashed — the copy button then omits that line rather
@@ -32,7 +35,7 @@ export interface BranchCredentialsData {
         <mat-icon class="bc__icon">vpn_key</mat-icon>
         <div>
           <h2 class="text-h2">Branch user created</h2>
-          <p class="text-caption">{{ data.branchName }} ({{ data.branchCode }}) — branch, user and wallet are ready.</p>
+          <p class="text-caption">{{ title }} — branch, user and wallet are ready.</p>
         </div>
       </div>
 
@@ -84,6 +87,8 @@ export class BranchCredentialsDialog {
   readonly ref = inject(MatDialogRef<BranchCredentialsDialog>);
   readonly data = inject<BranchCredentialsData>(MAT_DIALOG_DATA);
   readonly copied = signal(false);
+  /** `Name (CODE)`, or just the name for a vendor (owner, 2027-01-01). */
+  readonly title = branchLabel({ branchName: this.data.branchName, branchCode: this.data.branchCode, branchType: this.data.branchType });
 
   /**
    * The company role the server granted, read from the response rather than assumed. It is
@@ -105,7 +110,7 @@ export class BranchCredentialsDialog {
    */
   copy(): void {
     const lines = [
-      `${this.data.branchName} (${this.data.branchCode})`,
+      this.title,
       ...(this.data.companyCode ? [`Company code: ${this.data.companyCode}`] : []),
       `Email: ${this.data.user.email}`,
       `Password: ${this.data.user.temporaryPassword}`

@@ -28,6 +28,7 @@ import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 import { branchOption } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { ALL_ROWS } from '@core/models/page.model';
 import { PartnerContextService } from '@core/auth/partner-context.service';
 import { FinanceAccessService } from './finance-access';
@@ -76,7 +77,7 @@ import { FinanceAccessService } from './finance-access';
             <div class="wd__tags">
               <app-wallet-status-badge [status]="summary()!.status" />
               <span class="tag mono">{{ summary()!.walletNumber }}</span>
-              @if (summary()!.branchCode) { <span class="tag">{{ summary()!.branchCode }}</span> <app-branch-user [code]="summary()!.branchCode" /> }
+              @if (summary()!.branchCode) { <span class="tag">{{ vendorCodes.shown(summary()!.branchCode, summary()!.branchId) ?? summary()!.branchName }}</span> <app-branch-user [code]="summary()!.branchCode" /> }
             </div>
           </div>
           <div class="wd__actions">
@@ -145,6 +146,8 @@ import { FinanceAccessService } from './finance-access';
   `]
 })
 export class WalletDashboard implements OnInit {
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly vendorCodes = inject(VendorCodes);
   private readonly service = inject(BranchWalletService);
   private readonly branches = inject(BranchService);
   private readonly breadcrumb = inject(BreadcrumbService);

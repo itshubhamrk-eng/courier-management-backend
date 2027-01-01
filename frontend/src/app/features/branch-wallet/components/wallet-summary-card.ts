@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { WalletStatusBadge } from './wallet-status-badge';
 import { WalletResponse, formatMoney } from '@core/models/wallet.model';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 
 /**
  * Identity banner for the wallet dashboard — avatar, owning branch, wallet number, status and
@@ -23,7 +24,7 @@ import { BranchUser } from '@shared/components/branch-user/branch-user';
         </div>
         <div class="ws__tags">
           <span class="tag mono"><mat-icon>tag</mat-icon>{{ wallet().walletNumber }}</span>
-          @if (wallet().branchCode) { <span class="tag"><mat-icon>store</mat-icon>{{ wallet().branchCode }}</span> <app-branch-user [code]="wallet().branchCode" /> }
+          @if (wallet().branchCode) { <span class="tag"><mat-icon>store</mat-icon>{{ vendorCodes.shown(wallet().branchCode, wallet().branchId) ?? wallet().branchName }}</span> <app-branch-user [code]="wallet().branchCode" /> }
           <span class="tag"><mat-icon>payments</mat-icon>{{ wallet().currency }}</span>
         </div>
       </div>
@@ -51,6 +52,8 @@ import { BranchUser } from '@shared/components/branch-user/branch-user';
   `]
 })
 export class WalletSummaryCard {
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly vendorCodes = inject(VendorCodes);
   readonly wallet = input.required<WalletResponse>();
   readonly available = computed(() => formatMoney(this.wallet().availableBalance, this.wallet().currency));
 }

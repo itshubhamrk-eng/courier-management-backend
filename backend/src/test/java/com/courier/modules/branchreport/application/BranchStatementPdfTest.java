@@ -71,6 +71,15 @@ class BranchStatementPdfTest {
     }
 
     @Test
+    void noCodeLeavesTheBranchCodeBoxOut() throws Exception {
+        BranchStatement s = statement(1);
+        BranchStatement vendor = new BranchStatement(s.branchId(), null, "Hyderabad Express", s.from(), s.to(),
+                s.audit(), s.wallet(), s.transactions());
+        String t = text(BranchStatementPdf.render(vendor, "Amazing Logistics"));
+        assertThat(t).contains("Hyderabad Express").doesNotContain("BRANCH CODE");
+    }
+
+    @Test
     void embedsTheCompanyLogoWhenGivenOne() throws Exception {
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(40, 20, java.awt.image.BufferedImage.TYPE_INT_RGB);
         java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream();

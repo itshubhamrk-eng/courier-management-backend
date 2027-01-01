@@ -10,6 +10,7 @@ import { UiTable } from '@shared/components/ui-table/ui-table';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { BranchWalletService } from '@features/branch-wallet/branch-wallet.service';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
+import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { FinanceAccessService } from '@features/branch-wallet/finance-access';
 
 /**
@@ -54,7 +55,7 @@ import { FinanceAccessService } from '@features/branch-wallet/finance-access';
                    emptyTitle="No branches" emptyHint="No active branch has a wallet yet." rowLink (rowClick)="view($event)">
           <ng-template #row let-w>
             <td>{{ w.branchName || '—' }}</td>
-            <td class="mono">{{ w.branchCode || '—' }}<app-branch-user [code]="w.branchCode" /></td>
+            <td class="mono">{{ vendorCodes.shown(w.branchCode, w.branchId) || '—' }}<app-branch-user [code]="w.branchCode" /></td>
             <td class="num">₹{{ w.availableBalance | number: '1.2-2' }}</td>
             <td class="num">₹{{ w.todayCredit | number: '1.2-2' }}</td>
             <td class="num">₹{{ w.todayDebit | number: '1.2-2' }}</td>
@@ -85,6 +86,8 @@ import { FinanceAccessService } from '@features/branch-wallet/finance-access';
 })
 export class FinanceReport implements OnInit {
   private readonly service = inject(BranchWalletService);
+  /** A vendor's code is not shown (owner, 2027-01-01). */
+  protected readonly vendorCodes = inject(VendorCodes);
   private readonly breadcrumb = inject(BreadcrumbService);
   private readonly notify = inject(NotificationService);
   protected readonly router = inject(Router);
@@ -162,7 +165,7 @@ export class FinanceReport implements OnInit {
       filename: 'finance-report', title: 'Finance Report', filters: ['Branch wallets'],
       columns: [
         { header: 'Branch', value: (r) => r.branchName ?? '' },
-        { header: 'Code', value: (r) => r.branchCode ?? '' },
+        { header: 'Code', value: (r) => this.vendorCodes.shown(r.branchCode, r.branchId) ?? '' },
         { header: 'Balance', value: (r) => num(r.availableBalance), total: true },
         { header: "Today's Credit", value: (r) => num(r.todayCredit), total: true },
         { header: "Today's Debit", value: (r) => num(r.todayDebit), total: true },

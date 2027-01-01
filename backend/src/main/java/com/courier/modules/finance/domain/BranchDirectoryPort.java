@@ -23,7 +23,16 @@ public interface BranchDirectoryPort {
      * and name that label a statement, and whether the branch is still operational.
      */
     record BranchRef(UUID branchId, UUID companyId, String branchCode, String branchName,
-                     boolean active) {
+                     boolean active, String branchType) {
+
+        public BranchRef(UUID branchId, UUID companyId, String branchCode, String branchName, boolean active) {
+            this(branchId, companyId, branchCode, branchName, active, null);
+        }
+
+        /** A vendor (Pickup-Delivery Partner): its code is never printed (owner, 2027-01-01). */
+        public boolean vendor() {
+            return "PICKUP_DELIVERY_PARTNER".equals(branchType);
+        }
     }
 
     /** Identity of one user, flattened to what a wallet statement shows against

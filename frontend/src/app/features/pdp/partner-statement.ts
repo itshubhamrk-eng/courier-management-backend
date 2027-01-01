@@ -35,7 +35,7 @@ import { localIsoDate } from '@shared/utils/date.util';
         <header class="page__head">
           <div>
             <h1 class="text-h1">{{ d.statement.statementNo }}</h1>
-            <p class="text-caption">{{ d.statement.branchName }} ({{ d.statement.branchCode }}) <app-branch-user [code]="d.statement.branchCode" /> · {{ d.statement.periodFrom }} → {{ d.statement.periodTo }}</p>
+            <p class="text-caption">{{ d.statement.branchName }} <app-branch-user [code]="d.statement.branchCode" /> · {{ d.statement.periodFrom }} → {{ d.statement.periodTo }}</p>
           </div>
           <div class="page__actions no-print">
             <app-status-badge [value]="d.statement.status" [label]="d.statement.status" />

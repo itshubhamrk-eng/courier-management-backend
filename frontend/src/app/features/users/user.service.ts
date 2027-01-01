@@ -8,6 +8,7 @@ import {
 } from '@core/models/user.model';
 import { CompanyRole } from '@core/models/role.model';
 import { Branch, BranchType } from '@core/models/branch.model';
+import { shownBranchCode } from '@shared/utils/branch-label.util';
 import { Department } from '@core/models/department.model';
 import { ALL_ROWS, Page, PageQuery } from '@core/models/page.model';
 
@@ -76,14 +77,14 @@ export class UserService {
     return this.api
       .page<Branch>(API.branches, { page: 0, size: ALL_ROWS, sort: 'branchName,asc' })
       .pipe(map((p): Lookup[] => p.content.map((b) =>
-        ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
+        ({ id: b.id, label: b.branchName, hint: shownBranchCode(b) ?? undefined, branchType: b.branchType }))));
   }
   /** A hub is a branch of type HUB; there is no separate hubs endpoint. */
   hubs() {
     return this.api
       .page<Branch>(API.branches, { page: 0, size: ALL_ROWS, sort: 'branchName,asc', branchType: 'HUB' })
       .pipe(map((p): Lookup[] => p.content.map((b) =>
-        ({ id: b.id, label: b.branchName, hint: b.branchCode, branchType: b.branchType }))));
+        ({ id: b.id, label: b.branchName, hint: shownBranchCode(b) ?? undefined, branchType: b.branchType }))));
   }
   /** Active company users as reporting-manager options; excludes `self` when editing. */
   managers(self?: string) {

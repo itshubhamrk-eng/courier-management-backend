@@ -66,6 +66,19 @@ class BranchStatementServiceImplTest {
     }
 
     @Test
+    void vendorStatementCarriesNoCode() {
+        UUID v = UUID.randomUUID();
+        when(branches.findBranch(v, COMPANY)).thenReturn(Optional.of(
+                new BranchRef(v, COMPANY, "VND-HYD", "Hyderabad Express", true, "PICKUP_DELIVERY_PARTNER")));
+        when(shipments.vendorAuditUnguarded(any())).thenReturn(List.of());
+        stubWallet();
+
+        BranchStatement s = service.build(COMPANY, v, FROM, TO).orElseThrow();
+        assertThat(s.branchCode()).isNull();
+        assertThat(s.branchName()).isEqualTo("Hyderabad Express");
+    }
+
+    @Test
     void buildingSeveralBranchesInARunLoadsTheCompanyAuditOnce() {
         UUID b1 = UUID.randomUUID();
         UUID b2 = UUID.randomUUID();

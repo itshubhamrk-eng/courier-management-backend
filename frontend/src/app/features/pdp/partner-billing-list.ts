@@ -62,7 +62,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
           <tbody>
             @for (r of schedule(); track r.branchId) {
               <tr>
-                <td>{{ r.branchName }}<div class="text-caption">{{ r.branchCode }}</div><app-branch-user [code]="r.branchCode" /></td>
+                <td>{{ r.branchName }}<app-branch-user [code]="r.branchCode" /></td>
                 <td><app-select-value class="sched__sel" [ariaLabel]="'Billing frequency for ' + r.branchName" [value]="r.frequency"
                   [options]="frequencies" (valueChange)="setFrequency(r, $any($event))" /></td>
                 <td>{{ r.lastBilledTo ?? '—' }}</td>
@@ -83,7 +83,7 @@ const STATUSES: SelectOption[] = [{ value: 'DRAFT', label: 'Draft' }, { value: '
                  emptyTitle="No statements yet" emptyHint="Generate one above once a vendor has earnings." idKey="id" rowLink (rowClick)="open($event)">
         <ng-template #row let-s>
           <td><strong>{{ s.statementNo }}</strong><div class="text-caption">{{ s.createdDate?.slice(0, 10) }}</div></td>
-          <td>{{ s.branchName }}<div class="text-caption">{{ s.branchCode }}</div><app-branch-user [code]="s.branchCode" /></td>
+          <td>{{ s.branchName }}<app-branch-user [code]="s.branchCode" /></td>
           <td>{{ s.periodFrom }} → {{ s.periodTo }}</td>
           <td>{{ s.pickupCount }} / {{ s.deliveryCount }}</td>
           <td><strong>{{ s.netPayable }}</strong><div class="text-caption">P {{ s.pickupTotal }} · D {{ s.deliveryTotal }}</div></td>

@@ -27,8 +27,25 @@ import java.util.UUID;
  */
 public interface BranchLookupPort {
 
-    /** Identity of one branch, flattened. */
-    record BranchRef(UUID branchId, String branchCode, String branchName, boolean active) {
+    /** Identity of one branch, flattened. {@code branchType} is the {@code BranchType} name (null if unknown). */
+    record BranchRef(UUID branchId, String branchCode, String branchName, boolean active, String branchType) {
+
+        /** A vendor (Pickup-Delivery Partner) is stored as a branch of this type. */
+        public static final String VENDOR_TYPE = "PICKUP_DELIVERY_PARTNER";
+
+        public BranchRef(UUID branchId, String branchCode, String branchName, boolean active) {
+            this(branchId, branchCode, branchName, active, null);
+        }
+
+        public boolean vendor() {
+            return VENDOR_TYPE.equals(branchType);
+        }
+
+        /** {@code Name (CODE)} for display — a vendor by name only (owner, 2027-01-01: "from
+         *  everywhere remove vendor code"). */
+        public String displayName() {
+            return branchName + (branchCode == null || vendor() ? "" : " (" + branchCode + ")");
+        }
     }
 
     /** The branch, if it exists within this company. Empty for a foreign or unknown id. */
