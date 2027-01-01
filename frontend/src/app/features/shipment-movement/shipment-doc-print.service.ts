@@ -87,7 +87,7 @@ export class ShipmentDocPrintService {
       const html = renderLoadingSheetHtml(m, shipments, {
         topayModeIds: flags.topay,
         companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
-        fromLabel: names.get(m.bookingBranchId) ?? null,
+        fromLabel: m.pickupFromName || (names.get(m.bookingBranchId) ?? null),
         toLabel: m.deliveryBranchId ? names.get(m.deliveryBranchId) ?? null : null
       });
       this.printLog.printWindow(win, html, 'LOADING_SHEET', m.id, m.manifestNumber);

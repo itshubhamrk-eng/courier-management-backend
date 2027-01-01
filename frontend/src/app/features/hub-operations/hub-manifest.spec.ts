@@ -23,6 +23,7 @@ describe('HubManifest', () => {
   const notify = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
   const manifests = { get: vi.fn(), create: vi.fn(), update: vi.fn(), shipments: vi.fn() };
   const navigate = vi.fn();
+  const list = vi.fn();
   let query: Record<string, string> = {};
   const defaultStock = () => [row('A1', { bookingBranchId: 'b1' }), row('A2', { bookingBranchId: 'v1' }),
     row('X1', { nextLocationId: 'b1', bookingBranchId: 'b1' }), row('P3', { numberOfPackages: 3, bookingBranchId: 'b1' })];
@@ -37,7 +38,7 @@ describe('HubManifest', () => {
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: { snapshot: { get queryParamMap() { return convertToParamMap(query); } } } },
         { provide: VehicleService, useValue: { list: () => of([{ id: 'own', vehicleNumber: 'MH12OWN' }, { id: 'hired', vehicleNumber: 'MH12HIR', hired: true }]) } },
-        { provide: ShipmentService, useValue: { list: () => of({ content: stock }), getByTrackingNumber: () => throwError(() => ({})) } },
+        { provide: ShipmentService, useValue: { list, getByTrackingNumber: () => throwError(() => ({})) } },
         { provide: ManifestService, useValue: manifests },
         { provide: MasterDataService, useValue: { branchDirectory: () => of([
           { id: 'h1', branchName: 'Pune Hub', branchCode: 'H1', branchType: 'HUB' }, { id: 'h2', branchName: 'Mumbai Hub', branchCode: 'H2', branchType: 'HUB' },
@@ -56,6 +57,7 @@ describe('HubManifest', () => {
     branch.set('h1');
     query = {};
     stock = defaultStock();
+    list.mockImplementation(() => of({ content: stock }));
     manifests.get.mockReturnValue(of(open));
     manifests.create.mockReturnValue(of(open));
     manifests.update.mockReturnValue(of(open));
@@ -205,5 +207,64 @@ describe('HubManifest', () => {
     f.detectChanges();
     expect(f.nativeElement.querySelectorAll('tbody tr').length).toBe(45);
     expect(f.nativeElement.querySelector('tbody tr.active').textContent).toContain('S44');
+  });
+
+  it('keeps parcels still at the customer off the normal stock list', () => {
+    create();
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ currentLocationId: 'h1', awaitingPickup: false }));
+  });
+
+  it('Pickup to my hub loads the awaiting parcels and fixes the destination to this hub', () => {
+    stock = [row('C1', { status: 'BOOKED', bookingBranchId: 'h1', deliveryBranchId: 'b1' })];
+    const f = create();
+    const p = f.componentInstance;
+    [...f.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) => b.textContent!.trim() === 'Pickup to my hub').click();
+    f.detectChanges();
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ awaitingPickup: true, status: 'BOOKED', bookingBranchId: 'h1' }));
+    expect(list.mock.lastCall![0].currentLocationId).toBeUndefined();
+    const text = f.nativeElement.textContent;
+    expect(text).toContain('Pune Hub');
+    expect(text).toContain('Driver name');
+    expect(text).not.toContain('Delivery Vendor');
+    expect(text).not.toContain('Next stop');
+    scan(p, 'T-C1');
+    expect(p.wrongLane()).toEqual([]);
+    p.save();
+    expect(manifests.create).toHaveBeenCalledWith({ bookingBranchId: 'h1', deliveryBranchId: 'h1', shipmentIds: ['C1'],
+      deliveryMode: 'BRANCH_DELIVERY', hubTransfer: false, pickupToHub: true });
+    expect(notify.success).toHaveBeenCalledWith('Pickup manifest M-1 created and dispatched. Receive it at Manifest Receive.');
+  });
+
+  it('sends the pickup vehicle and driver only when filled, and rejects a bad mobile', () => {
+    stock = [row('C1', { status: 'BOOKED', bookingBranchId: 'h1' })];
+    const p = create().componentInstance;
+    p.setPickup(true);
+    scan(p, 'T-C1');
+    p.pickupForm.patchValue({ driverMobile: 'abc' });
+    p.save();
+    expect(manifests.create).not.toHaveBeenCalled();
+    p.pickupForm.patchValue({ vehicleId: 'own', driverName: ' Ravi ', driverMobile: '9876543210' });
+    p.save();
+    expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ vehicleId: 'own', driverName: 'Ravi', driverMobile: '9876543210' }));
+  });
+
+  it('drops the picked parcels and driver when the manifest type changes', () => {
+    const p = create().componentInstance;
+    scan(p, 'A1');
+    p.setPickup(true);
+    expect(p.selectedIds().size).toBe(0);
+    p.pickupForm.patchValue({ driverName: 'Ravi' });
+    p.setPickup(false);
+    expect(p.pickupForm.value.driverName).toBeNull();
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ awaitingPickup: false }));
+  });
+
+  it('clears the From branch filter when the manifest type changes', () => {
+    const p = create().componentInstance;
+    p.fromBranchControl.setValue('b1');
+    stock = [row('C1', { status: 'BOOKED', bookingBranchId: 'h1' })];
+    p.setPickup(true);
+    expect(p.fromBranchControl.value).toBeNull();
+    expect(p.visible().map((s) => s.id)).toEqual(['C1']);
   });
 });

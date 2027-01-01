@@ -513,7 +513,7 @@ export class LoadingSheet implements OnInit {
     if (!win) { this.notify.error('Pop-up blocked — allow pop-ups to print the manifest creation.'); return; }
     this.printLog.printWindow(win, renderLoadingSheetHtml(m, shipments, {
       topayModeIds: this.topayModeIds(), companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
-      fromLabel: this.branchNames().get(m.bookingBranchId) ?? null,
+      fromLabel: m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? null),
       toLabel: m.deliveryBranchId ? this.branchNames().get(m.deliveryBranchId) ?? null : null
     }), 'LOADING_SHEET', m.id, m.manifestNumber,
       (count) => this.printCounts.update((c) => ({ ...c, [m.id]: count })));

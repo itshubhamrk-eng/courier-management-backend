@@ -106,7 +106,7 @@ type Filter = 'ALL' | Readiness;
 
                   <dl class="facts">
                     <div><dt>Created</dt><dd>{{ m.createdAt ? (m.createdAt | date: 'dd MMM yyyy, h:mm a') : '—' }}</dd></div>
-                    <div class="facts__wide"><dt>From → To</dt><dd>{{ short(m.bookingBranchId) }} → {{ short(m.deliveryBranchId) }} <span class="muted">· {{ kind(m.deliveryBranchId) }}</span></dd></div>
+                    <div class="facts__wide"><dt>From → To</dt><dd>{{ m.pickupFromName || short(m.bookingBranchId) }} → {{ short(m.deliveryBranchId) }} <span class="muted">· {{ kind(m.deliveryBranchId) }}</span></dd></div>
                     <div><dt>Vehicle / driver</dt>
                       <dd>@if (m.vehicleId || m.driverName) { {{ m.vehicleId ? vehicleName(m.vehicleId) : '—' }} · {{ m.driverName || '—' }}@if (m.driverMobile) { <span class="muted"> · {{ m.driverMobile }}</span> } } @else { — }</dd></div>
                   </dl>

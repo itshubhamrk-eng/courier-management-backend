@@ -70,7 +70,7 @@ import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShown
         <app-card>
           <div class="mh">
             <div><strong>{{ rm.manifestNumber }}</strong>
-              <span class="text-caption">{{ branchNames().get(rm.bookingBranchId) || '—' }} → {{ (rm.deliveryBranchId ? branchNames().get(rm.deliveryBranchId) : null) || '—' }} &nbsp;·&nbsp; Scan the sticker of every package. Shipments with a package not scanned stay pending and go on a shortage ticket.</span></div>
+              <span class="text-caption">{{ rm.pickupFromName || branchNames().get(rm.bookingBranchId) || '—' }} → {{ (rm.deliveryBranchId ? branchNames().get(rm.deliveryBranchId) : null) || '—' }} &nbsp;·&nbsp; Scan the sticker of every package. Shipments with a package not scanned stay pending and go on a shortage ticket.</span></div>
             <app-button variant="stroked" icon="close" (pressed)="cancelReceive()">Cancel</app-button>
           </div>
         </app-card>
@@ -86,7 +86,7 @@ import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShown
           </div>
         </app-card>
 
-        <app-card title="Scan packages" subtitle="Scan the barcode on each package label, or tick a shipment below to receive all its packages.">
+        <app-card title="Scan packages" [subtitle]="rm.pickupToHub ? 'Scan the barcode on each package label.' : 'Scan the barcode on each package label, or tick a shipment below to receive all its packages.'">
           <div class="row">
             <app-input [control]="packageScanControl" label="Package sticker" placeholder="Scan label barcode" (keydown.enter)="onPackageScan()" />
             <app-button icon="qr_code_scanner" (pressed)="onPackageScan()">Scan</app-button>
@@ -103,13 +103,13 @@ import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShown
             <div class="tbl__wrap">
               <table class="tbl">
                 <thead>
-                  <tr><th><label class="pick"><input type="checkbox" aria-label="Receive every shipment" [checked]="allReceived()" (change)="toggleAll()" /> Packages</label></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
+                  <tr><th><label class="pick">@if (!rm.pickupToHub) { <input type="checkbox" aria-label="Receive every shipment" [checked]="allReceived()" (change)="toggleAll()" /> } Packages</label></th><th>#</th><th>Shipment No.</th><th>Sender → Receiver</th><th>From Branch → To Branch</th><th>From City → To City</th><th class="tbl--right">Weight</th><th>Status</th></tr>
                 </thead>
                 <tbody>
                   @for (s of receivingRows(); track s.id; let i = $index) {
-                    <tr class="tr--pick" [class.tr--done]="scannedOf(s) === countOf(s)" (click)="toggleShipment(s)">
+                    <tr [class.tr--pick]="!rm.pickupToHub" [class.tr--done]="scannedOf(s) === countOf(s)" (click)="toggleShipment(s)">
                       <td><label class="pick" (click)="$event.stopPropagation()">
-                        <input type="checkbox" [attr.aria-label]="'Receive ' + s.shipmentNumber" [checked]="scannedOf(s) === countOf(s)" (change)="toggleShipment(s)" />
+                        @if (!rm.pickupToHub) { <input type="checkbox" [attr.aria-label]="'Receive ' + s.shipmentNumber" [checked]="scannedOf(s) === countOf(s)" (change)="toggleShipment(s)" /> }
                         <strong>{{ scannedOf(s) }} / {{ countOf(s) }}</strong></label></td>
                       <td>{{ i + 1 }}</td>
                       <td>{{ s.shipmentNumber }}</td>
@@ -467,14 +467,17 @@ export class InScan implements OnInit {
     return ships.length > 0 && receivedSplit(ships, this.scannedPackages()).short.length === 0;
   });
 
-  /** Click instead of scanning: ticks all of a shipment's packages, or clears them when all are ticked. */
+  /** Click instead of scanning: ticks all of a shipment's packages, or clears them when all are ticked.
+   *  A pickup manifest is received by scanning only. */
   protected toggleShipment(s: Shipment): void {
+    if (this.receivingManifest()?.pickupToHub) return;
     const full = this.scannedOf(s) === this.countOf(s);
     this.scannedPackages.set(markShipmentReceived(this.scannedPackages(), s, !full));
   }
 
   /** Ticks every shipment on the manifest, or clears them all when every one is already ticked. */
   protected toggleAll(): void {
+    if (this.receivingManifest()?.pickupToHub) return;
     const on = !this.allReceived();
     this.scannedPackages.set(this.receivingManifestShipments()
       .reduce((m, s) => markShipmentReceived(m, s, on), new Map(this.scannedPackages())));
