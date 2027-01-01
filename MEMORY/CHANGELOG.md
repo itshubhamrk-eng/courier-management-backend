@@ -6,6 +6,15 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Booked at Hub / Customer on a shipment (server, part 1)
+
+- A booking takes `bookedAt` (`HUB` default, or `CUSTOMER`). `CUSTOMER` is accepted only at a HUB booking branch
+  (422 "Booked at Customer is only for hub bookings."). V211 adds `shipments.booked_at` / `pickup_received_at`,
+  and `manifests.pickup_to_hub` / `pickup_from_name` for the pickup manifest that follows.
+- Edit can change it only while the shipment is BOOKED and on no manifest; an edit that sends none keeps it.
+- Shipment list and detail responses return `bookedAt` and `pickupReceivedAt`.
+- Nothing is blocked yet: the pickup manifest, the hub scan and the blocking rules are the next parts.
+
 ## 2027-01-01 — Faster Customer Rates page and Activity Log filters
 
 - `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about

@@ -1,5 +1,6 @@
 package com.courier.modules.shipment.api.dto;
 
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -55,7 +56,11 @@ public record ShipmentSummaryResponse(
          *  every commission are null. Show them as hidden, never as 0. */
         boolean chargesHidden,
         /** Rate Not Setup: booked at zero charges, waiting for the customer's rate. */
-        boolean rateNotSet
+        boolean rateNotSet,
+        /** HUB, or CUSTOMER for a hub booking taken at the customer's premises. */
+        BookedAt bookedAt,
+        /** When the hub received a CUSTOMER booking; null while it is still at the customer. */
+        Instant pickupReceivedAt
 ) {
 
     /** This row with its money taken out — what a non-admin is shown for a TBB shipment. */
@@ -66,6 +71,7 @@ public record ShipmentSummaryResponse(
                 senderName, senderContact, receiverName, receiverContact,
                 chargeableWeight, null, null, null, null, null,
                 status, deliveredAt, createdDate, version, invoiceNumber, receivedAt,
-                ewayBillNumber, numberOfPackages, actualWeight, true, rateNotSet);
+                ewayBillNumber, numberOfPackages, actualWeight, true, rateNotSet,
+                bookedAt, pickupReceivedAt);
     }
 }

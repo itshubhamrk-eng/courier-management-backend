@@ -50,6 +50,7 @@ import com.courier.modules.shipment.domain.DeliveryAssignmentStatus;
 import com.courier.modules.shipment.domain.DeliveryDispatchOtp;
 import com.courier.modules.shipment.domain.DeliveryDispatchOtpRepository;
 import com.courier.modules.shipment.domain.DeliveryType;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.BranchCommissionSummary;
 import com.courier.modules.shipment.domain.BranchPerformanceSummary;
 import com.courier.modules.shipment.domain.PackageId;
@@ -282,6 +283,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         m.put("invoiceValue", s.getInvoiceValue());
         m.put("deliveryType", s.getDeliveryType());
         m.put("remarks", s.getRemarks());
+        m.put("bookedAt", s.getBookedAt());
         if (c != null) {
             m.put("freight", c.getFreight());
             m.put("ratePerKg", c.getRatePerKgOverride());
@@ -355,6 +357,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal toPayCharge = q.toPayCharge();
         BigDecimal netAmount = q.netAmount();
 
+        BookedAt bookedAt = command.bookedAt() == null ? BookedAt.HUB : command.bookedAt();
+        if (bookedAt == BookedAt.CUSTOMER) {
+            requireHubBooking(bookingBranch);
+        }
+
         if (paymentMode.isCollectAtBooking()) {
             requireSufficientBalance(command.bookingBranchId(), netAmount);
         }
@@ -407,6 +414,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .deliveryType(deliveryType)
                 .rateNotSet(q.rateNotSet())
                 .rateNotSetSince(q.rateNotSet() ? Instant.now() : null)
+                .bookedAt(bookedAt)
                 .build();
         boolean gstRelevant = ewayBillRequired || command.gst() != null || command.ewayBill() != null;
         if (gstRelevant) {
@@ -715,6 +723,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         requireCurrentVersion(shipment, command.expectedVersion());
 
         requireEditableNow(shipment);
+        boolean bookedAtChanges = command.bookedAt() != null && command.bookedAt() != shipment.getBookedAt();
+        if (bookedAtChanges) {
+            requireBookedAtChangeable(shipment, command.bookedAt());
+        }
         if (!shipment.isEditable()) {
             // Past BOOKED the shipment is routed on manifests: its route stays as it is, and a
             // payment mode change is limited to the switches whose money we can re-post.
@@ -868,6 +880,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 : null);
         DeliveryType deliveryType = command.deliveryType() == null ? DeliveryType.DOOR : command.deliveryType();
         shipment.setDeliveryType(deliveryType);
+        if (bookedAtChanges) {
+            shipment.setBookedAt(command.bookedAt());
+        }
         if (ewayBillRequired || command.gst() != null || command.ewayBill() != null) {
             applyPartyGst(shipment, command.gst(), command.ewayBill(), true);
         }
@@ -947,7 +962,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 c.actualWeight(), c.length(), c.width(), c.height(), c.invoiceValue(), c.ewayBill(),
                 c.destinationAreaId(), stored.getRatePerKgOverride(), c.appointmentDelivery(),
                 c.appointmentDate(), c.appointmentTimeSlot(), stored.getAppointmentDeliveryCharge(),
-                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge(), c.gst());
+                c.insuranceApplicable(), c.deliveryType(), stored.getDoorDeliveryCharge(), c.gst(), c.bookedAt());
     }
 
     @Override
@@ -1103,6 +1118,21 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!shipment.isEditable() && !SecurityUtils.requireCurrentUser().hasRole(Roles.COMPANY_ADMIN)) {
             throw new BusinessRuleException(("Shipment %s can only be edited while BOOKED; after that only a "
                     + "company admin can edit it.").formatted(shipment.getShipmentNumber()));
+        }
+    }
+
+    private void requireBookedAtChangeable(Shipment shipment, BookedAt requested) {
+        if (shipment.getStatus() != ShipmentStatus.BOOKED || shipment.getManifestId() != null) {
+            throw new BusinessRuleException("Booked at can only change while the shipment is booked and on no manifest.");
+        }
+        if (requested == BookedAt.CUSTOMER) {
+            requireHubBooking(branchService.getById(shipment.getBookingBranchId()));
+        }
+    }
+
+    private static void requireHubBooking(com.courier.modules.company.domain.Branch bookingBranch) {
+        if (bookingBranch.getBranchType() != com.courier.modules.company.domain.BranchType.HUB) {
+            throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
         }
     }
 

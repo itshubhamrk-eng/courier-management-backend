@@ -1,6 +1,7 @@
 package com.courier.modules.shipment.application.command;
 
 import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.FlowType;
 import com.courier.modules.shipment.domain.ShipmentType;
@@ -66,6 +67,7 @@ import java.util.UUID;
  *                          books straight to {@code deliveryBranchId}
  * @param deliveryBranchId  required for {@link FlowType#MSRTC}, ignored for STANDARD (whose
  *                          delivery branch is assigned later, by Manifest Creation)
+ * @param bookedAt          null means {@link BookedAt#HUB}; {@link BookedAt#CUSTOMER} is for hub bookings only
  */
 public record CreateShipmentCommand(
         UUID bookingBranchId,
@@ -119,8 +121,14 @@ public record CreateShipmentCommand(
         BigDecimal insuranceChargeOverride,
         ShipmentGstCommand gst,
         /* The screen could not see this TBB customer's zone extras: add them on top of otherCharges. */
-        Boolean addCustomerExtras
+        Boolean addCustomerExtras,
+        BookedAt bookedAt
 ) {
+    /** Shape before {@code bookedAt}: booked at the branch. */
+    public CreateShipmentCommand(UUID bookingBranchId, String manualShipmentNumber, String pickupPincode, String deliveryPincode, String senderName, String senderAddress, String senderContact, String receiverName, String receiverAddress, String receiverContact, UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType, LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks, BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride, List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width, BigDecimal height, Boolean crossing, List<UUID> crossingBranchIds, BigDecimal crossingCharge, BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId, BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate, String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable, DeliveryType deliveryType, BigDecimal doorDeliveryCharge, FlowType flowType, UUID deliveryBranchId, UUID businessCustomerId, BigDecimal manualRatePerKg, String invoiceNumber, String dodText, String codText, BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride, ShipmentGstCommand gst, Boolean addCustomerExtras) {
+        this(bookingBranchId, manualShipmentNumber, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, crossing, crossingBranchIds, crossingCharge, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, flowType, deliveryBranchId, businessCustomerId, manualRatePerKg, invoiceNumber, dodText, codText, dodCodCharge, insuranceChargeOverride, gst, addCustomerExtras, null);
+    }
+
     /** Shape before {@code addCustomerExtras} — extras are whatever otherCharges holds. */
     public CreateShipmentCommand(UUID bookingBranchId, String manualShipmentNumber, String pickupPincode, String deliveryPincode, String senderName, String senderAddress, String senderContact, String receiverName, String receiverAddress, String receiverContact, UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType, LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks, BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride, List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width, BigDecimal height, Boolean crossing, List<UUID> crossingBranchIds, BigDecimal crossingCharge, BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId, BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate, String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable, DeliveryType deliveryType, BigDecimal doorDeliveryCharge, FlowType flowType, UUID deliveryBranchId, UUID businessCustomerId, BigDecimal manualRatePerKg, String invoiceNumber, String dodText, String codText, BigDecimal dodCodCharge, BigDecimal insuranceChargeOverride, ShipmentGstCommand gst) {
         this(bookingBranchId, manualShipmentNumber, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, crossing, crossingBranchIds, crossingCharge, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, flowType, deliveryBranchId, businessCustomerId, manualRatePerKg, invoiceNumber, dodText, codText, dodCodCharge, insuranceChargeOverride, gst, null);

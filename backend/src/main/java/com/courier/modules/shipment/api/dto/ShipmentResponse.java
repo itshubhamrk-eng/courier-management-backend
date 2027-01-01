@@ -1,5 +1,6 @@
 package com.courier.modules.shipment.api.dto;
 
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentStatus;
 import com.courier.modules.shipment.domain.ShipmentType;
@@ -51,7 +52,10 @@ public record ShipmentResponse(
         @Schema(description = "Two-digit GST state code") String senderStateCode,
         String receiverGstin, String receiverTradeName, String receiverPlace, String receiverStateCode,
         @Schema(description = "Rate Not Setup: a TBB booking whose customer had no rate yet — booked at zero "
-                + "charges, priced automatically once the rate is added") boolean rateNotSet
+                + "charges, priced automatically once the rate is added") boolean rateNotSet,
+        @Schema(description = "HUB, or CUSTOMER for a hub booking taken at the customer's premises") BookedAt bookedAt,
+        @Schema(description = "When the hub received a CUSTOMER booking; null while it is still at the customer")
+        Instant pickupReceivedAt
 ) {
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),
      *  so this module never depends on {@code com.courier.modules.ewaybill}'s domain

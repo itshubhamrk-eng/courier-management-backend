@@ -1,5 +1,6 @@
 package com.courier.modules.shipment.api.dto;
 
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.FlowType;
 import com.courier.modules.shipment.domain.ShipmentType;
@@ -161,6 +162,8 @@ public record CreateShipmentRequest(
         @Schema(description = "True when the booking screen could not see this TBB customer's zone extras "
                 + "(docket, mathadi, pack, fuel, FOV) — only Company Admin is shown them. The server then adds "
                 + "them on top of `otherCharges`, which holds only the desk's own additions. Optional.")
-        Boolean addCustomerExtras
+        Boolean addCustomerExtras,
+        @Schema(description = "HUB (default) or CUSTOMER. CUSTOMER - booked at the customer's premises, to be received at the hub - is for hub bookings only.")
+        BookedAt bookedAt
 ) {
 }

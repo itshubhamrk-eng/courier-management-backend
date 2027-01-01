@@ -1,6 +1,7 @@
 package com.courier.modules.shipment.application.command;
 
 import com.courier.modules.ewaybill.application.command.EwayBillDataCommand;
+import com.courier.modules.shipment.domain.BookedAt;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentType;
 
@@ -54,11 +55,18 @@ public record UpdateShipmentCommand(
         Boolean insuranceApplicable,
         DeliveryType deliveryType,
         BigDecimal doorDeliveryCharge,
-        ShipmentGstCommand gst
+        ShipmentGstCommand gst,
+        /* Null = unchanged, so an app version that does not send it never moves a shipment. */
+        BookedAt bookedAt
 ) {
+    /** Shape before {@code bookedAt}: left as booked. */
+    public UpdateShipmentCommand(Long expectedVersion, String pickupPincode, String deliveryPincode, String senderName, String senderAddress, String senderContact, String receiverName, String receiverAddress, String receiverContact, UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType, LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks, BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride, List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width, BigDecimal height, BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId, BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate, String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable, DeliveryType deliveryType, BigDecimal doorDeliveryCharge, ShipmentGstCommand gst) {
+        this(expectedVersion, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, gst, null);
+    }
+
     /** Pre-Phase-1 shape: no gst. */
     public UpdateShipmentCommand(Long expectedVersion, String pickupPincode, String deliveryPincode, String senderName, String senderAddress, String senderContact, String receiverName, String receiverAddress, String receiverContact, UUID serviceTypeId, UUID packageTypeId, UUID paymentModeId, ShipmentType shipmentType, LocalDate bookingDate, BigDecimal declaredValue, Integer numberOfPackages, String remarks, BigDecimal otherCharges, BigDecimal odaCharge, BigDecimal freightFactorOverride, List<ShipmentItemCommand> items, BigDecimal actualWeight, BigDecimal length, BigDecimal width, BigDecimal height, BigDecimal invoiceValue, EwayBillDataCommand ewayBill, UUID destinationAreaId, BigDecimal ratePerKgOverride, Boolean appointmentDelivery, LocalDate appointmentDate, String appointmentTimeSlot, BigDecimal appointmentDeliveryCharge, Boolean insuranceApplicable, DeliveryType deliveryType, BigDecimal doorDeliveryCharge) {
-        this(expectedVersion, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, null);
+        this(expectedVersion, pickupPincode, deliveryPincode, senderName, senderAddress, senderContact, receiverName, receiverAddress, receiverContact, serviceTypeId, packageTypeId, paymentModeId, shipmentType, bookingDate, declaredValue, numberOfPackages, remarks, otherCharges, odaCharge, freightFactorOverride, items, actualWeight, length, width, height, invoiceValue, ewayBill, destinationAreaId, ratePerKgOverride, appointmentDelivery, appointmentDate, appointmentTimeSlot, appointmentDeliveryCharge, insuranceApplicable, deliveryType, doorDeliveryCharge, (ShipmentGstCommand) null);
     }
 
 }
