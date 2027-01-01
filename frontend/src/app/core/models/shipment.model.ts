@@ -148,6 +148,9 @@ export interface ShipmentResponse {
   /** Minimum chargeable weight (kg) the server prices this shipment at — the business
    *  customer's own when set, else the company default. Only on GET /shipments/{id}. */
   minChargeableWeightKg?: number | null;
+  /** District the destination pincode/area resolves to; only on GET /shipments/{id} and
+   *  /shipments/track/{no}; null when unresolved. Printed on the package label. */
+  toDistrict?: string | null;
   /** Where the booking was taken; absent = HUB. */
   bookedAt?: 'HUB' | 'CUSTOMER';
   /** When a CUSTOMER booking was received at the hub; null while still at the customer. */

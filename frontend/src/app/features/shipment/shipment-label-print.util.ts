@@ -12,6 +12,8 @@ export interface ShipmentLabelData {
   bookingBranchLabel: string;
   /** Destination city/branch label. */
   destinationLabel: string;
+  /** Destination district (server `toDistrict`); printed between city and pincode. */
+  destinationDistrict?: string | null;
   destinationPincode: string | null;
   senderName: string;
   receiverName: string;
@@ -27,6 +29,24 @@ export interface ShipmentLabelData {
 
 const esc = (s: string): string =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+
+const part = (s: string | null | undefined): string => (s ?? '').trim().toUpperCase();
+
+/** The label's destination line, owner request 2027-01-01: `CITY - DISTRICT - PINCODE`, upper
+ *  case, blank parts skipped, and the district left out when it is the same name as the city. */
+export function labelDestination(city: string | null | undefined, district: string | null | undefined,
+                                 pincode: string | null | undefined): string {
+  const c = part(city), d = part(district), p = part(pincode);
+  return [c, d === c ? '' : d, p].filter(Boolean).join(' - ');
+}
+
+/** Destination line as label HTML: the pincode stays in its own bold span so it reads at a glance. */
+function destHtml(d: ShipmentLabelData): string {
+  const place = labelDestination(d.destinationLabel, d.destinationDistrict, null);
+  const pin = part(d.destinationPincode);
+  if (!place && !pin) return '—';
+  return `${esc(place)}${place && pin ? ' - ' : ''}${pin ? `<span class="dest-pin">${esc(pin)}</span>` : ''}`;
+}
 
 /** Package-level identifier, e.g. `PUN-000103-002` — what the barcode on each label encodes: the
  *  shipment no. (the AWB on labels printed before 2027), then which package it is. */
@@ -92,8 +112,7 @@ function label(d: ShipmentLabelData, n: number): string {
     <div class="dest">
       <div class="dest-main">
         <div class="k">DESTINATION</div>
-        <div class="dest-city">${esc(d.destinationLabel)}</div>
-        <div class="dest-pin">${d.destinationPincode ? esc(d.destinationPincode) : '—'}</div>
+        <div class="dest-city">${destHtml(d)}</div>
       </div>
       <div class="pkg"><div class="k">PKG</div><div class="pkg-no">${n}/${d.numberOfPackages}</div></div>
     </div>
@@ -117,7 +136,7 @@ function mobileLabel(d: ShipmentLabelData, n: number): string {
     <div class="m-awb">${esc(d.shipmentNumber)}</div>
     <div class="m-shp">Booked ${esc(labelDate(d.bookingDate))}</div>
     <div class="m-bar">${barcodeSvg(pkgId)}</div>
-    <div class="m-dest">${esc(d.destinationLabel)} ${d.destinationPincode ? esc(d.destinationPincode) : ''}</div>
+    <div class="m-dest">${destHtml(d)}</div>
     <div class="m-to"><b>${esc(d.receiverName)}</b> ${esc(d.receiverContact)}</div>
     <div class="m-addr">${esc(d.receiverAddress)}</div>
     <div class="m-pay">${esc(d.paymentModeLabel)}</div>
@@ -135,7 +154,7 @@ const MOBILE_CSS = `
   .m-shp{font-size:7.5pt;font-weight:800;text-align:center;line-height:1.1;overflow-wrap:anywhere}
   .m-bar{text-align:center}
   .m-bar svg{width:100%;height:12mm}
-  .m-dest{font-size:10pt;font-weight:900;text-transform:uppercase;line-height:1.1;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:.8mm 0;overflow-wrap:anywhere}
+  .m-dest{font-size:9pt;font-weight:900;text-transform:uppercase;line-height:1.1;border-top:1.5px solid #000;border-bottom:1.5px solid #000;padding:.8mm 0;overflow-wrap:anywhere}
   .m-to{font-size:7.5pt;line-height:1.15}
   .m-addr{font-size:6.5pt;line-height:1.15;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .m-pay{font-size:7.5pt;font-weight:800;margin-top:auto}
@@ -162,8 +181,8 @@ const LABEL_CSS = `
   .bar svg{width:100%;height:20mm}
   .dest{display:flex;justify-content:space-between;align-items:stretch;border-bottom:2px solid #000;padding-bottom:1.5mm}
   .dest-main{flex:1;min-width:0}
-  .dest-city{font-size:20pt;font-weight:900;line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere}
-  .dest-pin{font-size:20pt;font-weight:900;letter-spacing:2px}
+  .dest-city{font-size:16pt;font-weight:900;line-height:1.1;text-transform:uppercase;overflow-wrap:anywhere}
+  .dest-pin{font-weight:900;letter-spacing:1px;white-space:nowrap}
   .pkg{border:3px solid #000;padding:1mm 3mm;text-align:center;display:flex;flex-direction:column;justify-content:center}
   .pkg-no{font-size:26pt;font-weight:900;line-height:1}
   table{width:100%;border-collapse:collapse}
@@ -177,7 +196,7 @@ const LABEL_CSS = `
 export type LabelSize = 'a4' | 'thermal' | 'mobile';
 
 /** A4 sheet: 6 mm page margin leaves 198x285mm, i.e. a 2 x 4 grid of 99x71.25mm cells. Same label
- *  markup as thermal, scaled down to fit; destination city and pincode share one line here.
+ *  markup as thermal, scaled down to fit; the destination line wraps if it must.
  *  The dashed border is the cut line. */
 const A4_CSS = `
   @page{size:A4 portrait;margin:6mm}
@@ -195,7 +214,7 @@ const A4_CSS = `
   .label .dest{padding-bottom:.5mm;border-bottom-width:1.5px}
   .label .dest .k{display:none}
   .label .dest-main{display:flex;align-items:baseline;gap:2mm;flex-wrap:wrap}
-  .label .dest-city{font-size:13pt}.label .dest-pin{font-size:13pt;letter-spacing:1px}
+  .label .dest-city{font-size:11pt}
   .label .pkg{padding:0 2mm;border-width:2px}.label .pkg .k{font-size:6pt}.label .pkg-no{font-size:14pt}
   .label td{font-size:7.5pt;padding:.35mm 1mm}.label td.k{font-size:6pt;width:12mm}
   .label td.addr{font-size:7.2pt;line-height:1.15}

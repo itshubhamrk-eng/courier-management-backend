@@ -996,6 +996,7 @@ export class ShipmentView implements OnInit {
         bookingDate: s.bookingDate,
         bookingBranchLabel: this.branchLabel(s.bookingBranchId),
         destinationLabel: s.toCity || (s.deliveryBranchId ? this.branchLabel(s.deliveryBranchId) : '—'),
+        destinationDistrict: s.toDistrict ?? null,
         destinationPincode: s.deliveryPincode || null,
         senderName: s.senderName,
         receiverName: s.receiverName, receiverContact: s.receiverContact, receiverAddress: s.receiverAddress,

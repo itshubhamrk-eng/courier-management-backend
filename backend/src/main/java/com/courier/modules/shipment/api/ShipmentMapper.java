@@ -187,7 +187,7 @@ public class ShipmentMapper {
                 s.getSenderGstin(), s.getSenderTradeName(), s.getSenderPlace(), s.getSenderStateCode(),
                 s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode(),
                 s.isRateNotSet(), s.getBookedAt(), s.getPickupReceivedAt(),
-                s.getBusinessCustomerId(), minChargeableWeightKg);
+                s.getBusinessCustomerId(), minChargeableWeightKg, null);
     }
 
     private String createdByName(Shipment s) {
