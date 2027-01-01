@@ -6,6 +6,16 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-01 — Booked at Customer: website pickup manifest and scan-only receive
+
+- Hub → Manifest Creation has a **Pickup to my hub** type: lists the parcels still at the customer
+  (`awaitingPickup=true`), From and To are the user's hub, vehicle and driver are optional, and the
+  server dispatches it at once (`pickupToHub: true`). The regular list sends `awaitingPickup=false`.
+- Receiving a pickup manifest (In Scan / Manifest Receive) has no tick boxes or select-all:
+  every package label is scanned.
+- A pickup manifest's From shows the customer names (`pickupFromName`) on lists, the receive
+  header and prints; without a name it shows the branch.
+
 ## 2027-01-01 — Faster Customer Rates page and Activity Log filters
 
 - `GET /api/v1/customer-rates` read rates, slabs and customer names one zone at a time (about

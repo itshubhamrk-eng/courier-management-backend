@@ -58,7 +58,7 @@ import { exportReportXlsx, filterLines, formatDate, num } from '@shared/utils/re
                  rowLink (rowClick)="view($event)">
         <ng-template #row let-m>
           <td class="mono">{{ m.manifestNumber }}</td>
-          <td>{{ branchLabel(m.bookingBranchId) }}</td>
+          <td>{{ m.pickupFromName || branchLabel(m.bookingBranchId) }}</td>
           <td>{{ branchLabel(m.deliveryBranchId) }}</td>
           <td>{{ vehicleLabel(m.vehicleId) }}</td>
           <td>{{ driverLabel(m) }}</td>
@@ -171,7 +171,7 @@ export class ThcReport implements OnInit {
           filters: filterLines([['Booking Branch', this.myBranchId ? this.branchLabel(this.myBranchId) : 'All branches']]),
           columns: [
             { header: 'Manifest Finalization No.', value: (m) => m.manifestNumber },
-            { header: 'Booking Branch', value: (m) => this.branchLabel(m.bookingBranchId) },
+            { header: 'Booking Branch', value: (m) => m.pickupFromName || this.branchLabel(m.bookingBranchId) },
             { header: 'Delivery Branch', value: (m) => m.deliveryBranchId ? this.branchLabel(m.deliveryBranchId) : '' },
             { header: 'Vehicle', value: (m) => this.vehicleLabel(m.vehicleId) },
             { header: 'Driver', value: (m) => this.driverLabel(m) },

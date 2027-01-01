@@ -975,6 +975,10 @@ export interface Manifest {
   totalPackages: number;
   /** Bags it travels in, typed on Manifest Dispatch; null when never entered. */
   bagCount?: number | null;
+  /** Brings parcels booked at a customer's premises to the booking hub itself. */
+  pickupToHub?: boolean;
+  /** Customer name(s) of a pickup manifest, comma-joined; shown as its From. */
+  pickupFromName?: string | null;
 }
 
 /** Body of POST /manifests — mirrors backend `CreateManifestRequest`. */
@@ -993,6 +997,8 @@ export interface CreateManifestRequest {
   /** true when `deliveryBranchId` is a HUB this Manifest Creation goes to first; the hub assigns
    *  the shipments' real delivery branch from its own Manifest Creation. */
   hubTransfer?: boolean;
+  /** "Pickup to my hub": from and to are the caller's hub; the server creates it already DISPATCHED. */
+  pickupToHub?: boolean;
   /** Omit for a Manifest Creation. MSRTC makes a branch-to-branch MSRTC manifest. */
   flowType?: FlowType;
   /** Optional here (a hub names them when creating); dispatch requires driver and vehicle. */
