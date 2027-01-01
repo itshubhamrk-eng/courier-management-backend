@@ -272,7 +272,107 @@ class TbbNoCommissionTest {
                         SubTransactionType.DRS, SubTransactionType.DWC);
     }
 
+    // -------------------------------------------------- reports: Vendor Audit / Branch Statement, Commission Summary
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void vendorAudit_bookingCommission_dropsNewTbb_keepsPaidAndOldCreditedTbb() {
+        Shipment paidS = booked(paid());
+        Shipment tbbNew = booked(tbb());
+        Shipment tbbOld = creditedBeforeRule(booked(tbb()));
+        auditOver(List.of(paidS, tbbNew, tbbOld), List.of());
+
+        var row = auditRow(BOOKING_BRANCH);
+
+        assertThat(row.bookingTotalCommission()).isEqualByComparingTo("30");
+        assertThat(row.totalBookedOrderCount()).isEqualTo(3L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void vendorAudit_nonAdmin_bookingCommissionLeavesOutEveryTbb() {
+        Shipment paidS = booked(paid());
+        Shipment tbbOld = creditedBeforeRule(booked(tbb()));
+        auditOver(List.of(paidS, tbbOld), List.of());
+        hideTbbMoneyFromCaller(tbbOld.getPaymentModeId());
+
+        var row = auditRow(BOOKING_BRANCH);
+
+        assertThat(row.bookingTotalCommission()).isEqualByComparingTo("15");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void vendorAudit_deliveryCommission_leavesOutDeliveredTbb() {
+        Shipment paidS = shipment(paid(), ShipmentStatus.DELIVERED);
+        Shipment tbbS = shipment(tbb(), ShipmentStatus.DELIVERED);
+        auditOver(List.of(paidS, tbbS), List.of(
+                ShipmentItem.builder().shipmentId(paidS.getId()).quantity(2).build(),
+                ShipmentItem.builder().shipmentId(tbbS.getId()).quantity(3).build()));
+        when(branchService.drsChargePerQtyOf(DELIVERY_BRANCH)).thenReturn(new BigDecimal("2.00"));
+
+        var row = auditRow(DELIVERY_BRANCH);
+
+        assertThat(row.deliveryCommission()).isEqualByComparingTo("4.00");
+        assertThat(row.deliveryTotalCommission()).isEqualByComparingTo("4.00");
+        assertThat(row.totalDeliveredOrderCount()).isEqualTo(2L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void commissionSummary_branchCommissionDropsNewTbb_keepsOldCreditedTbb() {
+        Shipment paidS = booked(paid());
+        Shipment tbbNew = booked(tbb());
+        Shipment tbbOld = creditedBeforeRule(booked(tbb()));
+        when(shipmentRepository.findAll(any(Specification.class))).thenReturn(List.of(paidS, tbbNew, tbbOld));
+        when(chargeRepository.findByShipmentIdIn(any())).thenReturn(List.of(charge(paidS), charge(tbbNew), charge(tbbOld)));
+        for (Shipment s : List.of(paidS, tbbNew, tbbOld)) {
+            PaymentMode m = paymentModeService.getById(s.getPaymentModeId());
+            when(paymentModeService.findByIdUnguarded(COMPANY, s.getPaymentModeId())).thenReturn(Optional.of(m));
+        }
+
+        var summary = service.commissionSummary(null);
+
+        assertThat(summary).singleElement().satisfies(r -> {
+            assertThat(r.shipmentCount()).isEqualTo(3L);
+            assertThat(r.totalNetAmount()).isEqualByComparingTo("300");
+            assertThat(r.commissionOnBasicFreight()).isEqualByComparingTo("20");
+            assertThat(r.branchCommissionOnOtherAmount()).isEqualByComparingTo("10");
+            assertThat(r.totalCommission()).isEqualByComparingTo("30");
+        });
+    }
+
     // -------------------------------------------------- helpers
+
+    private static Shipment creditedBeforeRule(Shipment s) {
+        s.setBookingCommissionCreditedAt(Instant.parse("2026-12-01T00:00:00Z"));
+        s.setBookingCommissionCreditedAmount(new BigDecimal("15"));
+        return s;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void auditOver(List<Shipment> shipments, List<ShipmentItem> items) {
+        when(shipmentRepository.findAll(any(Specification.class))).thenReturn(shipments);
+        when(chargeRepository.findByShipmentIdIn(any())).thenReturn(shipments.stream().map(TbbNoCommissionTest::charge).toList());
+        when(itemRepository.findByShipmentIdIn(any())).thenReturn(items);
+        for (Shipment s : shipments) {
+            PaymentMode m = paymentModeService.getById(s.getPaymentModeId());
+            when(paymentModeService.findByIdUnguarded(COMPANY, s.getPaymentModeId())).thenReturn(Optional.of(m));
+        }
+    }
+
+    private com.courier.modules.shipment.domain.VendorAuditRow auditRow(UUID branch) {
+        return service.vendorAudit(com.courier.modules.shipment.domain.ShipmentCriteria.none()).stream()
+                .filter(r -> r.branchId().equals(branch)).findFirst().orElseThrow();
+    }
+
+    private void hideTbbMoneyFromCaller(UUID tbbModeId) {
+        com.courier.modules.master.application.TbbChargeVisibility visibility =
+                mock(com.courier.modules.master.application.TbbChargeVisibility.class);
+        when(visibility.hiddenModes()).thenReturn(tbbModeId::equals);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "tbbVisibility", visibility);
+    }
+
 
     private static PaymentMode tbb() {
         PaymentMode m = mode("TBB");
@@ -344,6 +444,8 @@ class TbbNoCommissionTest {
                 .commissionOnBasicFreight(new BigDecimal("10"))
                 .branchCommissionOnOtherAmount(new BigDecimal("5"))
                 .odaCharge(new BigDecimal("20"))
+                .companyCommissionOnBasicFreight(new BigDecimal("3"))
+                .totalCommission(new BigDecimal("15"))
                 .build();
     }
 }

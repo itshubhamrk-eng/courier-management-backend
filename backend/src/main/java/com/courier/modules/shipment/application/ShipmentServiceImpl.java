@@ -1464,6 +1464,12 @@ public class ShipmentServiceImpl implements ShipmentService {
         List<Shipment> matches = shipmentRepository.findAll(buildSpecification(criteria)).stream()
                 .filter(s -> !hidden.test(s.getPaymentModeId())).toList();
         Map<UUID, ShipmentCharge> charges = chargesFor(matches.stream().map(Shipment::getId).toList());
+        // Optional lookup: a removed payment mode counts as not TBB instead of failing the report.
+        UUID companyId = requireCompany();
+        Map<UUID, PaymentMode> modes = new java.util.HashMap<>();
+        matches.stream().map(Shipment::getPaymentModeId).filter(Objects::nonNull).distinct().forEach(id ->
+                paymentModeService.findByIdUnguarded(companyId, id).ifPresent(m -> modes.put(id, m)));
+        java.util.function.Predicate<Shipment> earns = earnsBranchCommission(modes);
         return matches.stream()
                 .filter(s -> charges.containsKey(s.getId()))
                 .collect(Collectors.groupingBy(Shipment::getBookingBranchId))
@@ -1471,14 +1477,17 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .map(e -> {
                     List<ShipmentCharge> branchCharges = e.getValue().stream()
                             .map(s -> charges.get(s.getId())).toList();
+                    // The branch's own commission lines leave out TBB it never receives.
+                    List<ShipmentCharge> earning = e.getValue().stream().filter(earns)
+                            .map(s -> charges.get(s.getId())).toList();
                     return new BranchCommissionSummary(
                             e.getKey(),
                             branchCharges.size(),
                             sum(branchCharges, ShipmentCharge::getNetAmount),
-                            sum(branchCharges, ShipmentCharge::getCommissionOnBasicFreight),
-                            sum(branchCharges, ShipmentCharge::getBranchCommissionOnOtherAmount),
+                            sum(earning, ShipmentCharge::getCommissionOnBasicFreight),
+                            sum(earning, ShipmentCharge::getBranchCommissionOnOtherAmount),
                             sum(branchCharges, ShipmentCharge::getCompanyCommissionOnBasicFreight),
-                            sum(branchCharges, ShipmentCharge::getTotalCommission));
+                            sum(earning, ShipmentCharge::getTotalCommission));
                 })
                 .sorted(Comparator.comparing(BranchCommissionSummary::totalCommission).reversed())
                 .toList();
@@ -1655,6 +1664,7 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         // ODA and Other charges are a TBB customer's charges too: left out for a non-admin.
         java.util.function.Predicate<UUID> tbbHidden = tbbHidden();
+        java.util.function.Predicate<Shipment> earns = earnsBranchCommission(paymentModes);
         return branchIds.stream().map(branchId -> {
             List<Shipment> booked = byBookingBranch.getOrDefault(branchId, List.of());
             List<Shipment> bookedShown = booked.stream().filter(s -> !tbbHidden.test(s.getPaymentModeId())).toList();
@@ -1670,14 +1680,21 @@ public class ShipmentServiceImpl implements ShipmentService {
             BigDecimal paidAmount = sumCharge(paid, charges, ShipmentCharge::getNetAmount);
             BigDecimal topayAmount = sumCharge(topay, charges, ShipmentCharge::getNetAmount);
             BigDecimal paidCommission = sumCharge(paid, charges, ShipmentCharge::getTotalCommission);
-            BigDecimal bookingTotalCommission = sumCharge(booked, charges, ShipmentCharge::getTotalCommission);
+            // Only commission the branch really gets: not a TBB shipment's (owner rule 2027-01-01) unless
+            // it was credited before the rule; and, from bookedShown, no TBB figure for a non-admin.
+            BigDecimal bookingTotalCommission = sumCharge(bookedShown.stream().filter(earns).toList(),
+                    charges, ShipmentCharge::getTotalCommission);
             BigDecimal odaCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOdaCharge);
             BigDecimal otherCharges = sumCharge(bookedShown, charges, ShipmentCharge::getOtherCharges);
             long cancelledCount = booked.stream()
                     .filter(s -> s.getStatus() == ShipmentStatus.CANCELLED).count();
 
             BigDecimal drsRate = drsRates.getOrDefault(branchId, BigDecimal.ZERO);
-            long deliveredQty = sumQty(delivered, quantities);
+            // A TBB delivery earns the branch no DRS charge. Old TBB deliveries (credited before the
+            // rule) cannot be told apart here, so they are left out too; the wallet's own DRS credits
+            // (drsChargeCredited) stay the exact record.
+            long deliveredQty = sumQty(delivered.stream()
+                    .filter(s -> !PaymentMode.isTbb(paymentModes.get(s.getPaymentModeId()))).toList(), quantities);
             BigDecimal deliveryCommission = drsRate.multiply(BigDecimal.valueOf(deliveredQty));
 
             WalletService.PeriodSummary wallet = hasRange
@@ -2293,6 +2310,12 @@ public class ShipmentServiceImpl implements ShipmentService {
     // only: what an old TBB shipment was already credited stays.
     private boolean isTbbNow(Shipment shipment) {
         return isTbb(paymentModeService.getById(shipment.getPaymentModeId()));
+    }
+
+    // For commission reports: a shipment whose booking commission the branch does (or did) get —
+    // any non-TBB shipment, and a TBB one only if it was credited before the rule (history).
+    private static java.util.function.Predicate<Shipment> earnsBranchCommission(Map<UUID, PaymentMode> modes) {
+        return s -> !PaymentMode.isTbb(modes.get(s.getPaymentModeId())) || s.getBookingCommissionCreditedAt() != null;
     }
 
     // Company setting: HUB_IN_SCAN | DELIVERY_BRANCH_IN_SCAN | DELIVERED. TO_PAY/COD ignore it
