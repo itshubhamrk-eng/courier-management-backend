@@ -40,3 +40,21 @@ describe('quick-booking-gst.util', () => {
     expect(quickEwayBillBlock(true, lines, e)?.consignorGstin).toBe('27AAPFU0939F1ZV');
   });
 });
+
+describe('quickEwayBillBlock with per-invoice E-Way Bill numbers', () => {
+  const e = { ewayBillNumber: '', invoiceDate: '2027-01-02', consignorGstin: '', consigneeGstin: '', hsnCode: '8471' };
+
+  it('shipment-level number blank: sends the first numbered invoice\'s bill, so the GSP makes none', () => {
+    const b = quickEwayBillBlock(true, [{ no: 'INV-1', value: '30000' }, { no: 'INV-2', value: '62000', eway: '331000123456' }], e)!;
+    expect(b.ewayBillNumber).toBe('331000123456');
+    expect(b.invoiceNumber).toBe('INV-2');
+    expect(quickEwayBillBlock(true, [{ no: 'INV-1', value: '62000', eway: '331000123456' }], { ...e, ewayBillNumber: '331000999999' })!.ewayBillNumber)
+      .toBe('331000999999');
+  });
+
+  it('no invoice numbered: number stays null (GSP makes it after booking)', () => {
+    const b = quickEwayBillBlock(true, [{ no: 'INV-1', value: '30000' }, { no: 'INV-2', value: '30000' }], e)!;
+    expect(b.ewayBillNumber).toBeNull();
+    expect(b.invoiceNumber).toBe('INV-1');
+  });
+});

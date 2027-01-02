@@ -57,9 +57,13 @@ export function quickGstBlock(invoices: InvoiceLine[], e: QuickEwayBill): Shipme
 /** The request's `ewayBill` block, only when one is required. Its invoice is the first typed one. */
 export function quickEwayBillBlock(required: boolean, invoices: InvoiceLine[], e: QuickEwayBill): EwayBillBookingRequest | null {
   if (!required) return null;
-  const first = invoices.find((l) => l.no.trim());
+  // Shipment-level number blank but an invoice already has its E-Way Bill: send that bill (and its
+  // invoice) instead, so the GSP is not asked to make a second one. None numbered: GSP path as before.
+  const typed = e.ewayBillNumber.trim();
+  const numbered = typed ? undefined : invoices.find((l) => l.no.trim() && invoiceEway(l));
+  const first = numbered ?? invoices.find((l) => l.no.trim());
   return {
-    ewayBillNumber: e.ewayBillNumber.trim() || null,
+    ewayBillNumber: typed || (numbered ? invoiceEway(numbered) : null),
     invoiceNumber: first?.no.trim() ?? '',
     invoiceDate: e.invoiceDate,
     documentType: 'INVOICE',
