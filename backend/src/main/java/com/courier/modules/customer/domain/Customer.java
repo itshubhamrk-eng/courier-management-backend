@@ -109,8 +109,11 @@ public class Customer extends CompanyOwnedEntity {
     @Builder.Default
     private BillingFrequency billingFrequency = BillingFrequency.MONTHLY;
 
-    /** CFT (kg per cubic foot) for a TBB customer's bookings: volumetric weight is the
-     *  parcel's cubic feet x this. Null means the company's standard volumetric divisor. */
+    /** CFT used for a business customer that has none of its own. */
+    public static final BigDecimal DEFAULT_CFT = new BigDecimal(6);
+
+    /** CFT for a TBB customer's bookings: volumetric weight = L x B x H (cm) / 27000 x this.
+     *  Null means {@link #DEFAULT_CFT}; read it through {@link #effectiveCft()}. */
     @Column(name = "cft", precision = 6, scale = 2)
     private BigDecimal cft;
 
@@ -237,5 +240,10 @@ public class Customer extends CompanyOwnedEntity {
 
     private static String trim(String value) {
         return value == null ? null : value.trim();
+    }
+
+    /** The CFT this customer's bookings are weighed with: its own, else {@link #DEFAULT_CFT}. */
+    public BigDecimal effectiveCft() {
+        return cft != null && cft.signum() > 0 ? cft : DEFAULT_CFT;
     }
 }

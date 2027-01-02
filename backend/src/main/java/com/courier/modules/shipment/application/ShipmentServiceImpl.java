@@ -2056,6 +2056,19 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public BigDecimal cft(Shipment shipment) {
+        try {
+            com.courier.modules.customer.domain.Customer customer = businessCustomer(shipment.getBusinessCustomerId());
+            return customer == null ? null : customer.effectiveCft();
+        } catch (ResourceNotFoundException customerGone) {
+            // A display hint only, as in minimumChargeableWeight.
+            return com.courier.modules.customer.domain.Customer.DEFAULT_CFT;
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public List<ShipmentItem> getItems(UUID shipmentId) {
         UUID companyId = requireCompany();
         Shipment shipment = loadOrThrow(shipmentId, companyId);
@@ -4334,16 +4347,15 @@ public class ShipmentServiceImpl implements ShipmentService {
     /** {@code FreightCalculationResult.weightSlabLabel} of a freight priced at a typed Rate/KG. */
     private static final String MANUAL_RATE_LABEL = "Manual rate";
 
-    /** Centimetres in a cubic foot: 30.48^3. */
-    private static final BigDecimal CM3_PER_CUBIC_FOOT = new BigDecimal("28316.846592");
+    /** Cubic centimetres in a cubic foot as the business counts it: 30 x 30 x 30 (not 30.48^3). */
+    private static final BigDecimal CM3_PER_CUBIC_FOOT = new BigDecimal(27000);
 
-    /** The cm3-per-kg divisor for volumetric weight. A TBB customer with a CFT (kg per cubic
-     *  foot) prices volume as cubic feet x CFT, i.e. a divisor of 28316.85 / CFT; everyone
-     *  else uses the company's standard divisor. */
+    /** The cm3-per-kg divisor for volumetric weight. A business (TBB) customer's booking weighs
+     *  volume as L x B x H / 27000 x CFT (its own, else 6), i.e. a divisor of 27000 / CFT; a
+     *  booking without one uses the company's standard divisor. */
     private BigDecimal volumetricDivisorFor(com.courier.modules.customer.domain.Customer customer) {
-        BigDecimal cft = customer == null ? null : customer.getCft();
-        if (cft != null && cft.signum() > 0) {
-            return CM3_PER_CUBIC_FOOT.divide(cft, 6, java.math.RoundingMode.HALF_UP);
+        if (customer != null) {
+            return CM3_PER_CUBIC_FOOT.divide(customer.effectiveCft(), 6, java.math.RoundingMode.HALF_UP);
         }
         return pricingProperties.toConfiguration().volumetricDivisor();
     }

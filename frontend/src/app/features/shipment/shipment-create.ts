@@ -35,7 +35,7 @@ import {
 } from '@core/models/shipment.model';
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { boxRateLabel, districtRateLabel } from './rate-source-label.util';
-import { ItemEntryGrid } from './components/item-entry-grid';
+import { DEFAULT_CFT, ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { VoiceMicButton } from './components/voice-mic-button';
 import { ShipmentService } from './shipment.service';
@@ -1388,7 +1388,7 @@ export class ShipmentCreate implements OnInit {
     }
   }
 
-  /** CFT (kg per cubic foot) of the picked TBB customer, fed to the item grid. */
+  /** CFT of the picked TBB customer (its own, else the default 6), fed to the item grid. */
   protected readonly businessCustomerCft = signal<number | null>(null);
 
   /** Payment-mode master codes a picked TBB customer's booking defaults to. */
@@ -1412,7 +1412,7 @@ export class ShipmentCreate implements OnInit {
       if (!id) { if (this.hubPickupPincode) this.c('pickupPincode').setValue(this.hubPickupPincode); return; }
       this.customers.get(id).subscribe({
         next: (cust) => {
-          this.businessCustomerCft.set(cust.cft ?? null);
+          this.businessCustomerCft.set(cust.cft ? Number(cust.cft) : DEFAULT_CFT);
           this.businessCustomerMinWeightKg.set(cust.minChargeableWeightKg != null ? Number(cust.minChargeableWeightKg) : null);
           this.businessRateType = cust.rateType ?? null;
           this.c('senderName').setValue(cust.displayName);

@@ -34,7 +34,7 @@ public record CreateCustomerCommand(
         String billingCity,
         String billingState,
         String billingPincode,
-        /** CFT (kg per cubic foot); null keeps the standard volumetric divisor. */
+        /** CFT (kg per cubic foot of 27000 cm3); null = the default, 6. */
         BigDecimal cft,
         /** Parent business customer; null for none. */
         UUID parentCustomerId,

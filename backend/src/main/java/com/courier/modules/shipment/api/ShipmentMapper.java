@@ -155,14 +155,14 @@ public class ShipmentMapper {
 
     public ShipmentResponse toResponse(Shipment s, List<ShipmentItem> items, DeliveryAssignment pod,
                                        List<ShipmentAsset> assets, EwayBillService.EwayBillSnapshot ewayBill) {
-        return toResponse(s, items, pod, assets, ewayBill, null);
+        return toResponse(s, items, pod, assets, ewayBill, null, null);
     }
 
     /** With the minimum chargeable weight the shipment is priced at (see
-     *  {@code ShipmentService.minimumChargeableWeight}). */
+     *  {@code ShipmentService.minimumChargeableWeight}) and its CFT ({@code ShipmentService.cft}). */
     public ShipmentResponse toResponse(Shipment s, List<ShipmentItem> items, DeliveryAssignment pod,
                                        List<ShipmentAsset> assets, EwayBillService.EwayBillSnapshot ewayBill,
-                                       java.math.BigDecimal minChargeableWeightKg) {
+                                       java.math.BigDecimal minChargeableWeightKg, java.math.BigDecimal cft) {
         return new ShipmentResponse(
                 s.getId(), s.getCompanyId(), s.getShipmentNumber(), s.getTrackingNumber(),
                 s.getBookingDate(), s.getBookingBranchId(), s.getDeliveryBranchId(), s.getManifestId(),
@@ -189,7 +189,7 @@ public class ShipmentMapper {
                 s.getSenderGstin(), s.getSenderTradeName(), s.getSenderPlace(), s.getSenderStateCode(),
                 s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode(),
                 s.isRateNotSet(), s.getBookedAt(), s.getPickupReceivedAt(),
-                s.getBusinessCustomerId(), minChargeableWeightKg, null, s.getBookedByBranchId());
+                s.getBusinessCustomerId(), minChargeableWeightKg, null, s.getBookedByBranchId(), cft);
     }
 
     private String createdByName(Shipment s) {

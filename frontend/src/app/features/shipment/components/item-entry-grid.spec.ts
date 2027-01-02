@@ -61,6 +61,17 @@ describe('ItemEntryGrid — weight preview', () => {
     expect(weight.chargeable).toBeCloseTo(4.8, 3);
   });
 
+  it('a business customer\'s volume is l×w×h/27000 × CFT × boxes', () => {
+    internals.patch(0, { itemName: 'Box', quantity: 2, weight: 1, lengthCm: 60, widthCm: 50, heightCm: 45 });
+    fixture.componentRef.setInput('cft', 6);
+    fixture.detectChanges();
+    expect(weight.volumetric).toBeCloseTo(60, 3);
+    fixture.componentRef.setInput('cft', 7);
+    fixture.detectChanges();
+    expect(weight.volumetric).toBeCloseTo(70, 3);
+    expect(weight.chargeable).toBeCloseTo(70, 3);
+  });
+
   it('a row missing any one dimension contributes no volumetric weight, same as a single parcel', () => {
     internals.patch(0, { itemName: 'Box', quantity: 1, weight: 5, lengthCm: 40, widthCm: 30, heightCm: null });
     fixture.detectChanges();

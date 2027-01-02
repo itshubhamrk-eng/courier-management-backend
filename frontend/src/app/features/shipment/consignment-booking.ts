@@ -88,7 +88,7 @@ const FOV_LINE = 'FOV';
           <p class="err">No TBB (credit) payment mode is set up — add one under Masters › Payment Modes before booking here.</p>
         }
         @if (businessCustomerCft(); as cft) {
-          <p class="hint">CFT {{ cft }} kg / cu ft — CFT weight = cubic feet × {{ cft }}; the higher of actual and CFT weight is charged.</p>
+          <p class="hint">CFT {{ cft }} — CFT weight = L × B × H (cm) ÷ 27000 × {{ cft }} × boxes; the higher of actual and CFT weight is charged.</p>
         }
         @if (!selectedBusinessCustomer()) {
           @if (bookingBranchPerBox()) {

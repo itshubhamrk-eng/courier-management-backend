@@ -62,8 +62,8 @@ public record UpdateCustomerRequest(
                 message = "3-50 chars of letters, digits, space, hyphen or underscore")
         @Schema(description = "New customer code; blank keeps the current one", example = "WELMADE-2701")
         String customerCode,
-        @Schema(description = "CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = "
-                + "cubic feet x CFT. Omit to use the standard volumetric divisor.")
+        @Schema(description = "CFT for this TBB customer's bookings: volumetric weight = "
+                + "L x B x H (cm) / 27000 x CFT. Omit to use the default, 6.")
         @jakarta.validation.constraints.DecimalMin(value = "0", inclusive = false) @jakarta.validation.constraints.DecimalMax("100")
         BigDecimal cft,
         @Schema(description = "Parent business customer (a head office over this depot); null for none, "

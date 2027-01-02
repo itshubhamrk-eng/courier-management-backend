@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — CFT: L × B × H / 27000 × CFT, default 6
+
+- Owner formula for credit (business customer) bookings: CFT weight = L × B × H (cm) ÷ 27000 × CFT × boxes. Default CFT is 6; a customer with its own CFT (TANSHA: 7) uses that.
+- Before: the divisor was 28316.85 (30.48³) and a customer with a blank CFT used ÷ 5000. Bookings without a business customer still use ÷ 5000.
+- Server: `Customer.DEFAULT_CFT` / `effectiveCft()`; the single-shipment response carries `cft`. No migration. Saved shipments are not recalculated; editing one weighs it again with the new formula.
+- Website: Shipment Booking, Consignment Booking and Edit Shipment (which ignored the CFT before) preview with the same formula; the shipment copy and consignment print show the server's volumetric weight instead of ÷ 5000.
+
 ## 2027-01-02 — Every Hub Manager may edit a shipment
 
 - Owner request ("all hub manager should have access" to edit shipments, for the Ambox app's hub Edit Shipment). `PUT /shipments/{id}` and add-document (`CAN_EDIT`) now pass for the `HUB_MANAGER` role even without the Shipment Search → Update tick: `@ticks.canOrRole('shipment-search', 'UPDATE', 'HUB_MANAGER')`. A company-locked Shipment Search still refuses them; cancel still needs the Delete tick; BOOKED-only for non-admins unchanged.

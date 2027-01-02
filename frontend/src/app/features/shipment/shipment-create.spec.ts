@@ -285,6 +285,17 @@ describe('Booking screens — a per-box TBB customer', () => {
       expect(min()).toBe(15);
     });
 
+    it.each([[null, 6], [7, 7]])(`${name} weighs volume with the picked customer's CFT (%s -> %s)`, (own, used) => {
+      const { screen, pickCustomer } = create(type, 'PER_KG', KG_RESULT,
+        of({ id: 'c1', displayName: 'Acme', mobile: '9876543210', rateType: 'PER_KG', addresses: [], cft: own }));
+      const cft = () => (screen as unknown as { businessCustomerCft(): number | null }).businessCustomerCft();
+      expect(cft()).toBeNull();
+      pickCustomer();
+      expect(cft()).toBe(used);
+      screen.businessCustomerCtl.setValue('');
+      expect(cft()).toBeNull();
+    });
+
     it(`${name} keeps the company default for a customer with no minimum of its own`, () => {
       const { screen, pickCustomer } = create(type, 'PER_KG', KG_RESULT);
       (screen as unknown as { defaultChargeableWeightKg: { set(v: number): void } }).defaultChargeableWeightKg.set(15);

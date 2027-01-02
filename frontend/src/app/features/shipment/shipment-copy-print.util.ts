@@ -18,8 +18,7 @@ const num = (v: number): string => (v % 1 === 0 ? v.toFixed(2) : v.toFixed(2));
 function copy(d: ConsignmentPrintData, label: string): string {
   const actual = d.items.length ? d.items.reduce((s, i) => s + i.weight, 0) : d.chargeableWeight;
   const dims = d.items.length === 1 ? d.items[0] : null;
-  const volumetric = dims?.lengthCm && dims?.widthCm && dims?.heightCm
-    ? (dims.lengthCm * dims.widthCm * dims.heightCm) / 5000 : 0;
+  const volumetric = d.volumetricWeight ?? 0;
 
   const mathadi = d.otherCharges + (d.appointmentDeliveryCharge ?? 0) + (d.doorDeliveryCharge ?? 0) + (d.toPayCharge ?? 0)
     + (d.dodCodCharge ?? 0);

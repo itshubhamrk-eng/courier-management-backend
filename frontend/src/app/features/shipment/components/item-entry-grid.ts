@@ -38,8 +38,10 @@ export function hsnLooksValid(hsn: string | null | undefined): boolean {
 }
 
 const VOLUMETRIC_DIVISOR = 5000;
-/** 30.48^3 — centimetres in one cubic foot. */
-const CM3_PER_CUBIC_FOOT = 28316.846592;
+/** Cubic centimetres in a cubic foot as the business counts it: 30 × 30 × 30. */
+const CM3_PER_CUBIC_FOOT = 27000;
+/** CFT of a business (TBB) customer that has none of its own — the server's `Customer.DEFAULT_CFT`. */
+export const DEFAULT_CFT = 6;
 
 /** Used only until the company's own `defaultChargeableWeightKg` (Company Settings →
  *  Shipment) loads — see the `defaultWeightKg` input below. */
@@ -179,8 +181,8 @@ export class ItemEntryGrid {
    *  component's fields already initialised with `FALLBACK_DEFAULT_WEIGHT_KG`, so it
    *  is applied via `effect()`, not read at construction time. */
   readonly defaultWeightKg = input<number | null>(null);
-  /** CFT (kg per cubic foot) of the TBB customer being booked; volumetric weight is then
-   *  cubic feet x CFT instead of cm3 / 5000. Null keeps the standard divisor. */
+  /** CFT of the TBB customer being booked; volumetric weight is then L × B × H / 27000 × CFT
+   *  instead of / 5000. Null (no business customer) keeps the standard divisor. */
   readonly cft = input<number | null>(null);
   /** Show the HSN / unit / taxable value / tax rate line under each row (E-Way Bill data). */
   readonly gst = input(false);

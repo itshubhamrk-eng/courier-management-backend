@@ -150,6 +150,9 @@ export interface ShipmentResponse {
   /** Minimum chargeable weight (kg) the server prices this shipment at — the business
    *  customer's own when set, else the company default. Only on GET /shipments/{id}. */
   minChargeableWeightKg?: number | null;
+  /** CFT its volume is weighed with (the customer's own, else 6); null for a walk-in booking.
+   *  Only on the single-shipment fetch. */
+  cft?: number | null;
   /** District the destination pincode/area resolves to; only on GET /shipments/{id} and
    *  /shipments/track/{no}; null when unresolved. Printed on the package label. */
   toDistrict?: string | null;

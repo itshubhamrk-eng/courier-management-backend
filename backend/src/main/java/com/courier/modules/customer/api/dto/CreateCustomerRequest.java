@@ -63,8 +63,8 @@ public record CreateCustomerRequest(
         @Size(max = 100) String billingCity,
         @Size(max = 100) String billingState,
         @Pattern(regexp = "^$|^[0-9]{6}$", message = "must be a 6-digit pincode") String billingPincode,
-        @Schema(description = "CFT (kg per cubic foot) for this TBB customer's bookings: volumetric weight = "
-                + "cubic feet x CFT. Omit to use the standard volumetric divisor.")
+        @Schema(description = "CFT for this TBB customer's bookings: volumetric weight = "
+                + "L x B x H (cm) / 27000 x CFT. Omit to use the default, 6.")
         @jakarta.validation.constraints.DecimalMin(value = "0", inclusive = false) @jakarta.validation.constraints.DecimalMax("100")
         BigDecimal cft,
         @Schema(description = "Parent business customer (a head office over this depot); null for none, "

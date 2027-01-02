@@ -213,7 +213,8 @@ public class ShipmentController {
         trackedBy(shipment, "SHIPMENT_VIEWED", "opened");
         return ApiResponse.success(mapper.toResponse(shipment, shipmentService.getItems(id),
                 shipmentService.getDeliveryAssignment(id), shipmentService.getAssets(id),
-                shipmentService.getEwayBill(id).orElse(null), shipmentService.minimumChargeableWeight(shipment))
+                shipmentService.getEwayBill(id).orElse(null), shipmentService.minimumChargeableWeight(shipment),
+                shipmentService.cft(shipment))
                 .withToDistrict(toDistrict(shipment)));
     }
 

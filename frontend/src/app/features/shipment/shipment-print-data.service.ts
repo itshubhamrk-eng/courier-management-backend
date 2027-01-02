@@ -102,7 +102,7 @@ export class ShipmentPrintDataService {
       serviceTypeLabel: label(l.serviceTypes, s.serviceTypeId), packageTypeLabel: label(l.packageTypes, s.packageTypeId),
       paymentModeLabel: label(l.paymentModes, s.paymentModeId),
       deliveryType: s.deliveryType,
-      numberOfPackages: s.numberOfPackages, chargeableWeight: s.chargeableWeight,
+      numberOfPackages: s.numberOfPackages, chargeableWeight: s.chargeableWeight, volumetricWeight: s.volumetricWeight,
       declaredValue: s.declaredValue ?? null,
       charges: {
         freight: c.freight, fuelCharge: c.fuelCharge, handlingCharge: c.handlingCharge, odaCharge: c.odaCharge,

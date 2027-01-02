@@ -86,7 +86,7 @@ public class CustomerBulkExcelImportService {
             new Column("City", "city", true, ""),
             new Column("State", "state", true, ""),
             new Column("Pin Code", "pincode", true, "6 digits."),
-            new Column("CFT", "cft", false, "Kg per cubic foot for volumetric weight, e.g. 6. Blank = standard volumetric."));
+            new Column("CFT", "cft", false, "Volumetric weight = L x B x H (cm) / 27000 x CFT. Blank = 6."));
 
     private final CustomerService customerService;
     private final CustomerRepository repository;

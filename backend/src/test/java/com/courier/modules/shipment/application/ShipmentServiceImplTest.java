@@ -52,6 +52,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -2401,6 +2403,35 @@ class ShipmentServiceImplTest {
                 ArgumentCaptor.forClass(com.courier.modules.pricing.application.command.PricingCommand.class);
         verify(pricingEngine, org.mockito.Mockito.atLeastOnce()).calculate(c.capture());
         return c.getValue().minimumChargeableWeight();
+    }
+
+    /** 2 boxes of 60 x 50 x 45 cm (135000 cm3 each), 1 kg actual. */
+    private Shipment bookTwoBoxes(UUID customerId) {
+        Map<String, Object> changes = new java.util.HashMap<>();
+        changes.put("businessCustomerId", customerId);
+        changes.put("items", List.of(new ShipmentItemCommand("Box", 2, new BigDecimal("1.000"),
+                new BigDecimal("60"), new BigDecimal("50"), new BigDecimal("45"), null, false, false)));
+        return service.create(with(command(), changes));
+    }
+
+    @ParameterizedTest(name = "customer CFT {0} -> {1} kg")
+    @CsvSource(value = {"NULL, 60.000", "7, 70.000", "8.5, 85.000"}, nullValues = "NULL")
+    @DisplayName("business customer volume = L x B x H / 27000 x CFT x boxes, CFT 6 when it has none of its own")
+    void customerVolumeUsesItsCft(String cft, String kg) {
+        when(customerService.getById(MIN_CUSTOMER)).thenReturn(
+                com.courier.modules.customer.domain.Customer.builder()
+                        .cft(cft == null ? null : new BigDecimal(cft)).build());
+
+        Shipment created = bookTwoBoxes(MIN_CUSTOMER);
+
+        assertThat(created.getVolumetricWeight()).isEqualByComparingTo(kg);
+        assertThat(created.getChargeableWeight()).isEqualByComparingTo(kg);
+    }
+
+    @Test
+    @DisplayName("a booking without a business customer keeps the standard L x B x H / 5000")
+    void walkInVolumeKeepsStandardDivisor() {
+        assertThat(bookTwoBoxes(null).getVolumetricWeight()).isEqualByComparingTo("54.000");
     }
 
     @Test

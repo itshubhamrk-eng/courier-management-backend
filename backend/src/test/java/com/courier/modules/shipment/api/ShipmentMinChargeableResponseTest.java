@@ -42,10 +42,12 @@ class ShipmentMinChargeableResponseTest {
         when(service.getAssets(s.getId())).thenReturn(List.of());
         when(service.getEwayBill(s.getId())).thenReturn(Optional.empty());
         when(service.minimumChargeableWeight(s)).thenReturn(new BigDecimal("5.000"));
+        when(service.cft(s)).thenReturn(new BigDecimal("7"));
 
         ShipmentResponse r = controller.get(s.getId()).data();
 
         assertThat(r.businessCustomerId()).isEqualTo(customer);
         assertThat(r.minChargeableWeightKg()).isEqualByComparingTo("5.000");
+        assertThat(r.cft()).isEqualByComparingTo("7");
     }
 }

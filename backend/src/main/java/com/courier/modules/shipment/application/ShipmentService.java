@@ -295,6 +295,10 @@ public interface ShipmentService {
      *  minimum when set, otherwise the company default. */
     java.math.BigDecimal minimumChargeableWeight(Shipment shipment);
 
+    /** The CFT this shipment's volume is weighed with: its business customer's own, else the
+     *  default 6. Null for a walk-in booking (standard divisor). */
+    java.math.BigDecimal cft(Shipment shipment);
+
     ShipmentCharges getCharges(UUID shipmentId);
 
     List<ShipmentStatusHistory> getHistory(UUID shipmentId);

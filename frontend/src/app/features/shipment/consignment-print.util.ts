@@ -58,6 +58,8 @@ export interface ConsignmentPrintData {
   deliveryType: DeliveryType;
   numberOfPackages: number;
   chargeableWeight: number;
+  /** As the server worked it out (customer's CFT, or the standard divisor). */
+  volumetricWeight?: number | null;
   declaredValue: number | null;
   charges: ChargeBreakup;
   /** Manual, typed at booking time — not part of the Pricing Engine's own `ChargeBreakup`. */

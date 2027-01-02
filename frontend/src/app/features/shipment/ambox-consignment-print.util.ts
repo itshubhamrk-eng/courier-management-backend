@@ -44,9 +44,7 @@ function sheet(d: ConsignmentPrintData, label: CopyLabel): string {
   // exactly one item to attribute them to, same "don't invent data" rule as everything
   // else this system doesn't track per-shipment.
   const dims = d.items.length === 1 ? d.items[0] : null;
-  const volumetricWeight = dims?.lengthCm && dims?.widthCm && dims?.heightCm
-    ? (dims.lengthCm * dims.widthCm * dims.heightCm) / 5000
-    : null;
+  const volumetricWeight = d.volumetricWeight || null;
 
   const isPaid = d.paymentModeLabel.includes('(PAID)');
   const isToPay = d.paymentModeLabel.includes('(TO_PAY)');

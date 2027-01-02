@@ -35,3 +35,10 @@ describe('shipment copy logo', () => {
     expect(img).toContain('object-fit:contain');
   });
 });
+
+it('prints the volumetric weight the server worked out, not one of its own', () => {
+  const item = { itemName: 'Box', quantity: 2, weight: 1, lengthCm: 60, widthCm: 50, heightCm: 45 };
+  const html = renderShipmentCopiesHtml([{ ...data, items: [item], volumetricWeight: 70 } as unknown as ConsignmentPrintData]);
+  expect(html).toContain('<div>70.00</div>');
+  expect(html).not.toContain('<div>27.00</div>');
+});

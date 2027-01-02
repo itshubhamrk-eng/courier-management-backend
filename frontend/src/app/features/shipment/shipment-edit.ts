@@ -183,7 +183,7 @@ const TYPE_OPTIONS: SelectOption[] = SHIPMENT_TYPES.map((t) => ({ value: t, labe
           </app-card>
 
           <app-card title="Items">
-            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="effectiveMinWeightKg()" [gst]="showGst()" [invoiceNumbers]="invoiceNumbers()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
+            <app-item-entry-grid [initial]="hydrateItems()" [defaultWeightKg]="effectiveMinWeightKg()" [cft]="shipment()?.cft ?? null" [gst]="showGst()" [invoiceNumbers]="invoiceNumbers()" (itemsChange)="onItems($event)" (packagesChange)="c('numberOfPackages').setValue($event)" (weightChange)="weight.set($event)" />
           </app-card>
 
           <app-card title="Remarks">

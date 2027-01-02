@@ -102,9 +102,9 @@ function upperPattern(pattern: RegExp) {
       <app-card title="Payment &amp; Billing" subtitle="Default payment mode (a booking can still override it) and how often this customer is invoiced.">
         <div class="grid">
           <app-input [control]="c('contactPerson')" label="Contact Person" placeholder="Asha Shah" [maxLength]="150" />
-          <!-- TBB bookings: volumetric weight = cubic feet × CFT; blank keeps the standard divisor. -->
-          <app-input [control]="c('cft')" label="CFT (kg per cubic foot)" type="number" [step]="0.01" [min]="0"
-            placeholder="e.g. 6 — blank = standard volumetric" />
+          <!-- TBB bookings: volumetric weight = L × B × H (cm) ÷ 27000 × CFT × boxes; blank = 6. -->
+          <app-input [control]="c('cft')" label="CFT (L × B × H ÷ 27000 × CFT)" type="number" [step]="0.01" [min]="0"
+            placeholder="Blank = 6" />
           @if (isBusiness()) {
             <!-- Replaces the company's default minimum chargeable weight on this customer's bookings. -->
             <app-input [control]="c('minChargeableWeightKg')" label="Minimum chargeable weight (kg)" type="number"

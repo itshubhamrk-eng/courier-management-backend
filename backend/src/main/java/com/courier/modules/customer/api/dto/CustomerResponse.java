@@ -30,7 +30,7 @@ public record CustomerResponse(
         CustomerStatus status,
         UUID createdBy, Instant createdDate, UUID updatedBy, Instant updatedDate, Long version,
         List<CustomerAddressResponse> addresses,
-        @Schema(description = "CFT (kg per cubic foot) for bookings; null = standard volumetric divisor")
+        @Schema(description = "CFT for bookings (L x B x H cm / 27000 x CFT); null = the default, 6")
         BigDecimal cft,
         @Schema(description = "Parent business customer; null for none") UUID parentCustomerId,
         String parentCustomerName,

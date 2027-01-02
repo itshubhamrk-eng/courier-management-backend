@@ -32,7 +32,7 @@ public record UpdateCustomerCommand(
         String billingPincode,
         Long expectedVersion,
         String customerCode,
-        /** CFT (kg per cubic foot); null keeps the standard volumetric divisor. */
+        /** CFT (kg per cubic foot of 27000 cm3); null = the default, 6. */
         BigDecimal cft,
         /** Parent business customer; null clears the link. */
         UUID parentCustomerId,
