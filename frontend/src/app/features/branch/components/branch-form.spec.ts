@@ -1,13 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FormControl } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { delay, of, throwError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BranchResponse, CreateBranchRequest } from '@core/models/branch.model';
 import { PermissionService } from '@core/auth/permission.service';
 import { MasterDataService } from '@features/masters/master-data.service';
+import { BranchService } from '../branch.service';
 import { BranchForm } from './branch-form';
 
 /**
@@ -391,5 +392,47 @@ describe('BranchForm — short form first', () => {
     expect(t.el.querySelector('[data-section="login"]')).toBeNull();
     expect(t.isOpen('charges')).toBe(false);
     expect(t.summary('charges')).toContain('GST 18%');
+  });
+});
+
+describe('BranchForm — geography lists', () => {
+  // The lists arrive after the form has opened, as they do from the server.
+  const later = <T>(rows: T) => of(rows).pipe(delay(0));
+  const geo = {
+    countries: vi.fn((_?: string) => later([{ id: 'c-1', name: 'India (IN)' }])),
+    states: vi.fn((_?: string) => later([{ id: 's-1', name: 'Maharashtra (MH)' }])),
+    districts: vi.fn((_?: string) => later([{ id: 'd-1', name: 'Ahmednagar (MH-AHM)' }])),
+    cities: vi.fn((_?: string) => later([]))
+  };
+
+  async function open(mode: 'create' | 'edit', branch?: object) {
+    vi.clearAllMocks();
+    TestBed.configureTestingModule({
+      imports: [BranchForm],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
+        { provide: BranchService, useValue: geo }]
+    });
+    const fixture = TestBed.createComponent(BranchForm);
+    fixture.componentRef.setInput('mode', mode);
+    if (branch) fixture.componentRef.setInput('branch', branch);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 30));
+    return fixture.componentInstance as unknown as { form: { getRawValue: () => Record<string, unknown> } };
+  }
+
+  it('edit keeps the saved district and city', async () => {
+    const saved = {
+      country: 'India (IN)', state: 'Goa (GA)', district: 'Ahmednagar (MH-AHM)', city: 'Ahmednagar (MH-AHM-C)'
+    };
+    const form = await open('edit', { branchCode: 'CP-X', branchName: 'X', branchType: 'BRANCH', version: 1, ...saved });
+    expect(form.form.getRawValue()).toMatchObject(saved);
+    expect(geo.countries).not.toHaveBeenCalled();
+  });
+
+  it('create still starts on India and Maharashtra', async () => {
+    expect((await open('create')).form.getRawValue()).toMatchObject({
+      countryId: 'c-1', country: 'India (IN)', stateId: 's-1', state: 'Maharashtra (MH)'
+    });
+    expect(geo.districts).toHaveBeenCalledWith('s-1');
   });
 });

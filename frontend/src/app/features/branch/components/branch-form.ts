@@ -2,7 +2,7 @@ import { catchError, distinctUntilChanged, EMPTY, map, merge, of, switchMap } fr
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, output,
-  signal, untracked
+  signal, untracked, OnInit
 } from '@angular/core';
 import {
   AbstractControl, FormBuilder, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors,
@@ -378,7 +378,7 @@ function emailish(control: AbstractControl): ValidationErrors | null {
     }
   `]
 })
-export class BranchForm {
+export class BranchForm implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(BranchService);
   private readonly masters = inject(MasterDataService);
@@ -510,6 +510,13 @@ export class BranchForm {
 
   constructor() {
     this.wireRateFields();
+    effect(() => { const b = this.branch(); if (b && this.mode() === 'edit') this.hydrate(b); });
+    effect(() => { const t = this.presetType(); if (t && this.mode() === 'create') this.form.get('branchType')?.setValue(t); });
+  }
+
+  /** Not in the constructor: `mode` still reads 'create' there, so Edit would load the default
+   *  country and state too, and their cascade empties the saved district and city. */
+  ngOnInit(): void {
     if (this.isCreate()) {
       this.service.countries().subscribe((rows) => {
         this.countries.set(rows);
@@ -532,8 +539,6 @@ export class BranchForm {
         this.c('city').setValue(this.nameOf(this.cities(), id), { emitEvent: false });
       });
     }
-    effect(() => { const b = this.branch(); if (b && this.mode() === 'edit') this.hydrate(b); });
-    effect(() => { const t = this.presetType(); if (t && this.mode() === 'create') this.form.get('branchType')?.setValue(t); });
   }
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
