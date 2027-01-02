@@ -26,6 +26,11 @@ describe('renderDrsHtml', () => {
     }
   });
 
+  it('shows the DRS number as a barcode only, no QR code', () => {
+    expect(html).toContain('class="lrbox-barcode"');
+    expect(html).not.toContain('lrbox-qr"');
+  });
+
   it('has one Marathi term for each English term', () => {
     expect(transportTermsMarathi('X')).toHaveLength(transportTermsEnglish('X').length);
   });

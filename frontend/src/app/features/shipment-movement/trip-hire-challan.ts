@@ -60,9 +60,8 @@ import { ALL_ROWS } from '@core/models/page.model';
  *  backend sequence. Its TO PAY FREIGHT column only shows a figure for `topayModeIds` —
  *  `collectAtDelivery` but not `cashOnDelivery` — since COD cash and billed/paid freight
  *  aren't the trip's to-pay amount; the footer total only adds up that column. The print has no INVOICE NO or
- *  E-WAY BILL NO columns (removed on request, 2027-01-01). The QR code encodes the challan number as plain
- *  text (same `qrcode-generator` lib `consignment-print.util.ts` already uses for the LR's
- *  own QR, no CDN dependency). */
+ *  E-WAY BILL NO columns (removed on request, 2027-01-01). The header shows the challan number as a barcode
+ *  only, no QR code (on request, 2027-01-02). */
 @Component({
   selector: 'app-trip-hire-challan',
   standalone: true,
@@ -815,6 +814,11 @@ export class TripHireChallan implements OnInit, OnDestroy {
         .title { text-align: center; font-size: 18px; font-weight: bold; padding: 4px 0; border-bottom: 1px solid #000; }
         ${PRINT_HEADER_CSS}
         .head, .head .co, .head .lrbox { border-color: #000; border-width: 1px; }
+        /* Bigger logo than the shared masthead's on this sheet (on request, 2027-01-02). */
+        .head .logo .mark { max-height: 110px; }
+        .head .logo .word { font-size: 30px; }
+        .head .logo .swoosh { width: 190px; height: 14px; }
+        .head .logo .tag { font-size: 13px; }
         .meta { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #000; }
         .meta div { padding: 4px 6px; border-right: 1px solid #000; }
         .meta div:nth-child(4n) { border-right: 0; }
@@ -860,7 +864,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
         ${renderPrintHeader(
           { companyName: companyNameRaw, companyLogo, companyAddress, companyGst, companyContact, companyWebsite: null },
-          { label: 'Manifest No', value: thcNumber, qrValue: thcNumber }
+          { label: 'Manifest No', value: thcNumber, barcodeValue: thcNumber }
         )}
 
         <div class="meta">

@@ -60,6 +60,11 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
         .title { text-align: center; font-size: 18px; font-weight: bold; padding: 4px 0; border-bottom: 1px solid #000; }
         ${PRINT_HEADER_CSS}
         .head, .head .co, .head .lrbox { border-color: #000; border-width: 1px; }
+        /* Bigger logo than the shared masthead's on this sheet (on request, 2027-01-02). */
+        .head .logo .mark { max-height: 110px; }
+        .head .logo .word { font-size: 30px; }
+        .head .logo .swoosh { width: 190px; height: 14px; }
+        .head .logo .tag { font-size: 13px; }
         .meta { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid #000; }
         .meta div { padding: 4px 6px; border-right: 1px solid #000; }
         .meta div:nth-child(4n) { border-right: 0; }
@@ -103,7 +108,7 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
 
         ${renderPrintHeader(
           { companyName, companyLogo, companyAddress, companyGst, companyContact, companyWebsite: null },
-          { label: 'DRS No', value: drsNo, barcodeValue: drsNo !== '—' ? drsNo : undefined, qrValue: drsNo !== '—' ? drsNo : undefined }
+          { label: 'DRS No', value: drsNo, barcodeValue: drsNo !== '—' ? drsNo : undefined }
         )}
 
         <div class="meta">
