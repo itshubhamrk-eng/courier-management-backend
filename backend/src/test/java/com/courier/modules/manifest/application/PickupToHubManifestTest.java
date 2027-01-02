@@ -69,7 +69,6 @@ class PickupToHubManifestTest {
     @Mock private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Mock private BranchDirectoryPort branchDirectory;
-    @Mock private com.courier.modules.manifest.domain.HubOutScanCheckPort hubOutScanCheck;
     @Mock private com.courier.modules.manifest.domain.HubOutScanRecordPort hubOutScanRecord;
 
     private ManifestServiceImpl service;
@@ -79,7 +78,7 @@ class PickupToHubManifestTest {
         service = new ManifestServiceImpl(manifestRepository, shipmentService, vehicleService,
                 userService, auditService, ewayBillService, companySettingsService,
                 communicationSettingService, smsProvider, passwordEncoder, objectMapper,
-                branchDirectory, hubOutScanCheck, hubOutScanRecord);
+                branchDirectory, hubOutScanRecord);
         CompanyContext.setCompanyId(COMPANY);
         actAs(Roles.COMPANY_ADMIN);
         when(manifestRepository.save(any(Manifest.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -115,7 +114,6 @@ class PickupToHubManifestTest {
         verify(shipmentService, never()).attachToManifest(any(), any(), any(), any(), any(), anyBoolean());
         verify(shipmentService).transitionToDispatched(List.of(S1, S2, S3), created.getId(), null, HUB);
         verify(shipmentService, never()).markPickedUpForDirectDelivery(any());
-        verify(hubOutScanCheck, never()).allScanned(any(), any(), any());
         verify(hubOutScanRecord, never()).record(any(), any(), any(), any(), any());
         verify(vehicleService, never()).getById(any());
     }

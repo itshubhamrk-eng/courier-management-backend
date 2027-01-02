@@ -85,15 +85,15 @@ describe('HubManifestDispatch', () => {
     expect(p.visible().map((m) => m.id)).toEqual(['m1']);
   });
 
-  it('dispatches a ready manifest with its saved driver and vehicle, out-scanning first', () => {
+  it('dispatches a ready manifest with its saved driver and vehicle, with no out-scan (2027-01-02)', () => {
     const p = create().componentInstance;
     p.openDispatch(ready);
     expect(p.changed()).toBe(false);
     p.dispatch();
     expect(manifests.update).not.toHaveBeenCalled();
-    expect(outScan).toHaveBeenCalledWith({ manifestId: 'm1', hubBranchId: 'h1', trackingNumbers: ['T-S1'] });
+    expect(outScan).not.toHaveBeenCalled();
     expect(dispatch).toHaveBeenCalledWith({ manifestId: 'm1', vehicleId: 'hired', driverName: 'Ravi', driverMobile: '9876543210', hireCharge: 500 });
-    expect(outScan.mock.invocationCallOrder[0]).toBeLessThan(dispatch.mock.invocationCallOrder[0]);
+    expect(confirm.mock.calls[0][0].message).not.toContain('out-scanned');
     expect(p.manifests().map((m) => m.id)).toEqual(['m2', 'm3']);
     expect(p.openId()).toBeNull();
   });
@@ -114,13 +114,13 @@ describe('HubManifestDispatch', () => {
     expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
-  it('out-scans every package label of a multi-package shipment at dispatch', () => {
+  it('dispatches a multi-package shipment without out-scanning its labels', () => {
     manifests.shipments.mockReturnValue(of([item('S1'), { ...item('S2'), numberOfPackages: 3 }]));
     const p = create().componentInstance;
     p.openDispatch(ready);
     p.dispatch();
-    expect(outScan).toHaveBeenCalledWith({ manifestId: 'm1', hubBranchId: 'h1',
-      trackingNumbers: ['T-S1', 'T-S2-001', 'T-S2-002', 'T-S2-003'] });
+    expect(outScan).not.toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
   it('needs driver and vehicle, then saves them onto the manifest before dispatching', () => {

@@ -12,6 +12,8 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
+import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { HubManifest } from './hub-manifest';
 
 const row = (id: string, over = {}) => ({ id, shipmentNumber: id, trackingNumber: `T-${id}`, receiverName: 'R', status: 'READY_FOR_MANIFEST', actualWeight: 2, ...over });
@@ -21,7 +23,10 @@ const open = { id: 'm1', manifestNumber: 'M-1', bookingBranchId: 'h1', deliveryB
 describe('HubManifest', () => {
   const branch = signal<string | null>('h1');
   const notify = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
-  const manifests = { get: vi.fn(), create: vi.fn(), update: vi.fn(), shipments: vi.fn() };
+  const manifests = { get: vi.fn(), create: vi.fn(), update: vi.fn(), shipments: vi.fn(), ewayBillWarnings: vi.fn() };
+  const dispatch = vi.fn();
+  const confirm = vi.fn();
+  const createHired = vi.fn();
   const navigate = vi.fn();
   const list = vi.fn();
   let query: Record<string, string> = {};
@@ -37,7 +42,9 @@ describe('HubManifest', () => {
         { provide: NotificationService, useValue: notify },
         { provide: Router, useValue: { navigate } },
         { provide: ActivatedRoute, useValue: { snapshot: { get queryParamMap() { return convertToParamMap(query); } } } },
-        { provide: VehicleService, useValue: { list: () => of([{ id: 'own', vehicleNumber: 'MH12OWN' }, { id: 'hired', vehicleNumber: 'MH12HIR', hired: true }]) } },
+        { provide: VehicleService, useValue: { createHired, list: () => of([{ id: 'own', vehicleNumber: 'MH12OWN' }, { id: 'hired', vehicleNumber: 'MH12HIR', hired: true }]) } },
+        { provide: ShipmentMovementService, useValue: { dispatch } },
+        { provide: DialogService, useValue: { confirm } },
         { provide: ShipmentService, useValue: { list, getByTrackingNumber: () => throwError(() => ({})) } },
         { provide: ManifestService, useValue: manifests },
         { provide: MasterDataService, useValue: { branchDirectory: () => of([
@@ -51,6 +58,7 @@ describe('HubManifest', () => {
   }
   type Page = ReturnType<typeof create>['componentInstance'];
   const scan = (p: Page, text: string) => { p.scanControl.setValue(text); p.onScanEnter(); };
+  const fillTrip = (p: Page, over = {}) => p.dispatchForm.patchValue({ driverName: ' Ravi ', driverMobile: '9876543210', vehicleId: 'own', ...over });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -62,6 +70,10 @@ describe('HubManifest', () => {
     manifests.create.mockReturnValue(of(open));
     manifests.update.mockReturnValue(of(open));
     manifests.shipments.mockReturnValue(of([row('M1', { status: 'MANIFEST_CREATED', nextLocationId: 'v1', deliveryBranchId: 'v1' })]));
+    manifests.ewayBillWarnings.mockReturnValue(of([]));
+    dispatch.mockReturnValue(of({ manifestId: 'm1', manifestNumber: 'M-1', status: 'DISPATCHED', vehicleId: 'own', shipmentCount: 1 }));
+    confirm.mockReturnValue(of(true));
+    createHired.mockReturnValue(of({ id: 'new', vehicleNumber: 'MH14NEW', hired: true }));
   });
 
   it('ticks a scanned shipment, moves it to the top and filters on a partial number', () => {
@@ -113,23 +125,104 @@ describe('HubManifest', () => {
     f.detectChanges();
     // One Send To list holds hubs, CPs, branches and vendors, each tagged.
     expect(p.destinationOptions().map((o) => o.label)).toEqual(expect.arrayContaining([expect.stringMatching(/· Vendor$/), expect.stringMatching(/· Branch$/)]));
+    fillTrip(p);
     p.save();
     expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ bookingBranchId: 'h1', deliveryBranchId: 'v1', shipmentIds: ['A1'], hubTransfer: false }));
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('creates without driver or vehicle — those are filled on Manifest Dispatch', () => {
+  it('Create & Dispatch needs driver name, contact no. and vehicle on the create screen', () => {
     const f = create();
     const p = f.componentInstance;
     scan(p, 'A1');
     p.form.get('branchId')!.setValue('h2');
-    p.save();
-    const body = manifests.create.mock.calls[0][0];
-    expect(body).toEqual(expect.objectContaining({ deliveryBranchId: 'h2', hubTransfer: true }));
-    expect(body.driverName).toBeUndefined();
-    expect(body.vehicleId).toBeUndefined();
     f.detectChanges();
-    expect(f.nativeElement.textContent).not.toContain('Driver name');
+    expect(p.submitLabel()).toBe('Create & Dispatch (1)');
+    const text = f.nativeElement.textContent;
+    expect(text).toContain('Driver name');
+    expect(text).toContain('Driver contact no.');
+    expect(text).toContain('Fuel');
+    expect(text).toContain('Toll');
+    expect(text).toContain('Departure');
+    p.save();
+    expect(manifests.create).not.toHaveBeenCalled();
+    expect(p.needVehicle()).toBe(true);
+  });
+
+  it('creates the manifest with driver and vehicle, then dispatches it at once with the trip charges', () => {
+    manifests.create.mockReturnValue(of({ ...open, vehicleId: 'hired', hireCharge: 700 }));
+    const f = create();
+    const p = f.componentInstance;
+    scan(p, 'A1');
+    p.form.get('branchId')!.setValue('h2');
+    fillTrip(p, { vehicleId: 'hired' });
+    p.dispatchForm.patchValue({ hireCharge: 700, departureTime: '2027-01-02T10:30', fuelCost: 100, driverAdvance: 10, tollAmount: 50, otherAmount: 20 });
+    p.save();
+    expect(manifests.create).toHaveBeenCalledWith(expect.objectContaining({ deliveryBranchId: 'h2', hubTransfer: true,
+      driverName: 'Ravi', driverMobile: '9876543210', vehicleId: 'hired', hireCharge: 700 }));
+    expect(manifests.create.mock.calls[0][0].outScannedShipmentIds).toBeUndefined();
+    expect(dispatch).toHaveBeenCalledWith({ manifestId: 'm1', vehicleId: 'hired', driverName: 'Ravi', driverMobile: '9876543210',
+      departureTime: new Date('2027-01-02T10:30').toISOString(), fuelCost: 100, driverAdvance: 10, tollAmount: 50, otherAmount: 20, hireCharge: 700 });
+    expect(manifests.create.mock.invocationCallOrder[0]).toBeLessThan(dispatch.mock.invocationCallOrder[0]);
+    expect(notify.success).toHaveBeenCalledWith('Manifest M-1 created and dispatched.');
+    expect(p.result()?.manifestNumber).toBe('M-1');
+    f.detectChanges();
+    const print = [...f.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) => b.textContent!.includes('Print'));
+    expect(print).toBeTruthy();
+    p.printResult();
+    expect(navigate).toHaveBeenCalledWith(['/hub-operations/dispatch'], { queryParams: { manifestNumber: 'M-1' } });
+  });
+
+  it('sends no hire charge for a company vehicle', () => {
+    const p = create().componentInstance;
+    scan(p, 'A1');
+    p.form.get('branchId')!.setValue('b1');
+    fillTrip(p, { vehicleId: 'own', hireCharge: 900 });
+    p.save();
+    expect(manifests.create.mock.calls[0][0].hireCharge).toBeNull();
+    expect(dispatch.mock.calls[0][0].hireCharge).toBeNull();
+  });
+
+  it('leaves the manifest in Created when the dispatch fails, and says where to finish it', () => {
+    dispatch.mockReturnValue(throwError(() => ({ error: { message: 'Vehicle is not active.' } })));
+    const p = create().componentInstance;
+    scan(p, 'A1');
+    p.form.get('branchId')!.setValue('b1');
+    fillTrip(p);
+    const loads = list.mock.calls.length;
+    p.save();
+    expect(manifests.create).toHaveBeenCalledTimes(1);
+    expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('M-1'));
+    expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('Vehicle is not active.'));
+    expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('Manifest Dispatch'));
+    expect(p.result()).toBeNull();
+    expect(p.saving()).toBe(false);
+    expect(list.mock.calls.length).toBeGreaterThan(loads);
+  });
+
+  it('stops after creating when the E-Way Bill question is answered No', () => {
+    manifests.ewayBillWarnings.mockReturnValue(of([{ shipmentNumber: 'A1', reason: 'E-Way Bill has expired' }]));
+    confirm.mockReturnValue(of(false));
+    const p = create().componentInstance;
+    scan(p, 'A1');
+    p.form.get('branchId')!.setValue('b1');
+    fillTrip(p);
+    p.save();
+    expect(manifests.ewayBillWarnings).toHaveBeenCalledWith('m1');
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(notify.info).toHaveBeenCalledWith(expect.stringContaining('Manifest Dispatch'));
+    expect(p.saving()).toBe(false);
+  });
+
+  it('adds a hired vehicle on the create screen and selects it with its charge', () => {
+    const p = create().componentInstance;
+    p.addingVehicle.set(true);
+    p.newVehicleNumber.setValue('mh14 new');
+    p.newVehicleCharge.setValue(650);
+    p.saveNewVehicle();
+    expect(createHired).toHaveBeenCalledWith('MH14NEW', 'OTHER', null);
+    expect(p.dispatchForm.value.vehicleId).toBe('new');
+    expect(p.dispatchForm.value.hireCharge).toBe(650);
   });
 
   it('stops a shipment whose next stop is elsewhere', () => {
@@ -152,6 +245,7 @@ describe('HubManifest', () => {
     p.save();
     expect(manifests.update).toHaveBeenCalledWith('m1', { deliveryBranchId: 'b1', shipmentIds: ['M1', 'A1'], driverName: 'Ravi', driverMobile: '9876543210', vehicleId: 'hired', hireCharge: 500, version: 4 });
     expect(p.editing()).toBeNull();
+    expect(dispatch).not.toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/hub-operations/manifest-dispatch'], { queryParams: { select: 'm1' } });
   });
 
@@ -234,6 +328,7 @@ describe('HubManifest', () => {
     expect(manifests.create).toHaveBeenCalledWith({ bookingBranchId: 'h1', deliveryBranchId: 'h1', shipmentIds: ['C1'],
       deliveryMode: 'BRANCH_DELIVERY', hubTransfer: false, pickupToHub: true });
     expect(notify.success).toHaveBeenCalledWith('Pickup manifest M-1 created and dispatched. Receive it at Manifest Receive.');
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('sends the pickup vehicle and driver only when filled, and rejects a bad mobile', () => {

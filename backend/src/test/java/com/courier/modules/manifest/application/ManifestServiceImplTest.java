@@ -68,7 +68,6 @@ class ManifestServiceImplTest {
     @Mock private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @Mock private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Mock private com.courier.modules.manifest.domain.BranchDirectoryPort branchDirectory;
-    @Mock private com.courier.modules.manifest.domain.HubOutScanCheckPort hubOutScanCheck;
     @Mock private com.courier.modules.manifest.domain.HubOutScanRecordPort hubOutScanRecord;
 
     private ManifestServiceImpl service;
@@ -78,7 +77,7 @@ class ManifestServiceImplTest {
         service = new ManifestServiceImpl(manifestRepository, shipmentService, vehicleService,
                 userService, auditService, ewayBillService, companySettingsService,
                 communicationSettingService, smsProvider, passwordEncoder, objectMapper,
-                branchDirectory, hubOutScanCheck, hubOutScanRecord);
+                branchDirectory, hubOutScanRecord);
         CompanyContext.setCompanyId(COMPANY);
         AuthenticatedUser principal = new AuthenticatedUser(
                 CALLER, COMPANY, "ops@test.com", Set.of(Roles.COMPANY_ADMIN), "jti");
@@ -231,8 +230,6 @@ class ManifestServiceImplTest {
             return s;
         }).toList();
         when(shipmentService.findManifestCreatedShipments(created.getId())).thenReturn(ready);
-        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(created.getId()), org.mockito.ArgumentMatchers.anyMap()))
-                .thenAnswer(inv -> recorded.containsAll(inv.<java.util.Map<UUID, Integer>>getArgument(2).keySet()));
         vehicleActive(true);
         return created;
     }
@@ -257,17 +254,15 @@ class ManifestServiceImplTest {
     }
 
     @Test
-    @DisplayName("create out-scanning only some shipments leaves a hub manifest unable to dispatch")
-    void createPartiallyOutScannedHubManifestCannotDispatch() {
+    @DisplayName("create out-scanning only some shipments still lets a hub manifest dispatch (2027-01-02)")
+    void createPartiallyOutScannedHubManifestStillDispatches() {
         UUID s1 = UUID.randomUUID();
         UUID s2 = UUID.randomUUID();
         List<UUID> recorded = new java.util.ArrayList<>();
         Manifest created = createHubManifestWithOutScan(s1, s2, List.of(s1), recorded);
 
         assertThat(recorded).containsExactly(s1);
-        assertThatThrownBy(() -> dispatchIt(created))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("have not been out-scanned yet");
+        assertThat(dispatchIt(created).getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
     }
 
     @Test
@@ -638,27 +633,30 @@ class ManifestServiceImplTest {
     }
 
     @Test
-    @DisplayName("dispatch refuses a hub-originated manifest when a shipment has not been out-scanned")
-    void dispatchRefusesHubManifestWithoutOutScan() {
+    @DisplayName("hub Create & Dispatch: a hub manifest dispatches with zero out-scans (2027-01-02)")
+    void dispatchesHubManifestWithZeroOutScans() {
         Manifest manifest = existingManifest(ManifestStatus.CREATED);
+        UUID shipmentId = UUID.randomUUID();
         Shipment ready = mock(Shipment.class);
-        when(ready.getId()).thenReturn(UUID.randomUUID());
+        when(ready.getId()).thenReturn(shipmentId);
+        when(ready.getNumberOfPackages()).thenReturn(3);
         when(manifestRepository.findByIdWithinCompany(manifest.getId(), COMPANY))
                 .thenReturn(Optional.of(manifest));
+        when(manifestRepository.save(any(Manifest.class))).thenAnswer(inv -> inv.getArgument(0));
         when(shipmentService.findManifestCreatedShipments(manifest.getId())).thenReturn(List.of(ready));
-        when(branchDirectory.findBranch(BOOKING_BRANCH, COMPANY)).thenReturn(Optional.of(
-                new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(
-                        BOOKING_BRANCH, COMPANY, "HUB", true)));
-        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(manifest.getId()), org.mockito.ArgumentMatchers.anyMap())).thenReturn(false);
+        branchIs(BOOKING_BRANCH, "HUB");
+        when(hubOutScanRecord.countScanned(COMPANY, manifest.getId())).thenReturn(0);
+        vehicleActive(true);
 
-        assertThatThrownBy(() -> service.dispatch(manifest.getId(), UUID.randomUUID(), UUID.randomUUID(), null, null, null, null, null))
-                .isInstanceOf(BusinessRuleException.class)
-                .hasMessageContaining("out-scanned");
-        verify(vehicleService, never()).getById(any());
+        Manifest dispatched = dispatchIt(manifest);
+
+        assertThat(dispatched.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+        verify(shipmentService).transitionToDispatched(List.of(shipmentId), manifest.getId(), VEHICLE, BOOKING_BRANCH);
+        com.courier.shared.activity.application.ActivityContext.clear();
     }
 
     @Test
-    @DisplayName("dispatch succeeds on a hub-originated manifest once every shipment has been out-scanned")
+    @DisplayName("dispatch succeeds on a hub-originated manifest (out-scans no longer needed)")
     void dispatchSucceedsHubManifestWhenFullyOutScanned() {
         Manifest manifest = existingManifest(ManifestStatus.CREATED);
         UUID vehicleId = UUID.randomUUID();
@@ -672,7 +670,6 @@ class ManifestServiceImplTest {
         when(branchDirectory.findBranch(BOOKING_BRANCH, COMPANY)).thenReturn(Optional.of(
                 new com.courier.modules.manifest.domain.BranchDirectoryPort.BranchRef(
                         BOOKING_BRANCH, COMPANY, "HUB", true)));
-        when(hubOutScanCheck.allScanned(eq(COMPANY), eq(manifest.getId()), org.mockito.ArgumentMatchers.anyMap())).thenReturn(true);
         Vehicle active = Vehicle.builder().vehicleNumber("MH12AB1234").status(VehicleStatus.AVAILABLE).build();
         when(vehicleService.getById(vehicleId)).thenReturn(active);
         when(userService.getById(driverId)).thenReturn(mock(User.class));

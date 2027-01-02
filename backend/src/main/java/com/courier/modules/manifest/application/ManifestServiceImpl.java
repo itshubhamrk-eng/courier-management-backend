@@ -14,7 +14,6 @@ import com.courier.modules.manifest.application.command.CreateManifestCommand;
 import com.courier.modules.manifest.application.command.UpdateManifestCommand;
 import com.courier.modules.manifest.domain.BranchDirectoryPort;
 import com.courier.modules.manifest.domain.DeliveryMode;
-import com.courier.modules.manifest.domain.HubOutScanCheckPort;
 import com.courier.modules.manifest.domain.HubOutScanRecordPort;
 import com.courier.modules.manifest.domain.Manifest;
 import com.courier.modules.manifest.domain.ManifestCriteria;
@@ -113,7 +112,6 @@ public class ManifestServiceImpl implements ManifestService {
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
     private final BranchDirectoryPort branchDirectory;
-    private final HubOutScanCheckPort hubOutScanCheck;
     private final HubOutScanRecordPort hubOutScanRecord;
 
     private void requireCpMayTransferDirect(UUID bookingBranchId, UUID deliveryBranchId, UUID companyId) {
@@ -573,21 +571,9 @@ public class ManifestServiceImpl implements ManifestService {
                     "Manifest %s has no shipment to dispatch.".formatted(manifest.getManifestNumber()));
         }
 
-        // Hub Operations (2026-09-21): a Manifest Creation booked from a hub (branch_type HUB)
-        // may not dispatch until every shipment on it has been out-scanned — Branch
-        // Delivery's own dispatch is untouched, this check never runs for it.
-        boolean fromHub = branchDirectory.findBranch(manifest.getBookingBranchId(), companyId)
-                .map(branch -> "HUB".equals(branch.branchType()))
-                .orElse(false);
-        if (fromHub) {
-            Map<UUID, Integer> readyPackages = new LinkedHashMap<>();
-            readyShipments.forEach(s -> readyPackages.put(s.getId(), s.getNumberOfPackages()));
-            if (!hubOutScanCheck.allScanned(companyId, manifest.getId(), readyPackages)) {
-                throw new BusinessRuleException(
-                        "Manifest %s has packages that have not been out-scanned yet."
-                                .formatted(manifest.getManifestNumber()));
-            }
-        }
+        // Hub Operations: a hub manifest used to need every package out-scanned before it could
+        // leave. Dropped 2027-01-02 on the owner's request (hub Create & Dispatch): hubs dispatch
+        // like any branch. Out-scans are still recorded when made, just no longer required.
 
         if (vehicleId == null) {
             throw new BusinessRuleException("Vehicle is required.");

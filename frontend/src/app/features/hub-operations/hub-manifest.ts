@@ -5,9 +5,12 @@ import { PENDING_PAGE_SIZE, nextShownCount } from '@features/shipment-movement/p
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { Subscription, of } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
 import { ALL_ROWS } from '@core/models/page.model';
-import { Manifest, Shipment } from '@core/models/shipment.model';
+import { DispatchManifestResponse, Manifest, Shipment } from '@core/models/shipment.model';
+import { AppRole } from '@core/models/role.model';
+import { PermissionService } from '@core/auth/permission.service';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -15,6 +18,9 @@ import { ManifestService } from '@features/manifest/manifest.service';
 import { VehicleService } from '@features/manifest/vehicle.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '@features/shipment/shipment.service';
+import { ShipmentMovementService } from '@features/shipment-movement/shipment-movement.service';
+import { DialogService } from '@shared/components/ui-dialog/dialog.service';
+import { askAboutEwayBills } from '@shared/utils/eway-bill-warning.util';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiInput } from '@shared/components/ui-input/ui-input';
@@ -24,15 +30,28 @@ import { ScannedPackages, markShipmentReceived, packageCount, recordPackageScan 
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 
+/** Now as a `datetime-local` value (local time, minutes). */
+function nowLocalDateTime(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
+/** A typed amount, or null when blank. */
+function num(v: unknown): number | null {
+  return v === null || v === undefined || v === '' ? null : Number(v);
+}
+
 /** Send To tag shown after each destination's name. */
 const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH: 'Branch', PICKUP_DELIVERY_PARTNER: 'Vendor' };
 
 /** Hub Manifest Creation, laid out like Generate DRS: the hub's stock with a scan box on the left,
- *  the manifest being built on the right (Send To hub, branch or vendor). Every package label is
- *  scanned: a shipment joins only once all its parcels are. Driver and vehicle are filled on
- *  Manifest Dispatch, not here.
- *  **Create** only makes the manifest; it then waits on Manifest Dispatch (`HubManifestDispatch`)
- *  until it leaves. Manifest Dispatch's **Edit shipments** opens one here (`?edit=<id>`): it loads
+ *  the manifest being built on the right (Send To hub, branch or vendor, then driver, vehicle and
+ *  trip charges). Every package label is scanned: a shipment joins only once all its parcels are.
+ *  **Create & Dispatch** (owner, 2027-01-02) makes the manifest (`POST /manifests`, with driver and
+ *  vehicle) and dispatches it at once (`POST /shipment-movement/dispatch`); no out-scan. If the
+ *  dispatch fails the manifest stays Created and is finished on Manifest Dispatch
+ *  (`HubManifestDispatch`) or Manifest Finalization. Manifest Dispatch's **Edit shipments** opens one here (`?edit=<id>`): it loads
  *  back into the same list and panel, and saving sends its whole new state and returns there.
  *  **Pickup to my hub** brings parcels booked at a customer to this hub: the server dispatches it
  *  at once, vehicle and driver are optional, and it is received on Manifest Receive.
@@ -47,7 +66,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
       <header class="page__head">
         <div>
           <h1 class="text-h1">Manifest Creation</h1>
-          <p class="text-caption">{{ pickup() ? 'Scan every package label, then create. The pickup manifest is dispatched at once.' : 'Scan every package label, choose where they go, create. Add driver and vehicle on Manifest Dispatch.' }}</p>
+          <p class="text-caption">{{ pickup() ? 'Scan every package label, then create. The pickup manifest is dispatched at once.' : 'Scan every package label, choose where they go, add driver and vehicle, then Create & Dispatch.' }}</p>
         </div>
         <div class="head-actions">
           <app-act-as-branch />
@@ -129,6 +148,16 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
         </section>
 
         <aside class="app-card panel" aria-label="This manifest">
+          @if (result(); as r) {
+            <div class="done" role="status" aria-label="Dispatched manifest">
+              <p><strong>{{ r.manifestNumber }}</strong> dispatched</p>
+              <p class="sub">{{ r.shipmentCount }} shipment(s) · {{ r.vehicle }} · {{ r.driverName || '—' }}</p>
+              <div class="done__bar">
+                <app-button icon="print" (pressed)="printResult()">Print manifest</app-button>
+                <app-button variant="stroked" (pressed)="result.set(null)">Close</app-button>
+              </div>
+            </div>
+          }
           <form [formGroup]="form" (ngSubmit)="save()" class="df">
             <h2 class="text-h3">{{ editing() ? 'Edit ' + editing()!.manifestNumber : 'This manifest' }}</h2>
             <div class="totals">
@@ -147,11 +176,45 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
                 <app-autocomplete [control]="c('branchId')" label="Delivery Vendor *" [options]="destinationOptions()" placeholder="Search hub, branch or vendor…" />
                 @if (needDestination()) { <p class="text-caption bad" role="alert">Choose a hub, branch or vendor.</p> }
               </div>
+              @if (!editing()) {
+                <div class="dest" role="group" aria-label="Vehicle and driver" [formGroup]="dispatchForm">
+                  <app-input [control]="dc('driverName')" label="Driver name" [required]="true" placeholder="Enter driver name" [maxLength]="120" />
+                  <app-input [control]="dc('driverMobile')" type="tel" [mobile]="true" label="Driver contact no." [required]="true" placeholder="e.g. 9876543210" />
+                  <div>
+                    <app-select [control]="dc('vehicleId')" label="Vehicle *" [options]="vehicleOptions()" placeholder="Select vehicle" />
+                    @if (needVehicle()) { <p class="text-caption bad" role="alert">Choose a vehicle.</p> }
+                  </div>
+                  @if (addingVehicle()) {
+                    <div class="newveh" role="group" aria-label="Hired Vehicle" (keydown.enter)="$event.preventDefault(); saveNewVehicle()">
+                      <app-input [control]="newVehicleNumber" label="Vehicle no." [required]="true" placeholder="e.g. MH12AB1234" [maxLength]="30" />
+                      <app-input [control]="newVehicleCharge" type="number" [min]="0" label="Charge (optional)" placeholder="0.00" />
+                      <app-input [control]="newVehicleNote" label="Description (optional)" placeholder="e.g. owner or vehicle type" [maxLength]="500" />
+                      <div class="newveh__bar">
+                        <app-button variant="stroked" (pressed)="cancelAddVehicle()">Cancel</app-button>
+                        <app-button [loading]="savingVehicle()" (pressed)="saveNewVehicle()">Add Hired Vehicle</app-button>
+                      </div>
+                    </div>
+                  } @else if (canAddVehicle) {
+                    <button type="button" class="link" (click)="addingVehicle.set(true)">Hired Vehicle</button>
+                  }
+                  @if (hiredSelected() && !addingVehicle()) {
+                    <app-input [control]="dc('hireCharge')" type="number" [min]="0" label="Vehicle hire charge" placeholder="0.00" />
+                  }
+                  <label class="fld"><span class="fld__l">Departure time</span>
+                    <input class="fld__i" type="datetime-local" aria-label="Departure time" [formControl]="dc('departureTime')" /></label>
+                  <div class="grid2">
+                    <app-input [control]="dc('fuelCost')" type="number" [min]="0" label="Fuel cost" placeholder="0.00" />
+                    <app-input [control]="dc('driverAdvance')" type="number" [min]="0" label="Driver advance" placeholder="0.00" />
+                    <app-input [control]="dc('tollAmount')" type="number" [min]="0" label="Toll" placeholder="0.00" />
+                    <app-input [control]="dc('otherAmount')" type="number" [min]="0" label="Other amount" placeholder="0.00" />
+                  </div>
+                </div>
+              }
             }
             @if (wrongLane().length) {
               <p class="warn warn--panel" role="alert">{{ wrongLane().length }} selected shipment(s) already have another next stop: {{ wrongLaneText() }}. Untick them or change the destination.</p>
             }
-            <app-button class="wide" type="submit" [loading]="saving()" [disabled]="!selectedIds().size || !!wrongLane().length">{{ submitLabel() }}</app-button>
+            <app-button class="wide" type="submit" [icon]="editing() || pickup() ? null : 'outbound'" [loading]="saving()" [disabled]="!selectedIds().size || !!wrongLane().length || addingVehicle()">{{ submitLabel() }}</app-button>
             @if (editing()) { <app-button class="wide" variant="stroked" [disabled]="saving()" (pressed)="cancelEdit()">Cancel edit</app-button> }
           </form>
         </aside>
@@ -203,7 +266,14 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
     .link { align-self:flex-start; margin-top:-8px; padding:6px 0; border:0; background:none; color:var(--link); font:600 15px var(--font-sans); cursor:pointer; text-decoration:underline; }
     .wide { display:block; }
     .wide ::ng-deep .app-btn { width:100%; height:50px; justify-content:center; }
-    .bad { color:var(--danger); }
+    .bad { color:var(--danger); margin:4px 0 0; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .fld { display:flex; flex-direction:column; gap:6px; }
+    .fld__l { font:600 14px var(--font-sans); color:var(--content-fg); }
+    .fld__i { height:46px; box-sizing:border-box; padding:0 12px; border:1px solid var(--surface-border); border-radius:var(--r-field); background:var(--surface); font:400 16px var(--font-sans); color:var(--content-fg); }
+    .done { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; padding:14px; border-radius:var(--r-field); background:var(--success-bg, #e7f6ec); }
+    .done p { margin:0; font:400 16px var(--font-sans); }
+    .done__bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }
   `]
 })
 export class HubManifest implements OnInit {
@@ -217,6 +287,9 @@ export class HubManifest implements OnInit {
   private readonly shipmentService = inject(ShipmentService);
   private readonly manifestService = inject(ManifestService);
   private readonly vehicleService = inject(VehicleService);
+  private readonly movementService = inject(ShipmentMovementService);
+  private readonly dialogs = inject(DialogService);
+  private readonly permissions = inject(PermissionService);
   private readonly acting = inject(ActingBranchService);
   private readonly desk = viewChild<ElementRef<HTMLElement>>('desk');
 
@@ -284,7 +357,8 @@ export class HubManifest implements OnInit {
   readonly submitLabel = computed(() => {
     const n = this.selectedIds().size;
     if (!n) return 'Select shipments first';
-    return this.editing() ? `Save changes (${n})` : `Create manifest (${n})`;
+    if (this.editing()) return `Save changes (${n})`;
+    return this.pickup() ? `Create manifest (${n})` : `Create & Dispatch (${n})`;
   });
   /** Ticked shipments that are already routed somewhere other than the chosen destination. */
   readonly wrongLane = computed(() => {
@@ -299,6 +373,33 @@ export class HubManifest implements OnInit {
   readonly form: FormGroup = this.fb.group({
     branchId: [null as string | null]
   });
+  /** Trip details of a regular manifest: the same fields as Manifest Finalization's dispatch. */
+  readonly dispatchForm: FormGroup = this.fb.group({
+    driverName: ['', [Validators.required, Validators.maxLength(120), Validators.pattern(/\S/)]],
+    driverMobile: ['', [Validators.required, Validators.pattern(/^[0-9+\- ]{7,20}$/)]],
+    vehicleId: [null as string | null, Validators.required],
+    hireCharge: [null as number | null, Validators.min(0)],
+    departureTime: [nowLocalDateTime() as string | null],
+    fuelCost: [null as number | null, Validators.min(0)],
+    driverAdvance: [null as number | null, Validators.min(0)],
+    tollAmount: [null as number | null, Validators.min(0)],
+    otherAmount: [null as number | null, Validators.min(0)]
+  });
+  private readonly hiredVehicleIds = signal<Set<string>>(new Set());
+  private readonly vehicleId = signal<string | null>(null);
+  readonly needVehicle = computed(() => this.submitTried() && !this.vehicleId());
+  readonly hiredSelected = computed(() => this.hiredVehicleIds().has(this.vehicleId() ?? ''));
+  readonly addingVehicle = signal(false);
+  readonly savingVehicle = signal(false);
+  readonly newVehicleNumber = new FormControl('', [Validators.required, Validators.maxLength(30)]);
+  readonly newVehicleCharge = new FormControl<number | null>(null, Validators.min(0));
+  readonly newVehicleNote = new FormControl('', Validators.maxLength(500));
+  /** Same rule the backend applies to adding a vehicle. */
+  protected readonly canAddVehicle = this.permissions.hasAnyRole([AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER])
+    || this.permissions.hasPermission('VEHICLE_CREATE');
+  /** The manifest just made and dispatched, shown with its Print button. */
+  readonly result = signal<{ manifestNumber: string; shipmentCount: number; vehicle: string; driverName: string | null } | null>(null);
+
   /** Vehicle details of a pickup manifest, all optional. */
   readonly pickupForm: FormGroup = this.fb.group({
     vehicleId: [null as string | null],
@@ -319,6 +420,18 @@ export class HubManifest implements OnInit {
     this.scanControl.valueChanges.subscribe((v) => { this.scanText.set(v ?? ''); this.activeIdx.set(-1); this.shownCount.set(PENDING_PAGE_SIZE); });
     this.fromBranchControl.valueChanges.subscribe(() => { this.activeIdx.set(-1); this.shownCount.set(PENDING_PAGE_SIZE); });
     this.c('branchId').valueChanges.subscribe((v) => this.destination.set(v || null));
+    // A charge is agreed for one vehicle; it must not carry over to the next one picked.
+    this.dc('vehicleId').valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((v) => {
+      if (v !== this.vehicleId()) this.dc('hireCharge').reset(null);
+      this.vehicleId.set(v);
+    });
+    this.vehicleService.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (v) => {
+        this.hiredVehicleIds.set(new Set(v.filter((x) => x.hired).map((x) => x.id)));
+        this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber })));
+      },
+      error: () => undefined
+    });
     this.masterData.branchDirectory().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (list) => {
         this.branches.set(list.map((b) => ({ id: b.id, type: b.branchType ?? '', label: `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}` }))
@@ -332,6 +445,7 @@ export class HubManifest implements OnInit {
 
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
   protected pc(name: string): FormControl { return this.pickupForm.get(name) as FormControl; }
+  protected dc(name: string): FormControl { return this.dispatchForm.get(name) as FormControl; }
   protected name(id: string | null | undefined): string { return this.branches().find((b) => b.id === id)?.label ?? '—'; }
   /** Where a shipment in stock must go next (a crossing hop), or null when the hub decides. The
    *  edited manifest's own shipments carry the stop that manifest gave them, so they are free. */
@@ -346,12 +460,6 @@ export class HubManifest implements OnInit {
     this.clearForm();
     // The other type's booking branches differ, and with one left the dropdown is hidden.
     this.fromBranchControl.reset(null);
-    if (on && !this.vehicleOptions().length) {
-      this.vehicleService.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: (v) => this.vehicleOptions.set(v.map((x) => ({ value: x.id, label: x.hired ? `${x.vehicleNumber} — Hired` : x.vehicleNumber }))),
-        error: () => undefined
-      });
-    }
     this.loadStock([]);
   }
 
@@ -472,35 +580,117 @@ export class HubManifest implements OnInit {
     const hub = this.hubId();
     if (this.pickup()) { this.createPickup(); return; }
     const to = this.destination();
+    const editing = this.editing();
     this.submitTried.set(true);
     if (this.form.invalid || !to) this.form.markAllAsTouched();
-    if (this.form.invalid || !to || !hub || this.saving() || !this.selectedIds().size || this.wrongLane().length) return;
+    // An edit keeps the manifest's own driver and vehicle; a new one needs them to dispatch.
+    const tripOk = !!editing || this.dispatchForm.valid;
+    if (!tripOk) this.dispatchForm.markAllAsTouched();
+    if (this.form.invalid || !to || !tripOk || !hub || this.saving() || this.addingVehicle()
+      || !this.selectedIds().size || this.wrongLane().length) return;
     const body = { deliveryBranchId: to, shipmentIds: [...this.selectedIds()] };
-    const editing = this.editing();
+    if (!editing) { this.createAndDispatch(hub, to, body.shipmentIds); return; }
     this.saving.set(true);
-    (editing
-      // Driver and vehicle belong to Manifest Dispatch; an edit keeps what the manifest has.
-      ? this.manifestService.update(editing.id, {
-          ...body, driverName: editing.driverName ?? null, driverMobile: editing.driverMobile ?? null,
-          vehicleId: editing.vehicleId ?? null, hireCharge: editing.hireCharge ?? null, version: editing.version
-        })
-      : this.manifestService.create({
-          ...body, bookingBranchId: hub, deliveryMode: 'BRANCH_DELIVERY', destinationCity: null,
-          hubTransfer: this.branches().some((b) => b.id === to && b.type === 'HUB')
-        })
-    ).subscribe({
+    // Driver and vehicle belong to Manifest Dispatch; an edit keeps what the manifest has.
+    this.manifestService.update(editing.id, {
+      ...body, driverName: editing.driverName ?? null, driverMobile: editing.driverMobile ?? null,
+      vehicleId: editing.vehicleId ?? null, hireCharge: editing.hireCharge ?? null, version: editing.version
+    }).subscribe({
       next: (m) => {
         this.saving.set(false);
         this.clearForm();
-        if (editing) {
-          this.notify.success(`Manifest ${m.manifestNumber} saved.`);
-          this.backToDispatch(m.id);
-        } else {
-          this.notify.success(`Manifest ${m.manifestNumber} created. Dispatch it from Manifest Dispatch.`);
-          this.reload();
-        }
+        this.notify.success(`Manifest ${m.manifestNumber} saved.`);
+        this.backToDispatch(m.id);
       },
       error: (e: HttpErrorResponse) => { this.saving.set(false); this.notify.error(e.error?.message ?? 'Could not save the manifest.'); }
+    });
+  }
+
+  /** Create & Dispatch: makes the manifest with its driver and vehicle, asks about E-Way Bills,
+   *  then dispatches it. A failed or declined dispatch leaves it Created for Manifest Dispatch. */
+  private createAndDispatch(hub: string, to: string, shipmentIds: string[]): void {
+    const v = this.dispatchForm.getRawValue();
+    const vehicleId = v.vehicleId as string;
+    const driverName = String(v.driverName).trim();
+    const driverMobile = String(v.driverMobile).trim();
+    const hireCharge = this.hiredVehicleIds().has(vehicleId) ? num(v.hireCharge) : null;
+    const vehicle = this.vehicleOptions().find((o) => o.value === vehicleId)?.label ?? '—';
+    this.saving.set(true);
+    this.result.set(null);
+    this.manifestService.create({
+      deliveryBranchId: to, shipmentIds, bookingBranchId: hub, deliveryMode: 'BRANCH_DELIVERY', destinationCity: null,
+      hubTransfer: this.branches().some((b) => b.id === to && b.type === 'HUB'),
+      driverName, driverMobile, vehicleId, hireCharge
+    }).subscribe({
+      next: (m) => {
+        askAboutEwayBills(this.manifestService.ewayBillWarnings(m.id), this.dialogs).pipe(
+          switchMap((go) => go ? this.movementService.dispatch({
+            manifestId: m.id, vehicleId, driverName, driverMobile,
+            departureTime: v.departureTime ? new Date(v.departureTime).toISOString() : null,
+            fuelCost: num(v.fuelCost), driverAdvance: num(v.driverAdvance),
+            tollAmount: num(v.tollAmount), otherAmount: num(v.otherAmount), hireCharge
+          }) : of(null))
+        ).subscribe({
+          next: (r: DispatchManifestResponse | null) => {
+            this.saving.set(false);
+            this.clearForm();
+            if (r) {
+              this.result.set({ manifestNumber: r.manifestNumber ?? m.manifestNumber, shipmentCount: r.shipmentCount ?? shipmentIds.length,
+                vehicle, driverName: r.driverName ?? driverName });
+              this.notify.success(`Manifest ${m.manifestNumber} created and dispatched.`);
+            } else {
+              this.notify.info(`Manifest ${m.manifestNumber} created but not dispatched. Dispatch it from Manifest Dispatch.`);
+            }
+            this.reload();
+          },
+          error: (e: HttpErrorResponse) => {
+            this.saving.set(false);
+            this.clearForm();
+            this.notify.error(`Manifest ${m.manifestNumber} was created but not dispatched: ${e.error?.message ?? 'dispatch failed'}. Dispatch it from Manifest Dispatch.`);
+            this.reload();
+          }
+        });
+      },
+      error: (e: HttpErrorResponse) => { this.saving.set(false); this.notify.error(e.error?.message ?? 'Could not save the manifest.'); }
+    });
+  }
+
+  /** Opens Manifest Finalization on the dispatched manifest, where its THC prints. */
+  printResult(): void {
+    const r = this.result();
+    if (r) this.router.navigate(['/hub-operations/dispatch'], { queryParams: { manifestNumber: r.manifestNumber } });
+  }
+
+  // ── hired vehicle, as on Manifest Dispatch ────────────────────────────────
+  cancelAddVehicle(): void {
+    this.addingVehicle.set(false);
+    this.newVehicleNumber.reset('');
+    this.newVehicleCharge.reset(null);
+    this.newVehicleNote.reset('');
+  }
+
+  saveNewVehicle(): void {
+    if (this.savingVehicle()) return;
+    const number = (this.newVehicleNumber.value ?? '').toUpperCase().replace(/\s+/g, '');
+    this.newVehicleNumber.setValue(number);
+    if (this.newVehicleNumber.invalid || this.newVehicleCharge.invalid || this.newVehicleNote.invalid) {
+      this.newVehicleNumber.markAsTouched();
+      this.newVehicleCharge.markAsTouched();
+      return;
+    }
+    const charge = this.newVehicleCharge.value;
+    this.savingVehicle.set(true);
+    this.vehicleService.createHired(number, 'OTHER', this.newVehicleNote.value?.trim() || null).subscribe({
+      next: (veh) => {
+        this.savingVehicle.set(false);
+        this.hiredVehicleIds.update((set) => new Set([...set, veh.id]));
+        this.vehicleOptions.update((o) => [...o, { value: veh.id, label: `${veh.vehicleNumber} — Hired` }]);
+        this.dc('vehicleId').setValue(veh.id);
+        this.dc('hireCharge').setValue(charge);
+        this.cancelAddVehicle();
+        this.notify.success(`Vehicle ${veh.vehicleNumber} added and selected.`);
+      },
+      error: (e: HttpErrorResponse) => { this.savingVehicle.set(false); this.notify.error(e.error?.message ?? 'Could not add vehicle.'); }
     });
   }
 
@@ -559,6 +749,8 @@ export class HubManifest implements OnInit {
     this.editing.set(null);
     this.form.reset();
     this.pickupForm.reset();
+    this.dispatchForm.reset({ departureTime: nowLocalDateTime() });
+    this.cancelAddVehicle();
     this.submitTried.set(false);
     this.scanned.set(new Map());
   }

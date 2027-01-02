@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Hub: Create & Dispatch, no out-scan
+
+- Owner request ("give only create a dispatch option"): hub staff could not finalize a manifest ("Manifest MFT-… has packages that have not been out-scanned yet").
+- Server: `ManifestServiceImpl.dispatch` no longer requires hub out-scans (the `fromHub` / `HubOutScanCheckPort.allScanned` block is gone, the field dropped from the service). Out-scan endpoints, the `hub_out_scans` ledger, `outScannedShipmentIds` on create and `outScannedCount` are unchanged; they are just not required. `HubOutScanCheckPort` + `HubOutScanCheckAdapter` are now unused (left in place). Tests: the refusal tests now expect a dispatch; new `dispatchesHubManifestWithZeroOutScans`.
+- Website, hub Manifest Creation (Regular): driver name *, contact no. *, vehicle * (+ Hired Vehicle add), hire charge (hired vehicles), departure time, fuel, driver advance, toll, other on the create panel. The button is **Create & Dispatch (n)**: `POST /api/v1/manifests` (with driverName, driverMobile, vehicleId, hireCharge), then the E-Way Bill question, then `POST /api/v1/shipment-movement/dispatch`. Success shows a result box with **Print manifest** (opens Manifest Finalization `?manifestNumber=` where Preview THC prints). A failed or declined dispatch leaves the manifest Created, with a message pointing to Manifest Dispatch. No new endpoint; not atomic (two calls).
+- Edit (`?edit=`) and Pickup to my hub are unchanged. Hub Manifest Dispatch no longer out-scans before dispatching, and its confirm text drops "marked out-scanned". Branch screens unchanged.
+
 ## 2027-01-02 — Hub: book on behalf of a branch
 
 - Owner request: a hub login books a shipment "on behalf of" any branch, CP or vendor of the company (never a hub: owner, 2027-01-02; the server refuses one with "Book on behalf of is for branches, CPs and vendors, not hubs."). The chosen branch pays and earns exactly as if it had booked: its wallet is checked and debited for cash / collect-at-booking, its rates price it, its shipment number series is used, and it gets the commission where commission applies (TBB still never earns any). The parcel stays at the hub.

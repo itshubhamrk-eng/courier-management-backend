@@ -7,7 +7,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Observable, Subscription, of } from 'rxjs';
-import { filter, map, switchMap } from 'rxjs/operators';
+import { filter, switchMap } from 'rxjs/operators';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { ALL_ROWS } from '@core/models/page.model';
@@ -27,8 +27,6 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { branchLabel } from '@shared/utils/branch-label.util';
-import { packageId } from '@features/shipment/shipment-label-print.util';
-import { HubOperationsService } from './hub-operations.service';
 
 /** Send To tag shown after each destination's name. */
 const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH: 'Branch', PICKUP_DELIVERY_PARTNER: 'Vendor' };
@@ -39,8 +37,8 @@ type Filter = 'ALL' | Readiness;
 /** Hub Manifest Dispatch: one card per created manifest at this hub, each with its route,
  *  vehicle / driver, totals and the shipments on it, and one action: **Dispatch**. It opens the
  *  driver / vehicle form inside the card; confirming saves a changed driver or vehicle first,
- *  out-scans every shipment (a hub's manifest may only leave once each is out-scanned), then
- *  dispatches. Edit, Print and Delete were taken off on request. `?select=<id>` outlines a card. */
+ *  then dispatches. No out-scan is needed (owner, 2027-01-02); new manifests normally leave at
+ *  once from Manifest Creation's Create & Dispatch, this page finishes the ones left Created. Edit, Print and Delete were taken off on request. `?select=<id>` outlines a card. */
 @Component({
   selector: 'app-hub-manifest-dispatch',
   standalone: true,
@@ -253,7 +251,6 @@ export class HubManifestDispatch implements OnInit {
   private readonly manifestService = inject(ManifestService);
   private readonly vehicleService = inject(VehicleService);
   private readonly movementService = inject(ShipmentMovementService);
-  private readonly hubOperations = inject(HubOperationsService);
   private readonly acting = inject(ActingBranchService);
 
   private readonly branches = signal<{ id: string; type: string; label: string }[]>([]);
@@ -515,27 +512,15 @@ export class HubManifestDispatch implements OnInit {
     if (!hub || !m || this.dispatching() || !this.valid()) return;
     const v = this.form.getRawValue();
     const changed = this.changed();
-    const rows = this.rowsById()[m.id] ?? [];
     this.confirm.confirm({
       title: `Dispatch ${m.manifestNumber}?`,
-      message: `${m.shipmentCount} shipment(s) leave for ${this.name(m.deliveryBranchId)} with ${String(v.driverName).trim()}, ${this.vehicleName(v.vehicleId)}. All of them are marked out-scanned. It cannot be edited afterwards.`,
+      message: `${m.shipmentCount} shipment(s) leave for ${this.name(m.deliveryBranchId)} with ${String(v.driverName).trim()}, ${this.vehicleName(v.vehicleId)}. It cannot be edited afterwards.`,
       confirmLabel: 'Dispatch'
     }).pipe(
       filter(Boolean),
       switchMap(() => { this.dispatching.set(true); return askAboutEwayBills(this.manifestService.ewayBillWarnings(m.id), this.confirm); }),
       filter(Boolean),
       switchMap(() => changed ? this.persist(m) : of(m)),
-      switchMap((saved) => {
-        // One label per package: a multi-package shipment leaves only once each package is out-scanned.
-        const trackingNumbers = rows.filter((s) => s.status === 'MANIFEST_CREATED').flatMap((s) => {
-          const awb = s.trackingNumber ?? s.shipmentNumber;
-          const packages = s.numberOfPackages && s.numberOfPackages > 1 ? s.numberOfPackages : 1;
-          return packages === 1 || !s.trackingNumber ? [awb] : Array.from({ length: packages }, (_, i) => packageId(awb, i + 1));
-        });
-        // Already out-scanned ones come back as failures; dispatch itself refuses if any is missing.
-        return (trackingNumbers.length ? this.hubOperations.outScan({ manifestId: m.id, hubBranchId: hub, trackingNumbers }) : of([]))
-          .pipe(map(() => saved));
-      }),
       switchMap((saved) => this.movementService.dispatch({
         manifestId: m.id, vehicleId: saved.vehicleId!, driverName: saved.driverName, driverMobile: saved.driverMobile, hireCharge: saved.hireCharge
       }))
