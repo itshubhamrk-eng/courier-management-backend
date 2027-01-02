@@ -13,6 +13,7 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { D2dFreightForm } from './components/d2d-freight-form';
 import { D2dFreightService } from './d2d-freight.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 interface Scope { stateId: string | null; options: SelectOption[]; }
 
@@ -119,9 +120,10 @@ export class D2dFreightEdit implements OnInit {
         this.saving.set(false);
         // A 409 is either a pair that already exists (keep what was typed) or a stale version.
         if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
-        else if (err.status === 409) { this.notify.error('This rate changed since you opened it. Reloading the latest version.'); this.load(); }
+        else if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+ else if (err.status === 409) { this.notify.error('This rate changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the rate.');
+        else this.notify.error(withReason('Could not update the rate.', err));
       }
     });
   }

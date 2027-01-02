@@ -12,6 +12,7 @@ import { CreateVehicleRequest, UpdateVehicleRequest, Vehicle } from '@core/model
 import { VehicleForm } from './components/vehicle-form';
 import { VehicleService } from './vehicle.service';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit Vehicle — loads the vehicle + branch directory, PUTs a full replacement, handles 409. */
 @Component({
@@ -74,9 +75,10 @@ export class VehicleEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Vehicle updated.'); this.router.navigate(['/masters/vehicles']); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This vehicle changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This vehicle changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the vehicle.');
+        else this.notify.error(withReason('Could not update the vehicle.', err));
       }
     });
   }

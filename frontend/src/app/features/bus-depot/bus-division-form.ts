@@ -74,7 +74,10 @@ export class BusDivisionForm implements OnInit {
 
   protected save(): void {
     this.codeCtl.markAsTouched(); this.nameCtl.markAsTouched();
-    if (this.codeCtl.invalid || this.nameCtl.invalid) return;
+    if (this.codeCtl.invalid || this.nameCtl.invalid) {
+      this.notify.error(this.codeCtl.invalid ? 'Enter a valid division code.' : 'Enter a valid division name.');
+      return;
+    }
     const body = { divisionCode: this.codeCtl.value.trim(), divisionName: this.nameCtl.value.trim() };
     this.saving.set(true);
     const req = this.isCreate() ? this.service.createDivision(body)

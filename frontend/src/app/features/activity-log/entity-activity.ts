@@ -11,6 +11,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { withReason } from '@shared/utils/error-reason.util';
 
 interface Row {
   log: ActivityLog;
@@ -110,7 +111,7 @@ export class EntityActivity implements OnInit {
     this.breadcrumb.set([{ label: 'Activity Timeline' }]);
     this.service.search({ entityType: this.entityType, entityId: this.entityId, page: 0, size: ALL_ROWS, sort: 'occurredAt,asc' }).subscribe({
       next: (page) => { this.rows.set(page.content.map((log) => ({ log, changes: this.changesOf(log) }))); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load the activity.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load the activity.', err)); }
     });
   }
 

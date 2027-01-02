@@ -12,6 +12,7 @@ import { Observable, catchError, concatMap, from, last, map, of, throwError } fr
 import { CustomerForm } from './components/customer-form';
 import { CustomerService } from './customer.service';
 import { SettingsService } from '@features/settings/settings.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create Customer — wraps CustomerForm in create mode and posts. */
 @Component({
@@ -80,7 +81,7 @@ export class CustomerCreate {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'Customer code or mobile already in use.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the customer.');
+        else this.notify.error(withReason('Could not create the customer.', err));
       }
     });
   }

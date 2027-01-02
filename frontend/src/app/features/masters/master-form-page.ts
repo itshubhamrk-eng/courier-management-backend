@@ -118,7 +118,7 @@ export class MasterFormPage {
       },
       error: (e) => {
         this.saving.set(false);
-        if (e?.status === 409 && id) {
+        if (e?.status === 409 && e.error?.errorCode !== 'DUPLICATE_RESOURCE' && id) {
           this.notify.error('Someone else saved this record first. It has been reloaded — reapply your changes.');
           this.fetch(def, id);
           return;

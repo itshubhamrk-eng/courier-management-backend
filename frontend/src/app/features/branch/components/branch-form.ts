@@ -23,6 +23,8 @@ import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const DEFAULT_COUNTRY = 'india';
 const DEFAULT_STATE = 'maharashtra';
@@ -379,6 +381,7 @@ function emailish(control: AbstractControl): ValidationErrors | null {
   `]
 })
 export class BranchForm implements OnInit {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(BranchService);
   private readonly masters = inject(MasterDataService);
@@ -766,7 +769,7 @@ export class BranchForm implements OnInit {
   }
 
   protected submit(): void {
-    if (this.form.invalid || this.needsHomeDistrict()) { this.form.markAllAsTouched(); this.revealErrors(); return; }
+    if (this.form.invalid || this.needsHomeDistrict()) { this.form.markAllAsTouched(); this.revealErrors(); this.notify.error(this.form.invalid ? formProblems(this.form) : 'Pick the home district.'); return; }
     const v = this.form.getRawValue();
     const trim = (s: string | null) => (s && s.trim() ? s.trim() : null);
     const days: string[] = v.workingDays ?? [];

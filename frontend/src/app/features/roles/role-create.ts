@@ -9,6 +9,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { RoleForm } from './components/role-form';
 import { RoleService } from './role.service';
 import { DepartmentService } from '../departments/department.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Create Role — wraps RoleForm in create mode and POSTs. Doubles as the Clone flow: with a
@@ -64,7 +65,7 @@ export class RoleCreate implements OnInit {
     this.breadcrumb.set([{ label: 'Roles', route: '/roles' }, { label: 'Clone' }]);
     this.service.get(cloneFrom).subscribe({
       next: (r) => { this.prefill.set(r); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load the role to clone; starting blank.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load the role to clone; starting blank.', err)); }
     });
   }
 
@@ -76,8 +77,8 @@ export class RoleCreate implements OnInit {
         if (this.pendingDepartmentIds.length === 0) { this.router.navigate(['/roles', r.id]); return; }
         this.departmentService.syncRoleGrants(r.id, this.pendingDepartmentIds).subscribe({
           next: () => this.router.navigate(['/roles', r.id]),
-          error: () => {
-            this.notify.error('Role created, but offering it via the selected department(s) failed — add it from the Departments page.');
+          error: (err: unknown) => {
+            this.notify.error(withReason('Role created, but offering it via the selected department(s) failed — add it from the Departments page.', err));
             this.router.navigate(['/roles', r.id]);
           }
         });
@@ -86,7 +87,7 @@ export class RoleCreate implements OnInit {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'A role with that code or name already exists.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the role.');
+        else this.notify.error(withReason('Could not create the role.', err));
       }
     });
   }

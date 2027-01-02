@@ -11,6 +11,7 @@ import { VendorCodes } from '@shared/services/vendor-codes.service';
 import {
   LrCard, OperationsSummary as Summary, StageCount, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook
 } from './operations-export';
+import { withReason } from '@shared/utils/error-reason.util';
 
 interface LrRow extends LrCard { branch: string; }
 
@@ -239,7 +240,7 @@ export class BranchOperationsReport implements OnInit {
         this.exportingShipments.set(false);
         this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${details.length} stage(s).`);
       },
-      error: () => { this.exportingShipments.set(false); this.notify.error('Download failed.'); }
+      error: (err: unknown) => { this.exportingShipments.set(false); this.notify.error(withReason('Download failed.', err)); }
     });
   }
 

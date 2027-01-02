@@ -12,6 +12,8 @@ import { CompanyRole } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
 import { Lookup } from '../user.service';
 import { localIsoDate } from '@shared/utils/date.util';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const USERNAME = /^[A-Za-z0-9._-]{3,100}$/;
@@ -148,6 +150,7 @@ const GENDERS: SelectOption[] = [
   `]
 })
 export class UserForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -286,7 +289,7 @@ export class UserForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const trim = (s: string | null) => (s && s.trim() ? s.trim() : null);
 

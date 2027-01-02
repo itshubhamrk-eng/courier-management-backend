@@ -10,6 +10,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { WalletTransaction, RechargeRequest, RechargeOrderResponse, formatMoney } from '@core/models/wallet.model';
 import { BranchWalletService } from '../branch-wallet.service';
 import { RazorpayService } from '@core/services/razorpay.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface RechargeDialogData {
   branchId: string;
@@ -115,7 +116,7 @@ export class RechargeDialog {
 
   pay(): void {
     if (this.busy()) return;
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     this.busy.set(true);
     this.service.openRechargeOrder({

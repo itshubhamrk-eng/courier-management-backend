@@ -13,6 +13,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { TemporaryPasswordDialog } from '@features/platform/components/temporary-password-dialog';
 import { CompanyLogo } from './components/company-logo';
 import { CompanyService, GeographyOption } from './company.service';
+import { formProblems, reasonOf } from '@shared/utils/error-reason.util';
 
 function toOptions(rows: GeographyOption[]): SelectOption[] {
   return rows.map((r) => ({ value: r.id, label: r.name }));
@@ -125,7 +126,7 @@ const PAN = /^$|^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
 
         <div class="actions">
           <app-button variant="stroked" type="button" (pressed)="cancel()">Cancel</app-button>
-          <app-button type="submit" icon="add_business" [disabled]="saving() || form.invalid">
+          <app-button type="submit" icon="add_business" [disabled]="saving()">
             {{ saving() ? 'Creating…' : 'Create company' }}
           </app-button>
         </div>
@@ -227,17 +228,8 @@ export class CompanyCreatePage implements OnInit {
     return id ? (rows.find((r) => r.id === id)?.name ?? null) : null;
   }
 
-  /**
-   * The generic "Request validation failed" message names no field — the actual
-   * `field: message` pairs travel in `errors[]` (ApiResponse.FieldError) but nothing in
-   * this app has ever surfaced them, so a rejected field was previously invisible.
-   */
   private errorMessage(err: unknown): string {
-    const body = (err as { error?: { message?: string; errors?: { field: string; message: string }[] } })?.error;
-    if (body?.errors?.length) {
-      return body.errors.map((e) => `${e.field}: ${e.message}`).join('; ');
-    }
-    return body?.message ?? 'Could not create the company.';
+    return reasonOf(err) ?? 'Could not create the company.';
   }
 
   planOptions() {
@@ -253,7 +245,8 @@ export class CompanyCreatePage implements OnInit {
   }
 
   submit(): void {
-    if (this.form.invalid || this.saving()) return;
+    if (this.saving()) return;
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     this.saving.set(true);
 
     const raw = this.form.getRawValue();

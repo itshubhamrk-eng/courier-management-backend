@@ -152,7 +152,10 @@ export class BusDepotForm implements OnInit {
 
   protected save(): void {
     this.codeCtl.markAsTouched(); this.nameCtl.markAsTouched();
-    if (this.codeCtl.invalid || this.nameCtl.invalid) return;
+    if (this.codeCtl.invalid || this.nameCtl.invalid) {
+      this.notify.error(this.codeCtl.invalid ? 'Enter a valid depot code.' : 'Enter a valid depot name.');
+      return;
+    }
     const orNull = (v: string) => v.trim() || null;
     const body: SaveBusDepotRequest = {
       depotCode: this.codeCtl.value.trim(), depotName: this.nameCtl.value.trim(),

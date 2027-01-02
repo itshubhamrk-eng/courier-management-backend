@@ -71,7 +71,7 @@ public class GlobalExceptionHandler {
                 request.getMethod(), request.getRequestURI(), errors.size(),
                 errors.stream().map(e -> e.field() + " " + e.message()).collect(java.util.stream.Collectors.joining("; ")));
 
-        return build(ErrorCode.VALIDATION_FAILED, "Request validation failed", request, errors);
+        return build(ErrorCode.VALIDATION_FAILED, ErrorReasons.validation(errors), request, errors);
     }
 
     /** Bean-validation failures on {@code @Validated} method parameters. */
@@ -84,7 +84,7 @@ public class GlobalExceptionHandler {
                 .toList();
 
         log.warn("Constraint violation at {} {}", request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.VALIDATION_FAILED, "Request validation failed", request, errors);
+        return build(ErrorCode.VALIDATION_FAILED, ErrorReasons.validation(errors), request, errors);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -92,14 +92,14 @@ public class GlobalExceptionHandler {
                                                               HttpServletRequest request) {
         // The parser message can quote the payload, which may contain credentials.
         log.warn("Malformed request body at {} {}", request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.MALFORMED_REQUEST, "Request body is missing or malformed", request, null);
+        return build(ErrorCode.MALFORMED_REQUEST, ErrorReasons.unreadable(ex.getCause()), request, null);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ApiResponse<Void>> handleMissingParam(MissingServletRequestParameterException ex,
                                                                 HttpServletRequest request) {
         return build(ErrorCode.MISSING_PARAMETER,
-                "Required parameter '%s' is missing".formatted(ex.getParameterName()), request, null);
+                "%s is required".formatted(ErrorReasons.label(ex.getParameterName())), request, null);
     }
 
     @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
@@ -107,14 +107,14 @@ public class GlobalExceptionHandler {
             org.springframework.web.multipart.support.MissingServletRequestPartException ex,
             HttpServletRequest request) {
         return build(ErrorCode.MISSING_PARAMETER,
-                "Required file part '%s' is missing".formatted(ex.getRequestPartName()), request, null);
+                "%s is required".formatted(ErrorReasons.label(ex.getRequestPartName())), request, null);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
                                                                 HttpServletRequest request) {
         return build(ErrorCode.TYPE_MISMATCH,
-                "Parameter '%s' has an invalid value".formatted(ex.getName()), request, null);
+                "%s is not valid".formatted(ErrorReasons.label(ex.getName())), request, null);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -139,7 +139,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex,
                                                                 HttpServletRequest request) {
         log.warn("Access denied at {} {}", request.getMethod(), request.getRequestURI());
-        return build(ErrorCode.ACCESS_DENIED, ErrorCode.ACCESS_DENIED.getDefaultMessage(), request, null);
+        // Our own checks say which permission is missing; Spring's only say "Access Denied".
+        String own = ex.getMessage();
+        boolean specific = own != null && !own.isBlank() && !own.toLowerCase().startsWith("access");
+        return build(ErrorCode.ACCESS_DENIED,
+                specific ? own : ErrorCode.ACCESS_DENIED.getDefaultMessage(), request, null);
     }
 
     // ---------------------------------------------------------------- persistence
@@ -147,10 +151,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex,
                                                                  HttpServletRequest request) {
-        // Root cause names the constraint and often the offending value — log only.
+        // Root cause names the constraint and often the offending value — log only; the reply
+        // says what kind of conflict it was.
         log.error("Data integrity violation at {} {}", request.getMethod(), request.getRequestURI(), ex);
         return build(ErrorCode.DUPLICATE_RESOURCE,
-                "The operation conflicts with existing data", request, null);
+                ErrorReasons.dataConflict(ex), request, null);
     }
 
     /**

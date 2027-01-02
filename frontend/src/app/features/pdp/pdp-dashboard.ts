@@ -17,6 +17,7 @@ import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { ALL_ROWS } from '@core/models/page.model';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const EMPTY: PdpDashboard = {
   branchId: null, branchName: null,
@@ -197,7 +198,7 @@ export class PdpDashboardPage implements OnInit {
     this.loading.set(true);
     this.billing.dashboard(this.isAdmin() ? this.partnerCtl.value || undefined : undefined).subscribe({
       next: (r) => { this.d.set(r); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load the vendor dashboard.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load the vendor dashboard.', err)); }
     });
   }
 

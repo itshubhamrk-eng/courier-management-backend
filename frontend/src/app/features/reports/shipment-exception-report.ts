@@ -17,6 +17,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Shipment Exception Report — shipments that ended in `RETURNED` (cancelled ones
@@ -179,7 +180,7 @@ export class ShipmentExceptionReport implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

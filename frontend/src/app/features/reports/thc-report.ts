@@ -17,6 +17,7 @@ import { ShipmentMovementService } from '@features/shipment-movement/shipment-mo
 import { Lookup } from '@features/users/user.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { exportReportXlsx, filterLines, formatDate, num } from '@shared/utils/report-export.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Manifest Finalization Report — every dispatched manifest, company-wide for a
@@ -186,7 +187,7 @@ export class ThcReport implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} manifest(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

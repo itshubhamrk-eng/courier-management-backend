@@ -27,6 +27,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /** Send To tag shown after each destination's name. */
 const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH: 'Branch', PICKUP_DELIVERY_PARTNER: 'Vendor' };
@@ -488,7 +489,7 @@ export class HubManifestDispatch implements OnInit {
 
   private valid(): boolean {
     this.submitTried.set(true);
-    if (this.form.invalid) { this.form.markAllAsTouched(); return false; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return false; }
     return true;
   }
 

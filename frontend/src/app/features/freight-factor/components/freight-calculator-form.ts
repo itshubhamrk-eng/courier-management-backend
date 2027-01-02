@@ -10,6 +10,8 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { FreightCalculationResponse } from '@core/models/freight-factor.model';
 import { FreightFactorService } from '../freight-factor.service';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Freight Factor's own calculate form (branch pair + weight -> matched cell/freight),
@@ -77,6 +79,7 @@ import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
   `]
 })
 export class FreightCalculatorForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(FreightFactorService);
   private readonly masters = inject(MasterDataService);
@@ -125,7 +128,7 @@ export class FreightCalculatorForm {
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   protected calculate(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const { fromBranchId, toBranchId, weight } = this.form.getRawValue();
     if (fromBranchId === toBranchId) {
       this.error.set("A branch's freight to itself is not meaningful.");

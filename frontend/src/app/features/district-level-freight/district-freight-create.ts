@@ -8,6 +8,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DistrictFreightForm } from './components/district-freight-form';
 import { DistrictLevelFreightService } from './district-level-freight.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create — wraps DistrictFreightForm in create mode and posts. */
 @Component({
@@ -63,7 +64,7 @@ export class DistrictFreightCreate {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'This From Station + District combination already exists.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the rate.');
+        else this.notify.error(withReason('Could not create the rate.', err));
       }
     });
   }

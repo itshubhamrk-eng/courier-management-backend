@@ -10,6 +10,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { NotificationService } from '@core/services/notification.service';
 import { BillingFrequency, CustomerImportOptions, CustomerImportSummary, CustomerPaymentMode } from '@core/models/customer.model';
 import { CustomerService } from '../customer.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
 /** full: the template sheet, every row a complete TBB customer. locations: one firm's address sheet. */
@@ -196,7 +197,7 @@ export class CustomerImportDialog {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
-      error: () => this.notify.error('Could not download the template.')
+      error: (err: unknown) => this.notify.error(withReason('Could not download the template.', err))
     });
   }
 

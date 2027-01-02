@@ -30,6 +30,7 @@ import { ShipmentMovementService } from './shipment-movement.service';
 import { Shipment, MovementOutcome } from '@core/models/shipment.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { formProblems, notFoundOr } from '@shared/utils/error-reason.util';
 
 /** Generate DRS — two steps: tick shipments on the worklist (a bar at the bottom of the screen
  *  keeps the count and **Next: driver details** in view), then the DRS form replaces the list.
@@ -578,13 +579,14 @@ export class OutForDelivery implements OnInit, OnDestroy {
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}" — pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
       next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} — only received (IN SCAN) shipments at this branch can go on a DRS.`),
-      error: () => this.notify.error(`No shipment found for "${n}".`)
+      error: (err: unknown) => this.notify.error(notFoundOr(`No shipment found for "${n}".`, err))
     });
     this.scanControl.reset('');
   }
 
   assign(): void {
-    if (this.form.invalid || !this.selectedIds().size) { this.form.markAllAsTouched(); return; }
+    if (!this.selectedIds().size) { this.form.markAllAsTouched(); this.notify.error('Select at least one shipment first.'); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const shipmentIds = Array.from(this.selectedIds());
     const selected = this.shipments().filter((s) => shipmentIds.includes(s.id));

@@ -9,7 +9,8 @@ export class NotificationService {
   success(msg: string) { this.show(msg, 'toast-success'); }
   info(msg: string) { this.show(msg, 'toast-info'); }
   warn(msg: string) { this.show(msg, 'toast-warn', 5000); }
-  error(msg: string) { this.show(msg, 'toast-error', 6000); }
+  /** Long reasons stay up longer, so they can be read. */
+  error(msg: string) { this.show(msg, 'toast-error', Math.min(15000, Math.max(6000, msg.length * 80))); }
 
   private show(message: string, panelClass: string, duration = 3500) {
     this.snack.open(message, 'Dismiss', {

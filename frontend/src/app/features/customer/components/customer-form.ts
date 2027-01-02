@@ -17,6 +17,8 @@ import {
   CreateCustomerRequest, CustomerPaymentMode, CustomerRateType, CustomerResponse, CustomerType, PAYMENT_MODE_LABELS,
   UpdateCustomerRequest
 } from '@core/models/customer.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const PINCODE = /^[0-9]{6}$/;
 const CODE = /^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$/;
@@ -172,6 +174,7 @@ function upperPattern(pattern: RegExp) {
   `]
 })
 export class CustomerForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly perms = inject(PermissionService);
 
@@ -289,7 +292,7 @@ export class CustomerForm {
     if (this.isBusiness() && !this.c('gstNumber').value?.trim()) {
       this.c('gstNumber').setErrors({ required: true });
     }
-    if (this.form.invalid || (this.catchAll() && !this.catchAll()!.validate())) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid || (this.catchAll() && !this.catchAll()!.validate())) { this.form.markAllAsTouched(); this.notify.error(this.form.invalid ? formProblems(this.form) : 'Check the rate numbers.'); return; }
 
     const v = this.form.getRawValue();
     const trim = (s: string | null) => (s && s.trim() ? s.trim() : null);

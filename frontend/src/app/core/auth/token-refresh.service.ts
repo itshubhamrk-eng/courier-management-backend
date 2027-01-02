@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { NotificationService } from '../services/notification.service';
 import { Observable, catchError, finalize, of, shareReplay, tap, throwError } from 'rxjs';
 import { ApiService } from '../services/api.service';
 import { API } from '../config/api-endpoints';
@@ -24,6 +25,7 @@ export class TokenRefreshService {
   private readonly tokens = inject(TokenService);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
+  private readonly notify = inject(NotificationService);
 
   private inFlight: Observable<LoginResponse> | null = null;
 
@@ -65,6 +67,7 @@ export class TokenRefreshService {
   signOut(): void {
     if (!this.tokens.accessToken && !this.tokens.refreshToken) return;
     this.auth.clearSession();
+    this.notify.error('Your session has ended. Please sign in again.');
     this.router.navigate(['/login']);
   }
 }

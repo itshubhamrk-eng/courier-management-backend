@@ -21,6 +21,7 @@ import { ShipmentService } from './shipment.service';
 import { BOOKED_AT_OPTIONS, BookedAt, canChangeBookedAt } from '@core/utils/booked-at.util';
 import { declaredValueFromItems } from './declared-value.util';
 import { routeLocked } from './shipment-edit-rules.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Invoice Value to send on save. It mirrors Declared Value, same as Shipment Booking, but
@@ -482,9 +483,10 @@ export class ShipmentEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Shipment updated.'); this.router.navigate(['/shipments', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This shipment changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This shipment changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the shipment.');
+        else this.notify.error(withReason('Could not update the shipment.', err));
       }
     });
   }

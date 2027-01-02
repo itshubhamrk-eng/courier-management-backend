@@ -26,6 +26,7 @@ import {
 import { PermissionMatrix } from './components/permission-matrix';
 import { PermissionToggle } from './components/module-permission-card';
 import { PermissionService } from './permission.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 type ViewMode = 'tree' | 'matrix';
 
@@ -264,7 +265,7 @@ export class PermissionAssign implements OnInit {
         this.original.set(new Set(codes));
         this.loadingGrants.set(false);
       },
-      error: () => { this.clearSelection(); this.loadingGrants.set(false); this.notify.error('Could not load the role permissions.'); }
+      error: (err: unknown) => { this.clearSelection(); this.loadingGrants.set(false); this.notify.error(withReason('Could not load the role permissions.', err)); }
     });
     this.loadMenus(roleId);
   }
@@ -278,7 +279,7 @@ export class PermissionAssign implements OnInit {
         this.menuSelected.set(new Map(state));
         this.menuOriginal.set(new Map(state));
       },
-      error: () => { this.menuSelected.set(new Map()); this.menuOriginal.set(new Map()); this.notify.error('Could not load the role menus.'); }
+      error: (err: unknown) => { this.menuSelected.set(new Map()); this.menuOriginal.set(new Map()); this.notify.error(withReason('Could not load the role menus.', err)); }
     });
   }
 

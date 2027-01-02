@@ -34,6 +34,7 @@ import { TruckIllustration } from '@shared/components/illustrations/truck-illust
 import { SettingsService } from '@features/settings/settings.service';
 import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /** Manifest Finalization — renamed from "Dispatch" on direct request; the dispatch
  *  action itself is unchanged. A worklist of every open ("manifest creation created")
@@ -660,7 +661,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   protected submitOverride(): void {
     const shipment = this.overridingShipment();
-    if (!shipment || this.overrideForm.invalid) { this.overrideForm.markAllAsTouched(); return; }
+    if (!shipment || this.overrideForm.invalid) { this.overrideForm.markAllAsTouched(); this.notify.error(shipment ? formProblems(this.overrideForm) : 'Pick a shipment first.'); return; }
     const v = this.overrideForm.getRawValue();
     this.overrideSaving.set(true);
     this.movementService.overrideStatus(shipment.id, {
@@ -714,7 +715,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
 
   dispatch(): void {
     const manifest = this.manifest();
-    if (!manifest || this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (!manifest || this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(manifest ? formProblems(this.form) : 'Pick a manifest first.'); return; }
     this.dispatching.set(true);
     const removals = this.pendingRemovals();
     // Removals are only made after the question below, so a "no" leaves the manifest as it was.

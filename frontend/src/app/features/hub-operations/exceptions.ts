@@ -17,6 +17,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { ShipmentService } from '@features/shipment/shipment.service';
 import { HubOperationsService } from './hub-operations.service';
 import { HUB_EXCEPTION_TYPES, HubException } from './hub-operations.model';
+import { formProblems, notFoundOr } from '@shared/utils/error-reason.util';
 
 const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }));
 
@@ -46,7 +47,7 @@ const TYPE_OPTIONS: SelectOption[] = HUB_EXCEPTION_TYPES.map((t) => ({ value: t,
           <app-input [control]="c('trackingNumber')" label="Shipment No." placeholder="Scan or type…" />
           <app-select [control]="c('exceptionType')" label="Type" [options]="typeOptions" placeholder="Select type…" />
           <app-input [control]="c('remarks')" label="Remarks" placeholder="Optional" />
-          <app-button type="submit" icon="report_problem" [loading]="raising()" [disabled]="!myBranchId">Raise</app-button>
+          <app-button type="submit" icon="report_problem" [loading]="raising()">Raise</app-button>
         </form>
       </app-card>
 
@@ -141,7 +142,11 @@ export class HubExceptions implements OnInit {
   }
 
   raise(): void {
-    if (this.raiseForm.invalid || !this.myBranchId) return;
+    if (!this.myBranchId) {
+      this.notify.error(this.acting.canAct() ? 'Pick a branch or hub at the top first.' : 'No hub is assigned to your login. Ask your company admin.');
+      return;
+    }
+    if (this.raiseForm.invalid) { this.raiseForm.markAllAsTouched(); this.notify.error(formProblems(this.raiseForm)); return; }
     const { trackingNumber, exceptionType, remarks } = this.raiseForm.getRawValue();
     this.raising.set(true);
     this.shipmentService.getByTrackingNumber(trackingNumber).subscribe({
@@ -159,7 +164,7 @@ export class HubExceptions implements OnInit {
           error: (e) => { this.raising.set(false); this.notify.error(e.error?.message ?? 'Could not raise exception.'); }
         });
       },
-      error: () => { this.raising.set(false); this.notify.error('No such shipment number.'); }
+      error: (err: unknown) => { this.raising.set(false); this.notify.error(notFoundOr('No such shipment number.', err)); }
     });
   }
 

@@ -20,6 +20,7 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** The delivery-flow statuses a Delivery Report opens on — same worklist the delivery
  *  desk itself works off (see delivery.ts), plus DELIVERED/RETURNED as terminal outcomes.
@@ -204,7 +205,7 @@ export class DeliveryReport implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

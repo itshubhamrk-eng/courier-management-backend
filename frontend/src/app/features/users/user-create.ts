@@ -10,6 +10,7 @@ import { Department } from '@core/models/department.model';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UserForm } from './components/user-form';
 import { Lookup, UserService } from './user.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create User — wraps UserForm in create mode, forkJoins the dropdown lookups, posts. */
 @Component({
@@ -74,7 +75,7 @@ export class UserCreate implements OnInit {
         if (err.status === 409) this.notify.error(err.error?.message ?? 'Email, username or employee code already in use.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
         else if (err.status === 403) this.notify.error(err.error?.message ?? 'You are not allowed to create this user.');
-        else this.notify.error('Could not create the user.');
+        else this.notify.error(withReason('Could not create the user.', err));
       }
     });
   }

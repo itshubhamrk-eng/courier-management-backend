@@ -12,6 +12,8 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { AddressDistanceResponse } from '@core/models/address-distance.model';
 import { AddressDistanceService } from './address-distance.service';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Resolves and lists the road distance between two branches. Branch-only for now — the
@@ -113,6 +115,7 @@ import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
   `]
 })
 export class AddressDistance {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(AddressDistanceService);
   private readonly masters = inject(MasterDataService);
@@ -151,7 +154,7 @@ export class AddressDistance {
   }
 
   protected resolve(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const { fromBranchId, toBranchId } = this.form.getRawValue();
     if (fromBranchId === toBranchId) {
       this.error.set("A branch's distance to itself is not meaningful.");

@@ -6,6 +6,8 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { CompanyLogo } from './company-logo';
 import { CompanyProfile, CompanyRequest, SubscriptionPlanOption } from '@core/models/company.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const PHONE = /^[+]?[0-9 \-]{7,20}$/;
 const WEBSITE = /^$|^https?:\/\/.+/;
@@ -114,6 +116,7 @@ const CURRENCY = /^$|^[A-Za-z]{3}$/;
   `]
 })
 export class CompanyForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly profile = input.required<CompanyProfile>();
@@ -208,7 +211,7 @@ export class CompanyForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const p = this.profile();
     const trim = (s: string) => (s?.trim() ? s.trim() : null);

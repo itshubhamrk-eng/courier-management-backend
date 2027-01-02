@@ -27,6 +27,7 @@ import { canMarkNotDelivered } from '@features/shipment-movement/not-delivered/n
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 import { exportReportXlsx, formatDate, formatDateTime, num, words } from '@shared/utils/report-export.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** DRS Report's detail page — every shipment on one DRS run (delivery user + delivery
  *  branch + calendar day), the same fields Out For Delivery's Print DRS renders. */
@@ -207,7 +208,7 @@ export class DrsDetailPage implements OnInit {
         this.detail.set(d); this.loading.set(false);
         if (first && d.drsNumber) this.printLog.history('DRS', d.drsNumber).subscribe({ next: (h) => this.printCount.set(h.count), error: () => undefined });
       },
-      error: () => { this.loading.set(false); this.notify.error('Could not load this DRS run.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load this DRS run.', err)); }
     });
   }
 

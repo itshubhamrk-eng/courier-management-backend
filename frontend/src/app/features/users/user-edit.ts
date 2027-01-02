@@ -11,6 +11,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UserForm } from './components/user-form';
 import { Lookup, UserService } from './user.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit User — loads the profile + lookups, PUTs a full replacement, handles the 409 lock. */
 @Component({
@@ -79,9 +80,10 @@ export class UserEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('User updated.'); this.router.navigate(['/users', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This user changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This user changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the user.');
+        else this.notify.error(withReason('Could not update the user.', err));
       }
     });
   }

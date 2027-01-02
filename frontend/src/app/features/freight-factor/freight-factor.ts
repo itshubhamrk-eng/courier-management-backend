@@ -12,6 +12,8 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { FreightFactor } from '@core/models/freight-factor.model';
 import { FreightFactorService } from './freight-factor.service';
 import { FreightFactorFormDialog } from './components/freight-factor-form-dialog';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Freight Factor: a standalone, company-level distance x weight pricing grid,
@@ -118,6 +120,7 @@ import { FreightFactorFormDialog } from './components/freight-factor-form-dialog
   `]
 })
 export class FreightFactorPage {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(FreightFactorService);
   private readonly confirm = inject(DialogService);
@@ -168,7 +171,7 @@ export class FreightFactorPage {
   }
 
   protected saveAdd(): void {
-    if (this.addForm.invalid) { this.addForm.markAllAsTouched(); return; }
+    if (this.addForm.invalid) { this.addForm.markAllAsTouched(); this.notify.error(formProblems(this.addForm)); return; }
     const v = this.addForm.getRawValue();
 
     this.addBusy.set(true);

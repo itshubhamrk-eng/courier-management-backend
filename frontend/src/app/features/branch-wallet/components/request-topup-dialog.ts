@@ -7,6 +7,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { TopupRequest, CreateTopupRequestRequest } from '@core/models/wallet.model';
 import { BranchWalletService } from '../branch-wallet.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface RequestTopupDialogData {
   branchId: string;
@@ -104,7 +105,7 @@ export class RequestTopupDialog {
 
   save(): void {
     if (this.busy()) return;
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const proof = this.selectedProof();
     if (!proof) { this.proofMissing.set(true); return; }
 

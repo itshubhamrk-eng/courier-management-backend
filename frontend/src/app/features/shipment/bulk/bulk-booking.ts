@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -20,6 +21,7 @@ import { printShipmentCopies } from '../shipment-copy-print.util';
 import { BulkBookingService } from './bulk-booking.service';
 import { BULK_COLUMNS, BulkGridRow, BulkMode, BulkRowCheck, BulkRowResult } from './bulk-booking.model';
 import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, markUnknown, summary, toGridRows } from './bulk-booking.util';
+import { reasonOf, withReason } from '@shared/utils/error-reason.util';
 
 type Filter = 'ALL' | 'ERROR' | 'READY' | 'BOOKED';
 type Batch = { branchId: string; customerId: string | null; bookedAt: BookedAt; onBehalfOfBranchId: string | null };
@@ -345,7 +347,7 @@ export class BulkBooking {
         a.click();
         URL.revokeObjectURL(url);
       },
-      error: () => this.notify.error('The template could not be downloaded.'),
+      error: (err: unknown) => this.notify.error(withReason('The template could not be downloaded.', err)),
     });
   }
 
@@ -418,26 +420,32 @@ export class BulkBooking {
     this.booking.set(true);
     this.rows.update((rows) => rows.map((r) => readyNos.has(r.rowNo) ? { ...r, status: 'BOOKING' } : r));
     let booked = 0;
+    let firstReason: string | null = null;
     from(chunk(ready, CHUNK)).pipe(
       concatMap((part) => this.service.book(this.request(batch, part)).pipe(
         map((results): BookOutcome => ({ results })),
-        // No answer: the server may have booked some of these rows. They stay locked.
-        catchError(() => of<BookOutcome>({ unknown: part.map((r) => r.rowNo) })))),
+        // A refusal booked nothing, so the rows can be fixed and tried again. No answer: the
+        // server may have booked some of these rows. They stay locked.
+        catchError((err: HttpErrorResponse) => of<BookOutcome>(err.status >= 400 && err.status < 500 && err.status !== 408
+          ? { results: part.map((r) => ({ rowNo: r.rowNo, shipmentId: null, shipmentNumber: null, error: reasonOf(err) })) }
+          : { unknown: part.map((r) => r.rowNo) })))),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (outcome) => {
         if (outcome.unknown) {
+          firstReason ??= NO_ANSWER;
           this.rows.update((rows) => markUnknown(rows, outcome.unknown!, NO_ANSWER));
           return;
         }
         const results: BulkRowResult[] = outcome.results ?? [];
+        firstReason ??= results.find((r) => r.error)?.error ?? null;
         booked += results.filter((r) => r.shipmentNumber).length;
         this.rows.update((rows) => applyResults(rows, results));
       },
       complete: () => {
         this.booking.set(false);
         const msg = `Booked ${booked} of ${ready.length} rows.`;
-        if (booked === ready.length) this.notify.success(msg); else this.notify.error(msg);
+        if (booked === ready.length) this.notify.success(msg); else this.notify.error(firstReason ? `${msg} ${firstReason}` : msg);
       },
     });
   }
@@ -447,7 +455,7 @@ export class BulkBooking {
     if (!ids.length) return;
     this.printData.buildMany(ids).subscribe({
       next: (list) => printShipmentCopies(list),
-      error: () => this.notify.error('The prints could not be prepared.'),
+      error: (err: unknown) => this.notify.error(withReason('The prints could not be prepared.', err)),
     });
   }
 

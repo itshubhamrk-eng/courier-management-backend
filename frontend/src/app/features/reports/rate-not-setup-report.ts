@@ -19,6 +19,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { CustomerService } from '@features/customer/customer.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { misDate } from './mis-report.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** One line of GET /api/v1/reports/rate-not-setup. `bookingDate` is a `yyyy-MM-dd` India day. */
 export interface RateNotSetupRow {
@@ -200,7 +201,7 @@ export class RateNotSetupReport implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} shipment(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 }

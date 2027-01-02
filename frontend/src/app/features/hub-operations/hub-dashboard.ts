@@ -17,6 +17,7 @@ import { HubOperationsService } from './hub-operations.service';
 import { HubDashboardStats } from './hub-operations.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const isoDate = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -196,7 +197,7 @@ export class HubDashboard implements OnInit {
     this.loading.set(true);
     this.loads.add(this.service.dashboard(hub).subscribe({
       next: (stats) => { this.s.set(stats); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load the hub dashboard.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load the hub dashboard.', err)); }
     }));
     const now = new Date();
     const today = isoDate(now);

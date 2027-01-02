@@ -21,6 +21,7 @@ import {
   MASTER_PERMISSIONS, MASTER_WRITERS, MasterDefinition, writeAccessFor, readAccessFor, findMaster
 } from './master.config';
 import { localIsoDate } from '@shared/utils/date.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * One list screen for all twelve masters, selected by the `:master` route parameter.
@@ -274,7 +275,7 @@ export class MasterList {
     this.exporting.set(true);
     this.service.list(def, this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(def, p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

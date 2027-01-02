@@ -157,7 +157,7 @@ describe('errorInterceptor single-flight refresh', () => {
 
     it('a 403 gets the normal permission toast and does not sign out', () => {
       replayWith(403);
-      expect(notify.error).toHaveBeenCalledWith('You do not have permission to perform this action.');
+      expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('You do not have permission to perform this action.'));
       expect(auth.clearSession).not.toHaveBeenCalled();
     });
 
@@ -194,6 +194,39 @@ describe('errorInterceptor single-flight refresh', () => {
     expect(second.request.body).toEqual({ refreshToken: 'r2' });
     second.flush({ data: { accessToken: 'newer', refreshToken: 'r3' } });
     ctrl.expectOne(`${base}/b`).flush({ data: 2 });
+  });
+
+  describe('always gives a reason', () => {
+    it('shows a refused save, which used to stay silent when the screen ignored it', () => {
+      http.post(`${base}/manifests`, {}).subscribe({ error: () => undefined });
+      ctrl.expectOne(`${base}/manifests`).flush({ message: 'Shipment 1 is already on a manifest.' }, { status: 422, statusText: 'x' });
+      expect(notify.error).toHaveBeenCalledWith('Shipment 1 is already on a manifest.');
+    });
+
+    it('stays quiet for a price check made while typing, but passes the reason on', () => {
+      let err: { error: { message: string } } | undefined;
+      http.post(`${base}/rates/calculate`, {}).subscribe({ error: (e) => (err = e) });
+      ctrl.expectOne(`${base}/rates/calculate`).flush({ message: 'No rate for this lane.' }, { status: 422, statusText: 'x' });
+      expect(notify.error).not.toHaveBeenCalled();
+      expect(err?.error.message).toBe('No rate for this lane.');
+    });
+
+    it('names a lost connection', () => {
+      let err: { error: { message: string } } | undefined;
+      http.get(`${base}/a`).subscribe({ error: (e) => (err = e) });
+      ctrl.expectOne(`${base}/a`).error(new ProgressEvent('error'));
+      expect(err?.error.message).toContain('Cannot reach the server');
+      expect(notify.error).toHaveBeenCalledWith(err?.error.message);
+    });
+
+    it('reads the reason out of a refused download', async () => {
+      const reason = new Promise<string>((done) =>
+        http.get(`${base}/export`, { responseType: 'blob' }).subscribe({ error: (e) => done(e.error.message) }));
+      ctrl.expectOne(`${base}/export`).flush(
+        new Blob([JSON.stringify({ message: 'Pick at most 90 days.' })], { type: 'application/json' }), { status: 422, statusText: 'x' });
+      expect(await reason).toBe('Pick at most 90 days.');
+      expect(notify.error).toHaveBeenCalledWith('Pick at most 90 days.');
+    });
   });
 
   it('leaves a geo-restricted login to the login page instead of a "no permission" toast', () => {

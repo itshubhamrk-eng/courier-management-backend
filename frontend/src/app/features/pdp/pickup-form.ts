@@ -14,6 +14,7 @@ import { PickupService } from './pickup.service';
 import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 const SLOTS: SelectOption[] = ['Morning (9-12)', 'Afternoon (12-4)', 'Evening (4-8)'].map((s) => ({ value: s, label: s }));
 
@@ -120,7 +121,7 @@ export class PickupForm implements OnInit {
 
   protected save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid) { this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const body: SavePickupRequest = {
       contactName: v.contactName!.trim(), contactMobile: v.contactMobile!.trim(), addressLine: v.addressLine!.trim(),
@@ -136,7 +137,7 @@ export class PickupForm implements OnInit {
       next: (p) => { this.saving.set(false); this.notify.success(e ? 'Pickup saved.' : `Pickup ${p.pickupNo} created.`); this.back(); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        this.notify.error(err.status === 409 ? 'This pickup changed since you opened it. Reload and try again.' : (err.error?.message ?? 'Could not save the pickup.'));
+        this.notify.error(err.status === 409 && err.error?.errorCode !== 'DUPLICATE_RESOURCE' ? 'This pickup changed since you opened it. Reload and try again.' : (err.error?.message ?? 'Could not save the pickup.'));
       }
     });
   }

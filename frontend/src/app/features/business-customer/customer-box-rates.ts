@@ -23,6 +23,7 @@ import { CustomerService } from '@features/customer/customer.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { BusinessCustomerService } from './business-customer.service';
 import { CustomerBoxRateService } from './customer-box-rate.service';
+import { formProblems, withReason } from '@shared/utils/error-reason.util';
 
 const DEFAULT_ODA_CHARGE = 250;
 
@@ -377,7 +378,7 @@ export class CustomerBoxRates implements OnInit {
   }
 
   save(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const rate = this.editing();
     // A cleared number box must not become 0: null lets the server keep or default the charge.
@@ -433,7 +434,7 @@ export class CustomerBoxRates implements OnInit {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
-      error: () => this.notify.error('Could not download the template.')
+      error: (err: unknown) => this.notify.error(withReason('Could not download the template.', err))
     });
   }
 

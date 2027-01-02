@@ -32,6 +32,7 @@ import { customerLabel } from '@shared/utils/customer-label';
 import { isTbbLabel } from '@core/utils/tbb.util';
 import { BOOKED_AT_OPTIONS, BookedAt } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_LABEL, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
+import { reasonOf, withReason } from '@shared/utils/error-reason.util';
 
 
 interface RateOutcome { rates: ServiceRate[]; error: string | null; }
@@ -507,7 +508,7 @@ export class QuickBooking implements OnInit {
 
     this.businessCustomers.businessCustomers().subscribe({
       next: (p) => this.clientOptions.set(p.content.map((c) => ({ value: c.id, label: customerLabel(c) }))),
-      error: () => this.notify.error('Could not load credit clients.')
+      error: (err: unknown) => this.notify.error(withReason('Could not load credit clients.', err))
     });
     this.masters.options('service-types').subscribe((o) => this.serviceTypes = o);
     this.masters.options('payment-modes').subscribe((o) => this.paymentModes = o);
@@ -657,7 +658,7 @@ export class QuickBooking implements OnInit {
         this.paymentModeId = this.paymentModes.find((o) => codes.some((code) => o.label.toUpperCase().endsWith(`(${code})`)))?.value ?? null;
         this.scheduleRates();
       },
-      error: () => this.notify.error('Could not load that client.')
+      error: (err: unknown) => this.notify.error(withReason('Could not load that client.', err))
     });
   }
 
@@ -726,7 +727,7 @@ export class QuickBooking implements OnInit {
           this.receiverPincode.set(code); this.areaId = null; this.areaMsg.set(null); this.areaTrigger$.next(code);
         });
       },
-      error: () => this.notify.error('Could not load that customer.')
+      error: (err: unknown) => this.notify.error(withReason('Could not load that customer.', err))
     });
   }
 
@@ -880,17 +881,14 @@ export class QuickBooking implements OnInit {
         if (print) {
           this.printData.buildMany([s.id]).subscribe({
             next: (list) => printShipmentCopies(list),
-            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared.`)
+            error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared.`, err))
           });
         }
         this.resetParcel();
       },
       error: (err: HttpErrorResponse) => {
         this.submitting.set(false);
-        const fieldErrors: { field: string; message: string }[] = err.error?.errors ?? [];
-        const specific = fieldErrors.length
-          ? fieldErrors.map((x) => `${x.field}: ${x.message}`).join('; ')
-          : err.status >= 400 && err.status < 500 ? err.error?.message : null;
+        const specific = reasonOf(err);
         this.notify.error(specific?.startsWith('Insufficient wallet balance')
           ? 'Insufficient wallet balance — recharge the wallet or use another payment mode.'
           : (specific ?? 'Could not book this shipment.'));

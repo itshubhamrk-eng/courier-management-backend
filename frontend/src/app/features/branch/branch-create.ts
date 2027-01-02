@@ -10,6 +10,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { BranchForm } from './components/branch-form';
 import { BranchCredentialsDialog } from './components/branch-credentials-dialog';
 import { BranchService, Lookup } from './branch.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Create Branch — wraps BranchForm in create mode, loads the manager lookup, posts.
@@ -78,7 +79,7 @@ export class BranchCreate implements OnInit {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'Branch code already in use.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the branch.');
+        else this.notify.error(withReason('Could not create the branch.', err));
       }
     });
   }

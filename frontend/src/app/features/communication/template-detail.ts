@@ -23,6 +23,7 @@ import {
   AUTH_FOOTER_TEXT, AUTH_NOTE, AUTH_PREVIEW_TEXT, AUTH_TEMPLATE_TEXT, CATEGORIES, EMOJI_GROUPS, LANGUAGES, WrapKind, fillVariables, insertAt, parsePlain, parseWhatsApp, sampleValues,
   usedVariables, variablesFor, whatsappChecks, wrapSelection
 } from './template-preview';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 function words(value: string): string {
   return value.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -636,7 +637,7 @@ export class TemplateDetail implements OnInit {
   }
 
   protected save(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     if (this.isNew()) { this.create(); return; }
     this.persist(() => this.notify.success('Template saved.'));
   }
@@ -675,7 +676,7 @@ export class TemplateDetail implements OnInit {
 
   /** Saves first — Meta is sent the stored row, never the unsent form. */
   protected submitToMeta(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     this.metaBusy.set(true);
     const submit = () => this.service.submitTemplateToMeta(this.template()!.id).subscribe({
       next: (t) => {

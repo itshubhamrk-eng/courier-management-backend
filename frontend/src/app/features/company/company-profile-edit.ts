@@ -85,7 +85,7 @@ export class CompanyProfileEditPage implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) {
+        if (err.status === 409 && err.error?.errorCode !== 'DUPLICATE_RESOURCE') {
           this.notify.error('This profile changed since you opened it. Reloading the latest version.');
           this.load();
         } else if (err.status === 400 || err.status === 422) {

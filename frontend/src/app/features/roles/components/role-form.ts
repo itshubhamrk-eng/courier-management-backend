@@ -8,6 +8,8 @@ import {
   CreateRoleRequest, UpdateRoleRequest, RoleProfile, RoleType, ROLE_TYPES
 } from '@core/models/role.model';
 import { Department } from '@core/models/department.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 // Mirrors the backend CreateRoleRequest pattern: 3-50 chars, letters/digits/space/-/_,
 // no leading or trailing separator. Saved uppercased with spaces → underscores.
@@ -110,6 +112,7 @@ const TYPE_OPTIONS: SelectOption[] = ROLE_TYPES.map((t) => ({
   `]
 })
 export class RoleForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -195,7 +198,7 @@ export class RoleForm {
 
   protected submit(): void {
     if (this.isCreate()) this.c('roleCode').markAsTouched();
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const trim = (s: string) => (s && s.trim() ? s.trim() : null);
 

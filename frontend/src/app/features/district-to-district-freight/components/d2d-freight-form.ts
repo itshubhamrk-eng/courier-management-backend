@@ -6,6 +6,8 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { DistrictFreightLevel, DistrictFreightStatus, WEIGHT_SLABS } from '@core/models/district-level-freight.model';
 import { D2dFreight, SaveDistrictToDistrictFreightRequest } from '@core/models/district-to-district-freight.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Create/edit editor for a District to District Freight rate, following DistrictFreightForm.
@@ -85,6 +87,7 @@ import { D2dFreight, SaveDistrictToDistrictFreightRequest } from '@core/models/d
   `]
 })
 export class D2dFreightForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -186,7 +189,7 @@ export class D2dFreightForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
 
     const v = this.form.getRawValue();
     const stateLevel = v.level === 'STATE';

@@ -17,6 +17,7 @@ import { ShipmentFilter } from '../shipment/components/shipment-filter';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Shipment Summary Report — a compact seven-column view (shipment no, booking date, from/to
@@ -182,7 +183,7 @@ export class ShipmentSummaryReport implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(0, ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

@@ -9,6 +9,7 @@ import {
   WalletTransaction, DebitRequest, SubTransactionType, DEBIT_SUB_TYPES, formatMoney, subTypeLabel
 } from '@core/models/wallet.model';
 import { BranchWalletService } from '../branch-wallet.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface DebitDialogData {
   branchId: string;
@@ -94,7 +95,7 @@ export class DebitDialog {
 
   save(): void {
     if (this.busy()) return;
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const body: DebitRequest = {
       branchId: this.data.branchId,

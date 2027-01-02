@@ -7,6 +7,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { CompanyRole } from '@core/models/role.model';
 import { UserService } from '../user.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 export interface AssignRoleData {
   userId: string;
@@ -82,7 +83,7 @@ export class AssignRoleDialog {
     this.busy.set(true);
     this.service.assignRole(this.data.userId, roleId).subscribe({
       next: (codes) => { this.held.set(codes); this.picker.reset(); this.busy.set(false); this.notify.success('Role assigned.'); },
-      error: () => { this.busy.set(false); this.notify.error('Could not assign the role.'); }
+      error: (err: unknown) => { this.busy.set(false); this.notify.error(withReason('Could not assign the role.', err)); }
     });
   }
 
@@ -92,7 +93,7 @@ export class AssignRoleDialog {
     this.busy.set(true);
     this.service.removeRole(this.data.userId, role.id).subscribe({
       next: () => { this.held.set(this.held().filter((c) => c !== code)); this.busy.set(false); this.notify.success('Role removed.'); },
-      error: () => { this.busy.set(false); this.notify.error('Could not remove the role.'); }
+      error: (err: unknown) => { this.busy.set(false); this.notify.error(withReason('Could not remove the role.', err)); }
     });
   }
 }

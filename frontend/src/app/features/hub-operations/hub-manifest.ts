@@ -29,6 +29,7 @@ import { SelectOption, UiSelect } from '@shared/components/ui-select/ui-select';
 import { ScannedPackages, markShipmentReceived, packageCount, recordPackageScan } from '@features/shipment-movement/package-scan.util';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
+import { formProblems, notFoundOr, withReason } from '@shared/utils/error-reason.util';
 
 /** Now as a `datetime-local` value (local time, minutes). */
 function nowLocalDateTime(): string {
@@ -214,7 +215,7 @@ const DESTINATION_KIND: Record<string, string> = { HUB: 'Hub', CP: 'CP', BRANCH:
             @if (wrongLane().length) {
               <p class="warn warn--panel" role="alert">{{ wrongLane().length }} selected shipment(s) already have another next stop: {{ wrongLaneText() }}. Untick them or change the destination.</p>
             }
-            <app-button class="wide" type="submit" [icon]="editing() || pickup() ? null : 'outbound'" [loading]="saving()" [disabled]="!selectedIds().size || !!wrongLane().length || addingVehicle()">{{ submitLabel() }}</app-button>
+            <app-button class="wide" type="submit" [icon]="editing() || pickup() ? null : 'outbound'" [loading]="saving()">{{ submitLabel() }}</app-button>
             @if (editing()) { <app-button class="wide" variant="stroked" [disabled]="saving()" (pressed)="cancelEdit()">Cancel edit</app-button> }
           </form>
         </aside>
@@ -471,7 +472,7 @@ export class HubManifest implements OnInit {
     if (editId) {
       this.manifestService.get(editId).subscribe({
         next: (m) => m.status === 'CREATED' ? this.edit(m) : this.loadStock([]),
-        error: () => { this.notify.error('Could not open the manifest.'); this.loadStock([]); }
+        error: (err: unknown) => { this.notify.error(withReason('Could not open the manifest.', err)); this.loadStock([]); }
       });
       return;
     }
@@ -570,7 +571,7 @@ export class HubManifest implements OnInit {
     if (rows.length) { this.notify.info(`${rows.length} shipments match "${n}". Pick one from the list.`); return; }
     this.shipmentService.getByTrackingNumber(n).subscribe({
       next: (s) => this.notify.error(`${s.shipmentNumber} is ${String(s.status).split('_').join(' ').toLowerCase()} and not waiting ${this.pickup() ? 'for pickup' : 'at this hub'}.`),
-      error: () => this.notify.error(`No shipment found for "${n}".`)
+      error: (err: unknown) => this.notify.error(notFoundOr(`No shipment found for "${n}".`, err))
     });
     this.scanControl.reset('');
   }
@@ -586,6 +587,12 @@ export class HubManifest implements OnInit {
     // An edit keeps the manifest's own driver and vehicle; a new one needs them to dispatch.
     const tripOk = !!editing || this.dispatchForm.valid;
     if (!tripOk) this.dispatchForm.markAllAsTouched();
+    const why = !hub ? 'Pick a hub at the top first.' : !to ? 'Pick where to send it first.'
+      : !this.selectedIds().size ? 'Select at least one shipment first.'
+      : this.wrongLane().length ? 'Some selected shipments already have a different next stop. Remove them first.'
+      : this.addingVehicle() ? 'Save the hired vehicle first, or cancel it.'
+      : this.form.invalid ? formProblems(this.form) : !tripOk ? formProblems(this.dispatchForm) : null;
+    if (why) { this.notify.error(why); return; }
     if (this.form.invalid || !to || !tripOk || !hub || this.saving() || this.addingVehicle()
       || !this.selectedIds().size || this.wrongLane().length) return;
     const body = { deliveryBranchId: to, shipmentIds: [...this.selectedIds()] };
@@ -676,6 +683,7 @@ export class HubManifest implements OnInit {
     if (this.newVehicleNumber.invalid || this.newVehicleCharge.invalid || this.newVehicleNote.invalid) {
       this.newVehicleNumber.markAsTouched();
       this.newVehicleCharge.markAsTouched();
+      this.notify.error(this.newVehicleNumber.invalid ? 'Enter a valid vehicle number.' : this.newVehicleCharge.invalid ? 'The charge is not valid.' : 'The description is too long.');
       return;
     }
     const charge = this.newVehicleCharge.value;
@@ -697,7 +705,8 @@ export class HubManifest implements OnInit {
   /** From and to are this hub; the server dispatches it at once. */
   private createPickup(): void {
     const hub = this.hubId();
-    if (this.pickupForm.invalid) this.pickupForm.markAllAsTouched();
+    if (this.pickupForm.invalid) { this.pickupForm.markAllAsTouched(); this.notify.error(formProblems(this.pickupForm)); return; }
+    if (!hub || !this.selectedIds().size) { this.notify.error(hub ? 'Select at least one shipment first.' : 'Pick a hub at the top first.'); return; }
     if (this.pickupForm.invalid || !hub || this.saving() || !this.selectedIds().size) return;
     const v = this.pickupForm.getRawValue();
     const driverName = (v.driverName ?? '').trim();

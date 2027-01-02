@@ -17,6 +17,7 @@ import { PlanFilter } from './components/plan-filter';
 import { SubscriptionPlanService } from './subscription-plan.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const WRITERS = [AppRole.SUPER_ADMIN];
 
@@ -158,7 +159,7 @@ export class PlanList implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

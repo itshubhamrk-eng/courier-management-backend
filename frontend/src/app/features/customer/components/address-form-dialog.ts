@@ -9,6 +9,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { AddressType, AddressUsage, ADDRESS_TYPES, ADDRESS_USAGES, CustomerAddress } from '@core/models/customer.model';
 import { CustomerService, GeographyOption } from '../customer.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface AddressFormData {
   customerId: string;
@@ -209,7 +210,7 @@ export class AddressFormDialog {
   }
 
   protected save(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const trim = (s: string | null) => (s && s.trim() ? s.trim() : null);
     const num = (s: string | null) => (s && s.trim() ? Number(s) : null);

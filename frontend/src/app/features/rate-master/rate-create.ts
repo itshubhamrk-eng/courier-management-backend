@@ -8,6 +8,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { RateForm } from './components/rate-form';
 import { RateService } from './rate.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create Rate — wraps RateForm in create mode and posts. */
 @Component({
@@ -60,7 +61,7 @@ export class RateCreate {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'Rate code already in use.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the rate.');
+        else this.notify.error(withReason('Could not create the rate.', err));
       }
     });
   }

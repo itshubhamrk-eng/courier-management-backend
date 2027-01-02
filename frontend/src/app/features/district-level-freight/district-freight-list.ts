@@ -20,6 +20,7 @@ import { DistrictFreightImportDialog } from './components/district-freight-impor
 import { DistrictFreightCopyDialog } from './components/district-freight-copy-dialog';
 import { DistrictLevelFreightService } from './district-level-freight.service';
 import { localIsoDate } from '@shared/utils/date.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN];
 
@@ -202,7 +203,7 @@ export class DistrictFreightList implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

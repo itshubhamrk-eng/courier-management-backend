@@ -10,6 +10,7 @@ import {
   CreateChargeSettingRequest, UpdateChargeSettingRequest
 } from '@core/models/charge.model';
 import { ChargeService } from '../charge.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface ChargeSettingFormData {
   chargeId: string;
@@ -146,7 +147,7 @@ export class ChargeSettingFormDialog {
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   protected save(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const slab = v.chargeType === 'SLAB';
 

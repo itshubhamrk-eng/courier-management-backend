@@ -8,6 +8,8 @@ import {
   CreateSubscriptionPlanRequest, UpdateSubscriptionPlanRequest, SubscriptionPlanProfile,
   PlanType, PLAN_TYPES
 } from '@core/models/subscription-plan.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 // Mirrors the backend CreateSubscriptionPlanRequest pattern: 3-50 chars of letters,
 // digits, hyphen or underscore, no leading/trailing separator. Saved uppercased.
@@ -148,6 +150,7 @@ const QUOTA_FIELDS: QuotaField[] = [
   `]
 })
 export class PlanForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -243,7 +246,7 @@ export class PlanForm {
 
   protected submit(): void {
     if (this.isCreate()) this.c('planCode').markAsTouched();
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const trim = (s: string) => (s && s.trim() ? s.trim() : null);
 

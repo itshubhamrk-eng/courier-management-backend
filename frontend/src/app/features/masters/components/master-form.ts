@@ -8,6 +8,8 @@ import { MasterOption, MasterRecord, PincodeAreaLookup, PincodeAreaPreview } fro
 import { MasterDataService } from '../master-data.service';
 import { MasterDefinition, MasterField, MasterKey } from '../master.config';
 import { MasterFieldControl } from './master-field-control';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 type PincodeLookupState =
   | { status: 'idle' | 'loading' | 'not-found' | 'error' }
@@ -100,6 +102,7 @@ type PincodeLookupState =
   `]
 })
 export class MasterForm implements OnInit {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly service = inject(MasterDataService);
   private readonly destroyRef = inject(DestroyRef);
@@ -322,6 +325,7 @@ export class MasterForm implements OnInit {
   submit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.notify.error(formProblems(this.form));
       return;
     }
     this.saved.emit(this.payload());

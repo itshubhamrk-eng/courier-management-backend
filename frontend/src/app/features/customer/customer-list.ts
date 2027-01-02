@@ -18,6 +18,7 @@ import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
 import { MatDialog } from '@angular/material/dialog';
 import { CustomerImportDialog } from './components/customer-import-dialog';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR, AppRole.CUSTOMER_SERVICE];
 const LIFECYCLE = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER];
@@ -152,7 +153,7 @@ export class CustomerList implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

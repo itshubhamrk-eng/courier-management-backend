@@ -29,6 +29,7 @@ import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
 import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
 import { companyAddressLine } from '@features/shipment/consignment-print.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Manifest Creation — creating a manifest already is "manifest creation created" (V20, on direct
@@ -95,11 +96,14 @@ import { companyAddressLine } from '@features/shipment/consignment-print.util';
             <p class="text-caption">Pick a city, then a branch in it, then select the shipments currently at your branch to send to it.</p>
           } @else {
             <app-autocomplete [control]="c('deliveryBranchId')" label="Delivery Branch" [options]="branchOptions()" placeholder="Search branch…" />
-            @if (!loadingBranches() && !branchOptions().length) {
+            @if (branchError()) { <p class="empty" role="alert">{{ branchError() }}</p> }
+            @else if (myBranchId && !loadingBranches() && !branchOptions().length) {
               <p class="empty">No branch has a BOOKED shipment from your branch right now.</p>
             }
           }
-          @if (c('deliveryBranchId').value) {
+          @if (!myBranchId) { <p class="empty" role="alert">{{ noBranchReason() }}</p> }
+          @else if (loadError()) { <p class="empty" role="alert">{{ loadError() }}</p> }
+          @else if (c('deliveryBranchId').value) {
             @if (bookedShipments().length) {
               <div>
                 <span class="text-caption">Booked shipments on this lane — select the ones to manifest</span>
@@ -128,7 +132,7 @@ import { companyAddressLine } from '@features/shipment/consignment-print.util';
             }
           }
           <div class="df__bar">
-            <app-button type="submit" icon="add_box" [loading]="creating()" [disabled]="!myBranchId">Create Manifest Creation</app-button>
+            <app-button type="submit" icon="add_box" [loading]="creating()">Create Manifest Creation</app-button>
           </div>
         </form>
       </app-card>
@@ -232,6 +236,10 @@ export class LoadingSheet implements OnInit {
     return this.allBranchOptions().filter((o) => o.value !== this.myBranchId)
       .map((o) => ({ value: o.value, label: `${o.label} · ${kind(o.value)}` }));
   });
+  protected readonly loadError = signal<string | null>(null);
+  /** Why the list of delivery branches is empty, when it could not be read. */
+  protected readonly branchError = signal<string | null>(null);
+  protected readonly loadingShipments = signal(false);
   readonly assignedHubId = signal<string | null>(null);
   readonly hubIds = signal<Set<string>>(new Set());
   readonly vendorIds = signal<Set<string>>(new Set());
@@ -376,6 +384,13 @@ export class LoadingSheet implements OnInit {
     if (pick) this.createForm.get('deliveryBranchId')!.setValue(pick.value);
   }
 
+  /** Without a branch nothing can be listed or created; says what to do about it. */
+  protected noBranchReason(): string {
+    return this.acting.canAct()
+      ? 'Pick your branch or hub in "Create manifest as branch / hub" at the top. Its shipments show only after that.'
+      : 'No branch is assigned to your login. Ask your company admin to assign one.';
+  }
+
   protected c(name: string): FormControl { return this.createForm.get(name) as FormControl; }
 
   protected isSelected(shipmentId: string): boolean {
@@ -405,6 +420,7 @@ export class LoadingSheet implements OnInit {
   private loadEligibleDeliveryBranches(): void {
     if (!this.myBranchId) { this.loadingBranches.set(false); return; }
     this.loadingBranches.set(true);
+    this.branchError.set(null);
     this.shipmentService.list({
       page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId,
       status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD',
@@ -427,7 +443,10 @@ export class LoadingSheet implements OnInit {
         this.branchOptions.set(options);
         this.loadingBranches.set(false);
       },
-      error: () => { this.branchOptions.set([]); this.loadingBranches.set(false); }
+      error: (err: unknown) => {
+        this.branchOptions.set([]); this.loadingBranches.set(false);
+        this.branchError.set(withReason('Could not load the branches.', err));
+      }
     });
   }
 
@@ -447,22 +466,26 @@ export class LoadingSheet implements OnInit {
    *  (no next stop, no delivery branch), whatever its destination: the hub sorts them onward. */
   private loadBookedForHub(hubId: string | null): void {
     this.bookedShipments.set([]);
+    this.loadError.set(null);
     this.createForm.get('shipmentIds')!.setValue([]);
-    if (!hubId || !this.myBranchId) return;
+    if (!hubId || !this.myBranchId) { this.loadingShipments.set(false); return; }
+    this.loadingShipments.set(true);
     this.shipmentService.list({
       page: 0, size: ALL_ROWS, currentLocationId: this.myBranchId, unassignedDeliveryBranch: true,
       status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, flowType: 'STANDARD',
       awaitingPickup: false
     }).subscribe({
-      next: (p) => this.bookedShipments.set(p.content),
-      error: () => this.bookedShipments.set([])
+      next: (p) => { this.bookedShipments.set(p.content); this.loadingShipments.set(false); },
+      error: (err: unknown) => { this.bookedShipments.set([]); this.loadingShipments.set(false); this.loadError.set(withReason('Could not load the shipments.', err)); }
     });
   }
 
   private loadBooked(deliveryBranchId: string | null): void {
     this.bookedShipments.set([]);
+    this.loadError.set(null);
     this.createForm.get('shipmentIds')!.setValue([]);
-    if (!deliveryBranchId || !this.myBranchId) return;
+    if (!deliveryBranchId || !this.myBranchId) { this.loadingShipments.set(false); return; }
+    this.loadingShipments.set(true);
     // Same current/next-location matching as loadEligibleDeliveryBranches — the shipment
     // picker for a chosen destination must use the identical criteria that produced it as
     // an option, or a crossing shipment picked as "eligible" here would vanish from the list.
@@ -479,17 +502,23 @@ export class LoadingSheet implements OnInit {
         })]).pipe(map(([a, b]) => [...a.content, ...b.content]))
       : lane$.pipe(map((p) => p.content));
     source$.subscribe({
-      next: (rows) => this.bookedShipments.set(rows),
-      error: () => this.bookedShipments.set([])
+      next: (rows) => { this.bookedShipments.set(rows); this.loadingShipments.set(false); },
+      error: (err: unknown) => { this.bookedShipments.set([]); this.loadingShipments.set(false); this.loadError.set(withReason('Could not load the shipments.', err)); }
     });
   }
 
   createManifest(): void {
-    if (this.createForm.invalid || !this.myBranchId) { this.createForm.markAllAsTouched(); return; }
+    if (!this.myBranchId) { this.notify.error(this.noBranchReason()); return; }
     const v = this.createForm.getRawValue();
     const mode = this.mode();
     if (!v.deliveryBranchId) {
       this.notify.error(mode === 'all' ? 'Pick where to send it first.' : mode === 'hub' ? 'Pick a hub first.' : mode === 'vendor' ? 'Pick a vendor first.' : 'Pick a delivery branch first.');
+      return;
+    }
+    if (!v.shipmentIds?.length) {
+      this.notify.error(this.bookedShipments().length ? 'Select at least one shipment from the list.'
+        : this.loadingShipments() ? 'Shipments are still loading. Wait a moment.'
+        : this.loadError() ?? 'No shipment is waiting to be sent there.');
       return;
     }
     this.creating.set(true);

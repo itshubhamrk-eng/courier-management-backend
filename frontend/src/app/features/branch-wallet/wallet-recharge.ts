@@ -21,6 +21,7 @@ import { WalletBranchPicker } from './components/wallet-branch-picker';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 import { FinanceAccessService } from './finance-access';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 const QUICK = [500, 1000, 2000, 5000, 10000];
 
@@ -256,7 +257,7 @@ export class WalletRecharge implements OnInit {
 
   pay(): void {
     if (this.phase() === 'processing') return;
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     this.phase.set('processing');
     this.service.openRechargeOrder({

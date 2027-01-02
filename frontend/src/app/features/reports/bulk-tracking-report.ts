@@ -14,6 +14,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { ShipmentService } from '../shipment/shipment.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const MAX_NUMBERS = 200;
 
@@ -166,7 +167,7 @@ export class BulkTrackingReport implements OnInit {
     this.loading.set(true);
     this.service.bulkTrack(numbers, ParentCustomerPicker.filterValue(this.parentCtl.value)).subscribe({
       next: (res) => { this.results.set(res.results); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Bulk tracking failed.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Bulk tracking failed.', err)); }
     });
   }
 

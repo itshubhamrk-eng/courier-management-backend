@@ -6,6 +6,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { ZoneRateImportSummary } from '@core/models/pricing-zone.model';
 import { BusinessCustomerService } from './business-customer.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 type Stage = 'pick' | 'previewing' | 'previewed' | 'importing' | 'imported';
 
@@ -132,7 +133,7 @@ export class ZoneRateImportDialog {
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
-      error: () => this.notify.error('Could not download the template.')
+      error: (err: unknown) => this.notify.error(withReason('Could not download the template.', err))
     });
   }
 

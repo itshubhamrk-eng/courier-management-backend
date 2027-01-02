@@ -15,6 +15,7 @@ import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { ShipmentDocument, ShipmentDocumentType, SHIPMENT_DOCUMENT_TYPES } from '@core/models/shipment.model';
 import { ShipmentService } from './shipment.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 const WRITERS = [AppRole.COMPANY_ADMIN, AppRole.BRANCH_MANAGER, AppRole.BOOKING_OPERATOR];
 
@@ -147,7 +148,7 @@ export class ShipmentDocuments implements OnInit {
   }
 
   submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     this.uploading.set(true);
     this.service.addDocument(this.id, {

@@ -30,6 +30,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ScrollEndDirective } from '@shared/directives/scroll-end.directive';
 import { UiSelect } from '@shared/components/ui-select/ui-select';
 import { PENDING_PAGE_SIZE, filterPendingManifests, fromBranchOptions, nextShownCount } from './pending-manifest-filter.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** In Scan — Scan (by Manifest No. / Shipment No. / AWB(tracking) No., top of page — the
  *  operator's primary action) then the Pending Manifests worklist (DISPATCHED manifests
@@ -454,7 +455,7 @@ export class InScan implements OnInit {
         this.receivingManifest.set(m);
         this.receivingId.set(null);
       },
-      error: () => { this.receivingId.set(null); this.notify.error('Could not load manifest shipments.'); }
+      error: (err: unknown) => { this.receivingId.set(null); this.notify.error(withReason('Could not load manifest shipments.', err)); }
     });
   }
 

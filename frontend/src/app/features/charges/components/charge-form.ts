@@ -6,6 +6,8 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ChargeResponse, CreateChargeRequest, UpdateChargeRequest } from '@core/models/charge.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Reactive create/edit editor for a Charge — just a name and a Service Type. Charge
@@ -52,6 +54,7 @@ import { ChargeResponse, CreateChargeRequest, UpdateChargeRequest } from '@core/
   `]
 })
 export class ChargeForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -86,7 +89,7 @@ export class ChargeForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const common = { chargeName: (v.chargeName as string).trim(), serviceTypeId: v.serviceTypeId as string,
       isQtyLevel: v.isQtyLevel as boolean };

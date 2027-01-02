@@ -10,6 +10,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ChargeForm } from './components/charge-form';
 import { ChargeService } from './charge.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit Charge — loads the charge, PUTs a full replacement, handles 409. */
 @Component({
@@ -72,9 +73,10 @@ export class ChargeEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Charge updated.'); this.router.navigate(['/charges', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This charge changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This charge changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the charge.');
+        else this.notify.error(withReason('Could not update the charge.', err));
       }
     });
   }

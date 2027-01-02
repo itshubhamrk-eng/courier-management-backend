@@ -9,6 +9,7 @@ import { CreateVehicleRequest, UpdateVehicleRequest } from '@core/models/shipmen
 import { VehicleForm } from './components/vehicle-form';
 import { VehicleService } from './vehicle.service';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create Vehicle — a routed page, not a dialog (see `VehicleForm`'s own note). */
 @Component({
@@ -50,7 +51,7 @@ export class VehicleCreate implements OnInit {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'Vehicle number already in use.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not add the vehicle.');
+        else this.notify.error(withReason('Could not add the vehicle.', err));
       }
     });
   }

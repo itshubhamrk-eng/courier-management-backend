@@ -9,6 +9,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { CompanyService } from './company.service';
+import { notFoundOr, withReason } from '@shared/utils/error-reason.util';
 
 /** Menus a company admin can never lose: their way in and their own settings. */
 const ALWAYS_ON = new Set(['dashboard', 'settings']);
@@ -108,10 +109,10 @@ export class CompanyMenuAccessPage implements OnInit {
           { label: c.companyName, route: `/companies/${id}` }, { label: 'Menu Access' }]);
         this.api.get<{ lockedMenus: string[] }>(API.companyMenuLocks(this.companyId)).subscribe({
           next: (r) => { this.locked.set(new Set(r.lockedMenus ?? [])); this.loading.set(false); },
-          error: () => { this.notify.error('Could not load menu access.'); this.loading.set(false); }
+          error: (err: unknown) => { this.notify.error(withReason('Could not load menu access.', err)); this.loading.set(false); }
         });
       },
-      error: () => { this.notify.error('Company not found.'); this.loading.set(false); }
+      error: (err: unknown) => { this.notify.error(notFoundOr('Company not found.', err)); this.loading.set(false); }
     });
   }
 

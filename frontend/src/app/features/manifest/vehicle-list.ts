@@ -12,6 +12,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { Vehicle } from '@core/models/shipment.model';
 import { VehicleService } from './vehicle.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Fleet management — full vehicle records (registration, class, ownership dates,
@@ -127,7 +128,7 @@ export class VehicleList {
     this.loading.set(true);
     this.vehicleService.list(false).subscribe({
       next: (list) => { this.rows.set(list); this.loading.set(false); },
-      error: () => { this.loading.set(false); this.notify.error('Could not load vehicles.'); }
+      error: (err: unknown) => { this.loading.set(false); this.notify.error(withReason('Could not load vehicles.', err)); }
     });
   }
 

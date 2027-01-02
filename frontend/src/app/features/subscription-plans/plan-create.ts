@@ -6,6 +6,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { CreateSubscriptionPlanRequest, UpdateSubscriptionPlanRequest } from '@core/models/subscription-plan.model';
 import { PlanForm } from './components/plan-form';
 import { SubscriptionPlanService } from './subscription-plan.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create Subscription Plan — wraps PlanForm in create mode and POSTs. */
 @Component({
@@ -43,7 +44,7 @@ export class PlanCreate implements OnInit {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'A plan with that code or name already exists.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the plan.');
+        else this.notify.error(withReason('Could not create the plan.', err));
       }
     });
   }

@@ -218,7 +218,7 @@ export class IncidentDetail implements OnInit {
           next: () => { this.busy.set(false); this.notify.success(done); this.load(); },
           error: (err) => {
             this.busy.set(false);
-            // The global interceptor toasts everything except 400/422 (e.g. a wrong-state 422).
+            // Same reason as the global toast, which this one replaces (e.g. a wrong-state 422).
             if (err?.status === 400 || err?.status === 422) {
               this.notify.error(err?.error?.message ?? 'The action could not be completed.');
             }

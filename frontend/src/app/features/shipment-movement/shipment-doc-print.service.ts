@@ -15,6 +15,7 @@ import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { renderDrsHtml } from './drs-print.util';
 import { renderLoadingSheetHtml } from './loading-sheet-print.util';
 import { ShipmentMovementService } from './shipment-movement.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Prints the DRS run and the manifest legs a tracked shipment went on, from its own page —
  *  the same sheets DRS Report's Reprint and Manifest Creation's Print give, logged the same way.
@@ -70,7 +71,7 @@ export class ShipmentDocPrintService {
         if (no !== '—') this.printLog.printWindow(win, html, 'DRS', no, no);
         else this.write(win, html);
       },
-      error: () => { win.close(); this.notify.error('Could not load this DRS run.'); }
+      error: (err: unknown) => { win.close(); this.notify.error(withReason('Could not load this DRS run.', err)); }
     });
   }
 

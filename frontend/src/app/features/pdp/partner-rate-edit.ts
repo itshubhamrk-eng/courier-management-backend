@@ -20,6 +20,7 @@ import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { PdpService } from './pdp.service';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /** Slabs are half-open [min,max): sorted by min, no overlap, only the last may be open-ended. */
 function slabsValid(array: AbstractControl): ValidationErrors | null {
@@ -324,7 +325,7 @@ export class PartnerRateEdit implements OnInit {
 
   protected save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid) { this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const num = (x: unknown) => (x === '' || x === null || x === undefined ? null : Number(x));
     const delivery = this.type() === 'DELIVERY';
@@ -345,7 +346,7 @@ export class PartnerRateEdit implements OnInit {
       next: (r) => { this.saving.set(false); this.notify.success('Rate saved.'); this.reload(); this.edit(r); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) this.notify.error('This rate changed since you opened it. Reload and try again.');
+        if (err.status === 409 && err.error?.errorCode !== 'DUPLICATE_RESOURCE') this.notify.error('This rate changed since you opened it. Reload and try again.');
         else this.notify.error(err.error?.message ?? 'Could not save the rate.');
       }
     });

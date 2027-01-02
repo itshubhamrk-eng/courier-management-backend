@@ -24,6 +24,7 @@ import { branchLabel } from '@shared/utils/branch-label.util';
 import { Page, PageQuery, emptyPage } from '@core/models/page.model';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiPagination } from '@shared/components/ui-pagination/ui-pagination';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const PENDING_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY'];
 /** Needs a DRS. At a hub a received parcel waits as READY_FOR_MANIFEST, the same ones Generate DRS lists. */
@@ -198,7 +199,7 @@ export class PendingDelivery implements OnInit {
         this.page.set(p);
         this.loading.set(false);
       },
-      error: () => { this.page.set(emptyPage()); this.loading.set(false); this.notify.error('Could not load shipments.'); }
+      error: (err: unknown) => { this.page.set(emptyPage()); this.loading.set(false); this.notify.error(withReason('Could not load shipments.', err)); }
     });
   }
 

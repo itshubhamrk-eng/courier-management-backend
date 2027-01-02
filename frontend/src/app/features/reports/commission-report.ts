@@ -13,6 +13,7 @@ import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { exportReportXlsx, num } from '@shared/utils/report-export.util';
 import { currentMonth, monthLabel, monthRange } from './commission-month.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Commission Report — month-wise list of branches with the commission each earned
@@ -166,7 +167,7 @@ export class CommissionReport implements OnInit {
         this.notify.info(`Exported ${rows.length} branch row(s).`);
         this.exporting.set(false);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 }

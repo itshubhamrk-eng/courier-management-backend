@@ -34,6 +34,7 @@ import { PodService } from '@core/services/pod.service';
 import { PodVerification } from '@core/models/pod.model';
 import { branchLabel } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { formProblems, withReason } from '@shared/utils/error-reason.util';
 
 type StatusFilter = 'ALL' | 'IN_SCAN' | 'OUT_FOR_DELIVERY' | 'DELIVERED';
 const LIST_STATUSES: ShipmentStatus[] = ['IN_SCAN', 'OUT_FOR_DELIVERY', 'DELIVERED'];
@@ -461,7 +462,7 @@ export class Delivery implements OnInit {
         if (match) this.selectShipment(match);
         else this.notify.error(`No shipment matches "${number}".`);
       },
-      error: () => this.notify.error('Could not open the shipment.')
+      error: (err: unknown) => this.notify.error(withReason('Could not open the shipment.', err))
     });
   }
 
@@ -529,7 +530,7 @@ export class Delivery implements OnInit {
     const shipment = this.shipment();
     const photo = this.photo();
     if (!shipment || !photo) { this.notify.error('A delivery photo is required.'); return; }
-    if (this.c('receiverName').invalid) { this.form.markAllAsTouched(); return; }
+    if (this.c('receiverName').invalid) { this.form.markAllAsTouched(); this.notify.error('Enter who received the shipment.'); return; }
 
     this.verifying.set(true);
     this.uploadPod(shipment, photo).subscribe({
@@ -625,7 +626,7 @@ export class Delivery implements OnInit {
 
   deliver(): void {
     const shipment = this.shipment();
-    if (!shipment || this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (!shipment || this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(shipment ? formProblems(this.form) : 'Pick a shipment first.'); return; }
     // A photo is only needed while no POD exists yet. Once one is captured and stored
     // (PodService.verify, or loaded by getLatest when this shipment is reopened after a
     // reload) `verification()` is set and the server already holds the photo — requiring

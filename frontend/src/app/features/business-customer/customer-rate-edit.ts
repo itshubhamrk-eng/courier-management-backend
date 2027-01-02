@@ -14,6 +14,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
 import { BusinessCustomerService } from './business-customer.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /** Slabs are half-open [min,max): sorted by min, no overlap, only the last may be open-ended. */
 function slabsValid(array: AbstractControl): ValidationErrors | null {
@@ -242,7 +243,7 @@ export class CustomerRateEdit implements OnInit {
 
   protected save(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid) { this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
     const num = (x: unknown) => (x === '' || x === null || x === undefined ? null : Number(x));
     const body: SaveRateRequest = {
@@ -259,7 +260,7 @@ export class CustomerRateEdit implements OnInit {
       next: (r) => { this.saving.set(false); this.hydrate(r); this.result.set(null); this.notify.success('Rate saved.'); },
       error: (e: HttpErrorResponse) => {
         this.saving.set(false);
-        if (e.status === 409) this.notify.error('This rate changed since you opened it. Reload and try again.');
+        if (e.status === 409 && e.error?.errorCode !== 'DUPLICATE_RESOURCE') this.notify.error('This rate changed since you opened it. Reload and try again.');
         else this.notify.error(e.error?.message ?? 'Could not save the rate.');
       }
     });

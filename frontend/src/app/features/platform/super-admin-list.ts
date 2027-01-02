@@ -13,6 +13,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { TemporaryPasswordDialog } from './components/temporary-password-dialog';
 import { SuperAdminService } from './super-admin.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /**
  * Platform operators: who acts above the companies, and adding another.
@@ -87,7 +88,7 @@ import { SuperAdminService } from './super-admin.service';
           </p>
 
           <div class="actions">
-            <app-button type="submit" icon="person_add" [disabled]="saving() || form.invalid">
+            <app-button type="submit" icon="person_add" [disabled]="saving()">
               {{ saving() ? 'Creating…' : 'Create super admin' }}
             </app-button>
           </div>
@@ -145,7 +146,8 @@ export class SuperAdminListPage implements OnInit {
   }
 
   submit(): void {
-    if (this.form.invalid || this.saving()) return;
+    if (this.saving()) return;
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     this.saving.set(true);
 
     const raw = this.form.getRawValue();

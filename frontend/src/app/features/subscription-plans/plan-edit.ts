@@ -8,6 +8,7 @@ import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { PlanForm } from './components/plan-form';
 import { SubscriptionPlanService } from './subscription-plan.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit Subscription Plan — loads the profile, PUTs a full replacement, handles the 409 optimistic lock. */
 @Component({
@@ -67,9 +68,10 @@ export class PlanEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Plan updated.'); this.router.navigate(['/subscription-plans', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This plan changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This plan changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the plan.');
+        else this.notify.error(withReason('Could not update the plan.', err));
       }
     });
   }

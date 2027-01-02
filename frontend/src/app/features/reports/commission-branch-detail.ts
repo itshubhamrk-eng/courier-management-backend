@@ -14,6 +14,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { currentMonth, monthLabel, monthRange } from './commission-month.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * One branch's commission for one month: summary tiles (from `commission-summary`
@@ -164,7 +165,7 @@ export class CommissionBranchDetail implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} shipment(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

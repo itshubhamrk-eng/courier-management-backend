@@ -14,6 +14,8 @@ import { FreightCalculationService } from '@features/shipment/freight-calculatio
 import { FreightCalculationResponse } from '@core/models/district-level-freight.model';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
 import { VendorCodes } from '@shared/services/vendor-codes.service';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Prices a lane by From Pincode -> To Pincode with the same District Level Freight call
@@ -102,6 +104,7 @@ import { VendorCodes } from '@shared/services/vendor-codes.service';
   `]
 })
 export class PincodeRateCalculatorForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly freight = inject(FreightCalculationService);
   private readonly masters = inject(MasterDataService);
@@ -188,7 +191,7 @@ export class PincodeRateCalculatorForm {
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   protected calculate(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
 
     this.busy.set(true);

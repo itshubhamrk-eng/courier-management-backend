@@ -6,6 +6,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { UserProfile } from '@core/models/user.model';
 import { Lookup, UserService } from '../user.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 export interface AssignHubData {
   userId: string;
@@ -51,7 +52,7 @@ export class AssignHubDialog {
     this.busy.set(true);
     this.service.assignHub(this.data.userId, this.picker.value ?? null).subscribe({
       next: (u: UserProfile) => { this.busy.set(false); this.notify.success('Hub updated.'); this.ref.close(u); },
-      error: () => { this.busy.set(false); this.notify.error('Could not update the hub.'); }
+      error: (err: unknown) => { this.busy.set(false); this.notify.error(withReason('Could not update the hub.', err)); }
     });
   }
 }

@@ -16,6 +16,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { ShortShipmentRow, ShortStatusFilter, packagesText, shortStatus } from './short-shipment.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Short Shipment Report — every shipment left short at a manifest In Scan (not all its package
@@ -171,7 +172,7 @@ export class ShortShipmentReport implements OnInit {
     this.exporting.set(true);
     this.api.page<ShortShipmentRow>(API.shortShipmentReport, this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

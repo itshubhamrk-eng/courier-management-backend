@@ -18,6 +18,7 @@ import { CustomerService } from '@features/customer/customer.service';
 import { CompanyProfileService } from '@features/company/company-profile.service';
 import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badge';
 import { MIS_HEADERS, MisReportRow, exportMisXlsx, misDate, podRoute } from './mis-report.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * MIS Report — one line per shipment booked in the chosen dates, in the owner's own Excel layout
@@ -177,7 +178,7 @@ export class MisReport implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} shipment(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 }

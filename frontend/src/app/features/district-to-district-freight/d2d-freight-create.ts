@@ -8,6 +8,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { D2dFreightForm } from './components/d2d-freight-form';
 import { D2dFreightService } from './d2d-freight.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create — wraps D2dFreightForm in create mode and posts. */
 @Component({
@@ -64,7 +65,7 @@ export class D2dFreightCreate {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'This From + To combination already exists.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the rate.');
+        else this.notify.error(withReason('Could not create the rate.', err));
       }
     });
   }

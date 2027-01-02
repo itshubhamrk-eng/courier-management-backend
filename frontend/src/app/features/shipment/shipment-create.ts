@@ -53,6 +53,7 @@ import { TBB_HIDDEN_NOTE, ZERO_CHARGE_BREAKUP, isTbbLabel } from '@core/utils/tb
 import { BOOKED_AT_OPTIONS, BookedAt } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
 import { customerLabel } from '@shared/utils/customer-label';
+import { reasonOf, withReason } from '@shared/utils/error-reason.util';
 
 /** `yyyy-MM-dd` in the local timezone — a native `<input type="date">` value, and what
  *  `bookingDate` defaults to on the server if omitted; setting it explicitly here just
@@ -1383,7 +1384,7 @@ export class ShipmentCreate implements OnInit {
         next: (p) => this.businessCustomerOptions.set(
           p.content.map((c) => ({ value: c.id, label: customerLabel(c),
             hint: [c.contactPerson, c.mobile].filter(Boolean).join(' · ') || undefined }))),
-        error: () => this.notify.error('Could not load TBB customers.')
+        error: (err: unknown) => this.notify.error(withReason('Could not load TBB customers.', err))
       });
     }
   }
@@ -1435,7 +1436,7 @@ export class ShipmentCreate implements OnInit {
             this.setTbbPickupPincode(cust.billingPincode ?? null);
           }
         },
-        error: () => this.notify.error('Could not load that customer.')
+        error: (err: unknown) => this.notify.error(withReason('Could not load that customer.', err))
       });
     });
     this.businessPickupCtl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => {
@@ -2155,44 +2156,38 @@ export class ShipmentCreate implements OnInit {
         const ewayBillFile = this.selectedEwayBillFile();
         if (ewayBillFile && s.ewayBill?.id) {
           this.ewayBillService.upload(s.ewayBill.id, ewayBillFile).subscribe({
-            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the E-Way Bill document could not be uploaded.`)
+            error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but the E-Way Bill document could not be uploaded.`, err))
           });
         }
         this.notify.success(`Shipment ${s.shipmentNumber} booked.`);
         const crossing = this.isMsrtc ? this.busCrossing() : null;
         if (crossing) {
           this.busDepotService.setShipmentCrossing(s.id, { ...crossing, saveAsRoute: true }).subscribe({
-            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but its crossing could not be saved. Add it again from the shipment.`)
+            error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but its crossing could not be saved. Add it again from the shipment.`, err))
           });
         }
         if (this.pickupId) {
           this.pickupService.linkShipment(this.pickupId, { shipmentId: s.id, shipmentNo: s.shipmentNumber }).subscribe({
-            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the pickup request could not be linked to it.`)
+            error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but the pickup request could not be linked to it.`, err))
           });
         }
         // Open the Shipment Copy print of the shipment just booked (loaded back from the
         // server, so it prints exactly what was stored, not the form's in-flight numbers).
         this.printData.buildMany([s.id]).subscribe({
           next: (list) => printShipmentCopies(list),
-          error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared. Print it from the shipment list.`)
+          error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but its print could not be prepared. Print it from the shipment list.`, err))
         });
         const image = this.selectedImageFile();
         if (image) {
           this.service.uploadImage(s.id, image).subscribe({
-            error: () => this.notify.error(`Shipment ${s.shipmentNumber} booked, but the photo could not be uploaded.`)
+            error: (err: unknown) => this.notify.error(withReason(`Shipment ${s.shipmentNumber} booked, but the photo could not be uploaded.`, err))
           });
         }
         this.router.navigate(['/shipments', s.id]);
       },
       error: (err: HttpErrorResponse) => {
         this.submitting.set(false);
-        // Any 4xx is the caller's to fix (bad input, a business rule, a stale reference) and
-        // carries a specific message worth showing; 5xx/network failures get the generic one.
-        // "Request validation failed" names no field; the real `field: message` pairs travel in errors[].
-        const fieldErrors: { field: string; message: string }[] = err.error?.errors ?? [];
-        const specific: string | null = fieldErrors.length
-          ? fieldErrors.map((e) => `${e.field}: ${e.message}`).join('; ')
-          : err.status >= 400 && err.status < 500 ? err.error?.message : null;
+        const specific = reasonOf(err);
         // ShipmentServiceImpl.requireSufficientBalance's own wording ("available X, required Y")
         // is accurate but not actionable — the fix is always one of two things, so say that
         // instead of the raw balance figures.

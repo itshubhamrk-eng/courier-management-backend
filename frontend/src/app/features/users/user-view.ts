@@ -22,6 +22,7 @@ import { AssignBranchDialog } from './components/assign-branch-dialog';
 import { AssignHubDialog } from './components/assign-hub-dialog';
 import { ResetPasswordDialog } from './components/reset-password-dialog';
 import { Lookup, UserService } from './user.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const ADMIN = [AppRole.COMPANY_ADMIN];
 // A branch manager staffs their own branch: update/assign-role, scoped server-side by
@@ -241,33 +242,33 @@ export class UserView implements OnInit {
   }
 
   lifecycle(op: 'activate' | 'unlock'): void {
-    this.service[op](this.id).subscribe({ next: () => { this.notify.success(`User ${op}d.`); this.reload(); }, error: () => this.notify.error(`Could not ${op} the user.`) });
+    this.service[op](this.id).subscribe({ next: () => { this.notify.success(`User ${op}d.`); this.reload(); }, error: (err: unknown) => this.notify.error(withReason(`Could not ${op} the user.`, err)) });
   }
 
   /** Lets a user who hit "Too many sign-in attempts" (or the automatic lock) sign in again now. */
   resetLoginAttempts(): void {
     this.service.resetLoginAttempts(this.id).subscribe({
       next: () => { this.notify.success('Sign-in attempts reset — the user can sign in now.'); this.reload(); },
-      error: () => this.notify.error('Could not reset sign-in attempts.')
+      error: (err: unknown) => this.notify.error(withReason('Could not reset sign-in attempts.', err))
     });
   }
 
   deactivate(): void {
     if (this.isSelf()) { this.notify.error('You cannot deactivate your own account.'); return; }
     this.confirm.confirm({ title: 'Deactivate user', message: `${this.user()!.displayName} will no longer be able to sign in.`, confirmLabel: 'Deactivate', danger: true })
-      .subscribe((ok) => { if (ok) this.service.deactivate(this.id).subscribe({ next: () => { this.notify.success('User deactivated.'); this.reload(); }, error: () => this.notify.error('Could not deactivate.') }); });
+      .subscribe((ok) => { if (ok) this.service.deactivate(this.id).subscribe({ next: () => { this.notify.success('User deactivated.'); this.reload(); }, error: (err: unknown) => this.notify.error(withReason('Could not deactivate.', err)) }); });
   }
 
   lock(): void {
     if (this.isSelf()) { this.notify.error('You cannot lock your own account.'); return; }
     this.confirm.confirm({ title: 'Lock user', message: `${this.user()!.displayName} will be hard-locked and signed out.`, confirmLabel: 'Lock', danger: true })
-      .subscribe((ok) => { if (ok) this.service.lock(this.id, 'Locked by administrator').subscribe({ next: () => { this.notify.success('User locked.'); this.reload(); }, error: () => this.notify.error('Could not lock.') }); });
+      .subscribe((ok) => { if (ok) this.service.lock(this.id, 'Locked by administrator').subscribe({ next: () => { this.notify.success('User locked.'); this.reload(); }, error: (err: unknown) => this.notify.error(withReason('Could not lock.', err)) }); });
   }
 
   remove(): void {
     if (this.isSelf()) { this.notify.error('You cannot delete your own account.'); return; }
     this.confirm.confirm({ title: 'Delete user', message: `${this.user()!.displayName} will be removed. Email, username and employee code stay reserved.`, confirmLabel: 'Delete', danger: true })
-      .subscribe((ok) => { if (ok) this.service.remove(this.id).subscribe({ next: () => { this.notify.success('User deleted.'); this.router.navigate(['/users']); }, error: () => this.notify.error('Could not delete.') }); });
+      .subscribe((ok) => { if (ok) this.service.remove(this.id).subscribe({ next: () => { this.notify.success('User deleted.'); this.router.navigate(['/users']); }, error: (err: unknown) => this.notify.error(withReason('Could not delete.', err)) }); });
   }
 
   openRoles(): void {

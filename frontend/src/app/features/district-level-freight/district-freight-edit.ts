@@ -11,6 +11,7 @@ import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { DistrictFreightForm } from './components/district-freight-form';
 import { DistrictLevelFreightService } from './district-level-freight.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit — loads the row, PUTs a full replacement, handles 409 by reloading the latest. */
 @Component({
@@ -114,9 +115,10 @@ export class DistrictFreightEdit implements OnInit {
       next: () => { this.saving.set(false); this.notify.success('Rate updated.'); this.router.navigate(['/district-level-freight', this.id]); },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This rate changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This rate changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the rate.');
+        else this.notify.error(withReason('Could not update the rate.', err));
       }
     });
   }

@@ -20,6 +20,7 @@ import { ShipmentStatusBadge } from '../shipment/components/shipment-status-badg
 import { ShipmentService } from '../shipment/shipment.service';
 import { excludingCancelled } from './non-cancelled.util';
 import { dateRange, exportReportXlsx, filterLines, formatDate, num, words } from '@shared/utils/report-export.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Booking Report — every shipment booked in the date range/branch/status the filter picks,
@@ -209,7 +210,7 @@ export class BookingReport implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

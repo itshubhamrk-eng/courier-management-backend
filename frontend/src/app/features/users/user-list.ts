@@ -27,6 +27,7 @@ import { ResetPasswordDialog } from './components/reset-password-dialog';
 import { Lookup, UserService } from './user.service';
 import { downloadCsv } from '@shared/utils/csv-export.util';
 import { localIsoDate } from '@shared/utils/date.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const ADMIN = [AppRole.COMPANY_ADMIN];
 // A branch manager staffs their own branch: create/update/assign-role, scoped server-side
@@ -197,7 +198,7 @@ export class UserList implements OnInit {
   private lifecycle(user: AppUser, op: 'activate' | 'deactivate' | 'unlock'): void {
     this.service[op](user.id).subscribe({
       next: () => { this.notify.success(`User ${op}d.`); this.load(); },
-      error: () => this.notify.error(`Could not ${op} the user.`)
+      error: (err: unknown) => this.notify.error(withReason(`Could not ${op} the user.`, err))
     });
   }
 
@@ -213,7 +214,7 @@ export class UserList implements OnInit {
         if (!ok) return;
         this.service.lock(user.id, 'Locked by administrator').subscribe({
           next: () => { this.notify.success('User locked.'); this.load(); },
-          error: () => this.notify.error('Could not lock the user.')
+          error: (err: unknown) => this.notify.error(withReason('Could not lock the user.', err))
         });
       });
   }
@@ -225,7 +226,7 @@ export class UserList implements OnInit {
         if (!ok) return;
         this.service.remove(user.id).subscribe({
           next: () => { this.notify.success('User deleted.'); this.load(); },
-          error: () => this.notify.error('Could not delete the user.')
+          error: (err: unknown) => this.notify.error(withReason('Could not delete the user.', err))
         });
       });
   }
@@ -264,7 +265,7 @@ export class UserList implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

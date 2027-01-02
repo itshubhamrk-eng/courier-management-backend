@@ -24,6 +24,7 @@ import { TransactionFilter } from './components/transaction-filter';
 import { BranchWalletService } from './branch-wallet.service';
 import { downloadReceipt } from './receipt.util';
 import { FinanceAccessService } from './finance-access';
+import { withReason } from '@shared/utils/error-reason.util';
 
 
 /**
@@ -172,7 +173,7 @@ export class WalletTransactions implements OnInit {
     this.exporting.set(true);
     this.service.transactions(this.buildQuery(this.branchId(), ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

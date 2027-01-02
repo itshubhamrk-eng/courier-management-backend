@@ -7,6 +7,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import {
   DistrictFreightLevel, DistrictLevelFreight, CreateDistrictLevelFreightRequest, UpdateDistrictLevelFreightRequest, WEIGHT_SLABS
 } from '@core/models/district-level-freight.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Reactive create/edit editor for a District Level Freight rate row. Validators mirror
@@ -95,6 +97,7 @@ import {
   `]
 })
 export class DistrictFreightForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -185,7 +188,7 @@ export class DistrictFreightForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form, { branchId: 'From Station' })); return; }
 
     const v = this.form.getRawValue();
     const num = (x: unknown) => Number(x);

@@ -14,6 +14,7 @@ import { MasterDataService } from '@features/masters/master-data.service';
 import { EwayBillActionsService } from '@features/shipment/eway-bill-actions.service';
 import { EwayBillService } from '@features/shipment/eway-bill.service';
 import { EWAY_BILL_ACTION_LABELS, EwayBillAction, EwayBillMonitorRow, MONITOR_VIEWS, MonitorView, actionsFor, nextTryText, validityText } from './eway-bill-monitor.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * E-Way Bill Monitor: bills that need a person, grouped by what is wrong. A branch user sees
@@ -217,7 +218,7 @@ export class EwayBillMonitor implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Exported ${p.content.length} E-Way Bill(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

@@ -14,6 +14,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { PinIllustration } from '@shared/components/illustrations/pin-illustration';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 /**
  * Company-level POD upload — COMPANY_ADMIN only, no branch login/delivery-assignment
@@ -43,7 +44,7 @@ import { PinIllustration } from '@shared/components/illustrations/pin-illustrati
           <form [formGroup]="searchForm" class="df" (ngSubmit)="find()">
             <app-input [control]="sc('query')" label="Shipment No." [required]="true" />
             <div class="df__bar">
-              <app-button icon="search" type="submit" [loading]="searching()" [disabled]="searchForm.invalid">Find</app-button>
+              <app-button icon="search" type="submit" [loading]="searching()">Find</app-button>
             </div>
           </form>
         </app-card>
@@ -107,7 +108,7 @@ import { PinIllustration } from '@shared/components/illustrations/pin-illustrati
               </div>
               <div class="df__bar">
                 <app-button icon="cloud_upload" [loading]="uploading()"
-                  [disabled]="!photo() || form.invalid" (pressed)="upload()">Upload & Approve</app-button>
+                  (pressed)="upload()">Upload & Approve</app-button>
               </div>
             </form>
           </app-card>
@@ -180,7 +181,7 @@ export class PodCompanyUpload {
   protected sc(name: string): FormControl { return this.searchForm.get(name) as FormControl; }
 
   find(): void {
-    if (this.searchForm.invalid) return;
+    if (this.searchForm.invalid) { this.notify.error('Enter a shipment number first.'); return; }
     const number = (this.sc('query').value as string).trim();
     if (!number) return;
     this.searching.set(true);
@@ -209,7 +210,11 @@ export class PodCompanyUpload {
   upload(): void {
     const s = this.shipment();
     const photo = this.photo();
-    if (!s || !photo || this.form.invalid) return;
+    if (!s || !photo || this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.notify.error(!s ? 'Find a shipment first.' : !photo ? 'Add a photo first.' : formProblems(this.form));
+      return;
+    }
     this.uploading.set(true);
     const v = this.form.getRawValue();
     this.podService.uploadByCompany(s.id, {

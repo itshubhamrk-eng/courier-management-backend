@@ -13,6 +13,7 @@ import { UiInput } from '@shared/components/ui-input/ui-input';
 import { UiSelect, SelectOption } from '@shared/components/ui-select/ui-select';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { branchLabel, branchOption } from '@shared/utils/branch-label.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const PRIORITY_OPTIONS: SelectOption[] = TICKET_PRIORITIES.map((p) => ({ value: p, label: p }));
 
@@ -155,7 +156,7 @@ export class TicketCreate implements OnInit {
         if (this.file) {
           // Fire-and-forget, same as the Shipment Booking image upload: a failed
           // attachment never blocks the ticket itself, which already exists.
-          this.service.uploadAttachment(ticket.id, this.file).subscribe({ error: () => this.notify.error('Ticket raised, but the attachment failed to upload.') });
+          this.service.uploadAttachment(ticket.id, this.file).subscribe({ error: (err: unknown) => this.notify.error(withReason('Ticket raised, but the attachment failed to upload.', err)) });
         }
         this.saving.set(false);
         this.router.navigate(['/support/tickets', ticket.id]);

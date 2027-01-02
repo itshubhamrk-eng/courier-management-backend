@@ -8,6 +8,7 @@ import { SlaRule, TicketPriority, TICKET_PRIORITIES } from '@core/models/ticket.
 import { UiCard } from '@shared/components/ui-card/ui-card';
 import { UiButton } from '@shared/components/ui-button/ui-button';
 import { StatusBadge } from '@shared/components/status-badge/status-badge';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 interface RuleForm {
   priority: TicketPriority;
@@ -67,7 +68,7 @@ function minutesLabel(m: number): string {
                     }
                   </td>
                   <td class="row-actions">
-                    <app-button variant="stroked" [loading]="saving() === r.priority" [disabled]="r.group.invalid" (pressed)="save(r)">Save</app-button>
+                    <app-button variant="stroked" [loading]="saving() === r.priority" (pressed)="save(r)">Save</app-button>
                     @if (r.existing) {
                       <app-button variant="text" [icon]="r.existing.active ? 'toggle_off' : 'toggle_on'" (pressed)="toggle(r)">
                         {{ r.existing.active ? 'Deactivate' : 'Activate' }}
@@ -131,7 +132,7 @@ export class TicketSlaRules implements OnInit {
   }
 
   save(r: RuleForm): void {
-    if (r.group.invalid) return;
+    if (r.group.invalid) { r.group.markAllAsTouched(); this.notify.error(formProblems(r.group)); return; }
     this.saving.set(r.priority);
     this.service.upsertSlaRule({ priority: r.priority, ...r.group.getRawValue() }).subscribe({
       next: () => { this.saving.set(null); this.notify.success(`${r.priority} SLA rule saved.`); this.load(); },

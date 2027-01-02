@@ -8,6 +8,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { RateCalculationResponse } from '@core/models/rate.model';
 import { RateService } from '../rate.service';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 /**
  * Prices a shipment without booking it: Booking Branch, Destination Branch, Service Type,
@@ -90,6 +92,7 @@ import { RateService } from '../rate.service';
   `]
 })
 export class RateCalculatorForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly rateService = inject(RateService);
   private readonly masters = inject(MasterDataService);
@@ -123,7 +126,7 @@ export class RateCalculatorForm {
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   protected calculate(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
 
     this.busy.set(true);

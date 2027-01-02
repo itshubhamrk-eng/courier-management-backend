@@ -144,7 +144,7 @@ export class FollowUpEdit implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) {
+        if (err.status === 409 && err.error?.errorCode !== 'DUPLICATE_RESOURCE') {
           this.notify.error('This follow-up changed elsewhere — reloading the latest version.');
           this.load();
           return;

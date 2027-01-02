@@ -10,6 +10,7 @@ import { UiLoader } from '@shared/components/ui-loader/ui-loader';
 import { RoleForm } from './components/role-form';
 import { RoleService } from './role.service';
 import { DepartmentService } from '../departments/department.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit Role — loads the profile, PUTs a full replacement, handles the 409 optimistic lock. */
 @Component({
@@ -77,17 +78,18 @@ export class RoleEdit implements OnInit {
         if (this.pendingDepartmentIds === null) { this.router.navigate(['/roles', this.id]); return; }
         this.departmentService.syncRoleGrants(this.id, this.pendingDepartmentIds).subscribe({
           next: () => this.router.navigate(['/roles', this.id]),
-          error: () => {
-            this.notify.error('Role updated, but the department changes failed — adjust them from the Departments page.');
+          error: (err: unknown) => {
+            this.notify.error(withReason('Role updated, but the department changes failed — adjust them from the Departments page.', err));
             this.router.navigate(['/roles', this.id]);
           }
         });
       },
       error: (err: HttpErrorResponse) => {
         this.saving.set(false);
-        if (err.status === 409) { this.notify.error('This role changed since you opened it. Reloading the latest version.'); this.load(); }
+        if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+        else if (err.status === 409) { this.notify.error('This role changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the role.');
+        else this.notify.error(withReason('Could not update the role.', err));
       }
     });
   }

@@ -12,6 +12,7 @@ import { BranchWalletService } from '@features/branch-wallet/branch-wallet.servi
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { FinanceAccessService } from '@features/branch-wallet/finance-access';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Finance Report — a branch-scoped caller (has a branch of their own) sees their own wallet's
@@ -156,7 +157,7 @@ export class FinanceReport implements OnInit {
     this.exporting.set(true);
     this.service.companySummary().subscribe({
       next: (rows) => { this.download(rows); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

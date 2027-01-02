@@ -6,6 +6,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { NotificationService } from '@core/services/notification.service';
 import { FreightFactor } from '@core/models/freight-factor.model';
 import { FreightFactorService } from '../freight-factor.service';
+import { formProblems } from '@shared/utils/error-reason.util';
 
 export interface FreightFactorFormData {
   /** Present in edit mode; absent/null when adding a new cell. */
@@ -82,7 +83,7 @@ export class FreightFactorFormDialog {
   protected c(name: string): FormControl { return this.form.get(name) as FormControl; }
 
   protected save(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
 
     const body = {

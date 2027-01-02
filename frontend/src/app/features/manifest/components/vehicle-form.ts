@@ -8,6 +8,8 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import {
   CreateVehicleRequest, FuelType, UpdateVehicleRequest, Vehicle, VehicleStatus, VehicleType
 } from '@core/models/shipment.model';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const VEHICLE_TYPE_OPTIONS: SelectOption[] = ['BIKE', 'SCOOTER', 'AUTO', 'VAN', 'PICKUP', 'TRUCK', 'TEMPO', 'OTHER']
   .map((v) => ({ value: v, label: v.charAt(0) + v.slice(1).toLowerCase() }));
@@ -109,6 +111,7 @@ const STATUS_OPTIONS: SelectOption[] = ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'I
   `]
 })
 export class VehicleForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
 
   readonly mode = input<'create' | 'edit'>('create');
@@ -179,7 +182,7 @@ export class VehicleForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
     const v = this.form.getRawValue();
 
     const shared = {

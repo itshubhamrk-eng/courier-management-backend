@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { UiInput } from '@shared/components/ui-input/ui-input';
 import { CompanyService } from '../company.service';
 import { NotificationService } from '@core/services/notification.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Branding block — logo and favicon. The backend stores each as a URL string (max 500
@@ -133,10 +134,10 @@ export class CompanyLogo {
         control.markAsDirty();
         this.filePicked.emit({ kind: kind === 'LOGO' ? 'logo' : 'favicon', url: res.url });
       },
-      error: () => {
+      error: (err: unknown) => {
         uploading.set(false);
         local.set(null);
-        this.notify.error(`The ${kind === 'LOGO' ? 'logo' : 'favicon'} could not be uploaded. Please retry.`);
+        this.notify.error(withReason(`The ${kind === 'LOGO' ? 'logo' : 'favicon'} could not be uploaded. Please retry.`, err));
       }
     });
 

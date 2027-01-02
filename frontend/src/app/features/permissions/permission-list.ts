@@ -16,6 +16,7 @@ import { StatusBadge } from '@shared/components/status-badge/status-badge';
 import { PermissionFilter } from './components/permission-filter';
 import { PermissionService } from './permission.service';
 import { localIsoDate } from '@shared/utils/date.util';
+import { withReason } from '@shared/utils/error-reason.util';
 
 const ADMINS = [AppRole.SUPER_ADMIN, AppRole.PLATFORM_ADMIN, AppRole.COMPANY_ADMIN];
 const ASSIGNERS = [AppRole.COMPANY_ADMIN];
@@ -146,7 +147,7 @@ export class PermissionList implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

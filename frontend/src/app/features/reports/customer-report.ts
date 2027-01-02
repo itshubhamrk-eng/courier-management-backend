@@ -15,6 +15,7 @@ import { UiDrawer } from '@shared/components/ui-drawer/ui-drawer';
 import { CustomerFilter } from '../customer/components/customer-filter';
 import { CustomerStatusBadge } from '../customer/components/customer-status-badge';
 import { CustomerService } from '../customer/customer.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Customer Report — read-only (no create/edit/activate — Customer List already owns
@@ -171,7 +172,7 @@ export class CustomerReport implements OnInit {
     this.exporting.set(true);
     this.service.list(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

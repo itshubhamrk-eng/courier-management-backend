@@ -17,6 +17,7 @@ import { RechargeDialog } from './components/recharge-dialog';
 import { BranchUser } from '@shared/components/branch-user/branch-user';
 import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { FinanceAccessService } from './finance-access';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Same gate as the Recharge button on Branch Wallet. */
 
@@ -271,7 +272,7 @@ export class WalletRechargeReport implements OnInit {
     this.exporting.set(true);
     this.service.rechargeAttempts(this.buildQuery(ALL_ROWS)).subscribe({
       next: (p) => { this.download(p.content); this.exporting.set(false); },
-      error: () => { this.exporting.set(false); this.notify.error('Export failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Export failed.', err)); }
     });
   }
 

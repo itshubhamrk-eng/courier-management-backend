@@ -15,6 +15,7 @@ import { localIsoDate } from '@shared/utils/date.util';
 import { isVendorBranch } from '@shared/utils/branch-label.util';
 import { VendorCodes } from '@shared/services/vendor-codes.service';
 import { OperationsSummary as Summary, StageDetail, filterLines, loadAllStageDetails, operationsWorkbook } from './operations-export';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /**
  * Operations Dashboard — all-time pipeline counts (no date filter). Click a count to see its
@@ -275,7 +276,7 @@ export class OperationsDashboard implements OnInit {
         this.exporting.set(false);
         this.notify.info(`Downloaded ${sheets[2]?.rows.length ?? 0} shipment(s) across ${s.stages.filter((x) => x.count > 0).length} stage(s).`);
       },
-      error: () => { this.exporting.set(false); this.notify.error('Download failed.'); }
+      error: (err: unknown) => { this.exporting.set(false); this.notify.error(withReason('Download failed.', err)); }
     });
   }
 }

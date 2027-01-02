@@ -8,6 +8,7 @@ import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { ChargeForm } from './components/charge-form';
 import { ChargeService } from './charge.service';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Create Charge — wraps ChargeForm in create mode and posts. Settings are added next,
  *  on the detail page, once the charge has a real id. */
@@ -53,7 +54,7 @@ export class ChargeCreate {
         this.saving.set(false);
         if (err.status === 409) this.notify.error(err.error?.message ?? 'That charge name is already in use for this service type.');
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not create the charge.');
+        else this.notify.error(withReason('Could not create the charge.', err));
       }
     });
   }

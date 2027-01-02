@@ -6,6 +6,23 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Every failure shows its real reason
+
+- Owner request ("every issue show proper reason in web and mobile application"). Trigger: Manifest Creation stayed empty and silent because no branch was picked at the top.
+- Server: new `ErrorReasons`. A refused form names its fields ("Booking branch is required", "Vehicle number is too long (most allowed: 30)"); database conflicts say which kind (duplicate, in use, too long, missing), never the value; our own permission messages pass through. Status and error codes unchanged. No migration.
+- Website: `error.interceptor.ts` puts a reason in `error.message` of every failure (lost connection, restart, refused download) and now shows 400/422 too, except price and check calls made while typing. New `error-reason.util.ts`: `withReason`, `notFoundOr`, `formProblems`. Blocked forms list what is missing; several dead buttons now say why instead.
+- A save whose answer was lost says it may already be saved, so nobody books twice. Edit pages no longer call a duplicate "changed since you opened it". A refused bulk booking shows its reason and leaves the rows free to retry.
+- New screens: use `withReason(...)` in error handlers and `formProblems(form)` when a form is invalid.
+
+## 2027-01-02 — Cancel a manifest dispatched by mistake
+
+- Owner request (MFT-270102-3146 went to TEST-PUNE). `POST /manifests/{id}/cancel-dispatched` with a reason, COMPANY_ADMIN only, and only while every shipment that left on it is still DISPATCHED on it. Shipments go back to the sending branch or hub, free for another manifest; the manifest becomes CANCELLED.
+- History: `ShipmentService.undoDispatch` goes DISPATCHED, MANIFEST_CREATED, then off the manifest, so nothing reads it as a hub receive. The timeline drops the cancelled manifest and dispatch steps; the MIS Report ignores a cancelled manifest's location.
+- Refused too when In Scan already counted some packages of a shipment (open shortage): a box is at the destination.
+- Not recalled: the dispatch message already sent to the customer; it goes once per shipment, so the next dispatch sends none. The next dispatch puts its own vehicle on the E-Way Bill.
+- A cancelled manifest counts 0 shipments, weight and trip expenses in manifest lists and totals; the shipment page shows it as never received.
+- Website: red **Cancel Manifest** button on Manifest Finalization after searching a dispatched manifest. No migration.
+
 ## 2027-01-02 — CFT: L × B × H / 27000 × CFT, default 6
 
 - Owner formula for credit (business customer) bookings: CFT weight = L × B × H (cm) ÷ 27000 × CFT × boxes. Default CFT is 6; a customer with its own CFT (TANSHA: 7) uses that.

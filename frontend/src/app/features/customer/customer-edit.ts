@@ -12,6 +12,7 @@ import { CustomerForm } from './components/customer-form';
 import { CustomerService } from './customer.service';
 import { SettingsService } from '@features/settings/settings.service';
 import { catchError, map, of } from 'rxjs';
+import { withReason } from '@shared/utils/error-reason.util';
 
 /** Edit Customer — loads the customer, PUTs a full replacement, handles 409. */
 @Component({
@@ -81,9 +82,10 @@ export class CustomerEdit implements OnInit {
         this.saving.set(false);
         // 409 is either a duplicate code/mobile (keep the form, show why) or a stale version (reload).
         if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error?.message ?? 'That code or mobile is already used by another customer.');
-        else if (err.status === 409) { this.notify.error('This customer changed since you opened it. Reloading the latest version.'); this.load(); }
+        else if (err.status === 409 && err.error?.errorCode === 'DUPLICATE_RESOURCE') this.notify.error(err.error.message);
+ else if (err.status === 409) { this.notify.error('This customer changed since you opened it. Reloading the latest version.'); this.load(); }
         else if (err.status === 400 || err.status === 422) this.notify.error(err.error?.message ?? 'Please correct the highlighted fields.');
-        else this.notify.error('Could not update the customer.');
+        else this.notify.error(withReason('Could not update the customer.', err));
       }
     });
   }

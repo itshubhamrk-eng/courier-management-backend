@@ -12,6 +12,8 @@ import {
 } from '@core/models/rate.model';
 import { RateService } from '../rate.service';
 import { WeightSlabGrid } from './weight-slab-grid';
+import { formProblems } from '@shared/utils/error-reason.util';
+import { NotificationService } from '@core/services/notification.service';
 
 const CODE = /^[A-Za-z0-9][A-Za-z0-9_ -]{1,48}[A-Za-z0-9]$/;
 
@@ -23,14 +25,14 @@ function weightRangeValid(group: AbstractControl): ValidationErrors | null {
   const min = Number(group.get('minimumWeight')?.value);
   const max = Number(group.get('maximumWeight')?.value);
   if (Number.isNaN(min) || Number.isNaN(max)) return null;
-  return max > min ? null : { weightRange: true };
+  return max > min ? null : { weightRange: 'Maximum weight must be above the minimum weight' };
 }
 
 function effectiveRangeValid(group: AbstractControl): ValidationErrors | null {
   const from = group.get('effectiveFrom')?.value;
   const to = group.get('effectiveTo')?.value;
   if (!from || !to) return null;
-  return to >= from ? null : { effectiveRange: true };
+  return to >= from ? null : { effectiveRange: 'Effective to must be on or after effective from' };
 }
 
 /**
@@ -179,6 +181,7 @@ function effectiveRangeValid(group: AbstractControl): ValidationErrors | null {
   `]
 })
 export class RateForm {
+  private readonly notify = inject(NotificationService);
   private readonly fb = inject(FormBuilder);
   private readonly rateService = inject(RateService);
 
@@ -270,7 +273,7 @@ export class RateForm {
   }
 
   protected submit(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.form.markAllAsTouched(); this.notify.error(formProblems(this.form)); return; }
 
     const v = this.form.getRawValue();
     const num = (x: unknown) => Number(x);
