@@ -9,7 +9,7 @@ import { branchLabel, isVendorBranch } from '@shared/utils/branch-label.util';
  * Hub "Book on behalf of": a hub picks the branch a booking is for. That branch pays from its
  * wallet, is priced at its rates, gets its own shipment number and earns the commission; the parcel
  * stays at the hub. Shown only when the booking branch (`hubId`) is a hub. Empty = a normal hub booking.
- * Every active branch of the company is offered (CPs, offices, vendors, other hubs), not the hub itself.
+ * Every active branch, CP and vendor of the company is offered; never a hub (owner, 2027-01-02).
  */
 @Component({
   selector: 'app-book-on-behalf',
@@ -51,7 +51,7 @@ export class BookOnBehalf {
   });
   protected readonly hubName = computed(() => this.directory().find((b) => b.id === this.hubId())?.branchName ?? 'the hub');
   protected readonly options = computed<SelectOption[]>(() => this.directory()
-    .filter((b) => b.id !== this.hubId())
+    .filter((b) => b.branchType !== 'HUB')
     .map((b) => ({ value: b.id, label: `${branchLabel(b)}${typeSuffix(b)}` }))
     .sort((a, b) => a.label.localeCompare(b.label)));
   protected readonly pickedName = computed(() => {
@@ -88,7 +88,5 @@ export class BookOnBehalf {
 }
 
 function typeSuffix(b: { branchType?: string | null }): string {
-  if (b.branchType === 'HUB') return ' — HUB';
-  if (isVendorBranch(b)) return ' — Vendor';
-  return '';
+  return isVendorBranch(b) ? ' — Vendor' : '';
 }

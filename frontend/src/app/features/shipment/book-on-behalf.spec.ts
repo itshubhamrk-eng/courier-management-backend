@@ -42,7 +42,9 @@ const PRICING = {
 const DIRECTORY = [
   { id: 'h1', branchName: 'PUNE HUB', branchCode: 'PNHUB', branchType: 'HUB' },
   { id: 'c1', branchName: 'Kothrud CP', branchCode: 'KOTH', branchType: 'CP' },
-  { id: 'v1', branchName: 'Fast Movers', branchCode: 'V01', branchType: 'PICKUP_DELIVERY_PARTNER' }
+  { id: 'v1', branchName: 'Fast Movers', branchCode: 'V01', branchType: 'PICKUP_DELIVERY_PARTNER' },
+  { id: 'h2', branchName: 'NASHIK HUB', branchCode: 'NSHUB', branchType: 'HUB' },
+  { id: 'o1', branchName: 'Camp Office', branchCode: 'CAMP', branchType: 'BRANCH' }
 ];
 
 function setup<T>(type: Type<T>, branch = 'h1') {
@@ -110,10 +112,11 @@ describe('Book on behalf of — picker', () => {
     expect((picker('c1').nativeElement as HTMLElement).textContent).not.toContain('Book on behalf of');
   });
 
-  it('offers every other branch, vendors included, never the hub itself', () => {
+  it('offers branches, CPs and vendors, never a hub', () => {
     const f = picker('h1');
     const options = (f.componentInstance as any).options() as { value: string; label: string }[];
-    expect(options.map((o) => o.value)).toEqual(['v1', 'c1']);
+    expect(options.map((o) => o.value)).toEqual(['o1', 'v1', 'c1']);
+    expect(options.some((o) => o.label.includes('HUB'))).toBe(false);
     expect(options.find((o) => o.value === 'v1')!.label).toBe('Fast Movers — Vendor');
   });
 

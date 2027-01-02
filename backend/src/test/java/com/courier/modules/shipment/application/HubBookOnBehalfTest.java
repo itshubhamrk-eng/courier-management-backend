@@ -87,6 +87,7 @@ class HubBookOnBehalfTest {
     private static final UUID PACKAGE_TYPE = UUID.randomUUID();
     private static final UUID PAID = UUID.randomUUID();
     private static final String NOT_HUB = "Only a hub can book on behalf of another branch.";
+    private static final String NOT_A_HUB_TARGET = "Book on behalf of is for branches, CPs and vendors, not hubs.";
 
     @Mock private ShipmentRepository shipmentRepository;
     @Mock private com.courier.modules.shipment.domain.ShipmentItemRepository itemRepository;
@@ -332,6 +333,20 @@ class HubBookOnBehalfTest {
         when(userService.getCurrent()).thenReturn(new User());
 
         assertThat(service.create(create(HUB, CP, null)).getBookedByBranchId()).isEqualTo(HUB);
+    }
+
+    @Test
+    void anotherHub_refused_onCreateAndPreview() {
+        UUID otherHub = UUID.randomUUID();
+        Branch nashik = Branch.builder().branchCode("NSHUB").branchName("NASHIK HUB").branchType(BranchType.HUB).build();
+        nashik.setId(otherHub);
+        when(branchService.getByIdInCompany(otherHub)).thenReturn(nashik);
+
+        assertThatThrownBy(() -> service.create(create(HUB, otherHub, null)))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(NOT_A_HUB_TARGET);
+        assertThatThrownBy(() -> service.preview(create(HUB, otherHub, null)))
+                .isInstanceOf(BusinessRuleException.class).hasMessage(NOT_A_HUB_TARGET);
+        verify(shipmentRepository, never()).save(any());
     }
 
     @Test

@@ -3876,6 +3876,10 @@ public class ShipmentServiceImpl implements ShipmentService {
             }
         }
         com.courier.modules.company.domain.Branch branch = branchService.getByIdInCompany(branchId);
+        // Owner, 2027-01-02: only branches, CPs and vendors, never a hub.
+        if (branch.getBranchType() == com.courier.modules.company.domain.BranchType.HUB) {
+            throw new BusinessRuleException("Book on behalf of is for branches, CPs and vendors, not hubs.");
+        }
         if (!branch.isActive()) {
             throw new BusinessRuleException("%s is not active, so nothing can be booked for it."
                     .formatted(branch.getBranchName()));
