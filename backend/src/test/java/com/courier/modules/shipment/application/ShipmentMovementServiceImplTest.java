@@ -392,6 +392,63 @@ class ShipmentMovementServiceImplTest {
         assertThat(shipment.getNextLocationId()).isEqualTo(DELIVERY_BRANCH);
     }
 
+    @Test
+    @DisplayName("undoDispatch brings a shipment back to its hub, free to go to another branch")
+    void undoDispatchFreesTheShipment() {
+        Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
+        shipment.setCurrentLocationId(CROSSING_BRANCH);
+        shipment.setNextLocationId(null);
+        shipment.setDeliveryBranchId(null);
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(Optional.of(shipment));
+        service.attachToManifest(shipment.getId(), MANIFEST, CROSSING_BRANCH, DELIVERY_BRANCH, null);
+        shipment.transitionTo(ShipmentStatus.DISPATCHED);
+
+        service.undoDispatch(shipment.getId(), MANIFEST, "Wrong branch");
+
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.READY_FOR_MANIFEST);
+        assertThat(shipment.getManifestId()).isNull();
+        assertThat(shipment.getDeliveryBranchId()).isNull();
+        assertThat(shipment.getNextLocationId()).isNull();
+        // The right branch accepts it now.
+        UUID rightBranch = UUID.randomUUID();
+        service.attachToManifest(shipment.getId(), UUID.randomUUID(), CROSSING_BRANCH, rightBranch, null);
+        assertThat(shipment.getDeliveryBranchId()).isEqualTo(rightBranch);
+    }
+
+    @Test
+    @DisplayName("undoDispatch keeps the reason and never writes a hub-receive history row")
+    void undoDispatchHistory() {
+        Shipment shipment = shipment(ShipmentStatus.DISPATCHED);
+        shipment.setCurrentLocationId(BOOKING_BRANCH);
+        shipment.setManifestId(MANIFEST);
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(Optional.of(shipment));
+
+        service.undoDispatch(shipment.getId(), MANIFEST, "Wrong branch");
+
+        assertThat(shipment.getStatus()).isEqualTo(ShipmentStatus.BOOKED);
+        var rows = org.mockito.ArgumentCaptor.forClass(com.courier.modules.shipment.domain.ShipmentStatusHistory.class);
+        verify(historyRepository, org.mockito.Mockito.times(2)).save(rows.capture());
+        assertThat(rows.getAllValues()).extracting(h -> h.getPreviousStatus() + ">" + h.getStatus())
+                .containsExactly("DISPATCHED>MANIFEST_CREATED", "MANIFEST_CREATED>BOOKED");
+        assertThat(rows.getAllValues().get(0).getRemarks()).contains("Wrong branch");
+    }
+
+    @Test
+    @DisplayName("undoDispatch refuses a shipment that is not in transit on that manifest")
+    void undoDispatchRefusesOthers() {
+        Shipment received = shipment(ShipmentStatus.IN_SCAN);
+        received.setManifestId(MANIFEST);
+        Shipment elsewhere = shipment(ShipmentStatus.DISPATCHED);
+        elsewhere.setManifestId(UUID.randomUUID());
+        for (Shipment s : List.of(received, elsewhere)) {
+            when(shipmentRepository.findByIdWithinCompany(s.getId(), COMPANY)).thenReturn(Optional.of(s));
+            ShipmentStatus before = s.getStatus();
+            assertThatThrownBy(() -> service.undoDispatch(s.getId(), MANIFEST, "Wrong branch"))
+                    .isInstanceOf(BusinessRuleException.class);
+            assertThat(s.getStatus()).isEqualTo(before);
+        }
+    }
+
     // -------------------------------------------------------------------- inScan
 
     @Test
@@ -1736,6 +1793,27 @@ class ShipmentMovementServiceImplTest {
                 ShipmentStatus.IN_SCAN, ShipmentStatus.OUT_FOR_DELIVERY, ShipmentStatus.DELIVERED);
         assertThat(steps.get(1).changedAt()).isEqualTo(t.plusSeconds(30));
         assertThat(steps.subList(2, 6)).noneMatch(ShipmentService.TimelineStep::completed);
+    }
+
+    @Test
+    @DisplayName("timeline drops the manifest and dispatch of a cancelled dispatched manifest")
+    void timelineDropsCancelledDispatch() {
+        Shipment shipment = shipment(ShipmentStatus.READY_FOR_MANIFEST);
+        java.time.Instant t = java.time.Instant.parse("2027-01-02T10:00:00Z");
+        when(shipmentRepository.findByIdWithinCompany(shipment.getId(), COMPANY)).thenReturn(Optional.of(shipment));
+        when(historyRepository.findAllByShipmentIdWithinCompany(shipment.getId(), COMPANY))
+                .thenReturn(List.of(
+                        step(null, ShipmentStatus.BOOKED, t),
+                        step(ShipmentStatus.BOOKED, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(10)),
+                        step(ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.DISPATCHED, t.plusSeconds(20)),
+                        step(ShipmentStatus.DISPATCHED, ShipmentStatus.MANIFEST_CREATED, t.plusSeconds(30)),
+                        step(ShipmentStatus.MANIFEST_CREATED, ShipmentStatus.BOOKED, t.plusSeconds(31))));
+
+        var steps = service.timeline(shipment.getId());
+
+        assertThat(steps).hasSize(6);
+        assertThat(steps).filteredOn(ShipmentService.TimelineStep::completed)
+                .extracting(ShipmentService.TimelineStep::status).containsExactly(ShipmentStatus.BOOKED);
     }
 
     @Test

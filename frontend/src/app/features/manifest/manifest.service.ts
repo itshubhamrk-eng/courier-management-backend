@@ -41,6 +41,10 @@ export class ManifestService {
   delete(id: string) {
     return this.api.delete<void>(`${API.manifests}/${id}`);
   }
+  /** Takes back a manifest dispatched by mistake, while nothing on it was received (Company Admin). */
+  cancelDispatched(id: string, reason: string) {
+    return this.api.post<Manifest>(`${API.manifests}/${id}/cancel-dispatched`, { reason });
+  }
   removeShipment(id: string, shipmentId: string) {
     return this.api.delete<void>(`${API.manifests}/${id}/shipments/${shipmentId}`);
   }

@@ -103,6 +103,15 @@ public interface ManifestService {
     void delete(UUID manifestId);
 
     /**
+     * Cancels a manifest that was dispatched by mistake. Only while every shipment that left on it
+     * is still in transit on it: they go back to the branch or hub that sent them (via
+     * {@code ShipmentService.undoDispatch}), ready for another manifest. The dispatch message
+     * already sent to the customer is not recalled, and the next dispatch does not send it again
+     * (one per shipment). The next dispatch does put its own vehicle on the E-Way Bill.
+     */
+    Manifest cancelDispatched(UUID manifestId, String reason);
+
+    /**
      * Called when a shipment on this manifest creation was cancelled (and has already left it): if the sheet
      * has no live shipment left and has not been dispatched, it is cancelled too. A no-op otherwise.
      * Internal — driven by {@link ManifestCancellationListener}, not exposed over REST.

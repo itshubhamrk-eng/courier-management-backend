@@ -105,7 +105,10 @@ import { ALL_ROWS } from '@core/models/page.model';
             <div><strong>{{ m.manifestNumber }}</strong>
               <span class="text-caption">{{ m.pickupFromName || branchNames().get(m.bookingBranchId) || '—' }} → {{ manifestToLabel(m) }} &nbsp;·&nbsp; Status: {{ m.status }}</span></div>
             <div class="mh__actions">
-              @if (m.status !== 'CREATED') {
+              @if (canCancelDispatched()) {
+                <app-button variant="danger" icon="undo" [loading]="cancellingDispatched()" (pressed)="cancelDispatched()">Cancel Manifest</app-button>
+              }
+              @if (m.status !== 'CREATED' && m.status !== 'CANCELLED') {
                 <app-button variant="stroked" icon="print" [loading]="previewing()" (pressed)="previewThc()">{{ thcPrintCount() ? 'Reprint Manifest Finalization (' + thcPrintCount() + ')' : 'Preview THC' }}</app-button>
                 @if (thcPrintCount()) {
                   <app-button variant="stroked" icon="history" (pressed)="thcPrintHistory()">Print History</app-button>
@@ -189,7 +192,7 @@ import { ALL_ROWS } from '@core/models/page.model';
             </form>
           </app-card>
         } @else {
-          <app-card title="Shipments on this THC" subtitle="Tracking — this manifest has already been dispatched.">
+          <app-card title="Shipments on this THC" [subtitle]="m.status === 'CANCELLED' ? 'This manifest was cancelled.' : 'Tracking — this manifest has already been dispatched.'">
             @if (loadingShipments()) {
               <app-loader [minHeight]="80" caption="Loading…" />
             } @else if (!manifestShipments().length) {
@@ -605,6 +608,49 @@ export class TripHireChallan implements OnInit, OnDestroy {
    *  ShipmentService.overrideStatus's own doc for what this bypasses. */
   protected canOverrideStatus(): boolean {
     return this.manualOverrideEnabled() && this.auth.hasAnyRole(['COMPANY_ADMIN', 'BRANCH_MANAGER']);
+  }
+
+  readonly cancellingDispatched = signal(false);
+
+  /** Company Admin, and only while every shipment that left on it is still on the road (the server
+   *  checks again). `shipmentCount` also counts those already received at a hub. */
+  protected canCancelDispatched(): boolean {
+    const m = this.manifest();
+    const list = this.manifestShipments();
+    return m?.status === 'DISPATCHED' && !this.loadingShipments() && list.length > 0
+      && list.length === m.shipmentCount && list.every((s) => s.status === 'DISPATCHED')
+      && this.auth.hasAnyRole(['COMPANY_ADMIN']);
+  }
+
+  protected cancelDispatched(): void {
+    const m = this.manifest();
+    if (!m || this.cancellingDispatched()) return;
+    const backTo = m.pickupToHub ? 'waiting at the customer'
+      : `back at ${this.branchNames().get(m.bookingBranchId) ?? 'the sending branch'}`;
+    this.dialogs.prompt({
+      title: `Cancel manifest ${m.manifestNumber}?`,
+      message: `Its ${m.shipmentCount} shipment(s) will show as ${backTo}, ready for a new manifest. This cannot be undone.`,
+      label: 'Reason', placeholder: 'e.g. Wrong branch selected', confirmLabel: 'Yes, cancel manifest', danger: true, maxLength: 255
+    }).subscribe((reason) => {
+      if (!reason) return;
+      this.cancellingDispatched.set(true);
+      this.manifestService.cancelDispatched(m.id, reason).subscribe({
+        next: () => {
+          this.cancellingDispatched.set(false);
+          this.notify.success(`Manifest ${m.manifestNumber} cancelled. Its shipments are ready for a new manifest.`);
+          this.reset();
+          this.loadOpenManifests();
+        },
+        error: (e: HttpErrorResponse) => {
+          this.cancellingDispatched.set(false);
+          this.notify.error(e.error?.message ?? 'Could not cancel the manifest.');
+          // Most likely received in the meantime: show it as it is now.
+          this.manifestService.get(m.id).subscribe({
+            next: (fresh) => { this.manifest.set(fresh); this.loadManifestShipments(fresh); }, error: () => undefined
+          });
+        }
+      });
+    });
   }
 
   protected openOverride(shipment: Shipment): void {

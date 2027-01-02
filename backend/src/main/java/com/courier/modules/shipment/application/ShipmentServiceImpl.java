@@ -2027,6 +2027,13 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public List<String> partlyReceivedOn(UUID manifestId) {
+        return shipmentRepository.findPartlyReceivedOnManifest(requireCompany(), manifestId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public boolean hasShipmentInTransitOn(UUID manifestId) {
         return shipmentRepository.existsByCompanyIdAndManifestIdAndStatus(
                 requireCompany(), manifestId, ShipmentStatus.DISPATCHED);
@@ -2402,6 +2409,24 @@ public class ShipmentServiceImpl implements ShipmentService {
         Shipment saved = shipmentRepository.save(shipment);
         appendHistory(saved, companyId, previous, revertTo, "Removed from manifest");
         return saved;
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('" + Roles.COMPANY_ADMIN + "')")
+    public Shipment undoDispatch(UUID shipmentId, UUID manifestId, String reason) {
+        UUID companyId = requireCompany();
+        Shipment shipment = loadOrThrow(shipmentId, companyId);
+        if (shipment.getStatus() != ShipmentStatus.DISPATCHED
+                || !Objects.equals(shipment.getManifestId(), manifestId)) {
+            throw new BusinessRuleException("Shipment %s is not in transit on this manifest."
+                    .formatted(shipment.getShipmentNumber()));
+        }
+        shipment.transitionTo(ShipmentStatus.MANIFEST_CREATED);
+        Shipment saved = shipmentRepository.save(shipment);
+        appendHistory(saved, companyId, ShipmentStatus.DISPATCHED, ShipmentStatus.MANIFEST_CREATED,
+                "Dispatch cancelled: " + reason, null, manifestId, null);
+        return detachFromManifest(shipmentId, manifestId);
     }
 
     @Override
@@ -3679,6 +3704,11 @@ public class ShipmentServiceImpl implements ShipmentService {
             if (milestone == ShipmentStatus.READY_FOR_MANIFEST
                     && h.getPreviousStatus() == ShipmentStatus.DISPATCHED) {
                 milestone = ShipmentStatus.IN_SCAN;
+            } else if (milestone == ShipmentStatus.MANIFEST_CREATED
+                    && h.getPreviousStatus() == ShipmentStatus.DISPATCHED) {
+                // Its manifest was cancelled on the road: that dispatch never happened.
+                removeLastStep(steps, ShipmentStatus.DISPATCHED);
+                continue;
             } else if (h.getPreviousStatus() == ShipmentStatus.MANIFEST_CREATED
                     && (milestone == ShipmentStatus.BOOKED || milestone == ShipmentStatus.READY_FOR_MANIFEST)) {
                 // Removed from the manifest: that manifest step never happened.

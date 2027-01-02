@@ -1,5 +1,6 @@
 package com.courier.modules.manifest.api;
 
+import com.courier.modules.manifest.api.dto.CancelDispatchedManifestRequest;
 import com.courier.modules.manifest.api.dto.CreateManifestRequest;
 import com.courier.modules.manifest.api.dto.ManifestResponse;
 import com.courier.modules.manifest.api.dto.ManifestSearchRequest;
@@ -89,7 +90,8 @@ public class ManifestController {
     @GetMapping("/{id}")
     public ApiResponse<ManifestResponse> get(@PathVariable UUID id) {
         Manifest manifest = manifestService.getById(id);
-        return ApiResponse.success(mapper.toResponse(manifest, aggregateFor(manifest.getId())));
+        return ApiResponse.success(mapper.toResponse(manifest,
+                manifest.isCancelled() ? ManifestShipmentAggregate.EMPTY : aggregateFor(manifest.getId())));
     }
 
     @GetMapping
@@ -99,7 +101,7 @@ public class ManifestController {
             @ParameterObject @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {
         Page<Manifest> page = manifestService.search(mapper.toCriteria(search), pageable);
-        List<UUID> ids = page.getContent().stream().map(Manifest::getId).toList();
+        List<UUID> ids = page.getContent().stream().filter(m -> !m.isCancelled()).map(Manifest::getId).toList();
         Map<UUID, ManifestShipmentAggregate> aggregates = shipmentService.findCarriedByManifestIds(ids).entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> ManifestShipmentAggregate.of(e.getValue())));
         return ApiResponse.success(PageResponse.from(page,
@@ -166,6 +168,16 @@ public class ManifestController {
     public ApiResponse<Void> delete(@PathVariable UUID id) {
         manifestService.delete(id);
         return ApiResponse.success("Manifest deleted");
+    }
+
+    @PostMapping("/{id}/cancel-dispatched")
+    @Operation(summary = "Cancel a manifest dispatched by mistake",
+            description = "COMPANY_ADMIN only, and only while none of its shipments was received: they go "
+                    + "back to the sending branch or hub, ready for another manifest.")
+    public ApiResponse<ManifestResponse> cancelDispatched(@PathVariable UUID id,
+                                                          @Valid @RequestBody CancelDispatchedManifestRequest request) {
+        Manifest cancelled = manifestService.cancelDispatched(id, request.reason());
+        return ApiResponse.success(mapper.toResponse(cancelled, ManifestShipmentAggregate.EMPTY), "Manifest cancelled");
     }
 
     @DeleteMapping("/{id}/shipments/{shipmentId}")

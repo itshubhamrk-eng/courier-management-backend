@@ -525,4 +525,10 @@ public interface ShipmentRepository extends JpaRepository<Shipment, UUID>,
             + "and s.deliveryBranchId is not null and s.status in :statuses group by s.deliveryBranchId, s.status")
     List<Object[]> countByDeliveryBranchAndStatus(@Param("companyId") UUID companyId,
                                                   @Param("statuses") Collection<ShipmentStatus> statuses);
+
+    /** Shipments on this manifest with an open shortage of which some packages did arrive. */
+    @Query("select distinct s.shipmentNumber from Shipment s, ShipmentShortage x where x.shipmentId = s.id "
+            + "and x.companyId = :companyId and s.companyId = :companyId and s.manifestId = :manifestId "
+            + "and x.receivedAt is null and x.packagesScanned > 0")
+    List<String> findPartlyReceivedOnManifest(@Param("companyId") UUID companyId, @Param("manifestId") UUID manifestId);
 }

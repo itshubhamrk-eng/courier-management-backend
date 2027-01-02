@@ -105,6 +105,27 @@ class MisReportServiceTest {
     }
 
     @Test
+    @DisplayName("a cancelled manifest gives no location: the one before it counts")
+    void skipsCancelledManifest() {
+        signedIn(Roles.COMPANY_ADMIN);
+        Shipment s = delivered();
+        found(s);
+        Manifest toHub = Manifest.builder().manifestNumber("M1").bookingBranchId(pune.getId()).deliveryBranchId(hub.getId()).build();
+        Manifest wrong = Manifest.builder().manifestNumber("M2").bookingBranchId(hub.getId()).deliveryBranchId(ahmedabad.getId())
+                .status(com.courier.modules.manifest.domain.ManifestStatus.CANCELLED).build();
+        when(history.findManifestStepsForShipments(anyCollection(), eq(COMPANY))).thenReturn(List.of(
+                ShipmentStatusHistory.builder().shipmentId(s.getId()).manifestId(wrong.getId())
+                        .status(ShipmentStatus.DISPATCHED).changedAt(Instant.parse("2026-12-12T10:00:00Z")).build(),
+                ShipmentStatusHistory.builder().shipmentId(s.getId()).manifestId(toHub.getId())
+                        .status(ShipmentStatus.DISPATCHED).changedAt(Instant.parse("2026-12-11T10:00:00Z")).build()));
+        when(manifests.findAllByCompanyIdAndIdIn(eq(COMPANY), anyCollection())).thenReturn(List.of(toHub, wrong));
+
+        MisReportRow row = service.search(FROM, TO, null, null, PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(row.manifestLocation()).isEqualTo("Rajkot Hub");
+    }
+
+    @Test
     @DisplayName("fills every MIS column: TAT in days, manifest location from the last manifest in history, POD photo")
     void mapsEveryColumn() {
         signedIn(Roles.COMPANY_ADMIN);

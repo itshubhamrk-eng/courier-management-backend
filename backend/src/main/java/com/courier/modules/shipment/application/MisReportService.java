@@ -93,10 +93,14 @@ public class MisReportService {
         }
         List<UUID> ids = shipments.stream().map(Shipment::getId).toList();
 
-        Map<UUID, UUID> lastManifest = lastManifestOf(ids, companyId);
-        Map<UUID, Manifest> manifests = lastManifest.isEmpty() ? Map.of()
-                : manifestRepository.findAllByCompanyIdAndIdIn(companyId, new HashSet<>(lastManifest.values())).stream()
+        List<ShipmentStatusHistory> steps = historyRepository.findManifestStepsForShipments(ids, companyId);
+        Set<UUID> manifestIds = steps.stream().map(ShipmentStatusHistory::getManifestId).collect(Collectors.toSet());
+        Map<UUID, Manifest> manifests = manifestIds.isEmpty() ? Map.of()
+                : manifestRepository.findAllByCompanyIdAndIdIn(companyId, manifestIds).stream()
+                        // A cancelled manifest took the shipment nowhere: the one before it counts.
+                        .filter(m -> !m.isCancelled())
                         .collect(Collectors.toMap(Manifest::getId, Function.identity(), (a, b) -> a));
+        Map<UUID, UUID> lastManifest = lastManifestOf(steps, manifests.keySet());
 
         Set<UUID> branchIds = new HashSet<>();
         shipments.forEach(s -> { branchIds.add(s.getBookingBranchId()); branchIds.add(s.getDeliveryBranchId()); });
@@ -139,13 +143,14 @@ public class MisReportService {
         }
     }
 
-    /** Shipment id -> the manifest of its newest history entry that names one. */
-    private Map<UUID, UUID> lastManifestOf(Collection<UUID> ids, UUID companyId) {
+    /** Shipment id -> the manifest of its newest history entry that names one not cancelled. */
+    private Map<UUID, UUID> lastManifestOf(Collection<ShipmentStatusHistory> steps, Set<UUID> live) {
         Map<UUID, UUID> out = new HashMap<>();
         // Newest first from the repository; keep the first seen per shipment, and re-check the
         // time in case two entries tie or arrive out of order.
         Map<UUID, Instant> at = new HashMap<>();
-        for (ShipmentStatusHistory h : historyRepository.findManifestStepsForShipments(ids, companyId)) {
+        for (ShipmentStatusHistory h : steps) {
+            if (!live.contains(h.getManifestId())) continue;
             Instant seen = at.get(h.getShipmentId());
             if (seen == null || (h.getChangedAt() != null && h.getChangedAt().isAfter(seen))) {
                 out.put(h.getShipmentId(), h.getManifestId());

@@ -70,7 +70,8 @@ public enum ShipmentStatus {
             Map.entry(BOOKED, EnumSet.of(READY_FOR_MANIFEST, MANIFEST_CREATED, OUT_FOR_DELIVERY, CANCELLED)),
             Map.entry(READY_FOR_MANIFEST, EnumSet.of(MANIFEST_CREATED, OUT_FOR_DELIVERY, CANCELLED)),
             Map.entry(MANIFEST_CREATED, EnumSet.of(DISPATCHED, CANCELLED, BOOKED, READY_FOR_MANIFEST)),
-            Map.entry(DISPATCHED, EnumSet.of(IN_SCAN, READY_FOR_MANIFEST)),
+            Map.entry(DISPATCHED, EnumSet.of(IN_SCAN, READY_FOR_MANIFEST,
+                    MANIFEST_CREATED)), // back onto the sheet only when a dispatched manifest is cancelled
             Map.entry(IN_SCAN, EnumSet.of(OUT_FOR_DELIVERY, RETURNED)),
             // Failed delivery attempt (V135): back to where it waited for its DRS, IN_SCAN at a
             // branch or READY_FOR_MANIFEST for hub-direct; RETURNED on the last allowed attempt.

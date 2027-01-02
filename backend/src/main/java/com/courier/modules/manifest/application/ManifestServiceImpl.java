@@ -530,10 +530,12 @@ public class ManifestServiceImpl implements ManifestService {
     @PreAuthorize(READERS)
     public ManifestSummaryStats summaryStats(ManifestCriteria criteria) {
         List<Manifest> matches = manifestRepository.findAll(ManifestSpecifications.matching(criteria));
-        List<UUID> ids = matches.stream().map(Manifest::getId).toList();
+        // A cancelled manifest carried nothing: its shipments count on the one that replaced it.
+        List<Manifest> live = matches.stream().filter(m -> !m.isCancelled()).toList();
+        List<UUID> ids = live.stream().map(Manifest::getId).toList();
         ManifestShipmentAggregate aggregate = ManifestShipmentAggregate.of(
                 shipmentService.findCarriedByManifestIds(ids).values().stream().flatMap(List::stream).toList());
-        BigDecimal totalTripExpenses = matches.stream()
+        BigDecimal totalTripExpenses = live.stream()
                 .map(ManifestServiceImpl::tripExpenseTotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return new ManifestSummaryStats(matches.size(), aggregate.shipmentCount(),
@@ -771,6 +773,54 @@ public class ManifestServiceImpl implements ManifestService {
                 Map.of("status", "ACTIVE"), Map.of("status", "CANCELLED"));
         auditService.record(AuditAction.MANIFEST_CANCELLED, ENTITY, manifestId,
                 Map.of("reason", "Deleted before dispatch", "shipments", onIt.size()));
+    }
+
+    @Override
+    @Transactional
+    @PreAuthorize("hasRole('" + Roles.COMPANY_ADMIN + "')")
+    public Manifest cancelDispatched(UUID manifestId, String reason) {
+        UUID companyId = requireCompany();
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessRuleException("A reason is required to cancel a dispatched manifest.");
+        }
+        String why = reason.trim();
+        // Locked against an in-scan completing it at the same moment; each shipment's own version
+        // check stops one that is being received right now.
+        Manifest manifest = manifestRepository.findByIdForUpdate(manifestId, companyId)
+                .orElseThrow(() -> new ResourceNotFoundException(ENTITY, manifestId));
+        List<Shipment> carried = shipmentService.findCarriedByManifestIds(List.of(manifestId))
+                .getOrDefault(manifestId, List.of());
+        if (manifest.getStatus() == ManifestStatus.DISPATCHED) {
+            requireAllInTransit(manifest, carried);
+            List<String> partly = shipmentService.partlyReceivedOn(manifestId);
+            if (!partly.isEmpty()) {
+                throw new BusinessRuleException("Manifest %s can no longer be cancelled: some packages already received — %s."
+                        .formatted(manifest.getManifestNumber(), String.join(", ", partly)));
+            }
+        }
+        manifest.cancelDispatched();
+
+        carried.forEach(s -> shipmentService.undoDispatch(s.getId(), manifestId, why));
+        Manifest saved = manifestRepository.save(manifest);
+        log.info("Dispatched manifest {} ({}) cancelled in company {} by {}: {} shipment(s) taken back",
+                saved.getManifestNumber(), manifestId, companyId, currentActor(), carried.size());
+        trail(manifestId, "MANIFEST_CANCELLED", "Manifest " + saved.getManifestNumber()
+                + " cancelled after dispatch: " + why, Map.of("status", "DISPATCHED"),
+                Map.of("status", "CANCELLED", "reason", why, "shipments", carried.size()));
+        auditService.record(AuditAction.MANIFEST_CANCELLED, ENTITY, manifestId,
+                Map.of("reason", why, "afterDispatch", true, "shipments", carried.size()));
+        return saved;
+    }
+
+    private static void requireAllInTransit(Manifest manifest, List<Shipment> carried) {
+        List<String> gone = carried.stream()
+                .filter(s -> s.getStatus() != com.courier.modules.shipment.domain.ShipmentStatus.DISPATCHED
+                        || !manifest.getId().equals(s.getManifestId()))
+                .map(Shipment::getShipmentNumber).toList();
+        if (!gone.isEmpty()) {
+            throw new BusinessRuleException("Manifest %s can no longer be cancelled: already received or moved on — %s."
+                    .formatted(manifest.getManifestNumber(), String.join(", ", gone)));
+        }
     }
 
     @Override

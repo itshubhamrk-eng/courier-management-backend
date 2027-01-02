@@ -497,6 +497,115 @@ class ManifestServiceImplTest {
         verify(shipmentService, never()).detachFromManifest(any(), any());
     }
 
+    private Manifest dispatchedManifest(Shipment... onIt) {
+        Manifest manifest = existingManifest(ManifestStatus.DISPATCHED);
+        when(manifestRepository.findByIdForUpdate(manifest.getId(), COMPANY)).thenReturn(Optional.of(manifest));
+        for (Shipment s : onIt) {
+            if (s.getStatus() == ShipmentStatus.DISPATCHED) s.setManifestId(manifest.getId());
+        }
+        when(shipmentService.findCarriedByManifestIds(List.of(manifest.getId())))
+                .thenReturn(java.util.Map.of(manifest.getId(), List.of(onIt)));
+        return manifest;
+    }
+
+    private static Shipment carried(String number, ShipmentStatus status) {
+        return Shipment.builder().shipmentNumber(number).status(status).build();
+    }
+
+    @Test
+    @DisplayName("cancelDispatched takes every shipment back and cancels the manifest")
+    void cancelDispatchedTakesShipmentsBack() {
+        Shipment a = carried("650685", ShipmentStatus.DISPATCHED);
+        Shipment b = carried("650636", ShipmentStatus.DISPATCHED);
+        Manifest m = dispatchedManifest(a, b);
+
+        Manifest result = service.cancelDispatched(m.getId(), "  Wrong branch ");
+
+        assertThat(result.getStatus()).isEqualTo(ManifestStatus.CANCELLED);
+        verify(shipmentService).undoDispatch(a.getId(), m.getId(), "Wrong branch");
+        verify(shipmentService).undoDispatch(b.getId(), m.getId(), "Wrong branch");
+        verify(manifestRepository).save(m);
+    }
+
+    @Test
+    @DisplayName("cancelDispatched refuses once any shipment was received, and moves none")
+    void cancelDispatchedRefusesAfterReceive() {
+        Manifest m = dispatchedManifest(carried("650685", ShipmentStatus.DISPATCHED),
+                carried("650636", ShipmentStatus.IN_SCAN));
+
+        assertThatThrownBy(() -> service.cancelDispatched(m.getId(), "Wrong branch"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("650636");
+        assertThat(m.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+        verify(shipmentService, never()).undoDispatch(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("cancelDispatched refuses a shipment received at a hub and sent on again on another manifest")
+    void cancelDispatchedRefusesShipmentOnALaterManifest() {
+        Shipment movedOn = carried("650685", ShipmentStatus.DISPATCHED);
+        Manifest m = dispatchedManifest(movedOn);
+        movedOn.setManifestId(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.cancelDispatched(m.getId(), "Wrong branch"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("650685");
+        verify(shipmentService, never()).undoDispatch(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("cancelDispatched refuses when In Scan already counted some packages of a shipment")
+    void cancelDispatchedRefusesPartlyReceived() {
+        Manifest m = dispatchedManifest(carried("650657", ShipmentStatus.DISPATCHED));
+        when(shipmentService.partlyReceivedOn(m.getId())).thenReturn(List.of("650657"));
+
+        assertThatThrownBy(() -> service.cancelDispatched(m.getId(), "Wrong branch"))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("some packages already received — 650657");
+        assertThat(m.getStatus()).isEqualTo(ManifestStatus.DISPATCHED);
+        verify(shipmentService, never()).undoDispatch(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("summaryStats leaves a cancelled manifest's load and expenses out")
+    void summaryStatsSkipsCancelled() {
+        Manifest live = existingManifest(ManifestStatus.DISPATCHED);
+        live.setFuelCost(new java.math.BigDecimal("100"));
+        Manifest cancelled = existingManifest(ManifestStatus.CANCELLED);
+        cancelled.setFuelCost(new java.math.BigDecimal("999"));
+        when(manifestRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class)))
+                .thenReturn(List.of(live, cancelled));
+        when(shipmentService.findCarriedByManifestIds(any())).thenReturn(java.util.Map.of());
+
+        var stats = service.summaryStats(new com.courier.modules.manifest.domain.ManifestCriteria(
+                null, null, null, null, null, false, null, null));
+
+        verify(shipmentService).findCarriedByManifestIds(List.of(live.getId()));
+        assertThat(stats.totalTripExpenses()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    @DisplayName("cancelDispatched needs a reason and a manifest that is on the road")
+    void cancelDispatchedNeedsReasonAndDispatchedStatus() {
+        Manifest m = dispatchedManifest(carried("650685", ShipmentStatus.DISPATCHED));
+        assertThatThrownBy(() -> service.cancelDispatched(m.getId(), " "))
+                .isInstanceOf(BusinessRuleException.class).hasMessageContaining("reason");
+
+        for (ManifestStatus status : List.of(ManifestStatus.CREATED, ManifestStatus.COMPLETED, ManifestStatus.CANCELLED)) {
+            Manifest other = existingManifest(status);
+            when(manifestRepository.findByIdForUpdate(other.getId(), COMPANY)).thenReturn(Optional.of(other));
+            assertThatThrownBy(() -> service.cancelDispatched(other.getId(), "Wrong branch"))
+                    .isInstanceOf(BusinessRuleException.class);
+            assertThat(other.getStatus()).isEqualTo(status);
+        }
+        verify(shipmentService, never()).undoDispatch(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("cancelDispatched is for the Company Admin only")
+    void cancelDispatchedIsAdminOnly() throws Exception {
+        String rule = ManifestServiceImpl.class.getMethod("cancelDispatched", UUID.class, String.class)
+                .getAnnotation(org.springframework.security.access.prepost.PreAuthorize.class).value();
+        assertThat(rule).isEqualTo("hasRole('" + Roles.COMPANY_ADMIN + "')");
+    }
+
     @Test
     @DisplayName("dispatch refuses a manifest with no shipment")
     void dispatchRefusesWithoutShipments() {

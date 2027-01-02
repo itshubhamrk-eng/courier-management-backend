@@ -444,6 +444,20 @@ public interface ShipmentService {
      */
     Shipment detachFromManifest(UUID shipmentId, UUID manifestId);
 
+    /**
+     * Called only by {@code ManifestServiceImpl.cancelDispatched}: takes a shipment that left on
+     * {@code manifestId} and was not received yet back to where it was sent from, free to go on
+     * another manifest. Undone one step at a time (off the road, then off the manifest), so the
+     * history never looks like a hub receive (DISPATCHED straight to READY_FOR_MANIFEST).
+     *
+     * @throws com.courier.shared.exception.BusinessRuleException the shipment is not
+     *         {@code DISPATCHED} on {@code manifestId}
+     */
+    Shipment undoDispatch(UUID shipmentId, UUID manifestId, String reason);
+
+    /** Shipment numbers still DISPATCHED on this manifest of which In Scan already counted some packages. */
+    List<String> partlyReceivedOn(UUID manifestId);
+
     /** Read-only — {@code ManifestServiceImpl.dispatch} uses this to enforce "at least one
      * shipment on the manifest" before it will dispatch. Manifest Creation folded into
      * {@code MANIFEST_CREATED} itself (V20, on direct request) — adding a shipment to a

@@ -204,6 +204,16 @@ public class Manifest extends CompanyOwnedEntity {
         this.status = ManifestStatus.CANCELLED;
     }
 
+    /** Takes back a manifest that left but reached nobody; who was on it is checked by the caller. */
+    public void cancelDispatched() {
+        if (status != ManifestStatus.DISPATCHED) {
+            throw new BusinessRuleException(
+                    "Manifest %s is %s — only a dispatched manifest that is still on the road can be cancelled here."
+                            .formatted(manifestNumber, status));
+        }
+        this.status = ManifestStatus.CANCELLED;
+    }
+
     /** Every shipment that left on it has been received at the next stop. */
     public void complete(Instant completedAt) {
         if (status != ManifestStatus.DISPATCHED) {

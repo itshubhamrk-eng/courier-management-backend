@@ -934,9 +934,10 @@ export class ShipmentView implements OnInit {
           // detached from the sheet), so match it as the first such row after dispatch.
           const hubReceivedAt = (m: Manifest): string | null => {
             const dispatched = at(m, 'DISPATCHED');
-            if (!dispatched) return null;
+            // A manifest cancelled on the road was received nowhere; its shipments' way back is no receive.
+            if (!dispatched || m.status === 'CANCELLED') return null;
             const row = history
-              .filter((h) => h.status === 'READY_FOR_MANIFEST' && h.changedAt >= dispatched)
+              .filter((h) => h.status === 'READY_FOR_MANIFEST' && h.previousStatus === 'DISPATCHED' && h.changedAt >= dispatched)
               .sort((a, b) => a.changedAt.localeCompare(b.changedAt))[0];
             return row ? row.changedAt : null;
           };
