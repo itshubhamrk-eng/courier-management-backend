@@ -384,7 +384,21 @@ public class Shipment extends CompanyOwnedEntity {
     @Column(name = "pickup_received_at")
     private Instant pickupReceivedAt;
 
+    /**
+     * The hub that booked this shipment on behalf of {@link #bookingBranchId} ("Book on behalf of").
+     * The booking branch pays, prices and earns as if it had booked it; the parcel itself starts at
+     * this hub. Null for an ordinary booking.
+     */
+    @JdbcTypeCode(SqlTypes.BINARY)
+    @Column(name = "booked_by_branch_id", columnDefinition = "BINARY(16)", updatable = false)
+    private UUID bookedByBranchId;
+
     // ---------------------------------------------------------------- behaviour
+
+    /** Where the parcel was physically booked: the hub for an on-behalf booking, else the booking branch. */
+    public UUID originBranchId() {
+        return bookedByBranchId != null ? bookedByBranchId : bookingBranchId;
+    }
 
     /** Booked at the customer's premises and not yet received at the hub. */
     public boolean isAwaitingPickup() {

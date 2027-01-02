@@ -106,7 +106,10 @@ describe('OutForDelivery (Generate DRS)', () => {
     branch.set('h1');
     create();
     expect(list).toHaveBeenCalledWith(expect.objectContaining({
-      status: 'BOOKED', bookingBranchId: 'h1', currentLocationId: 'h1', unassignedDeliveryBranch: true, awaitingPickup: false }));
+      status: 'BOOKED', currentLocationId: 'h1', unassignedDeliveryBranch: true, awaitingPickup: false }));
+    // Held at the hub, whoever it was booked for: a hub's "Book on behalf of" parcels count too.
+    const booked = list.mock.calls.map(([q]) => q).find((q) => q.status === 'BOOKED');
+    expect(booked.bookingBranchId).toBeUndefined();
   });
 
   it('shows Direct shipments to a user with no branch', () => {

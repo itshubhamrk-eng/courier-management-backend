@@ -337,10 +337,14 @@ public class ShipmentServiceImpl implements ShipmentService {
     // permission catalogue rather than the coarser role-tier check every other WRITERS
     // method here still uses.
     @PreAuthorize(CAN_BOOK)
-    public Shipment create(CreateShipmentCommand command) {
+    public Shipment create(CreateShipmentCommand requested) {
         UUID companyId = requireCompany();
+        // "Book on behalf of": from here on the command is the chosen branch's own booking.
+        OnBehalf onBehalf = onBehalf(requested);
+        CreateShipmentCommand command = onBehalf == null ? requested
+                : requested.forBookingBranch(onBehalf.branch().getId());
 
-        BookingQuote q = quote(command, companyId, false);
+        BookingQuote q = quote(command, companyId, false, onBehalf);
         List<ShipmentItem> items = q.items();
         LocalDate bookingDate = q.bookingDate();
         boolean crossing = q.crossing();
@@ -367,8 +371,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         BookedAt bookedAt = command.bookedAt() == null ? BookedAt.HUB : command.bookedAt();
 
         if (paymentMode.isCollectAtBooking()) {
-            requireSufficientBalance(command.bookingBranchId(), netAmount);
+            requireSufficientBalance(command.bookingBranchId(), netAmount, onBehalf != null);
         }
+        // The parcel is where it was booked: the hub, for an on-behalf booking.
+        UUID heldAt = onBehalf == null ? command.bookingBranchId() : onBehalf.hub().getId();
 
         Shipment shipment = Shipment.builder()
                 .shipmentNumber(manualShipmentNumber != null && !manualShipmentNumber.isEmpty()
@@ -381,7 +387,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 .deliveryBranchId(msrtcDeliveryBranchId)
                 .fromCity(bookingBranch.getCity())
                 .toCity(freightCalc.destinationCityName())
-                .currentLocationId(command.bookingBranchId())
+                .currentLocationId(heldAt)
+                .bookedByBranchId(onBehalf == null ? null : onBehalf.hub().getId())
                 .nextLocationId(flowType == FlowType.MSRTC ? msrtcDeliveryBranchId
                         : (crossing ? firstCrossingBranch : null))
                 .pickupPincode(command.pickupPincode())
@@ -452,12 +459,17 @@ public class ShipmentServiceImpl implements ShipmentService {
         // edit or recalculation prices it at that rate again (see freightForBooked).
         BigDecimal storedRateOverride = command.businessCustomerId() == null && command.manualRatePerKg() != null
                 ? command.manualRatePerKg().setScale(4, java.math.RoundingMode.HALF_UP) : q.ratePerKgOverride();
-        persistCharges(saved, companyId, priced, otherCharges, q.odaCharge(), bookingBranch, freightCalc,
+        ShipmentCharge savedCharge = persistCharges(saved, companyId, priced, otherCharges, q.odaCharge(), bookingBranch, freightCalc,
                 storedRateOverride, appointmentDeliveryCharge, insuranceApplicable, doorDeliveryCharge, toPayCharge,
                 command.invoiceValue(), command.dodCodCharge(), q.insuranceChargeOverride());
-        appendHistory(saved, companyId, null, ShipmentStatus.BOOKED,
-                q.rateNotSet() ? "Shipment booked — Rate Not Setup (customer has no rate for this lane yet)"
-                        : "Shipment booked");
+        String bookedRemark = q.rateNotSet()
+                ? "Shipment booked — Rate Not Setup (customer has no rate for this lane yet)" : "Shipment booked";
+        if (onBehalf == null) {
+            appendHistory(saved, companyId, null, ShipmentStatus.BOOKED, bookedRemark);
+        } else {
+            appendHistory(saved, companyId, null, ShipmentStatus.BOOKED,
+                    onBehalfRemark(onBehalf) + (q.rateNotSet() ? " — Rate Not Setup" : ""), heldAt, null, null);
+        }
 
         if (crossing) {
             crossingService.createLegs(saved.getId(), command.crossingBranchIds(), command.crossingCharge());
@@ -465,10 +477,14 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         log.info("Shipment {} ({}) booked in company {} by {}", saved.getShipmentNumber(),
                 saved.getId(), companyId, currentActor());
-        auditService.record(AuditAction.SHIPMENT_BOOKED, ENTITY, saved.getId(),
-                Map.of("shipmentNumber", saved.getShipmentNumber(),
-                        "trackingNumber", saved.getTrackingNumber(),
-                        "netAmount", netAmount.toPlainString()));
+        Map<String, Object> auditDetails = new java.util.LinkedHashMap<>(Map.of(
+                "shipmentNumber", saved.getShipmentNumber(),
+                "trackingNumber", saved.getTrackingNumber(),
+                "netAmount", netAmount.toPlainString()));
+        if (onBehalf != null) {
+            auditDetails.put("bookedByBranchId", onBehalf.hub().getId().toString());
+        }
+        auditService.record(AuditAction.SHIPMENT_BOOKED, ENTITY, saved.getId(), auditDetails);
 
         if (paymentMode.isCollectAtBooking()) {
             // Commission itself is credited later, when the shipment is in-scanned at its
@@ -476,7 +492,13 @@ public class ShipmentServiceImpl implements ShipmentService {
             // published from scanOneIn.
             eventPublisher.publishEvent(new ShipmentEvent.PrepaidBookingConfirmed(
                     saved.getId(), companyId, saved.getBookingBranchId(), saved.getShipmentNumber(),
-                    netAmount, Instant.now()));
+                    netAmount, Instant.now(), onBehalf != null));
+        }
+        // On behalf of a branch, the parcel is already at the hub: under "first in-scan at a hub" the
+        // branch's commission is earned now, as when the hub in-scans a parcel the branch sent it.
+        // A Booked-at-Customer one earns it when the hub receives it from pickup.
+        if (onBehalf != null && bookedAt != BookedAt.CUSTOMER && savedCharge != null) {
+            creditHubArrivalCommission(saved, companyId, savedCharge);
         }
         eventPublisher.publishEvent(new ShipmentEvent.Booked(saved.getId(), companyId, Instant.now()));
 
@@ -501,7 +523,7 @@ public class ShipmentServiceImpl implements ShipmentService {
      * E-Way Bill data requirement (the operator may not have typed it yet); every other rule,
      * including freight configuration and rate/charge guards, applies the same.
      */
-    private BookingQuote quote(CreateShipmentCommand command, UUID companyId, boolean preview) {
+    private BookingQuote quote(CreateShipmentCommand command, UUID companyId, boolean preview, OnBehalf onBehalf) {
         List<ShipmentItem> items = buildItems(command.items(), command.actualWeight(),
                 command.length(), command.width(), command.height());
         WeightSummary weight = summariseWeight(items, command.businessCustomerId());
@@ -516,7 +538,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
         UUID firstCrossingBranch = crossing ? command.crossingBranchIds().get(0) : null;
 
-        com.courier.modules.company.domain.Branch bookingBranch = branchService.getById(command.bookingBranchId());
+        // On behalf: the branch was checked in onBehalf(), and a hub login may not "see" it directly.
+        com.courier.modules.company.domain.Branch bookingBranch = onBehalf != null ? onBehalf.branch()
+                : branchService.getById(command.bookingBranchId());
 
         // MSRTC books straight to a delivery branch picked (or resolved from the pincode) at
         // the counter, so it is the one flow that writes deliveryBranchId at booking. STANDARD
@@ -525,9 +549,13 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (flowType == FlowType.MSRTC && command.bookedAt() == BookedAt.CUSTOMER) {
             throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
         }
-        // In the quote, so preview (Bulk Booking's row check) refuses it as create does.
+        if (flowType == FlowType.MSRTC && onBehalf != null) {
+            throw new BusinessRuleException("Book on behalf of is for standard bookings, not MSRTC.");
+        }
+        // In the quote, so preview (Bulk Booking's row check) refuses it as create does. On behalf of a
+        // branch, the hub is the one at the customer.
         if (command.bookedAt() == BookedAt.CUSTOMER) {
-            requireHubBooking(bookingBranch);
+            requireHubBooking(onBehalf != null ? onBehalf.hub() : bookingBranch);
         }
         UUID msrtcDeliveryBranchId = null;
         if (flowType == FlowType.MSRTC) {
@@ -639,9 +667,12 @@ public class ShipmentServiceImpl implements ShipmentService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(CAN_BOOK)
-    public ShipmentPreview preview(CreateShipmentCommand command) {
+    public ShipmentPreview preview(CreateShipmentCommand requested) {
         UUID companyId = requireCompany();
-        BookingQuote q = quote(command, companyId, true);
+        OnBehalf onBehalf = onBehalf(requested);
+        CreateShipmentCommand command = onBehalf == null ? requested
+                : requested.forBookingBranch(onBehalf.branch().getId());
+        BookingQuote q = quote(command, companyId, true, onBehalf);
         ShipmentCharge charge = toCharge(q.priced(), q.otherCharges(), q.odaCharge(), q.bookingBranch(),
                 q.freightCalc(), q.ratePerKgOverride(), q.appointmentDeliveryCharge(), q.insuranceApplicable(),
                 q.doorDeliveryCharge(), q.toPayCharge(), command.invoiceValue(), command.dodCodCharge(), q.insuranceChargeOverride());
@@ -654,7 +685,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal walletAvailable = null;
         // A hub has no wallet: the preview shows no balance for it.
         if (q.paymentMode().isCollectAtBooking() && !walletService.walletNotApplicable(command.bookingBranchId())) {
-            walletAvailable = walletService.getForBranch(command.bookingBranchId()).getAvailableBalance();
+            walletAvailable = walletOf(command.bookingBranchId(), onBehalf != null).getAvailableBalance();
             walletSufficient = walletAvailable.compareTo(q.netAmount()) >= 0;
         }
         return new ShipmentPreview(q.weight().actualWeight(), q.weight().volumetricWeight(),
@@ -701,7 +732,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         // customer's zone extras (docket, mathadi, pack, fuel, FOV) go on top, as at booking.
         BigDecimal deskOther = stored == null ? BigDecimal.ZERO : nz(stored.getOtherCharges());
         BigDecimal otherCharges = deskOther.add(nz(freightCalc.customerExtraCharges()));
-        com.courier.modules.company.domain.Branch bookingBranch = branchService.getById(shipment.getBookingBranchId());
+        com.courier.modules.company.domain.Branch bookingBranch = bookingBranchOf(shipment);
         replaceCharges(shipment, companyId, priced, otherCharges, null, bookingBranch, freightCalc, null,
                 stored == null ? null : stored.getAppointmentDeliveryCharge(), shipment.isInsuranceApplicable(),
                 stored == null ? null : stored.getDoorDeliveryCharge(), toPayChargeFor(mode),
@@ -936,7 +967,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 ? command.doorDeliveryCharge() : BigDecimal.ZERO;
         BigDecimal toPayCharge = toPayChargeFor(paymentModeService.getById(command.paymentModeId()));
         com.courier.modules.company.domain.Branch bookingBranch =
-                branchService.getById(shipment.getBookingBranchId());
+                bookingBranchOf(shipment);
 
         itemRepository.deleteAllByShipmentIdAndCompanyId(saved.getId(), companyId);
         persistItems(saved, companyId, items);
@@ -1114,7 +1145,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 shipment.getDeclaredValue(), shipment.getBookingDate(), stored.getAppliedFreightFactor(),
                 actualWeight, totalQuantity(items), STORED_WEIGHT_FINAL);
         com.courier.modules.company.domain.Branch bookingBranch =
-                branchService.getById(shipment.getBookingBranchId());
+                bookingBranchOf(shipment);
         ShipmentCharge fresh = toCharge(priced, stored.getOtherCharges(), stored.getOdaCharge(), bookingBranch,
                 freightCalc, ratePerKgOverride,
                 stored.getAppointmentDeliveryCharge(), shipment.isInsuranceApplicable(),
@@ -1197,7 +1228,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         var me = deskStaff ? userService.getCurrent() : null;
         // Some users are assigned a hub only, with no branch.
         UUID own = me == null ? null : me.getBranchId() != null ? me.getBranchId() : me.getHubId();
-        if (own == null || !own.equals(shipment.getBookingBranchId())) {
+        if (own == null || !own.equals(shipment.originBranchId())) {
             throw new BusinessRuleException(
                     "You can change Booked at only for shipments booked at your own branch or hub.");
         }
@@ -1208,11 +1239,36 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Booked at can only change while the shipment is booked and on no manifest.");
         }
         if (requested == BookedAt.CUSTOMER) {
+            // Credited as already at the hub (an on-behalf booking): it cannot go back to the customer.
+            if (shipment.getBookingCommissionCreditedAt() != null) {
+                throw new BusinessRuleException("Commission already credited; Booked at can't change to Customer.");
+            }
             if (shipment.getFlowType() == FlowType.MSRTC) {
                 throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
             }
-            requireHubBooking(branchService.getById(shipment.getBookingBranchId()));
+            requireHubBooking(branchService.getById(shipment.originBranchId()));
         }
+    }
+
+    /** The shipment's booking branch. For one a hub booked on its behalf, the booking hub's own desk
+     *  (and Company Admin) read it without the own-branch visibility check, so they can still edit,
+     *  reprice and cancel it. Anyone else goes through {@code getById} as for any shipment: the chosen
+     *  branch's own users see it, other branches get a 404. */
+    private com.courier.modules.company.domain.Branch bookingBranchOf(Shipment shipment) {
+        return shipment.getBookedByBranchId() != null && isCallerAtHub(shipment.getBookedByBranchId())
+                ? branchService.getByIdInCompany(shipment.getBookingBranchId())
+                : branchService.getById(shipment.getBookingBranchId());
+    }
+
+    /** Platform user, Company Admin, or a user placed at this branch (branch, else assigned hub). */
+    private boolean isCallerAtHub(UUID hubId) {
+        com.courier.shared.security.AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
+        if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)) {
+            return true;
+        }
+        var me = userService.getCurrent();
+        UUID own = me == null ? null : me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        return hubId.equals(own);
     }
 
     private static void requireHubBooking(com.courier.modules.company.domain.Branch bookingBranch) {
@@ -1845,7 +1901,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                 cb.equal(root.get("bookingBranchId"), ownBranchId),
                 cb.equal(root.get("deliveryBranchId"), ownBranchId),
                 cb.equal(root.get("currentLocationId"), ownBranchId),
-                cb.equal(root.get("nextLocationId"), ownBranchId));
+                cb.equal(root.get("nextLocationId"), ownBranchId),
+                cb.equal(root.get("bookedByBranchId"), ownBranchId));
     }
 
     @Override
@@ -2266,7 +2323,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (!shipment.isAwaitingPickup()) {
             throw new BusinessRuleException("Shipment %s is not waiting at the customer.".formatted(number));
         }
-        if (!Objects.equals(shipment.getBookingBranchId(), hubId)) {
+        if (!Objects.equals(shipment.originBranchId(), hubId)) {
             throw new BusinessRuleException("Shipment %s was booked at another hub.".formatted(number));
         }
         ShipmentStatus previous = shipment.getStatus();
@@ -2317,7 +2374,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         // A Booked-at-Customer parcel its hub has received is past its pickup leg: READY_FOR_MANIFEST
         // too, never BOOKED.
         boolean atOriginalBookingBranch = shipment.getCurrentLocationId() == null
-                || Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId());
+                || Objects.equals(shipment.getCurrentLocationId(), shipment.originBranchId());
         ShipmentStatus revertTo = atOriginalBookingBranch && !isReceivedFromPickup(shipment)
                 ? ShipmentStatus.BOOKED : ShipmentStatus.READY_FOR_MANIFEST;
         shipment.setManifestId(null);
@@ -2649,6 +2706,11 @@ public class ShipmentServiceImpl implements ShipmentService {
         auditService.record(AuditAction.SHIPMENT_IN_SCANNED, ENTITY, saved.getId(),
                 Map.of("shipmentNumber", saved.getShipmentNumber(), "pickupReceived", true));
         eventPublisher.publishEvent(new ShipmentEvent.InScanned(saved.getId(), companyId, hubId, arrivedOn, Instant.now()));
+        // Booked on behalf of a branch: its parcel has now reached a hub, so the branch earns as it
+        // would on that hub's in-scan.
+        if (saved.getBookedByBranchId() != null) {
+            creditHubArrivalCommission(saved, companyId);
+        }
         return new MovementOutcome(reference, true, null);
     }
 
@@ -2862,7 +2924,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     private static boolean isHubDirect(Shipment shipment) {
         return shipment.getDeliveryBranchId() == null
                 && shipment.getCurrentLocationId() != null
-                && (!Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId())
+                && (!Objects.equals(shipment.getCurrentLocationId(), shipment.originBranchId())
                         || isReceivedFromPickup(shipment));
     }
 
@@ -2876,14 +2938,14 @@ public class ShipmentServiceImpl implements ShipmentService {
                         || shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST)
                 && isAtBookingCounter(shipment)
                 && shipment.getManifestId() == null
-                && isHubBranch(shipment.getBookingBranchId());
+                && isHubBranch(shipment.originBranchId());
     }
 
     private static boolean isAtBookingCounter(Shipment shipment) {
         return shipment.getDeliveryBranchId() == null
                 && shipment.getBookedAt() != BookedAt.CUSTOMER
                 && (shipment.getCurrentLocationId() == null
-                        || Objects.equals(shipment.getCurrentLocationId(), shipment.getBookingBranchId()));
+                        || Objects.equals(shipment.getCurrentLocationId(), shipment.originBranchId()));
     }
 
     private boolean isHubBranch(UUID branchId) {
@@ -2919,7 +2981,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         boolean atHubUnassigned = (shipment.getStatus() == ShipmentStatus.READY_FOR_MANIFEST
                 && isHubDirect(shipment)) || isWaitingAtBookingHub(shipment);
         if (atHubUnassigned && shipment.getCurrentLocationId() == null) {
-            shipment.setCurrentLocationId(shipment.getBookingBranchId());
+            shipment.setCurrentLocationId(shipment.originBranchId());
         }
         if (shipment.getStatus() != ShipmentStatus.IN_SCAN && !atHubUnassigned) {
             return new MovementOutcome(shipment.getShipmentNumber(), false,
@@ -3777,17 +3839,81 @@ public class ShipmentServiceImpl implements ShipmentService {
         return pricingEngine.calculate(command);
     }
 
-    private void requireSufficientBalance(UUID bookingBranchId, BigDecimal required) {
+    private void requireSufficientBalance(UUID bookingBranchId, BigDecimal required, boolean onBehalf) {
         // A hub has no wallet: nothing to check.
         if (walletService.walletNotApplicable(bookingBranchId)) {
             return;
         }
-        Wallet wallet = walletService.getForBranch(bookingBranchId);
+        Wallet wallet = walletOf(bookingBranchId, onBehalf);
         if (wallet.getAvailableBalance().compareTo(required) < 0) {
             throw new BusinessRuleException(
                     "Insufficient wallet balance: available %s, required %s."
                             .formatted(wallet.getAvailableBalance().toPlainString(),
                                     required.toPlainString()));
+        }
+    }
+
+    /** The booking branch's wallet. On behalf of a branch the hub login may not read it through the
+     *  own-branch guard, so it is read directly — the right to book for it was checked in onBehalf(). */
+    private Wallet walletOf(UUID bookingBranchId, boolean onBehalf) {
+        return onBehalf ? walletService.getOrCreateForBranch(bookingBranchId) : walletService.getForBranch(bookingBranchId);
+    }
+
+    // ------------------------------------------------------------------- Book on behalf of
+
+    /** A hub booking for another branch: the hub holds the parcel, the branch pays and earns. */
+    private record OnBehalf(com.courier.modules.company.domain.Branch hub,
+                            com.courier.modules.company.domain.Branch branch) {
+    }
+
+    /**
+     * Checks a "Book on behalf of" request; null when there is none (or it names the hub itself). Only
+     * a hub may book on behalf of a branch: the booking branch sent must be a HUB, and a non-admin must
+     * be placed at that hub. Company Admin acting as the hub ("Book as branch / hub") may too.
+     */
+    private OnBehalf onBehalf(CreateShipmentCommand command) {
+        UUID branchId = command.onBehalfOfBranchId();
+        if (branchId == null || branchId.equals(command.bookingBranchId())) {
+            return null;
+        }
+        if (command.bookingBranchId() == null) {
+            throw new BusinessRuleException("A shipment needs a booking branch.");
+        }
+        com.courier.modules.company.domain.Branch hub = branchService.getById(command.bookingBranchId());
+        if (hub.getBranchType() != com.courier.modules.company.domain.BranchType.HUB) {
+            throw new BusinessRuleException("Only a hub can book on behalf of another branch.");
+        }
+        // Some users are assigned a hub only, with no branch.
+        if (!isCallerAtHub(hub.getId())) {
+            throw new BusinessRuleException("Only a hub can book on behalf of another branch.");
+        }
+        com.courier.modules.company.domain.Branch branch = branchService.getByIdInCompany(branchId);
+        // Owner, 2027-01-02: only branches, CPs and vendors, never a hub.
+        if (branch.getBranchType() == com.courier.modules.company.domain.BranchType.HUB) {
+            throw new BusinessRuleException("Book on behalf of is for branches, CPs and vendors, not hubs.");
+        }
+        if (!branch.isActive()) {
+            throw new BusinessRuleException("%s is not active, so nothing can be booked for it."
+                    .formatted(branch.getBranchName()));
+        }
+        return new OnBehalf(hub, branch);
+    }
+
+    private static String onBehalfRemark(OnBehalf onBehalf) {
+        return "Booked by %s on behalf of %s".formatted(onBehalf.hub().getBranchName(),
+                onBehalf.branch().getBranchName());
+    }
+
+    /** Under "first in-scan at a hub", the booking branch's commission for a parcel that is at a hub
+     *  without an in-scan there (booked there on its behalf). Other triggers wait as usual. */
+    private void creditHubArrivalCommission(Shipment shipment, UUID companyId) {
+        chargeRepository.findByShipmentIdWithinCompany(shipment.getId(), companyId)
+                .ifPresent(charge -> creditHubArrivalCommission(shipment, companyId, charge));
+    }
+
+    private void creditHubArrivalCommission(Shipment shipment, UUID companyId, ShipmentCharge charge) {
+        if ("HUB_IN_SCAN".equals(commissionCreditTrigger())) {
+            publishInScanCommissionIfEarned(shipment, companyId, charge);
         }
     }
 
@@ -4744,7 +4870,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (shipment.getBookingBranchId() == null || number.length() + 6 > 30) {
             return;
         }
-        String branchCode = branchService.getById(shipment.getBookingBranchId()).getBranchCode();
+        String branchCode = bookingBranchOf(shipment).getBranchCode();
         java.util.regex.Matcher m = java.util.regex.Pattern
                 .compile("^" + java.util.regex.Pattern.quote(branchCode) + "-(\\d{6})$").matcher(number);
         if (!m.matches()) {

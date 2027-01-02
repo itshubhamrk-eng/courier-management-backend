@@ -6,6 +6,21 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Hub: book on behalf of a branch
+
+- Owner request: a hub login books a shipment "on behalf of" any branch, CP or vendor of the company (never a hub: owner, 2027-01-02; the server refuses one with "Book on behalf of is for branches, CPs and vendors, not hubs."). The chosen branch pays and earns exactly as if it had booked: its wallet is checked and debited for cash / collect-at-booking, its rates price it, its shipment number series is used, and it gets the commission where commission applies (TBB still never earns any). The parcel stays at the hub.
+- Flyway V215: `shipments.booked_by_branch_id BINARY(16) NULL` (+ index `company_id, booked_by_branch_id`). `booking_branch_id` = the chosen branch, `current_location_id` = the hub, `booked_by_branch_id` = the hub. `Shipment.originBranchId()` = where it was physically booked.
+- API: `onBehalfOfBranchId` on `POST /shipments`, `POST /shipments/preview` and Bulk Booking's `/shipments/bulk/validate` + `/book`; `bookingBranchId` / `branchId` stays the hub. Picker list: `GET /branches/directory`. Refused unless the booking branch is a HUB and the caller is placed at it (branch or hub assignment) or is Company Admin / platform: "Only a hub can book on behalf of another branch." Inactive branch and MSRTC flow refused. Naming the hub itself = a normal hub booking.
+- At the hub everywhere its own bookings are: BOOKED with current location = hub, so Manifest Creation / hub manifest list, Generate DRS "booked at this hub's counter", detach-back-to-BOOKED and the hub's shipment visibility (`bookedByBranchId` added to the own-branch scope) all use the origin instead of the booking branch. Booked at Customer works: the hub's "Pickup to my hub" list now filters on current location, and `attachToPickupManifest` checks the origin.
+- Commission: under the "first in-scan at a hub" trigger (HUB_IN_SCAN) the branch's commission is credited at booking, since the parcel is already at a hub (for Booked at Customer: when the hub receives it from pickup). Other triggers wait as before. The wallet debit runs through `BookingDebitCommand.onBehalf` so the hub login's own-branch guard does not refuse it.
+- History: "Booked by <hub> on behalf of <branch>" at the hub; booking user as before; audit `SHIPMENT_BOOKED` carries `bookedByBranchId`.
+- Web: new `app-book-on-behalf` picker (searchable, hubs only, note "Booked for X: its wallet, rates and commission. Parcel stays at <hub>.") on Instant Booking (kept for the next parcel), Shipment / Consignment Booking, and Bulk Booking (one choice per upload, fixed in the batch, locked after upload). Freight calculation uses the chosen branch.
+- Edit / reprice / cancel of an on-behalf shipment read its branch without the visibility check (`BranchService.getByIdInCompany`) only for the booking hub's own users (branch, else assigned hub), Company Admin and platform; anyone else goes through `getById` as for any shipment (the chosen branch's users see it, another branch gets 404).
+- Booked at can't change to Customer once the commission is credited (credited at booking under HUB_IN_SCAN): "Commission already credited; Booked at can't change to Customer."
+- `bookedByBranchId` on the shipment responses (detail and list row). The `bookingBranchId` list filter also matches `bookedByBranchId`, so the hub dashboard's bookings today / this month, the hub Booked report and any list filtered by the hub count its on-behalf bookings (and their amounts in the list summary). Dashboard service and e-way list not changed.
+- Bulk Booking clears the on-behalf pick when the acting branch changes, like the other screens.
+- Not yet: Ambox mobile app.
+
 ## 2027-01-02 — Invoices: E-Way Bill No per invoice
 
 - Owner request: every invoice on a booking carries its own E-Way Bill No (number only, no date or validity). Required when that invoice's value is over the company's E-Way Bill limit (`ewayBillMandatoryValue`, strictly over, same test as `EwayBillServiceImpl.isRequired`); optional below it.

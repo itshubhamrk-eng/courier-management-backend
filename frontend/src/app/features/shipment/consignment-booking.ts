@@ -13,6 +13,7 @@ import { UiButton } from '@shared/components/ui-button/ui-button';
 import { ItemEntryGrid } from './components/item-entry-grid';
 import { ChargeSummary } from './components/charge-summary';
 import { ShipmentCreate } from './shipment-create';
+import { BookOnBehalf } from '@shared/components/book-on-behalf/book-on-behalf';
 import { PermissionService } from '@core/auth/permission.service';
 import { AppRole } from '@core/models/role.model';
 
@@ -39,7 +40,7 @@ const FOV_LINE = 'FOV';
   selector: 'app-consignment-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary, MobileInputDirective],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, ItemEntryGrid, ChargeSummary, MobileInputDirective, BookOnBehalf],
   template: `
     <div class="page">
     <header class="page__head">
@@ -231,6 +232,9 @@ const FOV_LINE = 'FOV';
                       <span>{{ o.label }}</span></label>
                   }
                 </div>
+              </div>
+              <div class="f gap-top on-behalf">
+                <app-book-on-behalf [hubId]="bookingBranchIdSig()" [branchId]="onBehalfOf()" (branchIdChange)="onBehalfChanged($event)" />
               </div>
             }
             <div class="row row--3 gap-top">

@@ -28,7 +28,9 @@ public final class ShipmentSpecifications {
                 predicates.add(root.get("status").in(safe.statuses()));
             }
             if (safe.bookingBranchId() != null) {
-                predicates.add(cb.equal(root.get("bookingBranchId"), safe.bookingBranchId()));
+                // A hub's "Book on behalf of" shipments count as its bookings too (only hubs book on behalf).
+                predicates.add(cb.or(cb.equal(root.get("bookingBranchId"), safe.bookingBranchId()),
+                        cb.equal(root.get("bookedByBranchId"), safe.bookingBranchId())));
             }
             if (safe.deliveryBranchId() != null) {
                 predicates.add(cb.equal(root.get("deliveryBranchId"), safe.deliveryBranchId()));

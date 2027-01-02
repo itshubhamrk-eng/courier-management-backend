@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -8,6 +8,7 @@ import { Observable, catchError, concatMap, from, map, of } from 'rxjs';
 import { ActingBranchService } from '@core/services/acting-branch.service';
 import { NotificationService } from '@core/services/notification.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
+import { BookOnBehalf } from '@shared/components/book-on-behalf/book-on-behalf';
 import { UiAutocomplete } from '@shared/components/ui-autocomplete/ui-autocomplete';
 import { SelectOption } from '@shared/components/ui-select/ui-select';
 import { DialogService } from '@shared/components/ui-dialog/dialog.service';
@@ -21,7 +22,7 @@ import { BULK_COLUMNS, BulkGridRow, BulkMode, BulkRowCheck, BulkRowResult } from
 import { applyChecks, applyResults, bookableRows, cellError, chunk, editCell, markUnknown, summary, toGridRows } from './bulk-booking.util';
 
 type Filter = 'ALL' | 'ERROR' | 'READY' | 'BOOKED';
-type Batch = { branchId: string; customerId: string | null; bookedAt: BookedAt };
+type Batch = { branchId: string; customerId: string | null; bookedAt: BookedAt; onBehalfOfBranchId: string | null };
 /** A book call either answered with per-row results, or got no answer for these rows. */
 type BookOutcome = { results?: BulkRowResult[]; unknown?: number[] };
 
@@ -40,7 +41,7 @@ const RECHECK_MS = 400;
 @Component({
   selector: 'app-bulk-booking',
   standalone: true,
-  imports: [ActAsBranch, UiAutocomplete, ReactiveFormsModule, MatIconModule, DecimalPipe, RouterLink],
+  imports: [ActAsBranch, UiAutocomplete, ReactiveFormsModule, MatIconModule, DecimalPipe, RouterLink, BookOnBehalf],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -69,6 +70,9 @@ const RECHECK_MS = 400;
               <button type="button" role="radio" class="bb-seg__opt" [class.on]="bookedAt() === 'CUSTOMER'" [attr.aria-checked]="bookedAt() === 'CUSTOMER'"
                       [disabled]="locked()" (click)="setBookedAt('CUSTOMER')"><mat-icon aria-hidden="true">storefront</mat-icon>At customer</button>
             </div>
+          </div>
+          <div class="bb-step bb-step--grow" data-test="on-behalf">
+            <app-book-on-behalf [hubId]="bookingBranchId()" [locked]="locked()" [branchId]="onBehalfOf()" (branchIdChange)="setOnBehalf($event)" />
           </div>
         }
         @if (mode() === 'TBB') {
@@ -248,6 +252,9 @@ export class BulkBooking {
   protected readonly batch = signal<Batch | null>(null);
   /** Booked at picked for the whole file; only offered when the booking branch is a hub. */
   readonly bookedAt = signal<BookedAt>('HUB');
+  /** Hub "Book on behalf of" for the whole file: one choice per upload, fixed in the batch. */
+  readonly onBehalfOf = signal<string | null>(null);
+  protected readonly bookingBranchId = computed(() => this.acting.effectiveId());
   private readonly branches = toSignal(this.masters.branchDirectory().pipe(catchError(() => of([]))), { initialValue: [] });
   /** Booked at Customer is for hub bookings only (the server refuses it elsewhere). */
   readonly hubBranch = computed(() => {
@@ -289,6 +296,14 @@ export class BulkBooking {
       if (this.locked()) this.customerCtrl.disable({ emitEvent: false });
       else this.customerCtrl.enable({ emitEvent: false });
     });
+    // A "Book on behalf of" pick belongs to the hub it was made at: clear it when the acting branch
+    // changes (not on the first run). A batch already uploaded keeps its own copy.
+    let firstActingRun = true;
+    effect(() => {
+      this.acting.effectiveId();
+      if (firstActingRun) { firstActingRun = false; return; }
+      untracked(() => this.onBehalfOf.set(null));
+    });
   }
 
   setMode(mode: BulkMode): void {
@@ -300,6 +315,11 @@ export class BulkBooking {
   setBookedAt(value: BookedAt): void {
     if (this.locked()) return;
     this.bookedAt.set(value);
+  }
+
+  setOnBehalf(id: string | null): void {
+    if (this.locked()) return;
+    this.onBehalfOf.set(id);
   }
 
   err(row: BulkGridRow, key: string): string | null {
@@ -348,7 +368,8 @@ export class BulkBooking {
         if (res.fileErrors.length) return;
         if (!res.rows.length) { this.fileErrors.set(['The file has no rows to book.']); return; }
         this.filter.set('ALL');
-        this.batch.set({ branchId, customerId, bookedAt: this.hubBranch() ? this.bookedAt() : 'HUB' });
+        this.batch.set({ branchId, customerId, bookedAt: this.hubBranch() ? this.bookedAt() : 'HUB',
+          onBehalfOfBranchId: this.hubBranch() ? this.onBehalfOf() : null });
         this.fileName.set(file.name);
         this.rows.set(toGridRows(res.rows));
         this.check(res.rows.map((r) => r.rowNo));
@@ -475,6 +496,7 @@ export class BulkBooking {
       branchId: batch.branchId,
       customerId: batch.customerId,
       bookedAt: batch.bookedAt,
+      ...(batch.onBehalfOfBranchId ? { onBehalfOfBranchId: batch.onBehalfOfBranchId } : {}),
       rows: part.map((r) => ({ rowNo: r.rowNo, cells: r.cells })),
     };
   }

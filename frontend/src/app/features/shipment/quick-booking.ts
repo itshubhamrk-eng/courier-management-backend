@@ -1,6 +1,7 @@
 import { cleanMobile } from '@shared/utils/mobile.util';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
+import { BookOnBehalf } from '@shared/components/book-on-behalf/book-on-behalf';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PermissionService } from '@core/auth/permission.service';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
@@ -61,7 +62,7 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
   selector: 'app-quick-booking',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatIconModule, DecimalPipe, ActAsBranch, RouterLink],
+  imports: [MatIconModule, DecimalPipe, ActAsBranch, RouterLink, BookOnBehalf],
   template: `
     <div class="page">
     <header class="page__head">
@@ -127,6 +128,9 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
                   </label>
                 }
               </div>
+            </div>
+            <div class="fld on-behalf">
+              <app-book-on-behalf [hubId]="bookingBranchId()" [branchId]="onBehalfOf()" (branchIdChange)="onBehalfChanged($event)" />
             </div>
           }
         </section>
@@ -436,6 +440,21 @@ export class QuickBooking implements OnInit {
   protected readonly hubBooking = signal(false);
   protected readonly bookedAt = signal<BookedAt>('HUB');
   protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
+  /** The booking branch (own, or "Book as branch / hub"). */
+  protected readonly bookingBranchId = computed(() => this.acting.effectiveId());
+  /** Hub "Book on behalf of": kept for the next parcel, like the From side. */
+  protected readonly onBehalfOf = signal<string | null>(null);
+  /** The branch whose rates price the parcel: the on-behalf branch, else the booking branch. */
+  private get pricingBranchId(): string | null { return this.hubBooking() && this.onBehalfOf() ? this.onBehalfOf() : this.myBranchId; }
+  private onBehalfBody(): { onBehalfOfBranchId: string } | Record<string, never> {
+    const id = this.hubBooking() ? this.onBehalfOf() : null;
+    return id ? { onBehalfOfBranchId: id } : {};
+  }
+  protected onBehalfChanged(id: string | null): void {
+    if (id === this.onBehalfOf()) return;
+    this.onBehalfOf.set(id);
+    this.scheduleRates();
+  }
 
   // ---- derived / remote ----
   protected readonly areaMsg = signal<string | null>(null);
@@ -544,6 +563,7 @@ export class QuickBooking implements OnInit {
   private loadBranchContext(force: boolean): void {
     const id = this.myBranchId;
     this.hubBooking.set(false);
+    if (force) this.onBehalfOf.set(null);
     this.masters.branchDirectory().subscribe((list) => {
       const mine = list.find((b) => b.id === id);
       this.hubBooking.set(mine?.branchType === 'HUB');
@@ -750,7 +770,7 @@ export class QuickBooking implements OnInit {
     const tbb = isTbbLabel(this.paymentModes.find((o) => o.value === payId)?.label);
 
     const freight$ = this.freight.calculate({
-      bookingBranchId: this.myBranchId, destinationPincode: this.receiverPincode(), destinationAreaId: this.areaId,
+      bookingBranchId: this.pricingBranchId as string, destinationPincode: this.receiverPincode(), destinationAreaId: this.areaId,
       chargeableWeight: chargeable, businessCustomerId: this.clientId() || null, declaredValue: declared,
       numberOfPackages: pieces
     });
@@ -760,7 +780,8 @@ export class QuickBooking implements OnInit {
         this.freightCalc = f;
         return forkJoin(this.serviceTypes.map((s) =>
           this.service.preview({
-            bookingBranchId: this.myBranchId as string, pickupPincode: this.senderPincode(), deliveryPincode: this.receiverPincode(),
+            bookingBranchId: this.myBranchId as string, ...this.onBehalfBody(),
+            pickupPincode: this.senderPincode(), deliveryPincode: this.receiverPincode(),
             serviceTypeId: s.value, paymentModeId: payId, actualWeight: chargeable, totalActualWeight: this.weightKg(),
             declaredValue: declared, numberOfPackages: pieces, businessCustomerId: this.clientId() || null
           }).pipe(
@@ -847,7 +868,8 @@ export class QuickBooking implements OnInit {
       destinationAreaId: this.areaId, businessCustomerId: this.clientId(),
       invoiceNumber: invoiceText,
       deliveryType: 'DOOR',
-      ...(this.hubBooking() ? { bookedAt: this.bookedAt() } : {})
+      ...(this.hubBooking() ? { bookedAt: this.bookedAt() } : {}),
+      ...this.onBehalfBody()
     } as CreateShipmentRequest;
 
     this.submitting.set(true);

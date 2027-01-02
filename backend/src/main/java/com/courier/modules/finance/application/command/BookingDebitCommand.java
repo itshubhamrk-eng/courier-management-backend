@@ -13,11 +13,17 @@ import java.util.UUID;
  * @param amount         strictly positive, the shipment's net amount
  * @param shipmentNumber the shipment this debit answers to ({@code referenceId})
  * @param remarks        shown on the statement
+ * @param onBehalf       booked by a hub on behalf of {@code branchId} (Shipment Booking already checked
+ *                       the hub may): the branch is not the caller's own, so the own-branch guard is skipped
  */
 public record BookingDebitCommand(
         UUID branchId,
         BigDecimal amount,
         String shipmentNumber,
-        String remarks
+        String remarks,
+        boolean onBehalf
 ) {
+    public BookingDebitCommand(UUID branchId, BigDecimal amount, String shipmentNumber, String remarks) {
+        this(branchId, amount, shipmentNumber, remarks, false);
+    }
 }

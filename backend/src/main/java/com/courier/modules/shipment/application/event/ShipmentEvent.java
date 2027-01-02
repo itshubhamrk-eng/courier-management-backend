@@ -33,8 +33,15 @@ public sealed interface ShipmentEvent {
             UUID bookingBranchId,
             String shipmentNumber,
             BigDecimal netAmount,
-            Instant occurredAt
+            Instant occurredAt,
+            /* Booked by a hub on behalf of bookingBranchId: the debit is not the caller's own wallet. */
+            boolean onBehalf
     ) implements ShipmentEvent {
+
+        public PrepaidBookingConfirmed(UUID shipmentId, UUID companyId, UUID bookingBranchId, String shipmentNumber,
+                                       BigDecimal netAmount, Instant occurredAt) {
+            this(shipmentId, companyId, bookingBranchId, shipmentNumber, netAmount, occurredAt, false);
+        }
     }
 
     /**

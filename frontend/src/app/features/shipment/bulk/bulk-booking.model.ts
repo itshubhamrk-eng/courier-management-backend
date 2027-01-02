@@ -58,6 +58,8 @@ export interface BulkBookingRequest {
   customerId: string | null;
   /** Where every row is booked; CUSTOMER only for a hub branch. */
   bookedAt: 'HUB' | 'CUSTOMER';
+  /** Hub "Book on behalf of": every row is booked for this branch; omit for none. */
+  onBehalfOfBranchId?: string | null;
   rows: BulkRowDto[];
 }
 

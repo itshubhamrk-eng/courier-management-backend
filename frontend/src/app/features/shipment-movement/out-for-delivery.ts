@@ -445,8 +445,8 @@ export class OutForDelivery implements OnInit, OnDestroy {
       ...(id ? [{ ...page, deliveryBranchId: id, status: 'IN_SCAN' }] : []),
       ...(id && this.isHub() ? [{ ...page, currentLocationId: id, unassignedDeliveryBranch: true, status: 'READY_FOR_MANIFEST' }] : []),
       { ...page, unassignedDeliveryBranch: true, status: 'IN_SCAN' },
-      // Booked at this hub's own counter, for delivery in its own city.
-      ...(id && this.isHub() ? [{ ...page, bookingBranchId: id, currentLocationId: id, unassignedDeliveryBranch: true, awaitingPickup: false, status: 'BOOKED' }] : [])
+      // Booked at this hub's own counter (its own, or on behalf of a branch), for delivery in its own city.
+      ...(id && this.isHub() ? [{ ...page, currentLocationId: id, unassignedDeliveryBranch: true, awaitingPickup: false, status: 'BOOKED' }] : [])
     ];
     // One part failing must not hide the others. Dropping the previous load keeps a slow reply
     // for the old branch from replacing the new branch's list.

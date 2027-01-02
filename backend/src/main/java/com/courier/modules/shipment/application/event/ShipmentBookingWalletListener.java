@@ -63,7 +63,7 @@ public class ShipmentBookingWalletListener {
             CompanyContext.runAs(event.companyId(), () -> walletService.debitForBooking(
                     new BookingDebitCommand(event.bookingBranchId(),
                             event.netAmount(), event.shipmentNumber(),
-                            "Freight for shipment " + event.shipmentNumber())));
+                            "Freight for shipment " + event.shipmentNumber(), event.onBehalf())));
         } catch (RuntimeException e) {
             log.error("Could not settle wallet debit for branch {}, shipment {} ({}); "
                     + "the shipment stays booked, undebited — reconcile manually",

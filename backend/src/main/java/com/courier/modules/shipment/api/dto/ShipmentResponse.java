@@ -62,7 +62,9 @@ public record ShipmentResponse(
                 + "null elsewhere") BigDecimal minChargeableWeightKg,
         @Schema(description = "District the destination pincode (and picked area) resolves to; same source "
                 + "as the list row's toDistrict. Only on the single-shipment fetch; null elsewhere or when "
-                + "unresolved") String toDistrict
+                + "unresolved") String toDistrict,
+        @Schema(description = "Book on behalf of: the hub that booked it for bookingBranchId (the parcel "
+                + "started there); null for an ordinary booking") UUID bookedByBranchId
 ) {
     /** Same shipment with its destination district filled in. */
     public ShipmentResponse withToDistrict(String district) {
@@ -77,7 +79,7 @@ public record ShipmentResponse(
                 updatedBy, updatedDate, version, flowType, items, invoiceNumber, dodText, codText,
                 senderGstin, senderTradeName, senderPlace, senderStateCode,
                 receiverGstin, receiverTradeName, receiverPlace, receiverStateCode,
-                rateNotSet, bookedAt, pickupReceivedAt, businessCustomerId, minChargeableWeightKg, district);
+                rateNotSet, bookedAt, pickupReceivedAt, businessCustomerId, minChargeableWeightKg, district, bookedByBranchId);
     }
 
     /** The shipment's current E-Way Bill, read-only — plain fields only (no enum type),

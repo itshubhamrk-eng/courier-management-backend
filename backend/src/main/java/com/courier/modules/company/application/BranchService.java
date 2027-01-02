@@ -57,6 +57,13 @@ public interface BranchService {
     Branch getById(UUID id);
 
     /**
+     * A branch of the caller's company, without the own-branch visibility {@link #getById} applies.
+     * For booking on behalf of another branch, once the caller's right to do so is checked: the hub
+     * needs the chosen branch's code, city and commission set-up. 404 outside the company.
+     */
+    Branch getByIdInCompany(UUID id);
+
+    /**
      * The branch's current DRS charge/qty rate — company-scoped like every other read, but
      * deliberately <b>not</b> gated by the caller's own branch visibility {@link #getById}
      * enforces (a {@code BRANCH_MANAGER} calling {@code getById} on a branch other than

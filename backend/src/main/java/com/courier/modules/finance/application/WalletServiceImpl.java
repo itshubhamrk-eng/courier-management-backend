@@ -869,7 +869,12 @@ public class WalletServiceImpl implements WalletService {
     @PreAuthorize(AUTHENTICATED)
     public WalletTransaction debitForBooking(BookingDebitCommand command) {
         UUID companyId = requireCompany();
-        UUID resolvedBranch = resolveBranchForWrite(command.branchId(), companyId);
+        // A hub's booking on behalf of a branch debits that branch, not the hub login's own wallet.
+        UUID resolvedBranch = command.onBehalf() ? command.branchId()
+                : resolveBranchForWrite(command.branchId(), companyId);
+        if (command.onBehalf()) {
+            requireBranchExists(resolvedBranch, companyId);
+        }
         if (skipForHub(resolvedBranch, companyId, command.shipmentNumber())) {
             return null;
         }

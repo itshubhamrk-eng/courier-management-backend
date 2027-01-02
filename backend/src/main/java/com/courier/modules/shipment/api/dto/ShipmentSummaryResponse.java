@@ -60,7 +60,9 @@ public record ShipmentSummaryResponse(
         /** HUB, or CUSTOMER for a hub booking taken at the customer's premises. */
         BookedAt bookedAt,
         /** When the hub received a CUSTOMER booking; null while it is still at the customer. */
-        Instant pickupReceivedAt
+        Instant pickupReceivedAt,
+        /** Book on behalf of: the hub that booked it for bookingBranchId; null for an ordinary booking. */
+        UUID bookedByBranchId
 ) {
 
     /** This row with its money taken out — what a non-admin is shown for a TBB shipment. */
@@ -72,6 +74,6 @@ public record ShipmentSummaryResponse(
                 chargeableWeight, null, null, null, null, null,
                 status, deliveredAt, createdDate, version, invoiceNumber, receivedAt,
                 ewayBillNumber, numberOfPackages, actualWeight, true, rateNotSet,
-                bookedAt, pickupReceivedAt);
+                bookedAt, pickupReceivedAt, bookedByBranchId);
     }
 }

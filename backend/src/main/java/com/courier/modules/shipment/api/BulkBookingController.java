@@ -90,7 +90,7 @@ public class BulkBookingController {
             description = "Each row is priced and checked exactly as a single booking would be; nothing is saved.")
     public ApiResponse<List<BulkRowCheck>> validate(@Valid @RequestBody BulkBookingRequest request) {
         return ApiResponse.success(service.validate(request.mode(), request.branchId(), request.customerId(), request.bookedAt(),
-                request.toRows()));
+                request.onBehalfOfBranchId(), request.toRows()));
     }
 
     @PostMapping("/book")
@@ -99,6 +99,6 @@ public class BulkBookingController {
                     + "undo the others. Returns each row's shipment number or why it was not booked.")
     public ApiResponse<List<BulkRowResult>> book(@Valid @RequestBody BulkBookingRequest request) {
         return ApiResponse.success(service.book(request.mode(), request.branchId(), request.customerId(), request.bookedAt(),
-                request.toRows()));
+                request.onBehalfOfBranchId(), request.toRows()));
     }
 }

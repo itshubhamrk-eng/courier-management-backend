@@ -384,7 +384,8 @@ export class HubManifest implements OnInit {
     this.loadSub = this.shipmentService.list({
       page: 0, size: ALL_ROWS, flowType: 'STANDARD',
       ...(this.pickup()
-        ? { awaitingPickup: true, status: 'BOOKED', bookingBranchId: hub }
+        // Held at this hub: its own customer bookings, and those it booked on behalf of a branch.
+        ? { awaitingPickup: true, status: 'BOOKED', currentLocationId: hub }
         : { awaitingPickup: false, status: ['BOOKED', 'READY_FOR_MANIFEST'] as unknown as string, currentLocationId: hub })
     }).subscribe({
       next: (p) => { this.shipments.set([...own, ...p.content]); this.loading.set(false); },
