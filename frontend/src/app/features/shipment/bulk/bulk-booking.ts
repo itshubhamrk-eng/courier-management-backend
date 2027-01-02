@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -295,6 +295,14 @@ export class BulkBooking {
     effect(() => {
       if (this.locked()) this.customerCtrl.disable({ emitEvent: false });
       else this.customerCtrl.enable({ emitEvent: false });
+    });
+    // A "Book on behalf of" pick belongs to the hub it was made at: clear it when the acting branch
+    // changes (not on the first run). A batch already uploaded keeps its own copy.
+    let firstActingRun = true;
+    effect(() => {
+      this.acting.effectiveId();
+      if (firstActingRun) { firstActingRun = false; return; }
+      untracked(() => this.onBehalfOf.set(null));
     });
   }
 

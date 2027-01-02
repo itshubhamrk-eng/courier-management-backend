@@ -373,6 +373,86 @@ class HubBookOnBehalfTest {
         assertThat(created.getBookedByBranchId()).isNull();
     }
 
+    // ---------------------------------------------------------------- who may work it afterwards
+
+    /** An on-behalf shipment as it is stored, ready to edit or cancel. */
+    private Shipment booked() {
+        Shipment created = service.create(create(HUB, CP, null));
+        created.setId(UUID.randomUUID());
+        created.setCompanyId(COMPANY);
+        created.setVersion(0L);
+        when(shipmentRepository.findByIdWithinCompany(created.getId(), COMPANY)).thenReturn(Optional.of(created));
+        return created;
+    }
+
+    private void placedAt(UUID branchId) {
+        User me = new User();
+        me.setBranchId(branchId);
+        when(userService.getCurrent()).thenReturn(me);
+    }
+
+    @Test
+    void userOfAnUnrelatedBranch_mayNotEditOrCancelIt() {
+        Shipment shipment = booked();
+        placedAt(UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.update(shipment.getId(), update(null)))
+                .isInstanceOf(com.courier.shared.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.cancel(shipment.getId(), "Wrong parcel"))
+                .isInstanceOf(com.courier.shared.exception.ResourceNotFoundException.class);
+    }
+
+    @Test
+    void theBookingHubsUser_mayEditAndCancelIt() {
+        Shipment shipment = booked();
+
+        assertThat(service.update(shipment.getId(), update(null)).getBookingBranchId()).isEqualTo(CP);
+        assertThat(service.cancel(shipment.getId(), "Wrong parcel").getStatus()).isEqualTo(ShipmentStatus.CANCELLED);
+    }
+
+    @Test
+    void companyAdmin_mayEditAndCancelIt() {
+        Shipment shipment = booked();
+        signInAs(Roles.COMPANY_ADMIN);
+        when(userService.getCurrent()).thenReturn(new User());
+
+        assertThat(service.update(shipment.getId(), update(null)).getBookingBranchId()).isEqualTo(CP);
+        assertThat(service.cancel(shipment.getId(), "Wrong parcel").getStatus()).isEqualTo(ShipmentStatus.CANCELLED);
+    }
+
+    @Test
+    void theChosenBranchsOwnUser_worksItAsItsOwn() {
+        Shipment shipment = booked();
+        placedAt(CP);
+        // The CP's own user sees its own branch, as for any shipment it booked.
+        org.mockito.Mockito.doReturn(cp).when(branchService).getById(CP);
+
+        assertThat(service.update(shipment.getId(), update(null)).getBookingBranchId()).isEqualTo(CP);
+        assertThat(service.cancel(shipment.getId(), "Wrong parcel").getStatus()).isEqualTo(ShipmentStatus.CANCELLED);
+    }
+
+    @Test
+    void commissionAlreadyCredited_bookedAtCannotTurnToCustomer() {
+        Shipment shipment = booked();
+        assertThat(shipment.getBookingCommissionCreditedAt()).isNotNull();
+
+        assertThatThrownBy(() -> service.update(shipment.getId(), update(BookedAt.CUSTOMER)))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Commission already credited; Booked at can't change to Customer.");
+    }
+
+    private static com.courier.modules.shipment.application.command.UpdateShipmentCommand update(BookedAt bookedAt) {
+        return new com.courier.modules.shipment.application.command.UpdateShipmentCommand(
+                0L, "411001", "400008",
+                "Asha Shah", "221B Baker Street, Pune", "9876543210",
+                "Rahul Verma", "12 MG Road, Mumbai", "9876500000",
+                SERVICE_TYPE, PACKAGE_TYPE, PAID,
+                null, LocalDate.of(2026, 7, 30), new BigDecimal("1000"), 1, null, null, null, null,
+                List.of(new ShipmentItemCommand("Box", 1, new BigDecimal("5.000"), null, null, null, null, false, false)),
+                null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, bookedAt);
+    }
+
     private void signInAs(String role) {
         AuthenticatedUser user = new AuthenticatedUser(UUID.randomUUID(), COMPANY, "hub@test", Set.of(role), "jti");
         SecurityContextHolder.getContext().setAuthentication(

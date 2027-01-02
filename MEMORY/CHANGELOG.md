@@ -15,7 +15,11 @@ All notable changes to this project. Format based on
 - Commission: under the "first in-scan at a hub" trigger (HUB_IN_SCAN) the branch's commission is credited at booking, since the parcel is already at a hub (for Booked at Customer: when the hub receives it from pickup). Other triggers wait as before. The wallet debit runs through `BookingDebitCommand.onBehalf` so the hub login's own-branch guard does not refuse it.
 - History: "Booked by <hub> on behalf of <branch>" at the hub; booking user as before; audit `SHIPMENT_BOOKED` carries `bookedByBranchId`.
 - Web: new `app-book-on-behalf` picker (searchable, hubs only, note "Booked for X: its wallet, rates and commission. Parcel stays at <hub>.") on Instant Booking (kept for the next parcel), Shipment / Consignment Booking, and Bulk Booking (one choice per upload, fixed in the batch, locked after upload). Freight calculation uses the chosen branch.
-- Edit / cancel of an on-behalf shipment read its branch without the visibility check (`BranchService.getByIdInCompany`), so the hub desk can still work it. Not yet: Ambox mobile app.
+- Edit / reprice / cancel of an on-behalf shipment read its branch without the visibility check (`BranchService.getByIdInCompany`) only for the booking hub's own users (branch, else assigned hub), Company Admin and platform; anyone else goes through `getById` as for any shipment (the chosen branch's users see it, another branch gets 404).
+- Booked at can't change to Customer once the commission is credited (credited at booking under HUB_IN_SCAN): "Commission already credited; Booked at can't change to Customer."
+- `bookedByBranchId` on the shipment responses (detail and list row). The `bookingBranchId` list filter also matches `bookedByBranchId`, so the hub dashboard's bookings today / this month, the hub Booked report and any list filtered by the hub count its on-behalf bookings (and their amounts in the list summary). Dashboard service and e-way list not changed.
+- Bulk Booking clears the on-behalf pick when the acting branch changes, like the other screens.
+- Not yet: Ambox mobile app.
 
 ## 2027-01-02 — Invoices: E-Way Bill No per invoice
 

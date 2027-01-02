@@ -189,7 +189,7 @@ public class ShipmentMapper {
                 s.getSenderGstin(), s.getSenderTradeName(), s.getSenderPlace(), s.getSenderStateCode(),
                 s.getReceiverGstin(), s.getReceiverTradeName(), s.getReceiverPlace(), s.getReceiverStateCode(),
                 s.isRateNotSet(), s.getBookedAt(), s.getPickupReceivedAt(),
-                s.getBusinessCustomerId(), minChargeableWeightKg, null);
+                s.getBusinessCustomerId(), minChargeableWeightKg, null, s.getBookedByBranchId());
     }
 
     private String createdByName(Shipment s) {
@@ -268,7 +268,7 @@ public class ShipmentMapper {
                 charge == null ? null : charge.getCompanyCommissionOnBasicFreight(),
                 s.getStatus(), deliveredAt, s.getCreatedAt(), s.getVersion(), invoiceNumber, receivedAt,
                 ewayBillNumber, s.getNumberOfPackages(), s.getActualWeight(), false, s.isRateNotSet(),
-                s.getBookedAt(), s.getPickupReceivedAt());
+                s.getBookedAt(), s.getPickupReceivedAt(), s.getBookedByBranchId());
     }
 
     /** List rows with a TBB shipment's money taken out, for anyone but Company Admin (owner's rule 2026-12-31). */

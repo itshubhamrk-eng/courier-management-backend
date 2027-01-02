@@ -65,6 +65,8 @@ export interface Shipment {
   bookedAt?: 'HUB' | 'CUSTOMER';
   /** When a CUSTOMER booking was received at the hub; null while still at the customer. */
   pickupReceivedAt?: string | null;
+  /** Book on behalf of: the hub that booked it for bookingBranchId; null for an ordinary booking. */
+  bookedByBranchId?: string | null;
   /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
   rateNotSet?: boolean;
   /** The server left this TBB row's money out (only Company Admin sees it); amounts are null. */
@@ -155,6 +157,8 @@ export interface ShipmentResponse {
   bookedAt?: 'HUB' | 'CUSTOMER';
   /** When a CUSTOMER booking was received at the hub; null while still at the customer. */
   pickupReceivedAt?: string | null;
+  /** Book on behalf of: the hub that booked it for bookingBranchId; null for an ordinary booking. */
+  bookedByBranchId?: string | null;
   /** No rate for this TBB customer on this lane: booked at zero, priced automatically once the rate is added. */
   rateNotSet?: boolean;
   flowType?: FlowType;

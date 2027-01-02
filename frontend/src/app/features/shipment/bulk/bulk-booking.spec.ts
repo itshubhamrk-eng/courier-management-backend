@@ -1,4 +1,4 @@
-import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { throwError } from 'rxjs';
@@ -16,7 +16,7 @@ import { BulkBookingService } from './bulk-booking.service';
 import { BulkRowResult } from './bulk-booking.model';
 
 describe('BulkBooking page', () => {
-  let branch = 'b1';
+  const branchSig = signal('b1');
   let branches: { id: string; branchType: string }[] = [];
   let service: {
     template: ReturnType<typeof vi.fn>; parse: ReturnType<typeof vi.fn>;
@@ -31,7 +31,7 @@ describe('BulkBooking page', () => {
         { provide: BulkBookingService, useValue: service },
         { provide: CustomerService, useValue: { businessCustomers: () => of([]) } },
         { provide: MasterDataService, useValue: { branchDirectory: () => of(branches) } },
-        { provide: ActingBranchService, useValue: { effectiveId: () => branch, canAct: () => true } },
+        { provide: ActingBranchService, useValue: { effectiveId: () => branchSig(), canAct: () => true } },
         { provide: ShipmentPrintDataService, useValue: { buildMany: () => of([]) } },
         { provide: NotificationService, useValue: { success: vi.fn(), error: vi.fn(), info: vi.fn() } },
         { provide: DialogService, useValue: { confirm: () => of(true) } },
@@ -43,7 +43,7 @@ describe('BulkBooking page', () => {
   }
 
   beforeEach(() => {
-    branch = 'b1';
+    branchSig.set('b1');
     branches = [{ id: 'b1', branchType: 'CP' }, { id: 'h1', branchType: 'HUB' }];
     service = {
       template: vi.fn(),
@@ -146,7 +146,7 @@ describe('BulkBooking page', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.customerCtrl.disabled).toBe(true);
-    branch = 'b2';
+    branchSig.set('b2');
     (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
     expect(service.book.mock.calls[0][0]).toMatchObject({ mode: 'TBB', branchId: 'b1', customerId: 'c1' });
 
@@ -206,7 +206,7 @@ describe('BulkBooking page', () => {
     });
 
     it('shows for a hub as a Hub / At customer switch, Hub by default, and renumbers the steps', () => {
-      branch = 'h1';
+      branchSig.set('h1');
       const fixture = create();
       expect(switchEl(fixture)).not.toBeNull();
       expect(opts(fixture).map((o) => o.textContent?.trim())).toEqual(['warehouseHub', 'storefrontAt customer']);
@@ -219,7 +219,7 @@ describe('BulkBooking page', () => {
     });
 
     it('At customer is sent with validate and book and shown beside the file name', () => {
-      branch = 'h1';
+      branchSig.set('h1');
       service.book.mockReturnValue(of([]));
       const fixture = create();
       opts(fixture)[1].click();
@@ -235,7 +235,7 @@ describe('BulkBooking page', () => {
     });
 
     it('is locked after upload and fixed in the batch', () => {
-      branch = 'h1';
+      branchSig.set('h1');
       service.book.mockReturnValue(of([]));
       const fixture = create();
       fixture.componentInstance.setBookedAt('CUSTOMER');
@@ -261,7 +261,7 @@ describe('BulkBooking page', () => {
     });
 
     it('a hub picks one branch for the whole file: sent with validate and book, locked after upload', () => {
-      branch = 'h1';
+      branchSig.set('h1');
       service.book.mockReturnValue(of([]));
       const fixture = create();
       expect(fixture.nativeElement.querySelector('[data-test=on-behalf]')).not.toBeNull();
@@ -276,6 +276,18 @@ describe('BulkBooking page', () => {
       fixture.componentInstance.onBehalfOf.set(null);
       (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
       expect(service.book.mock.calls[0][0]).toMatchObject({ branchId: 'h1', onBehalfOfBranchId: 'b1' });
+    });
+
+    it('a pick made for one hub is cleared when the acting hub changes', () => {
+      branchSig.set('h1');
+      const fixture = create();
+      fixture.componentInstance.setOnBehalf('b1');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.onBehalfOf()).toBe('b1');
+
+      branchSig.set('h2');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.onBehalfOf()).toBeNull();
     });
   });
 });

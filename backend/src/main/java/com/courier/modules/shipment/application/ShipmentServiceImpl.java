@@ -1239,6 +1239,10 @@ public class ShipmentServiceImpl implements ShipmentService {
             throw new BusinessRuleException("Booked at can only change while the shipment is booked and on no manifest.");
         }
         if (requested == BookedAt.CUSTOMER) {
+            // Credited as already at the hub (an on-behalf booking): it cannot go back to the customer.
+            if (shipment.getBookingCommissionCreditedAt() != null) {
+                throw new BusinessRuleException("Commission already credited; Booked at can't change to Customer.");
+            }
             if (shipment.getFlowType() == FlowType.MSRTC) {
                 throw new BusinessRuleException("Booked at Customer is only for hub bookings.");
             }
@@ -1246,12 +1250,25 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
     }
 
-    /** The shipment's booking branch. One a hub booked on its behalf is read without the own-branch
-     *  visibility check, so the hub's own desk can still edit, reprice and cancel it. */
+    /** The shipment's booking branch. For one a hub booked on its behalf, the booking hub's own desk
+     *  (and Company Admin) read it without the own-branch visibility check, so they can still edit,
+     *  reprice and cancel it. Anyone else goes through {@code getById} as for any shipment: the chosen
+     *  branch's own users see it, other branches get a 404. */
     private com.courier.modules.company.domain.Branch bookingBranchOf(Shipment shipment) {
-        return shipment.getBookedByBranchId() != null
+        return shipment.getBookedByBranchId() != null && isCallerAtHub(shipment.getBookedByBranchId())
                 ? branchService.getByIdInCompany(shipment.getBookingBranchId())
                 : branchService.getById(shipment.getBookingBranchId());
+    }
+
+    /** Platform user, Company Admin, or a user placed at this branch (branch, else assigned hub). */
+    private boolean isCallerAtHub(UUID hubId) {
+        com.courier.shared.security.AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
+        if (caller.isPlatformTier() || caller.hasRole(Roles.COMPANY_ADMIN)) {
+            return true;
+        }
+        var me = userService.getCurrent();
+        UUID own = me == null ? null : me.getBranchId() != null ? me.getBranchId() : me.getHubId();
+        return hubId.equals(own);
     }
 
     private static void requireHubBooking(com.courier.modules.company.domain.Branch bookingBranch) {
@@ -3866,14 +3883,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (hub.getBranchType() != com.courier.modules.company.domain.BranchType.HUB) {
             throw new BusinessRuleException("Only a hub can book on behalf of another branch.");
         }
-        com.courier.shared.security.AuthenticatedUser caller = SecurityUtils.requireCurrentUser();
-        if (!caller.isPlatformTier() && !caller.hasRole(Roles.COMPANY_ADMIN)) {
-            var me = userService.getCurrent();
-            // Some users are assigned a hub only, with no branch.
-            UUID own = me == null ? null : me.getBranchId() != null ? me.getBranchId() : me.getHubId();
-            if (!hub.getId().equals(own)) {
-                throw new BusinessRuleException("Only a hub can book on behalf of another branch.");
-            }
+        // Some users are assigned a hub only, with no branch.
+        if (!isCallerAtHub(hub.getId())) {
+            throw new BusinessRuleException("Only a hub can book on behalf of another branch.");
         }
         com.courier.modules.company.domain.Branch branch = branchService.getByIdInCompany(branchId);
         // Owner, 2027-01-02: only branches, CPs and vendors, never a hub.
