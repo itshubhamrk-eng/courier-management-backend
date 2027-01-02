@@ -45,7 +45,9 @@ class TickCoverageTest {
     private static final Map<String, String> SCREEN_ONLY_MENUS = Map.of(
             "track", "Track only reads; shipment reads are not on ticks yet (sidebar + route guard gate it)");
 
-    private static final Pattern CAN = Pattern.compile("@ticks\\.can\\(\\s*'([^']*)'\\s*,\\s*'([^']*)'\\s*\\)");
+    /** {@code @ticks.can('menu', 'ACTION')}, or {@code canOrRole} with a role name after them. */
+    private static final Pattern CAN = Pattern.compile(
+            "@ticks\\.can(?:OrRole)?\\(\\s*'([^']*)'\\s*,\\s*'([^']*)'\\s*(?:,\\s*'[A-Z_]+'\\s*)?\\)");
     private static final Pattern CAN_ANY = Pattern.compile("@ticks\\.canAny(?:OrInApp)?\\(([^)]*)\\)");
     private static final Pattern PAIR = Pattern.compile("'([^':]*):([^':]*)'");
 

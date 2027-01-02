@@ -43,6 +43,18 @@ public class Ticks {
     }
 
     /**
+     * Like {@link #can}, but a user holding {@code role} needs no tick. A menu locked for the
+     * whole company stays closed to them too.
+     */
+    public boolean canOrRole(String menuCode, String action, String role) {
+        return can(menuCode, action) || SecurityUtils.getCurrentUser()
+                .filter(user -> user.roles().contains(role))
+                .map(user -> !lookup.ticksOf(user.userId(), user.companyId(), user.roles())
+                        .lockedMenus().contains(menuCode))
+                .orElse(false);
+    }
+
+    /**
      * Like {@link #canAny}, but a mobile app session of a user with a branch or hub needs no
      * tick (see {@link MobileOperations}). A menu locked for the whole company stays closed.
      */

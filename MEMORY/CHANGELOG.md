@@ -6,6 +6,11 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Every Hub Manager may edit a shipment
+
+- Owner request ("all hub manager should have access" to edit shipments, for the Ambox app's hub Edit Shipment). `PUT /shipments/{id}` and add-document (`CAN_EDIT`) now pass for the `HUB_MANAGER` role even without the Shipment Search → Update tick: `@ticks.canOrRole('shipment-search', 'UPDATE', 'HUB_MANAGER')`. A company-locked Shipment Search still refuses them; cancel still needs the Delete tick; BOOKED-only for non-admins unchanged.
+- New `Ticks.canOrRole`; `TickCoverageTest` reads it. `ShipmentTickAccessTest` +3. `mvn test` 2826, 0 failures. The web Edit Shipment route still uses its tick guard (unchanged).
+
 ## 2027-01-02 — Branch form: short form first
 
 - Owner request ("branch add form should be improved"; chose "Short form first"). `/branches/new` (incl. `?type=PICKUP_DELIVERY_PARTNER` from Vendors → New Vendor) and `/branches/:id/edit` share the new layout in `BranchForm`.

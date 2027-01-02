@@ -162,8 +162,8 @@ public class ShipmentServiceImpl implements ShipmentService {
     /** Book a shipment: Create on any of the four booking menus. */
     private static final String CAN_BOOK = "@ticks.canAnyOrInApp('booking:CREATE', 'quick-booking:CREATE', "
             + "'business-booking:CREATE', 'consignment-booking:CREATE')";
-    /** Edit a shipment: Update on Shipment Search. */
-    private static final String CAN_EDIT = "@ticks.can('shipment-search', 'UPDATE')";
+    /** Edit a shipment: Update on Shipment Search, or any Hub Manager (owner, 2027-01-02); BOOKED-only still applies. */
+    private static final String CAN_EDIT = "@ticks.canOrRole('shipment-search', 'UPDATE', 'HUB_MANAGER')";
     /** Cancel a shipment: Delete on Shipment Search. */
     private static final String CAN_CANCEL = "@ticks.can('shipment-search', 'DELETE')";
 

@@ -157,6 +157,33 @@ class ShipmentTickAccessTest {
     }
 
     @Test
+    @DisplayName("a hub manager may edit with no Update tick (owner, 2027-01-02), but not cancel")
+    void hubManagerEditsWithoutTick() {
+        signIn(Roles.HUB_MANAGER);
+
+        assertThat(allowed("update")).isTrue();
+        assertThat(allowed("addDocument")).isTrue();
+        assertThat(allowed("cancel")).isFalse();
+    }
+
+    @Test
+    @DisplayName("a hub manager is still refused when the company has locked Shipment Search")
+    void hubManagerRefusedOnLockedMenu() {
+        signIn(Roles.HUB_MANAGER);
+        stored = new EffectiveTicks(false, false, Map.of(), Set.of("shipment-search"));
+
+        assertThat(allowed("update")).isFalse();
+    }
+
+    @Test
+    @DisplayName("other roles without the Update tick still cannot edit")
+    void otherRolesStillNeedTick() {
+        signIn(Roles.OPERATOR, "SHIPMENT_UPDATE");
+
+        assertThat(allowed("update")).isFalse();
+    }
+
+    @Test
     @DisplayName("cancel needs the Delete tick; Update alone is not enough")
     void deleteTickNeededToCancel() {
         signIn(Roles.OPERATOR, "SHIPMENT_DELETE");
