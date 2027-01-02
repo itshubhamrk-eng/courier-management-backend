@@ -53,7 +53,8 @@ function copy(d: ConsignmentPrintData, label: string): string {
     <div class="top">
       <div class="logo">${d.companyLogo ? `<img src="${esc(d.companyLogo)}" alt="">` : `<b>${esc(d.companyName)}</b>`}</div>
       <div class="addr">${esc(d.companyAddress)}${d.companyContact ? ` &nbsp; Mobile : ${esc(d.companyContact)}` : ''}${d.companyWebsite ? ` &nbsp; ${esc(d.companyWebsite)}` : ''}
-        ${d.companyGst ? `<div>GST NO : ${esc(d.companyGst)}</div>` : ''}</div>
+        ${d.companyGst ? `<div>GST NO : ${esc(d.companyGst)}</div>` : ''}
+        ${d.createdByName ? `<div class="bookedby">BOOKED BY : ${esc(d.createdByName)}</div>` : ''}</div>
       <div class="meta">
         <div class="mr"><span class="mk">CONSIGNMENT</span><span class="mv big">${esc(d.shipmentNumber)}</span><span class="mk">DATE</span><span class="mv big">${esc(d.bookingDate)}</span></div>
         <div class="mr"><span class="mk">FROM</span><span class="mv big">${esc(from)}</span><span class="mk">DESTINATION</span><span class="mv big">${esc(dest)}</span></div>
@@ -134,6 +135,7 @@ export function renderShipmentCopiesHtml(list: ConsignmentPrintData[]): string {
   .logo{width:24%;border-right:1px solid #000;display:flex;align-items:center;justify-content:center;padding:.5mm}
   .logo img{width:100%;height:100%;object-fit:contain}
   .addr{width:30%;padding:1mm 1.5mm;font-size:7.6px;line-height:1.3;border-right:2px solid #000}
+  .addr .bookedby{margin-top:.6mm;font-size:8.4px;font-weight:bold}
   .meta{flex:1;display:flex;flex-direction:column}
   .mr{display:flex;flex:1;border-bottom:1px solid #000;align-items:stretch}
   .mr:last-child{border-bottom:none}

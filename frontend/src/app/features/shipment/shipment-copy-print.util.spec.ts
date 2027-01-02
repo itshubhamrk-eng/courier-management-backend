@@ -42,3 +42,14 @@ it('prints the volumetric weight the server worked out, not one of its own', () 
   expect(html).toContain('<div>70.00</div>');
   expect(html).not.toContain('<div>27.00</div>');
 });
+
+describe('shipment copy booked by', () => {
+  it('prints the booking user on every copy', () => {
+    const html = renderShipmentCopiesHtml([{ ...data, createdByName: 'Priya Shah' }]);
+    expect(html.match(/BOOKED BY : Priya Shah/g)).toHaveLength(3);
+  });
+
+  it('prints no booked-by line when the server gave no name', () => {
+    expect(renderShipmentCopiesHtml([data])).not.toContain('BOOKED BY');
+  });
+});
