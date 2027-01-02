@@ -17,9 +17,17 @@ import java.util.List;
 public record ShipmentGstCommand(List<Invoice> invoices, Party consignor, Party consignee) {
 
     /**
-     * @param documentType name of {@code EwayBillDocumentType}; null means INVOICE
+     * @param documentType   name of {@code EwayBillDocumentType}; null means INVOICE
+     * @param ewayBillNumber this invoice's own E-Way Bill No, 12 or 14 digits; required when its
+     *                       value is over the company's E-Way Bill limit. Null on an edit keeps
+     *                       the stored one.
      */
-    public record Invoice(String invoiceNumber, LocalDate invoiceDate, BigDecimal invoiceValue, String documentType) {
+    public record Invoice(String invoiceNumber, LocalDate invoiceDate, BigDecimal invoiceValue, String documentType,
+                          String ewayBillNumber) {
+
+        public Invoice(String invoiceNumber, LocalDate invoiceDate, BigDecimal invoiceValue, String documentType) {
+            this(invoiceNumber, invoiceDate, invoiceValue, documentType, null);
+        }
     }
 
     /**

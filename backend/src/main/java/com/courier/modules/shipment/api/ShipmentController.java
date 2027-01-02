@@ -234,7 +234,8 @@ public class ShipmentController {
             @PathVariable UUID id) {
         return ApiResponse.success(shipmentService.getInvoices(id).stream()
                 .map(i -> new com.courier.modules.shipment.api.dto.ShipmentInvoiceResponse(i.getId(),
-                        i.getInvoiceNumber(), i.getInvoiceDate(), i.getInvoiceValue(), i.getDocumentType()))
+                        i.getInvoiceNumber(), i.getInvoiceDate(), i.getInvoiceValue(), i.getDocumentType(),
+                        i.getEwayBillNumber()))
                 .toList());
     }
 

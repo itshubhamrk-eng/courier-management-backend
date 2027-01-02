@@ -14,7 +14,7 @@ import { NotificationService } from '@core/services/notification.service';
 import { MasterDataService } from '@features/masters/master-data.service';
 import { MASTER_DEFINITIONS } from '@features/masters/master.config';
 import { ConsigneeFill, consigneeFromCustomer, consignorFromCustomer, senderPincodeOnClientPick } from './consignee-from-customer.util';
-import { INVOICE_TEXT_MAX, InvoiceLine, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
+import { INVOICE_TEXT_MAX, InvoiceLine, invoiceEwayError, invoiceEwayRequired, invoiceNumberText, invoiceTotal } from './invoice-lines.util';
 import { ewayBillRequired, QuickEwayBill, quickEwayBillBlock, quickGstBlock, quickGstReason } from './quick-booking-gst.util';
 import { CustomerService } from '@features/customer/customer.service';
 import { BusinessCustomerService } from '@features/business-customer/business-customer.service';
@@ -214,17 +214,27 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
           <div class="fld">
             <label class="fld__l">Invoices <span class="muted">(optional — add up to Declared Value)</span></label>
             @for (l of invoices(); track $index; let i = $index) {
-              <div class="row inv-row">
-                <input class="in grow" data-qb [attr.aria-label]="'Invoice No ' + (i + 1)" placeholder="Invoice No" maxlength="50"
-                       [value]="l.no" (input)="setInvoice(i, 'no', val($event))" />
-                <input class="in grow" data-qb [attr.aria-label]="'Invoice Value ' + (i + 1)" placeholder="Value ₹" inputmode="decimal"
-                       [value]="l.value" (input)="setInvoice(i, 'value', num($event))" />
-                @if (invoices().length > 1) {
-                  <button class="icon-btn" type="button" aria-label="Remove invoice" (click)="removeInvoice(i)"><mat-icon>close</mat-icon></button>
-                }
-                @if (i === invoices().length - 1) {
-                  <button class="icon-btn" type="button" aria-label="Add invoice" title="Add another invoice" (click)="addInvoice()"><mat-icon>add</mat-icon></button>
-                }
+              <div class="inv-row">
+                <div class="row">
+                  <input class="in grow" data-qb [attr.aria-label]="'Invoice No ' + (i + 1)" placeholder="Invoice No" maxlength="50"
+                         [value]="l.no" (input)="setInvoice(i, 'no', val($event))" />
+                  <input class="in grow" data-qb [attr.aria-label]="'Invoice Value ' + (i + 1)" placeholder="Value ₹" inputmode="decimal"
+                         [value]="l.value" (input)="setInvoice(i, 'value', num($event))" />
+                  @if (invoices().length > 1) {
+                    <button class="icon-btn" type="button" aria-label="Remove invoice" (click)="removeInvoice(i)"><mat-icon>close</mat-icon></button>
+                  }
+                  @if (i === invoices().length - 1) {
+                    <button class="icon-btn" type="button" aria-label="Add invoice" title="Add another invoice" (click)="addInvoice()"><mat-icon>add</mat-icon></button>
+                  }
+                </div>
+                <!-- Its own line: the Parcel column is narrow. -->
+                <div class="row inv-eway">
+                  <input class="in grow" data-qb [attr.aria-label]="'E-Way Bill No ' + (i + 1)" inputmode="numeric" maxlength="14"
+                         [placeholder]="invoiceEwayRequired(l) ? 'E-Way Bill No *' : 'E-Way Bill No'"
+                         [required]="invoiceEwayRequired(l)" [class.in--bad]="!!invoiceEwayError(l)"
+                         [value]="l.eway ?? ''" (input)="setInvoice(i, 'eway', ewayDigits($event))" />
+                </div>
+                @if (invoiceEwayError(l); as err) { <p class="err inv-err">{{ err }}</p> }
               </div>
             }
           </div>
@@ -334,7 +344,9 @@ export function rateUsable(r: { net: number | null; hidden?: boolean; rateNotSet
                        color:var(--sub); display:grid; place-items:center; cursor:pointer; }
     .icon-btn mat-icon { font-size:18px; width:18px; height:18px; }
     .icon-btn:hover { color:var(--rose); border-color:var(--rose); }
-    .inv-row + .inv-row, .eway .row + .row { margin-top:6px; }
+    .inv-row + .inv-row, .eway .row + .row, .inv-eway { margin-top:6px; }
+    .inv-err { margin:4px 0 0; }
+    .in--bad { border-color:#b3261e; }
     .bar { margin-top:14px; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 16px;
            display:flex; align-items:center; gap:14px; flex-wrap:wrap; box-shadow:0 4px 16px rgba(40,30,80,.05); }
     .bar__l { white-space:nowrap; }
@@ -418,7 +430,7 @@ export class QuickBooking implements OnInit {
   protected readonly eway = signal<QuickEwayBill>(emptyEway());
   protected readonly ewayRequired = computed(() => ewayBillRequired(Number(this.declared()) || null, this.ewayThreshold()));
   protected readonly gstReason = computed(() =>
-    quickGstReason(this.ewayRequired(), this.invoices(), Number(this.declared()) || null, this.eway()));
+    quickGstReason(this.ewayRequired(), this.invoices(), Number(this.declared()) || null, this.eway(), this.ewayThreshold()));
   protected readonly serviceId = signal<string | null>(null);
   /** Only a hub may book at the customer's premises, so only a hub sees "Booked at". */
   protected readonly hubBooking = signal(false);
@@ -635,6 +647,16 @@ export class QuickBooking implements OnInit {
   }
 
   // ---- invoices --------------------------------------------------------------
+  /** Each invoice over the E-Way Bill limit needs its own E-Way Bill No (owner, 2027-01-02). */
+  protected invoiceEwayRequired(l: InvoiceLine): boolean { return invoiceEwayRequired(l, this.ewayThreshold()); }
+  protected invoiceEwayError(l: InvoiceLine): string | null { return invoiceEwayError(l); }
+  /** Digits only, at most 14 (an E-Way Bill No). */
+  protected ewayDigits(e: Event): string {
+    const el = e.target as HTMLInputElement;
+    const v = el.value.replace(/\D/g, '').slice(0, 14);
+    if (el.value !== v) el.value = v;
+    return v;
+  }
   protected setInvoice(i: number, key: keyof InvoiceLine, v: string): void {
     this.invoices.update((ls) => ls.map((l, j) => (j === i ? { ...l, [key]: v } : l)));
     if (key === 'value') {

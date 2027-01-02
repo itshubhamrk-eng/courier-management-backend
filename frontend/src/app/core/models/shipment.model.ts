@@ -584,6 +584,9 @@ export interface ShipmentGstInvoice {
   invoiceValue?: number | null;
   /** INVOICE (default), BILL_OF_SUPPLY, DELIVERY_CHALLAN, BILL_OF_ENTRY, CREDIT_NOTE or OTHERS. */
   documentType?: string | null;
+  /** This invoice's own E-Way Bill No, 12 or 14 digits. Required when the invoice value is over the
+   *  company's E-Way Bill limit. Omitted on an edit keeps the stored one. */
+  ewayBillNumber?: string | null;
 }
 
 /** A party's GST identity — mirrors backend `ShipmentGstRequest.Party`. Blank or "URP" GSTIN = unregistered. */
@@ -608,6 +611,7 @@ export interface ShipmentInvoice {
   invoiceDate?: string | null;
   invoiceValue?: number | null;
   documentType: string;
+  ewayBillNumber?: string | null;
 }
 
 /** Fields shared by create and update — mirrors the overlap of Create/UpdateShipmentRequest. */

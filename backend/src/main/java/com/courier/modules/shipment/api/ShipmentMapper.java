@@ -118,7 +118,8 @@ public class ShipmentMapper {
         List<com.courier.modules.shipment.application.command.ShipmentGstCommand.Invoice> invoices =
                 r.invoices() == null ? List.of() : r.invoices().stream()
                         .map(i -> new com.courier.modules.shipment.application.command.ShipmentGstCommand.Invoice(
-                                i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType()))
+                                i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType(),
+                                i.ewayBillNumber()))
                         .toList();
         return new com.courier.modules.shipment.application.command.ShipmentGstCommand(
                 invoices, toParty(r.consignor()), toParty(r.consignee()));

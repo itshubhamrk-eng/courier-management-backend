@@ -25,10 +25,11 @@ public enum BulkColumn {
     INVOICE_NO("invoiceNo", "Invoice No", false, false),
     INVOICE_DATE("invoiceDate", "Invoice Date", false, false),
     INVOICE_VALUE("invoiceValue", "Invoice Value", true, false),
+    /** One per Invoice No, comma separated in the same order; needed for an invoice over the E-Way Bill limit. */
+    EWAY_BILL_NO("ewayBillNo", "E-Way Bill No", false, false),
     SENDER_GSTIN("senderGstin", "Sender GSTIN", false, false),
     RECEIVER_GSTIN("receiverGstin", "Receiver GSTIN", false, false),
     HSN_CODE("hsnCode", "HSN Code", false, false),
-    EWAY_BILL_NO("ewayBillNo", "E-Way Bill No", false, false),
     REMARKS("remarks", "Remarks", false, false);
 
     private final String key;

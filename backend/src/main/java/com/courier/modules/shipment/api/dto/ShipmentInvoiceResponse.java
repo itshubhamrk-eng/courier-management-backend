@@ -8,5 +8,6 @@ import java.util.UUID;
 
 @Schema(name = "ShipmentInvoiceResponse", description = "One consignor invoice a shipment carries")
 public record ShipmentInvoiceResponse(UUID id, String invoiceNumber, LocalDate invoiceDate,
-                                      BigDecimal invoiceValue, String documentType) {
+                                      BigDecimal invoiceValue, String documentType,
+                                      String ewayBillNumber) {
 }

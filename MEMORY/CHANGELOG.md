@@ -6,6 +6,18 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Invoices: E-Way Bill No per invoice
+
+- Owner request: every invoice on a booking carries its own E-Way Bill No (number only, no date or validity). Required when that invoice's value is over the company's E-Way Bill limit (`ewayBillMandatoryValue`, strictly over, same test as `EwayBillServiceImpl.isRequired`); optional below it.
+- Flyway V214: `shipment_invoices.eway_bill_number VARCHAR(14) NULL`. Accepts 12 or 14 digits (14 from 1 January 2027, GSTN advisory), like every other E-Way Bill number check here.
+- API: `gst.invoices[].ewayBillNumber` on create / update / preview; `GET /shipments/{id}/invoices` returns `ewayBillNumber`. On an edit, an invoice sent without it keeps the stored number.
+- Server rule (`ShipmentServiceImpl.requireInvoiceEwayNumbers`) runs in the booking quote, so preview (and Bulk Booking's row check) refuses too: "Invoice INV-001 is ₹62,000: enter its E-Way Bill No (12 or 14 digits)." A one-invoice booking that sends only the E-Way Bill block gets that block's number as its invoice's number.
+- The GSP "make it after booking" path still runs for a shipment over the limit whose invoices are each under it. A one-invoice shipment over the limit now always needs the typed number, so the GSP never makes one for it. A blank shipment-level number with numbered invoices behaves as before (GSP may still be asked to make one).
+- Instant Booking: each invoice row has an E-Way Bill No input on its own line (numeric, 14 max), marked required with "E-Way Bill No *" once that invoice is over the limit, inline length error.
+- Consignment Booking: E-Way Bill No beside Invoice No / Value (the same `ewayBillNumber` control the E-Way Bill part used; removed from there). Typing it opens the E-Way Bill part so it is sent. New Shipment keeps the field in its E-Way Bill card, required over the limit.
+- Bulk Booking: the E-Way Bill No column moves beside the invoice columns; one number per Invoice No, comma separated, same order (the first is also the shipment's). Wrong length or more numbers than invoices are cell errors; the server refusal maps to the same column.
+- Not yet: Ambox mobile app (same field name), shipment view list of invoices (none exists today), prints.
+
 ## 2027-01-02 — WhatsApp: Authentication templates in Meta's format
 
 - Submit to Meta with category Authentication now sends Meta's fixed login-code shape: BODY with `add_security_recommendation`, FOOTER with `code_expiration_minutes` 10 (`MetaWhatsAppProvider.AUTH_CODE_EXPIRY_MINUTES`), and a COPY_CODE "Copy code" button. Header, body text, footer and custom buttons are ignored; body/sample checks are skipped.

@@ -22,6 +22,7 @@ import com.courier.modules.master.domain.PincodeRepository;
 import com.courier.modules.master.domain.ServiceType;
 import com.courier.modules.master.domain.ServiceTypeRepository;
 import com.courier.modules.shipment.application.command.CreateShipmentCommand;
+import com.courier.modules.shipment.application.command.ShipmentGstCommand;
 import com.courier.modules.shipment.domain.DeliveryType;
 import com.courier.modules.shipment.domain.ShipmentType;
 import com.courier.shared.company.CompanyContext;
@@ -270,6 +271,68 @@ class BulkRowMapperTest {
             assertThat(mapper.map(row(wrongNumber), cash(), true).errors()).as(wrong)
                     .containsExactly(new BulkCellError("ewayBillNo", "An E-Way Bill number is 12 or 14 digits."));
         }
+    }
+
+    @Test
+    void ewayBillNoPerInvoiceInTheSameOrder() {
+        Map<String, String> cells = cashCells();
+        cells.put("invoiceNo", "A1, A2");
+        cells.put("ewayBillNo", "331000123456, 33100012345678");
+
+        CreateShipmentCommand c = mapper.map(row(cells), cash(), false).command();
+
+        assertThat(c.gst().invoices()).extracting(i -> i.ewayBillNumber())
+                .containsExactly("331000123456", "33100012345678");
+
+        // Fewer numbers than invoices: the rest are blank.
+        cells.put("ewayBillNo", "331000123456");
+        assertThat(mapper.map(row(cells), cash(), false).command().gst().invoices())
+                .extracting(i -> i.ewayBillNumber()).containsExactly("331000123456", null);
+
+        // The first number is also the shipment's own E-Way Bill number.
+        cells.put("invoiceDate", "2026-12-19");
+        cells.put("ewayBillNo", "331000123456, 33100012345678");
+        assertThat(mapper.map(row(cells), cash(), true).command().ewayBill().ewayBillNumber())
+                .isEqualTo("331000123456");
+    }
+
+    @Test
+    void singleInvoiceCarriesTheRowValueAndItsNumber() {
+        Map<String, String> cells = cashCells();
+        cells.put("invoiceNo", "INV-001");
+        cells.put("invoiceValue", "62000");
+        cells.put("ewayBillNo", "331000123456");
+
+        ShipmentGstCommand.Invoice invoice = mapper.map(row(cells), cash(), false).command().gst().invoices().get(0);
+
+        assertThat(invoice.invoiceValue()).isEqualByComparingTo("62000");
+        assertThat(invoice.ewayBillNumber()).isEqualTo("331000123456");
+    }
+
+    @Test
+    void moreEwayNumbersThanInvoicesRefused() {
+        Map<String, String> cells = cashCells();
+        cells.put("invoiceNo", "A1");
+        cells.put("ewayBillNo", "331000123456, 331000123457");
+
+        assertThat(mapper.map(row(cells), cash(), false).errors()).containsExactly(new BulkCellError("ewayBillNo",
+                "There are 2 E-Way Bill numbers but 1 Invoice No: give one E-Way Bill No per invoice, in the same order."));
+    }
+
+    @Test
+    void wrongEwayNumberRefusedBelowTheLimitToo() {
+        Map<String, String> cells = cashCells();
+        cells.put("invoiceNo", "A1");
+        cells.put("ewayBillNo", "12345");
+
+        assertThat(mapper.map(row(cells), cash(), false).errors())
+                .containsExactly(new BulkCellError("ewayBillNo", "An E-Way Bill number is 12 or 14 digits."));
+    }
+
+    @Test
+    void ewayBillNoColumnSitsBesideTheInvoiceColumns() {
+        List<BulkColumn> columns = BulkColumn.forMode(BulkMode.CASH);
+        assertThat(columns.indexOf(BulkColumn.EWAY_BILL_NO)).isEqualTo(columns.indexOf(BulkColumn.INVOICE_VALUE) + 1);
     }
 
     @Test

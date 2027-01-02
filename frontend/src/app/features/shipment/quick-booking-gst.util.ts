@@ -1,6 +1,6 @@
 import { EwayBillBookingRequest, ShipmentGstRequest } from '@core/models/shipment.model';
 import { ewayBillNumberError, gstinError } from './gst.util';
-import { InvoiceLine } from './invoice-lines.util';
+import { InvoiceLine, invoiceEway, invoiceEwayReason } from './invoice-lines.util';
 
 /** What Quick Booking's E-Way Bill block holds. */
 export interface QuickEwayBill {
@@ -18,7 +18,7 @@ export function ewayBillRequired(declared: number | null, threshold: number | nu
 
 /** Why Quick Booking cannot book yet for its E-Way Bill / invoices, or null. UX only: the server re-checks. */
 export function quickGstReason(required: boolean, invoices: InvoiceLine[], declared: number | null,
-                               e: QuickEwayBill): string | null {
+                               e: QuickEwayBill, threshold: number | null = null): string | null {
   const filled = invoices.filter((l) => l.no.trim());
   const valued = filled.filter((l) => Number(l.value) > 0);
   if (filled.length > 1 && valued.length === filled.length && declared != null) {
@@ -27,6 +27,8 @@ export function quickGstReason(required: boolean, invoices: InvoiceLine[], decla
   }
   const gstin = gstinError(e.consignorGstin) ?? gstinError(e.consigneeGstin);
   if (gstin) return gstin;
+  const perInvoice = invoiceEwayReason(invoices, threshold);
+  if (perInvoice) return perInvoice;
   if (!required) return null;
   if (e.ewayBillNumber.trim()) {
     // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
@@ -44,6 +46,7 @@ export function quickGstBlock(invoices: InvoiceLine[], e: QuickEwayBill): Shipme
     invoiceNumber: l.no.trim(),
     invoiceDate: e.invoiceDate || null,
     invoiceValue: Number(l.value) > 0 ? Number(l.value) : null,
+    ...(invoiceEway(l) ? { ewayBillNumber: invoiceEway(l) } : {}),
   }));
   const consignor = e.consignorGstin.trim() ? { gstin: e.consignorGstin.trim().toUpperCase() } : null;
   const consignee = e.consigneeGstin.trim() ? { gstin: e.consigneeGstin.trim().toUpperCase() } : null;

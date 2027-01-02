@@ -372,6 +372,12 @@ const FOV_LINE = 'FOV';
                 <input class="f__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
               <label class="f"><span class="f__l">Invoice Value:</span>
                 <input class="f__i" type="number" [value]="c('invoiceValue').value ?? 0" readonly title="Sum of every item's Value" /></label>
+              <!-- The invoice's own E-Way Bill No (owner, 2027-01-02): required over the limit. -->
+              <label class="f"><span class="f__l">E-Way Bill No:</span>
+                <input class="f__i" [formControl]="c('ewayBillNumber')" aria-label="E-Way Bill No" maxlength="14" inputmode="numeric"
+                       [placeholder]="ewayBillMandatory() ? 'E-Way Bill No *' : 'E-Way Bill No'" [required]="ewayBillMandatory()"
+                       [class.f__i--bad]="!!ewayNumberError()" />
+                @if (ewayNumberError(); as e) { <span class="f__err">{{ e }}</span> }</label>
               <div class="f">
                 <span class="f__l">E-Way Bill:</span>
                 @if (ewayBillMandatory()) { <span class="chip chip--bad">Mandatory</span> } @else { <span class="chip">Optional</span> }
@@ -382,8 +388,6 @@ const FOV_LINE = 'FOV';
             </div>
             @if (ewayBillOpen()) {
               <div class="row row--3 gap-top">
-                <label class="f"><span class="f__l">E-Way Bill No. (only if already made on the portal):</span>
-                  <input class="f__i" [formControl]="c('ewayBillNumber')" placeholder="Leave blank to make it here" maxlength="14" inputmode="numeric" /></label>
                 <label class="f"><span class="f__l">Invoice Date:</span>
                   <input class="f__i" type="date" [formControl]="c('ewayBillInvoiceDate')" /></label>
                 <div class="f f--btn"><app-button variant="stroked" (pressed)="removeEwayBill()">Remove</app-button></div>
@@ -395,7 +399,7 @@ const FOV_LINE = 'FOV';
                 <app-select [control]="c('ewayBillSubSupplyType')" label="Sub Supply Type:" [options]="subSupplyTypes" />
                 <app-select [control]="c('ewayBillTransactionType')" label="Transaction Type:" [options]="transactionTypes" />
               </div>
-              <p class="hint gap-top">Without a number above, the E-Way Bill is made automatically after booking. Fill HSN, unit and tax rates on each item above.</p>
+              <p class="hint gap-top">Enter the invoice's E-Way Bill No above; over the E-Way Bill limit it is required.</p>
             }
             @if (ewayBillReason(); as reason) { <p class="err gap-top">{{ reason }}</p> }
             <div class="row row--3 gap-top">
@@ -519,6 +523,8 @@ const FOV_LINE = 'FOV';
     .chip--bad { background:var(--danger-bg); color:var(--danger); }
     .hint { font:400 15px var(--font-sans); color:var(--content-muted); margin:0; }
     .note { font:500 15px var(--font-sans); color:var(--warning); background:var(--warning-bg); padding:8px 12px; border-radius:var(--r-field); margin:0; }
+    .f__err { font:500 12px var(--font-sans); color:var(--danger); }
+    .f__i--bad { border-color:var(--danger); }
     .err { font:500 15px var(--font-sans); color:var(--danger); padding:8px 12px; background:var(--danger-bg);
       border-radius:6px; margin:12px 0 0; }
     .foot { display:flex; flex-direction:column; gap:8px; padding:18px 24px 22px; }
@@ -690,7 +696,7 @@ export class ConsignmentBooking extends ShipmentCreate implements OnInit {
     receiverName: 'Consignee Contact Person', receiverAddress: 'Consignee Address', receiverContact: 'Consignee Mobile',
     bookingBranchId: 'Branch', serviceTypeId: 'Service Type', paymentModeId: 'Mode of Booking', bookingDate: 'Date',
     destinationPincode: 'Destination Pincode', destinationAreaId: 'Destination Area',
-    pickupPincode: 'Consignor Pincode', deliveryPincode: 'Consignee Pincode'
+    pickupPincode: 'Consignor Pincode', deliveryPincode: 'Consignee Pincode', ewayBillNumber: 'E-Way Bill No'
   };
 
   /** Fields still blocking Save, named as on this page, so a greyed-out button explains itself. */

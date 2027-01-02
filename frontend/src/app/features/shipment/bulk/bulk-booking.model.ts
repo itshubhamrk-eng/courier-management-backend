@@ -28,10 +28,11 @@ const COMMON: BulkColumnDef[] = [
   { key: 'invoiceNo', header: 'Invoice No', required: false },
   { key: 'invoiceDate', header: 'Invoice Date', required: false },
   { key: 'invoiceValue', header: 'Invoice Value', required: true },
+  // One per Invoice No, comma separated in the same order; needed for an invoice over the E-Way Bill limit.
+  { key: 'ewayBillNo', header: 'E-Way Bill No', required: false },
   { key: 'senderGstin', header: 'Sender GSTIN', required: false },
   { key: 'receiverGstin', header: 'Receiver GSTIN', required: false },
   { key: 'hsnCode', header: 'HSN Code', required: false },
-  { key: 'ewayBillNo', header: 'E-Way Bill No', required: false },
   { key: 'remarks', header: 'Remarks', required: false },
 ];
 

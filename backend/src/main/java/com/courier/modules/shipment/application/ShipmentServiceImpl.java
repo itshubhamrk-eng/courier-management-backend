@@ -550,6 +550,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         // blocks the booking; the actual provider call (below, after the shipment has an
         // id) never does — its failure is caught and persisted as FAILED, retryable later.
         boolean ewayBillRequired = ewayBillService.isRequired(command.invoiceValue());
+        // Every invoice over the limit needs its own E-Way Bill No. Preview too, so Bulk Booking's
+        // row check shows it before anything is booked.
+        requireInvoiceEwayNumbers(desiredInvoices(command.gst(), command.ewayBill(), command.invoiceValue(),
+                blankToNull(command.invoiceNumber())));
         if (!preview) {
             ewayBillService.requireBookingData(command.invoiceValue(), command.ewayBill());
             requireHsnForEwayBill(ewayBillRequired, command.ewayBill(), items);
@@ -3941,14 +3945,16 @@ public class ShipmentServiceImpl implements ShipmentService {
         if (gst != null && gst.invoices() != null && !gst.invoices().isEmpty()) {
             int order = 0;
             for (ShipmentGstCommand.Invoice i : gst.invoices()) {
-                out.add(newInvoice(i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType(), order++));
+                out.add(newInvoice(i.invoiceNumber(), i.invoiceDate(), i.invoiceValue(), i.documentType(),
+                        i.ewayBillNumber(), order++));
             }
         } else if (ewayBill != null && ewayBill.invoiceNumber() != null && !ewayBill.invoiceNumber().isBlank()) {
+            // One invoice: the E-Way Bill block's number is that invoice's own.
             out.add(newInvoice(ewayBill.invoiceNumber(), ewayBill.invoiceDate(), invoiceValue,
-                    ewayBill.documentType(), 0));
+                    ewayBill.documentType(), ewayBill.ewayBillNumber(), 0));
         } else if (shipmentInvoiceNumber != null && !shipmentInvoiceNumber.isBlank()
                 && shipmentInvoiceNumber.trim().length() <= 50 && !shipmentInvoiceNumber.contains("(")) {
-            out.add(newInvoice(shipmentInvoiceNumber, null, invoiceValue, null, 0));
+            out.add(newInvoice(shipmentInvoiceNumber, null, invoiceValue, null, null, 0));
         }
         requireDistinctNumbers(out);
         requireInvoiceTotal(out, invoiceValue);
@@ -3956,16 +3962,31 @@ public class ShipmentServiceImpl implements ShipmentService {
     }
 
     private static ShipmentInvoice newInvoice(String number, java.time.LocalDate date, BigDecimal value,
-                                              String documentType, int order) {
+                                              String documentType, String ewayBillNumber, int order) {
         String type = documentType == null || documentType.isBlank() ? "INVOICE"
                 : documentType.trim().toUpperCase(java.util.Locale.ROOT);
         if (!INVOICE_DOCUMENT_TYPES.contains(type)) {
             throw new BusinessRuleException("No such invoice document type: " + documentType);
         }
         ShipmentInvoice invoice = ShipmentInvoice.builder().invoiceNumber(number).invoiceDate(date)
-                .invoiceValue(value).documentType(type).sortOrder(order).build();
+                .invoiceValue(value).documentType(type).ewayBillNumber(ewayBillNumber).sortOrder(order).build();
         invoice.applyInvariants();
         return invoice;
+    }
+
+    /** Owner rule (2027-01-02): every invoice over the company's E-Way Bill limit carries its own
+     *  E-Way Bill No. Same test as the shipment's ({@code EwayBillService.isRequired}: strictly over
+     *  the limit). An invoice with no value of its own is not checked here; the shipment's own
+     *  E-Way Bill gate still covers the total. */
+    private void requireInvoiceEwayNumbers(List<ShipmentInvoice> invoices) {
+        java.text.NumberFormat inr = java.text.NumberFormat.getIntegerInstance(
+                java.util.Locale.forLanguageTag("en-IN"));
+        for (ShipmentInvoice i : invoices) {
+            if (i.getEwayBillNumber() == null && ewayBillService.isRequired(i.getInvoiceValue())) {
+                throw new BusinessRuleException("Invoice " + i.getInvoiceNumber() + " is ₹"
+                        + inr.format(i.getInvoiceValue()) + ": enter its E-Way Bill No (12 or 14 digits).");
+            }
+        }
     }
 
     private static void requireDistinctNumbers(List<ShipmentInvoice> invoices) {
@@ -4042,9 +4063,15 @@ public class ShipmentServiceImpl implements ShipmentService {
                 row.setInvoiceValue(want.getInvoiceValue());
                 row.setDocumentType(want.getDocumentType());
                 row.setSortOrder(want.getSortOrder());
+                // Not sent (an older client, or a screen without the box): the stored number stays.
+                if (want.getEwayBillNumber() != null) {
+                    row.setEwayBillNumber(want.getEwayBillNumber());
+                }
             }
-            result.add(invoiceRepository.save(row));
+            result.add(row);
         }
+        requireInvoiceEwayNumbers(result);
+        result.replaceAll(invoiceRepository::save);
         invoiceRepository.deleteAll(byNumber.values());
         return result;
     }

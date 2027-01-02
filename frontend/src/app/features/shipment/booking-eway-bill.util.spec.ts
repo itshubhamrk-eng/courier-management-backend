@@ -8,8 +8,9 @@ const form = (over: Partial<BookingEwayBillForm> = {}): BookingEwayBillForm => (
 const noHsn = [{ itemName: 'Box' }] as never[];
 
 describe('bookingEwayBillReason', () => {
-  it('a mandatory bill made here needs an HSN on every item; one whose number is typed does not', () => {
-    expect(bookingEwayBillReason(form(), true, true, noHsn)).toMatch(/HSN/);
+  it('mandatory: the one invoice needs its own E-Way Bill No (owner, 2027-01-02); typed, no HSN is needed', () => {
+    expect(bookingEwayBillReason(form(), true, true, noHsn, 62000)).toBe('Invoice INV-1 is ₹62,000: enter its E-Way Bill No.');
+    expect(bookingEwayBillReason(form(), true, true, noHsn)).toMatch(/E-Way Bill No/);
     expect(bookingEwayBillReason(form({ ewayBillNumber: '331000123456' }), true, true, noHsn)).toBeNull();
     expect(bookingEwayBillReason(form({ ewayBillNumber: ' 33100012345678 ' }), true, true, noHsn)).toBeNull();
   });
@@ -23,8 +24,8 @@ describe('bookingEwayBillReason', () => {
   it('mandatory: the section must be open, with invoice number and date', () => {
     expect(bookingEwayBillReason(form(), false, true, [])).toMatch(/mandatory/);
     expect(bookingEwayBillReason(form({ ewayBillInvoiceNumber: '' }), true, true, [])).toMatch(/invoice number/);
-    expect(bookingEwayBillReason(form({ ewayBillInvoiceDate: '' }), true, true, [])).toMatch(/invoice date/);
-    expect(bookingEwayBillReason(form({ ewayBillConsignorGstin: 'bad' }), true, true, [])).toMatch(/GSTIN/);
+    expect(bookingEwayBillReason(form({ ewayBillNumber: '331000123456', ewayBillInvoiceDate: '' }), true, true, [])).toMatch(/invoice date/);
+    expect(bookingEwayBillReason(form({ ewayBillNumber: '331000123456', ewayBillConsignorGstin: 'bad' }), true, true, [])).toMatch(/GSTIN/);
   });
 });
 

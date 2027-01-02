@@ -46,8 +46,8 @@ import { FreightCalculationService } from './freight-calculation.service';
 import { printShipmentCopies } from './shipment-copy-print.util';
 import { ShipmentPrintDataService } from './shipment-print-data.service';
 import { parseVoiceBooking } from './voice-booking.util';
-import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillReason } from './booking-eway-bill.util';
-import { gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
+import { BookingEwayBillForm, bookingEwayBill, bookingEwayBillNumber, bookingEwayBillReason } from './booking-eway-bill.util';
+import { ewayBillNumberError, gstinError, SUB_SUPPLY_TYPES, SUPPLY_TYPES, TRANSACTION_TYPES } from './gst.util';
 import { TBB_HIDDEN_NOTE, ZERO_CHARGE_BREAKUP, isTbbLabel } from '@core/utils/tbb.util';
 import { BOOKED_AT_OPTIONS, BookedAt } from '@core/utils/booked-at.util';
 import { RATE_NOT_SET_BLOCKED, RATE_NOT_SET_NOTE, rateNotSetState } from '@core/utils/rate-not-set.util';
@@ -376,8 +376,10 @@ type FreightOutcome =
                 on a manifest. Only the invoice details below are needed now. If the sender already made the bill, enter its number.</p>
               <div class="spacer"></div>
               <div class="grid3">
-                <label class="fld"><span class="fld__l">E-Way Bill Number <span class="hint">(only if already made on the portal)</span></span>
-                  <input class="fld__i" [formControl]="c('ewayBillNumber')" placeholder="Leave blank to make it here" maxlength="14" inputmode="numeric" /></label>
+                <label class="fld"><span class="fld__l">E-Way Bill Number <span class="hint">{{ ewayBillMandatory() ? '(required over the limit)' : '(only if already made on the portal)' }}</span></span>
+                  <input class="fld__i" [formControl]="c('ewayBillNumber')" [placeholder]="ewayBillMandatory() ? 'E-Way Bill No *' : 'Leave blank to make it here'"
+                         [required]="ewayBillMandatory()" maxlength="14" inputmode="numeric" />
+                  @if (ewayNumberError(); as e) { <span class="fld__err">{{ e }}</span> }</label>
                 <label class="fld"><span class="fld__l">Invoice Number</span>
                   <input class="fld__i" [formControl]="c('ewayBillInvoiceNumber')" placeholder="e.g. INV-1042" maxlength="50" /></label>
                 <label class="fld"><span class="fld__l">Invoice Date</span>
@@ -1112,6 +1114,11 @@ export class ShipmentCreate implements OnInit {
     this.c('invoiceValue').valueChanges.subscribe(() => {
       if (this.ewayBillMandatory()) this.ewayBillOpen.set(true);
     });
+    // The invoice's own E-Way Bill No (Consignment Booking shows it beside Invoice No): a typed
+    // number opens the section, so it is sent with the booking even below the limit.
+    this.c('ewayBillNumber').valueChanges.subscribe((v) => {
+      if ((v ?? '').trim()) this.ewayBillOpen.set(true);
+    });
     // Invoice Value (E-Way Bill) mirrors Declared Value, typed or summed from the items.
     this.c('declaredValue').valueChanges.subscribe((v) => this.c('invoiceValue').setValue(v ?? null));
     // Crossing Branch's own picker (branchOptions) excludes the caller's own booking
@@ -1826,7 +1833,8 @@ export class ShipmentCreate implements OnInit {
    *  since this is UX only. The E-Way Bill number is typed only when the bill was already
    *  made on the portal; otherwise it is issued once the shipment books. */
   protected ewayBillReason(): string | null {
-    return bookingEwayBillReason(this.form.getRawValue() as BookingEwayBillForm, this.ewayBillOpen(), this.ewayBillMandatory(), this.items());
+    return bookingEwayBillReason(this.form.getRawValue() as BookingEwayBillForm, this.ewayBillOpen(), this.ewayBillMandatory(),
+      this.items(), Number(this.c('invoiceValue').value) || null);
   }
 
   /** Null once nothing blocks booking; otherwise the reason shown next to the Book button —
@@ -1838,6 +1846,12 @@ export class ShipmentCreate implements OnInit {
     if (!this.c('appointmentDate').value) return 'Pick an appointment delivery date.';
     if (!(this.c('appointmentTimeSlot').value ?? '').trim()) return 'Enter an appointment delivery time slot.';
     return null;
+  }
+
+  /** Inline error for a typed E-Way Bill No of the wrong length. */
+  protected ewayNumberError(): string | null {
+    const v = bookingEwayBillNumber(this.form.getRawValue() as BookingEwayBillForm);
+    return v ? ewayBillNumberError(v) : null;
   }
 
   protected addEwayBill(): void { this.ewayBillOpen.set(true); }

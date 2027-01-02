@@ -88,6 +88,19 @@ class BulkBookingServiceTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("an invoice over the E-Way Bill limit with no number shows on the E-Way Bill No column")
+    void invoiceEwayNumberErrorOnItsColumn() {
+        String message = "Invoice INV-001 is ₹62,000: enter its E-Way Bill No (12 or 14 digits).";
+        when(shipments.preview(any())).thenThrow(new BusinessRuleException(message));
+
+        BulkRowCheck check = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2))).get(0);
+
+        assertThat(check.errors()).containsExactly(new BulkCellError("ewayBillNo", message));
+        assertThat(BulkBookingService.columnFor("Invoice A1: an E-Way Bill No is 12 or 14 digits.", BulkMode.TBB))
+                .isEqualTo("ewayBillNo");
+    }
+
+    @Test
     void validateReturnsFreightForGoodRow() {
         List<BulkRowCheck> checks = service.validate(BulkMode.CASH, BRANCH, null, null, List.of(row(2)));
 

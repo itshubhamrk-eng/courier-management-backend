@@ -178,17 +178,23 @@ public class BulkRowMapper {
         List<String> invoiceNumbers = Arrays.stream(row.get(BulkColumn.INVOICE_NO).split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).toList();
         String hsn = row.get(BulkColumn.HSN_CODE);
-        String ewayBillNo = row.get(BulkColumn.EWAY_BILL_NO);
-        if (withEwayBill) {
-            if (!ewayBillNo.isEmpty()) {
-                // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
-                if (!ewayBillNo.matches("\\d{12}|\\d{14}")) {
-                    errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(), "An E-Way Bill number is 12 or 14 digits."));
-                }
-            } else if (invoiceNumbers.isEmpty() || invoiceDate == null || !hsn.matches("\\d{4}|\\d{6}|\\d{8}")) {
-                errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(),
-                        "E-Way Bill needed: enter the 12 or 14 digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
-            }
+        // One E-Way Bill No per Invoice No, comma separated in the same order (owner, 2027-01-02).
+        // The first is also the shipment's own E-Way Bill number.
+        List<String> ewayNumbers = Arrays.stream(row.get(BulkColumn.EWAY_BILL_NO).split(","))
+                .map(n -> n.replaceAll("\\s", "")).filter(n -> !n.isEmpty()).toList();
+        String ewayBillNo = ewayNumbers.isEmpty() ? "" : ewayNumbers.get(0);
+        // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
+        if (ewayNumbers.stream().anyMatch(n -> !n.matches("\\d{12}|\\d{14}"))) {
+            errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(), "An E-Way Bill number is 12 or 14 digits."));
+        } else if (ewayNumbers.size() > Math.max(1, invoiceNumbers.size())) {
+            errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(), "There are " + ewayNumbers.size()
+                    + " E-Way Bill numbers but " + invoiceNumbers.size()
+                    + " Invoice No: give one E-Way Bill No per invoice, in the same order."));
+        }
+        if (withEwayBill && ewayBillNo.isEmpty()
+                && (invoiceNumbers.isEmpty() || invoiceDate == null || !hsn.matches("\\d{4}|\\d{6}|\\d{8}"))) {
+            errors.add(new BulkCellError(BulkColumn.EWAY_BILL_NO.key(),
+                    "E-Way Bill needed: enter the 12 or 14 digit E-Way Bill No, or Invoice No, Invoice Date and HSN Code."));
         }
 
         if (!errors.isEmpty()) {
@@ -201,7 +207,7 @@ public class BulkRowMapper {
                 null, null, null, invoiceValue, null, null,
                 hsn.isEmpty() ? null : hsn, hsn.isEmpty() ? null : "NOS", null, null, null, null, null, null);
 
-        ShipmentGstCommand gst = gst(invoiceNumbers, invoiceDate, invoiceValue, senderGstin, receiverGstin);
+        ShipmentGstCommand gst = gst(invoiceNumbers, ewayNumbers, invoiceDate, invoiceValue, senderGstin, receiverGstin);
         EwayBillDataCommand eway = withEwayBill
                 ? new EwayBillDataCommand(ewayBillNo.isEmpty() ? null : ewayBillNo,
                         invoiceNumbers.isEmpty() ? "" : invoiceNumbers.get(0), invoiceDate, null, "INVOICE",
@@ -352,11 +358,14 @@ public class BulkRowMapper {
     }
 
     /** Quick Booking's {@code quickGstBlock}: every invoice, and party GSTINs; null when nothing given. */
-    private static ShipmentGstCommand gst(List<String> invoiceNumbers, LocalDate invoiceDate, BigDecimal invoiceValue,
-                                          String senderGstin, String receiverGstin) {
+    private static ShipmentGstCommand gst(List<String> invoiceNumbers, List<String> ewayNumbers, LocalDate invoiceDate,
+                                          BigDecimal invoiceValue, String senderGstin, String receiverGstin) {
         BigDecimal perInvoice = invoiceNumbers.size() == 1 ? invoiceValue : null;
-        List<ShipmentGstCommand.Invoice> invoices = invoiceNumbers.stream()
-                .map(n -> new ShipmentGstCommand.Invoice(n, invoiceDate, perInvoice, null)).toList();
+        List<ShipmentGstCommand.Invoice> invoices = new ArrayList<>();
+        for (int i = 0; i < invoiceNumbers.size(); i++) {
+            invoices.add(new ShipmentGstCommand.Invoice(invoiceNumbers.get(i), invoiceDate, perInvoice, null,
+                    i < ewayNumbers.size() ? ewayNumbers.get(i) : null));
+        }
         ShipmentGstCommand.Party consignor = senderGstin.isEmpty() ? null
                 : new ShipmentGstCommand.Party(senderGstin.toUpperCase(Locale.ROOT), null, null);
         ShipmentGstCommand.Party consignee = receiverGstin.isEmpty() ? null

@@ -267,12 +267,110 @@ class ShipmentServiceImplTest {
                 hsn, "NOS", new BigDecimal("500"), null, null, new BigDecimal("18"), null, invoiceNumber);
     }
 
+    /** The company's E-Way Bill limit, ₹49,000: strictly over it is "required", as EwayBillServiceImpl. */
+    private void limit49000() {
+        when(ewayBillService.isRequired(any())).thenAnswer(inv -> {
+            BigDecimal v = inv.getArgument(0);
+            return v != null && v.compareTo(new BigDecimal("49000")) > 0;
+        });
+    }
+
+    private static ShipmentGstCommand invoices(ShipmentGstCommand.Invoice... invoices) {
+        return new ShipmentGstCommand(List.of(invoices), null, null);
+    }
+
+    @Test
+    @DisplayName("E-Way Bill No per invoice: an invoice over the limit with no number refuses booking and preview")
+    void invoiceOverLimitNeedsItsEwayNumber() {
+        limit49000();
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("62000"),
+                "declaredValue", new BigDecimal("62000"),
+                "gst", invoices(new ShipmentGstCommand.Invoice("INV-001", null, new BigDecimal("62000"), null, null))));
+
+        assertThatThrownBy(() -> service.create(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessage("Invoice INV-001 is ₹62,000: enter its E-Way Bill No (12 or 14 digits).");
+        assertThatThrownBy(() -> service.preview(c))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("INV-001");
+        verify(shipmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("E-Way Bill No per invoice: exactly at the limit is not over it, so the number is optional")
+    void invoiceAtLimitIsOptional() {
+        limit49000();
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("49000"),
+                "declaredValue", new BigDecimal("49000"),
+                "gst", invoices(new ShipmentGstCommand.Invoice("INV-001", null, new BigDecimal("49000"), null, null))));
+
+        service.create(c);
+
+        verify(invoiceRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("E-Way Bill No per invoice: a number that is not 12 or 14 digits is refused, even below the limit")
+    void invoiceEwayNumberMustBe12Or14Digits() {
+        limit49000();
+        for (String wrong : List.of("12345", "1234567890123", "33100012345A")) {
+            CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("1000"),
+                    "gst", invoices(new ShipmentGstCommand.Invoice("INV-001", null, new BigDecimal("1000"), null, wrong))));
+            assertThatThrownBy(() -> service.create(c))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("Invoice INV-001: an E-Way Bill No is 12 or 14 digits.");
+        }
+    }
+
+    @Test
+    @DisplayName("E-Way Bill No per invoice: stored with the invoice, 12 or 14 digits, blank below the limit is fine")
+    void invoiceEwayNumbersAreStored() {
+        limit49000();
+        CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("63000"),
+                "declaredValue", new BigDecimal("63000"), "ewayBill", ewayBlock("331000123456"),
+                "gst", invoices(
+                        new ShipmentGstCommand.Invoice("INV-001", null, new BigDecimal("50000"), null, " 3310 0012 3456 "),
+                        new ShipmentGstCommand.Invoice("INV-002", null, new BigDecimal("12000"), null, "33100012345678"),
+                        new ShipmentGstCommand.Invoice("INV-003", null, new BigDecimal("1000"), null, null))));
+
+        service.create(c);
+
+        ArgumentCaptor<ShipmentInvoice> saved = ArgumentCaptor.forClass(ShipmentInvoice.class);
+        verify(invoiceRepository, org.mockito.Mockito.times(3)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(ShipmentInvoice::getEwayBillNumber)
+                .containsExactly("331000123456", "33100012345678", null);
+    }
+
+    @Test
+    @DisplayName("E-Way Bill No per invoice: invoices all under the limit but a total over it still go to "
+            + "the GSP generate path (no number needed, HSN checked)")
+    void invoicesUnderLimitKeepGspGeneration() {
+        limit49000();
+        ShipmentGstCommand gst = invoices(
+                new ShipmentGstCommand.Invoice("INV-1", null, new BigDecimal("30000"), null, null),
+                new ShipmentGstCommand.Invoice("INV-2", null, new BigDecimal("30000"), null, null));
+        CreateShipmentCommand noHsn = with(command(), Map.of("invoiceValue", new BigDecimal("60000"),
+                "declaredValue", new BigDecimal("60000"), "ewayBill", ewayBlock(null), "gst", gst));
+        assertThatThrownBy(() -> service.create(noHsn))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("HSN code");
+
+        CreateShipmentCommand withHsn = with(noHsn, Map.of("items",
+                List.of(gstItem("Box", "8471", "INV-1"), gstItem("Bag", "4202", "INV-2"))));
+        service.create(withHsn);
+
+        verify(ewayBillService).generatePartAForShipment(any(), any(), any());
+    }
+
     @Test
     @DisplayName("E-Way Bill required and none typed: an item with no HSN code refuses the booking")
     void ewayBillRequiredNeedsHsn() {
-        when(ewayBillService.isRequired(any())).thenReturn(true);
+        limit49000();
+        // Two invoices under the limit: neither needs its own number, so the GSP path applies.
         CreateShipmentCommand c = with(command(), Map.of("invoiceValue", new BigDecimal("60000"),
-                "declaredValue", new BigDecimal("60000"), "ewayBill", ewayBlock(null)));
+                "declaredValue", new BigDecimal("60000"), "ewayBill", ewayBlock(null),
+                "gst", invoices(new ShipmentGstCommand.Invoice("INV-1", null, new BigDecimal("30000"), null),
+                        new ShipmentGstCommand.Invoice("INV-2", null, new BigDecimal("30000"), null))));
 
         assertThatThrownBy(() -> service.create(c))
                 .isInstanceOf(BusinessRuleException.class)
@@ -294,6 +392,8 @@ class ShipmentServiceImplTest {
         verify(invoiceRepository).save(invoice.capture());
         assertThat(invoice.getValue().getInvoiceNumber()).isEqualTo("INV-1");
         assertThat(invoice.getValue().getInvoiceValue()).isEqualByComparingTo("60000");
+        // One invoice: the E-Way Bill block's number is that invoice's own.
+        assertThat(invoice.getValue().getEwayBillNumber()).isEqualTo("331000123456");
         verify(ewayBillService).generatePartAForShipment(any(), any(), any());
     }
 

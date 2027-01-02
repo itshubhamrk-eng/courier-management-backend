@@ -16,10 +16,15 @@ export interface BookingEwayBillForm {
 
 const text = (v: string | null | undefined) => (v ?? '').trim();
 
+/** The typed E-Way Bill No, spaces dropped. */
+export function bookingEwayBillNumber(v: BookingEwayBillForm): string {
+  return (v.ewayBillNumber ?? '').replace(/\s/g, '');
+}
+
 /** Null once nothing blocks booking, else why. The server checks it all again. */
 export function bookingEwayBillReason(v: BookingEwayBillForm, open: boolean, mandatory: boolean,
-                                      items: ShipmentItemRequest[]): string | null {
-  const typed = open ? text(v.ewayBillNumber) : '';
+                                      items: ShipmentItemRequest[], invoiceValue: number | null = null): string | null {
+  const typed = open ? bookingEwayBillNumber(v) : '';
   if (typed) {
     const wrong = ewayBillNumberError(typed);
     if (wrong) return wrong;
@@ -27,6 +32,12 @@ export function bookingEwayBillReason(v: BookingEwayBillForm, open: boolean, man
   if (!mandatory && !typed) return null;
   if (!open) return 'E-Way Bill is mandatory because invoice value exceeds the configured threshold — add one below.';
   if (!text(v.ewayBillInvoiceNumber)) return 'An E-Way Bill invoice number is required.';
+  // Owner rule (2027-01-02): one invoice on these screens, so over the limit it needs its own
+  // E-Way Bill No (mirrors `ShipmentServiceImpl.requireInvoiceEwayNumbers`).
+  if (mandatory && !typed) {
+    const amount = invoiceValue ? ` is ₹${invoiceValue.toLocaleString('en-IN')}` : ' is over the E-Way Bill limit';
+    return `Invoice ${text(v.ewayBillInvoiceNumber)}${amount}: enter its E-Way Bill No.`;
+  }
   if (!v.ewayBillInvoiceDate) return 'An E-Way Bill invoice date is required.';
   return gstinError(v.ewayBillConsignorGstin) ?? gstinError(v.ewayBillConsigneeGstin) ?? missingHsnReason(items, typed);
 }
@@ -36,7 +47,7 @@ export function bookingEwayBill(v: BookingEwayBillForm, open: boolean, today: st
   const invoiceNumber = text(v.ewayBillInvoiceNumber);
   if (!open || !invoiceNumber) return null;
   return {
-    ewayBillNumber: text(v.ewayBillNumber) || null,
+    ewayBillNumber: bookingEwayBillNumber(v) || null,
     invoiceNumber,
     invoiceDate: v.ewayBillInvoiceDate || today,
     documentType: 'INVOICE',

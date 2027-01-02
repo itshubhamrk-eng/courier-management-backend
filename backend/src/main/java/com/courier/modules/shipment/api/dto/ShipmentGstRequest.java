@@ -30,7 +30,11 @@ public record ShipmentGstRequest(
             LocalDate invoiceDate,
             @DecimalMin(value = "0") BigDecimal invoiceValue,
             @Schema(description = "INVOICE (default) | BILL_OF_SUPPLY | DELIVERY_CHALLAN | BILL_OF_ENTRY | CREDIT_NOTE | OTHERS")
-            String documentType
+            String documentType,
+            @Size(max = 20)
+            @Schema(description = "This invoice's E-Way Bill No, 12 or 14 digits. Required when the invoice value "
+                    + "is over the company's E-Way Bill limit; optional below it. Omitted on an edit keeps the stored one.")
+            String ewayBillNumber
     ) {
     }
 

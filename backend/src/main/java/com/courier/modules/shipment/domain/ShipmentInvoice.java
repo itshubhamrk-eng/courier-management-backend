@@ -60,6 +60,10 @@ public class ShipmentInvoice extends CompanyOwnedEntity {
     @Builder.Default
     private String documentType = "INVOICE";
 
+    /** This invoice's own E-Way Bill No (V214), 12 or 14 digits; null when none was typed. */
+    @Column(name = "eway_bill_number", length = 14)
+    private String ewayBillNumber;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private int sortOrder = 0;
@@ -77,6 +81,13 @@ public class ShipmentInvoice extends CompanyOwnedEntity {
         }
         if (documentType == null || documentType.isBlank()) {
             this.documentType = "INVOICE";
+        }
+        this.ewayBillNumber = ewayBillNumber == null || ewayBillNumber.isBlank() ? null
+                : ewayBillNumber.replaceAll("\\s", "");
+        // 12 digits until 31 December 2026, 14 from 1 January 2027 (GSTN advisory, 4 Nov 2026).
+        if (ewayBillNumber != null && !ewayBillNumber.matches("\\d{12}|\\d{14}")) {
+            throw new BusinessRuleException(
+                    "Invoice %s: an E-Way Bill No is 12 or 14 digits.".formatted(invoiceNumber));
         }
     }
 }
