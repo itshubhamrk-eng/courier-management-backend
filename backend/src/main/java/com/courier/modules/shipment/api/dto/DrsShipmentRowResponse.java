@@ -21,6 +21,8 @@ public record DrsShipmentRowResponse(
         /** Actual (not chargeable) weight in kg. */
         BigDecimal actualWeight,
         /** True when this is a TBB shipment and the caller is not Company Admin: netAmount is null. */
-        boolean chargesHidden
+        boolean chargesHidden,
+        /** The sender (consignor) name, printed on the DRS sheet. */
+        String senderName
 ) {
 }

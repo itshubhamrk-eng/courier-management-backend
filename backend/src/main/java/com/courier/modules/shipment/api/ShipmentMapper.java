@@ -363,7 +363,7 @@ public class ShipmentMapper {
                 r.shipmentId(), r.shipmentNumber(), r.trackingNumber(),
                 r.receiverName(), r.receiverAddress(), r.receiverContact(), r.paymentModeId(),
                 chargesHidden ? null : r.netAmount(), r.status(), r.deliveredAt(), r.ewayBillNumber(),
-                r.fromCity(), r.toCity(), r.numberOfPackages(), r.actualWeight(), chargesHidden);
+                r.fromCity(), r.toCity(), r.numberOfPackages(), r.actualWeight(), chargesHidden, r.senderName());
     }
 
     public ShipmentDocumentResponse toResponse(ShipmentDocument d) {

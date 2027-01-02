@@ -1,9 +1,11 @@
 import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { PRINT_HEADER_CSS, renderPrintHeader } from '@features/shipment/consignment-print.util';
+import { transportTermsEnglish, transportTermsMarathi } from './print-terms.util';
 
 export interface DrsPrintRow {
   shipmentNumber: string;
-  ewayBillNumber?: string | null;
+  /** Sender (consignor) name, printed where the E-Way Bill No. used to be. */
+  senderName?: string | null;
   receiverName: string;
   receiverContact: string;
   fromCity?: string | null;
@@ -38,7 +40,7 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
   const tableRows = o.rows.map((s, i) => `<tr>
       <td class="center">${i + 1}</td>
       <td>${esc(s.shipmentNumber)}</td>
-      <td>${esc(s.ewayBillNumber) || '—'}</td>
+      <td>${esc(s.senderName) || '—'}</td>
       <td>${esc(s.receiverName)}</td>
       <td>${esc(s.receiverContact)}</td>
       <td>${esc(s.fromCity) || '—'}</td>
@@ -78,6 +80,11 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
         .footer-left { padding: 5px; border-right: 1px solid #000; }
         .footer-right { text-align: center; padding: 5px; font-weight: bold; }
         .signature { height: 22px; margin-top: 2px; }
+        .terms { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #000; font-size: 10px; line-height: 12px; }
+        .terms > div { padding: 6px 8px; }
+        .terms > div:first-child { border-right: 1px solid #000; }
+        .terms .label { margin-bottom: 2px; }
+        .terms ol { margin: 0; padding-left: 14px; }
         @media print {
           ${A4_PORTRAIT_SAFE_PRINT_CSS}
           .toolbar { display: none; }
@@ -110,7 +117,7 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
           <thead><tr>
             <th class="c-sr">SR<br>NO.</th>
             <th>SHIPMENT NO.</th>
-            <th>E-WAY BILL NO.</th>
+            <th>SENDER</th>
             <th>RECEIVER</th>
             <th>CONTACT</th>
             <th>FROM CITY</th>
@@ -128,6 +135,17 @@ export function renderDrsHtml(o: DrsPrintOptions): string {
             <td></td>
           </tr></tfoot>
         </table>
+
+        <div class="terms">
+          <div>
+            <span class="label">TERMS &amp; CONDITIONS</span>
+            <ol>${transportTermsEnglish(esc(companyName)).map((t) => `<li>${t}</li>`).join('')}</ol>
+          </div>
+          <div lang="mr">
+            <span class="label">नियम व अटी</span>
+            <ol>${transportTermsMarathi(esc(companyName)).map((t) => `<li>${t}</li>`).join('')}</ol>
+          </div>
+        </div>
 
         <div class="footer">
           <div class="footer-left"><strong>${esc(companyName)}</strong></div>

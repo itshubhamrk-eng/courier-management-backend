@@ -1365,6 +1365,8 @@ export interface DrsShipmentRow {
   numberOfPackages?: number | null;
   /** Actual (not chargeable) weight in kg. */
   actualWeight?: number | null;
+  /** Sender (consignor) name. */
+  senderName?: string | null;
 }
 
 /** Body of GET /shipment-movement/drs/detail — mirrors `DrsDetailResponse`. */

@@ -52,7 +52,7 @@ export class ShipmentDocPrintService {
         const no = detail.drsNumber ?? drs.drsNumber ?? '—';
         const html = renderDrsHtml({
           rows: detail.shipments.map((s) => ({
-            shipmentNumber: s.shipmentNumber, ewayBillNumber: s.ewayBillNumber, receiverName: s.receiverName,
+            shipmentNumber: s.shipmentNumber, senderName: s.senderName, receiverName: s.receiverName,
             receiverContact: s.receiverContact, fromCity: s.fromCity, toCity: s.toCity,
             paymentLabel: modes.find((o) => o.value === s.paymentModeId)?.label ?? '—',
             collectAmount: flags.collect.has(s.paymentModeId) ? (s.netAmount ?? 0) : null

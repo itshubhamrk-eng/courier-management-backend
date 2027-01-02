@@ -628,7 +628,7 @@ export class OutForDelivery implements OnInit, OnDestroy {
     const collectIds = this.collectAtDeliveryModeIds();
     const html = renderDrsHtml({
       rows: rows.map((s) => ({
-        shipmentNumber: s.shipmentNumber, ewayBillNumber: s.ewayBillNumber, receiverName: s.receiverName,
+        shipmentNumber: s.shipmentNumber, senderName: s.senderName, receiverName: s.receiverName,
         receiverContact: s.receiverContact, fromCity: s.fromCity, toCity: s.toCity,
         paymentLabel: this.label(s.paymentModeId, this.paymentModeOptions()),
         collectAmount: collectIds.has(s.paymentModeId) ? (s.netAmount ?? 0) : null

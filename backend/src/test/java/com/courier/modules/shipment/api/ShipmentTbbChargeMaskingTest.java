@@ -230,14 +230,15 @@ class ShipmentTbbChargeMaskingTest {
     void drsRowsMasked() {
         signIn(Roles.BRANCH_MANAGER);
         var row = new ShipmentService.DrsShipmentRow(UUID.randomUUID(), "S1", "T1", "R", "A", "9", TBB,
-                new BigDecimal("590"), null, null, null, null, null, 1, BigDecimal.ONE);
+                new BigDecimal("590"), null, null, null, null, null, 1, BigDecimal.ONE, "Sender");
         var paidRow = new ShipmentService.DrsShipmentRow(UUID.randomUUID(), "S2", "T2", "R", "A", "9", PAID,
-                new BigDecimal("120"), null, null, null, null, null, 1, BigDecimal.ONE);
+                new BigDecimal("120"), null, null, null, null, null, 1, BigDecimal.ONE, "Sender");
 
         var detail = mapper.toResponse(new ShipmentService.DrsDetail(null, "D", "9", UUID.randomUUID(),
                 java.time.LocalDate.now(), "DRS1", List.of(row, paidRow), null, null, List.of()));
 
         assertThat(detail.shipments().get(0).netAmount()).isNull();
+        assertThat(detail.shipments().get(0).senderName()).isEqualTo("Sender");
         assertThat(detail.shipments().get(0).chargesHidden()).isTrue();
         assertThat(detail.shipments().get(1).netAmount()).isEqualByComparingTo("120");
     }

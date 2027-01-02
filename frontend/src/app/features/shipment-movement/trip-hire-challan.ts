@@ -1,3 +1,4 @@
+import { transportTermsEnglish } from './print-terms.util';
 import { A4_PORTRAIT_SAFE_PRINT_CSS } from '../../shared/utils/a4-print-page';
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
@@ -907,15 +908,7 @@ export class TripHireChallan implements OnInit, OnDestroy {
         <div class="terms">
           <span class="label">TERMS &amp; CONDITIONS</span>
           <ol>
-            <li>Goods are carried entirely at the owner's risk.</li>
-            <li>Driver must carry a valid driving license, RC and this Manifest Finalization for the entire trip.</li>
-            <li>Vehicle and load must match the QTY and shipment list stated above at every checkpoint.</li>
-            <li>Any shortage, damage or tampering of seal must be reported to the branch immediately.</li>
-            <li>${companyName} is not liable for delay or loss caused by circumstances beyond its control.</li>
-            <li>Freight/other charges become payable only on safe and timely delivery at the destination branch.</li>
-            <li>Driver is responsible for the vehicle, load and all documents until handover is acknowledged at destination.</li>
-            <li>Any discrepancy in quantity or condition must be reported at the time of delivery.</li>
-            <li>All disputes are subject to the jurisdiction of the courts at the booking branch's location.</li>
+            ${transportTermsEnglish(companyName).map((t) => `<li>${t}</li>`).join('')}
           </ol>
         </div>
 

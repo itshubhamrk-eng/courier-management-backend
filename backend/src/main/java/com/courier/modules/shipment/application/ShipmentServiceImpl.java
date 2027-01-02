@@ -3700,7 +3700,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                             s.getReceiverName(), s.getReceiverAddress(), s.getReceiverContact(), s.getPaymentModeId(),
                             netAmounts.get(s.getId()), s.getStatus(), a.getDeliveredAt(),
                             ewayBillNumbers.get(s.getId()), s.getFromCity(), s.getToCity(),
-                            s.getNumberOfPackages(), s.getActualWeight());
+                            s.getNumberOfPackages(), s.getActualWeight(), s.getSenderName());
                 })
                 .filter(Objects::nonNull)
                 .toList();

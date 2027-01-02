@@ -273,7 +273,7 @@ export class DrsDetailPage implements OnInit {
     const [y, m, day] = d.runDate.split('-');
     const html = renderDrsHtml({
       rows: d.shipments.map((s) => ({
-        shipmentNumber: s.shipmentNumber, ewayBillNumber: s.ewayBillNumber, receiverName: s.receiverName,
+        shipmentNumber: s.shipmentNumber, senderName: s.senderName, receiverName: s.receiverName,
         receiverContact: s.receiverContact, fromCity: s.fromCity, toCity: s.toCity,
         paymentLabel: this.paymentModeLabel(s.paymentModeId),
         collectAmount: this.collectIds().has(s.paymentModeId) ? (s.netAmount ?? 0) : null

@@ -724,7 +724,8 @@ public interface ShipmentService {
                           String receiverName, String receiverAddress, String receiverContact, UUID paymentModeId,
                           BigDecimal netAmount, com.courier.modules.shipment.domain.ShipmentStatus status,
                           java.time.Instant deliveredAt, String ewayBillNumber,
-                          String fromCity, String toCity, Integer numberOfPackages, BigDecimal actualWeight) {
+                          String fromCity, String toCity, Integer numberOfPackages, BigDecimal actualWeight,
+                          String senderName) {
     }
 
     record DrsDetail(UUID deliveryUserId, String deliveryPersonName, String deliveryPersonMobile, UUID deliveryBranchId, java.time.LocalDate runDate,
