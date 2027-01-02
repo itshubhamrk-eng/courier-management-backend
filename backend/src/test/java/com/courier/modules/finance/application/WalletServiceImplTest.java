@@ -484,6 +484,24 @@ class WalletServiceImplTest {
     }
 
     @Test
+    @DisplayName("a hub's booking on behalf of a branch debits that branch, not the hub login's own")
+    void onBehalfBookingDebitsTheNamedBranch() {
+        UUID hubUser = UUID.randomUUID();
+        planted(hubUser, Roles.OPERATOR);
+        when(branchDirectory.branchOfUser(hubUser, TENANT)).thenReturn(Optional.of(OTHER_BRANCH));
+
+        assertThatThrownBy(() -> service.debitForBooking(new BookingDebitCommand(BRANCH,
+                new BigDecimal("50.00"), "C-KOL-000014", "Freight")))
+                .isInstanceOf(com.courier.shared.exception.ForbiddenException.class);
+
+        WalletTransaction entry = service.debitForBooking(new BookingDebitCommand(BRANCH,
+                new BigDecimal("50.00"), "C-KOL-000014", "Freight", true));
+
+        assertThat(entry.getAmount()).isEqualByComparingTo("50.00");
+        assertThat(wallet.getAvailableBalance()).isEqualByComparingTo("950.00");
+    }
+
+    @Test
     @DisplayName("A hub has no wallet: a booking debit is skipped, nothing posted")
     void bookingDebitSkippedForHub() {
         when(branchDirectory.isHub(BRANCH, TENANT)).thenReturn(true);

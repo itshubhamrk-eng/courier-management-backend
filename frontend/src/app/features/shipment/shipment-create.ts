@@ -11,6 +11,7 @@ import { AbstractControl, FormArray, FormBuilder, FormControl, FormGroup, Reacti
 import { Observable, Subject, catchError, debounceTime, distinctUntilChanged, filter, merge, of, switchMap } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { ActingBranchService } from '@core/services/acting-branch.service';
+import { BookOnBehalf } from '@shared/components/book-on-behalf/book-on-behalf';
 import { ActAsBranch } from '@shared/components/act-as-branch/act-as-branch';
 import { BreadcrumbService } from '@core/services/breadcrumb.service';
 import { NotificationService } from '@core/services/notification.service';
@@ -81,7 +82,7 @@ type FreightOutcome =
   selector: 'app-shipment-create',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton, MobileInputDirective],
+  imports: [DatePipe, DecimalPipe, ReactiveFormsModule, ActAsBranch, MatIconModule, UiSelect, UiAutocomplete, UiButton, UiCard, BusCrossingEditor, ItemEntryGrid, ChargeSummary, VoiceMicButton, MobileInputDirective, BookOnBehalf],
   template: `
     <div class="page">
       <header class="page__head" data-tour="booking-head">
@@ -203,6 +204,9 @@ type FreightOutcome =
                       </label>
                     }
                   </div>
+                </div>
+                <div class="pref-box on-behalf">
+                  <app-book-on-behalf [hubId]="bookingBranchIdSig()" [branchId]="onBehalfOf()" (branchIdChange)="onBehalfChanged($event)" />
                 </div>
               }
               <div class="pref-box">
@@ -975,6 +979,23 @@ export class ShipmentCreate implements OnInit {
   /** Only a hub may book at the customer's premises, so only a hub sees "Booked at". */
   protected readonly hubBooking = signal(false);
   protected readonly bookedAtOptions = BOOKED_AT_OPTIONS;
+  /** The booking branch (own, or "Book as branch / hub"), for the "Book on behalf of" picker. */
+  protected readonly bookingBranchIdSig = computed(() => this.acting.effectiveId());
+  /** Hub "Book on behalf of": the branch this hub booking is for (its wallet, rates and commission). */
+  protected readonly onBehalfOf = signal<string | null>(null);
+  protected onBehalfChanged(id: string | null): void {
+    if (id === this.onBehalfOf()) return;
+    this.onBehalfOf.set(id);
+    this.schedulePricing();
+    this.scheduleFreightCalc();
+  }
+  /** The on-behalf branch, counted only for a hub booking. */
+  protected onBehalfPick(): string | null { return this.hubBooking() ? this.onBehalfOf() : null; }
+  /** Sent only by a hub with a branch picked. */
+  protected onBehalfBody(): { onBehalfOfBranchId: string } | Record<string, never> {
+    const id = this.onBehalfPick();
+    return id ? { onBehalfOfBranchId: id } : {};
+  }
   protected readonly businessPickupCtl = new FormControl<string>('', { nonNullable: true });
   private businessPickupAddresses: CustomerAddress[] = [];
   protected readonly senderSuggestions = signal<Customer[]>([]);
@@ -1466,6 +1487,7 @@ export class ShipmentCreate implements OnInit {
   private loadBranchContext(force = false): void {
     const branchId = this.myBranchId;
     this.form.get('bookingBranchId')?.setValue(branchId);
+    if (force) this.onBehalfOf.set(null);
     this.masters.options('branches').subscribe((o) => {
       this.myBranchName.set(o.find((opt) => opt.value === branchId)?.label ?? null);
       this.branchOptions.set(o.filter((opt) => opt.value !== branchId));
@@ -2028,7 +2050,9 @@ export class ShipmentCreate implements OnInit {
     const v = this.form.getRawValue();
 
     return this.freightCalculationService.calculate({
-      bookingBranchId: v.bookingBranchId, destinationPincode: v.deliveryPincode,
+      // On behalf of a branch, its own rates price the parcel.
+      bookingBranchId: this.onBehalfPick() ?? v.bookingBranchId,
+      destinationPincode: v.deliveryPincode,
       destinationAreaId: v.destinationAreaId, chargeableWeight: this.weight().chargeable,
       businessCustomerId: this.selectedBusinessCustomer() || null, declaredValue: v.declaredValue || null,
       manualRatePerKg: this.usesManualRate() ? this.manualRatePerKg() : null,
@@ -2047,7 +2071,7 @@ export class ShipmentCreate implements OnInit {
     const v = this.form.getRawValue();
 
     return this.service.preview({
-      bookingBranchId: v.bookingBranchId,
+      bookingBranchId: v.bookingBranchId, ...this.onBehalfBody(),
       pickupPincode: v.pickupPincode, deliveryPincode: v.deliveryPincode,
       serviceTypeId: v.serviceTypeId, paymentModeId: v.paymentModeId,
       // Fed as chargeableWeight, not actualWeight — matches the booking's own priceIt()
@@ -2119,6 +2143,7 @@ export class ShipmentCreate implements OnInit {
       deliveryType: v.deliveryType,
       doorDeliveryCharge: v.deliveryType === 'DOOR' ? (this.doorDeliveryCharge() || null) : null,
       ...(this.hubBooking() ? { bookedAt: v.bookedAt as BookedAt } : {}),
+      ...this.onBehalfBody(),
       ...(this.isMsrtc ? { flowType: 'MSRTC' as const, deliveryBranchId: this.msrtcDeliveryBranchId() } : {}),
       ewayBill: bookingEwayBill(v as BookingEwayBillForm, this.ewayBillOpen(), today())
     };

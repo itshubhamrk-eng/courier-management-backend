@@ -492,6 +492,13 @@ public class BranchServiceImpl implements BranchService {
     @Override
     @Transactional(readOnly = true)
     @PreAuthorize(READERS)
+    public Branch getByIdInCompany(UUID id) {
+        return loadOrThrow(id, CompanyContext.requireCompanyId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize(READERS)
     public BigDecimal drsChargePerQtyOf(UUID branchId) {
         return repository.findByIdWithinCompany(branchId, CompanyContext.requireCompanyId())
                 .map(Branch::getDrsChargePerQty)

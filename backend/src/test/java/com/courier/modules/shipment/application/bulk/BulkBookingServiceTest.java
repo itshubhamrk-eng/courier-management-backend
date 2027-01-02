@@ -40,7 +40,7 @@ class BulkBookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        when(mapper.context(BulkMode.CASH, BRANCH, null, null)).thenReturn(ctx);
+        when(mapper.context(BulkMode.CASH, BRANCH, null, null, null)).thenReturn(ctx);
         when(mapper.map(any(), eq(ctx), anyBoolean())).thenAnswer(inv -> {
             BulkRow row = inv.getArgument(0);
             if (row.cells().containsKey("bad")) {
@@ -227,7 +227,7 @@ class BulkBookingServiceTest {
     @org.junit.jupiter.api.DisplayName("Booked at from the upload reaches the row context on validate and book")
     void bookedAtIsPassedToContext() {
         BulkRowMapper.BulkContext atCustomer = new BulkRowMapper.BulkContext(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER);
-        when(mapper.context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER)).thenReturn(atCustomer);
+        when(mapper.context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, null)).thenReturn(atCustomer);
         when(mapper.map(any(), eq(atCustomer), anyBoolean())).thenAnswer(inv ->
                 new BulkRowMapper.Mapped(command(((BulkRow) inv.getArgument(0)).rowNo()), List.of()));
         when(shipments.create(any())).thenReturn(booked("SHP1"));
@@ -235,8 +235,25 @@ class BulkBookingServiceTest {
         service.validate(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, List.of(row(2)));
         service.book(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, List.of(row(2)));
 
-        verify(mapper, times(2)).context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER);
+        verify(mapper, times(2)).context(BulkMode.CASH, BRANCH, null, BookedAt.CUSTOMER, null);
         verify(mapper, times(2)).map(any(), eq(atCustomer), anyBoolean());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("Book on behalf of from the upload reaches the row context on validate and book")
+    void onBehalfIsPassedToContext() {
+        UUID cp = UUID.randomUUID();
+        BulkRowMapper.BulkContext forCp = new BulkRowMapper.BulkContext(BulkMode.CASH, BRANCH, null, null, cp);
+        when(mapper.context(BulkMode.CASH, BRANCH, null, null, cp)).thenReturn(forCp);
+        when(mapper.map(any(), eq(forCp), anyBoolean())).thenAnswer(inv ->
+                new BulkRowMapper.Mapped(command(((BulkRow) inv.getArgument(0)).rowNo()), List.of()));
+        when(shipments.create(any())).thenReturn(booked("KOTH-000001"));
+
+        service.validate(BulkMode.CASH, BRANCH, null, null, cp, List.of(row(2)));
+        List<BulkRowResult> results = service.book(BulkMode.CASH, BRANCH, null, null, cp, List.of(row(2)));
+
+        verify(mapper, times(2)).context(BulkMode.CASH, BRANCH, null, null, cp);
+        assertThat(results).hasSize(1);
     }
 
     @Test

@@ -164,6 +164,11 @@ public record CreateShipmentRequest(
                 + "them on top of `otherCharges`, which holds only the desk's own additions. Optional.")
         Boolean addCustomerExtras,
         @Schema(description = "HUB (default) or CUSTOMER. CUSTOMER - booked at the customer's premises, to be received at the hub - is for hub bookings only.")
-        BookedAt bookedAt
+        BookedAt bookedAt,
+        @Schema(description = "Hub \"Book on behalf of\": the branch (from GET /branches/directory) this hub "
+                + "booking is for. `bookingBranchId` stays the hub. The named branch pays from its wallet, is "
+                + "priced at its rates, gets its shipment number series and earns its commission; the parcel "
+                + "stays at the hub. Only a hub login (or Company Admin acting as a hub) may send it. Optional.")
+        UUID onBehalfOfBranchId
 ) {
 }

@@ -220,8 +220,9 @@ describe('HubManifest', () => {
     const p = f.componentInstance;
     [...f.nativeElement.querySelectorAll('button')].find((b: HTMLButtonElement) => b.textContent!.trim() === 'Pickup to my hub').click();
     f.detectChanges();
-    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ awaitingPickup: true, status: 'BOOKED', bookingBranchId: 'h1' }));
-    expect(list.mock.lastCall![0].currentLocationId).toBeUndefined();
+    // Held at the hub: its own customer bookings and those booked on behalf of a branch.
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ awaitingPickup: true, status: 'BOOKED', currentLocationId: 'h1' }));
+    expect(list.mock.lastCall![0].bookingBranchId).toBeUndefined();
     const text = f.nativeElement.textContent;
     expect(text).toContain('Pune Hub');
     expect(text).toContain('Driver name');

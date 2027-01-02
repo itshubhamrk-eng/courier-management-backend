@@ -697,6 +697,9 @@ export interface CreateShipmentRequest extends ShipmentFields {
   bookingBranchId: string;
   /** Hub bookings only; omit = HUB. */
   bookedAt?: 'HUB' | 'CUSTOMER';
+  /** Hub "Book on behalf of": the branch this hub booking is for (its wallet, rates, number series and
+   *  commission); `bookingBranchId` stays the hub, where the parcel stays. Omit for a normal booking. */
+  onBehalfOfBranchId?: string | null;
   /** Omit for the normal flow. MSRTC requires `deliveryBranchId`. */
   flowType?: FlowType;
   deliveryBranchId?: string | null;
@@ -872,6 +875,8 @@ export interface AddShipmentDocumentRequest {
  */
 export interface PricingRequest {
   bookingBranchId: string;
+  /** Hub "Book on behalf of": priced at this branch's rates, its wallet shown. */
+  onBehalfOfBranchId?: string | null;
   /** The business (TBB/credit) customer being booked, if any: the server then floors the
    *  chargeable weight at that customer's own minimum instead of the company default. */
   businessCustomerId?: string | null;

@@ -50,7 +50,14 @@ public class BulkBookingService {
     @PreAuthorize(CAN_BULK_BOOK)
     public List<BulkRowCheck> validate(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
                                        List<BulkRow> rows) {
-        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt);
+        return validate(mode, branchId, customerId, bookedAt, null, rows);
+    }
+
+    /** @param onBehalfOfBranchId a hub's "Book on behalf of" branch for every row; null for none */
+    @PreAuthorize(CAN_BULK_BOOK)
+    public List<BulkRowCheck> validate(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
+                                       UUID onBehalfOfBranchId, List<BulkRow> rows) {
+        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt, onBehalfOfBranchId);
         Map<Integer, BulkCellError> duplicates = duplicateShipmentNumbers(rows);
         java.util.function.Predicate<UUID> hidden = tbbVisibility == null ? id -> false : tbbVisibility.hiddenModes();
         return rows.stream().map(row -> {
@@ -64,10 +71,17 @@ public class BulkBookingService {
     @PreAuthorize(CAN_BULK_BOOK)
     public List<BulkRowResult> book(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
                                     List<BulkRow> rows) {
+        return book(mode, branchId, customerId, bookedAt, null, rows);
+    }
+
+    /** @param onBehalfOfBranchId a hub's "Book on behalf of" branch for every row; null for none */
+    @PreAuthorize(CAN_BULK_BOOK)
+    public List<BulkRowResult> book(BulkMode mode, UUID branchId, UUID customerId, BookedAt bookedAt,
+                                    UUID onBehalfOfBranchId, List<BulkRow> rows) {
         if (rows.size() > MAX_BOOK_ROWS) {
             throw new BusinessRuleException("Book at most " + MAX_BOOK_ROWS + " rows at a time.");
         }
-        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt);
+        BulkRowMapper.BulkContext ctx = mapper.context(mode, branchId, customerId, bookedAt, onBehalfOfBranchId);
         Map<Integer, BulkCellError> duplicates = duplicateShipmentNumbers(rows);
         List<BulkRowResult> results = new ArrayList<>();
         for (BulkRow row : rows) {

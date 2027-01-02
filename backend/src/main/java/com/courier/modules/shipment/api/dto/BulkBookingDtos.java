@@ -34,12 +34,23 @@ public final class BulkBookingDtos {
      * @param customerId the TBB customer; required in TBB mode, ignored for cash
      * @param bookedAt   where every row is booked; null means HUB. CUSTOMER only for a hub branch
      */
+    /**
+     * @param onBehalfOfBranchId hub "Book on behalf of": every row is booked by the hub {@code branchId}
+     *                           for this branch (its wallet, rates and commission). Optional.
+     */
     public record BulkBookingRequest(@NotNull BulkMode mode, @NotNull UUID branchId, UUID customerId,
-                                     @NotNull @Size(max = 500) List<@Valid BulkRowDto> rows, BookedAt bookedAt) {
+                                     @NotNull @Size(max = 500) List<@Valid BulkRowDto> rows, BookedAt bookedAt,
+                                     UUID onBehalfOfBranchId) {
+
+        /** Shape before {@code onBehalfOfBranchId}: booked for the hub/branch itself. */
+        public BulkBookingRequest(BulkMode mode, UUID branchId, UUID customerId, List<BulkRowDto> rows,
+                                  BookedAt bookedAt) {
+            this(mode, branchId, customerId, rows, bookedAt, null);
+        }
 
         /** Shape before {@code bookedAt}: every row booked at the hub. */
         public BulkBookingRequest(BulkMode mode, UUID branchId, UUID customerId, List<BulkRowDto> rows) {
-            this(mode, branchId, customerId, rows, null);
+            this(mode, branchId, customerId, rows, null, null);
         }
 
 

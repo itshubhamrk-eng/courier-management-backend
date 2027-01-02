@@ -62,8 +62,22 @@ class BulkBookingControllerTest {
         controller.book(request);
 
         ArgumentCaptor<List<BulkRow>> rows = ArgumentCaptor.forClass(List.class);
-        verify(service).validate(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), rows.capture());
+        verify(service).validate(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), eq(null), rows.capture());
         assertThat(rows.getValue()).containsExactly(new BulkRow(7, Map.of("receiverName", "Asha")));
-        verify(service).book(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), anyList());
+        verify(service).book(eq(BulkMode.TBB), eq(branch), eq(customer), eq(BookedAt.CUSTOMER), eq(null), anyList());
+    }
+
+    @Test
+    void onBehalfOfBranchIsPassedThrough() {
+        UUID hub = UUID.randomUUID();
+        UUID cp = UUID.randomUUID();
+        BulkBookingRequest request = new BulkBookingRequest(BulkMode.CASH, hub, null,
+                List.of(new BulkRowDto(2, Map.of("receiverName", "Asha"))), null, cp);
+
+        controller.validate(request);
+        controller.book(request);
+
+        verify(service).validate(eq(BulkMode.CASH), eq(hub), eq(null), eq(null), eq(cp), anyList());
+        verify(service).book(eq(BulkMode.CASH), eq(hub), eq(null), eq(null), eq(cp), anyList());
     }
 }

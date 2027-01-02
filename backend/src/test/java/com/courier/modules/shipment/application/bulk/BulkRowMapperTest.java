@@ -376,6 +376,18 @@ class BulkRowMapperTest {
     }
 
     @Test
+    void onBehalfOfBranchFromContextGoesOnEveryCommand() {
+        UUID cp = UUID.randomUUID();
+        BulkRowMapper.Mapped mapped = mapper.map(row(cashCells()),
+                mapper.context(BulkMode.CASH, BRANCH, null, null, cp), false);
+
+        assertThat(mapped.errors()).isEmpty();
+        assertThat(mapped.command().bookingBranchId()).isEqualTo(BRANCH);
+        assertThat(mapped.command().onBehalfOfBranchId()).isEqualTo(cp);
+        assertThat(mapper.map(row(cashCells()), cash(), false).command().onBehalfOfBranchId()).isNull();
+    }
+
+    @Test
     void bookedAtDefaultsToHub() {
         assertThat(mapper.map(row(cashCells()), cash(), false).command().bookedAt())
                 .isEqualTo(com.courier.modules.shipment.domain.BookedAt.HUB);

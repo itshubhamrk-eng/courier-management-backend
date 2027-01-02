@@ -251,4 +251,31 @@ describe('BulkBooking page', () => {
       expect(service.book.mock.calls[0][0].bookedAt).toBe('CUSTOMER');
     });
   });
+  describe('Book on behalf of', () => {
+    it('is not offered to a branch that is not a hub, and nothing is sent', () => {
+      const fixture = create();
+      expect(fixture.nativeElement.querySelector('[data-test=on-behalf]')).toBeNull();
+      fixture.componentInstance.setOnBehalf('b1');
+      fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+      expect(service.validate.mock.calls[0][0].onBehalfOfBranchId).toBeUndefined();
+    });
+
+    it('a hub picks one branch for the whole file: sent with validate and book, locked after upload', () => {
+      branch = 'h1';
+      service.book.mockReturnValue(of([]));
+      const fixture = create();
+      expect(fixture.nativeElement.querySelector('[data-test=on-behalf]')).not.toBeNull();
+      fixture.componentInstance.setOnBehalf('b1');
+      fixture.componentInstance.upload(new File(['x'], 'b.xlsx'));
+      fixture.detectChanges();
+
+      expect(service.validate.mock.calls[0][0]).toMatchObject({ branchId: 'h1', onBehalfOfBranchId: 'b1' });
+      fixture.componentInstance.setOnBehalf(null);
+      expect(fixture.componentInstance.onBehalfOf()).toBe('b1');
+      // Even if the choice changed some other way, the rows keep the one they were checked with.
+      fixture.componentInstance.onBehalfOf.set(null);
+      (fixture.nativeElement.querySelector('[data-test=book]') as HTMLButtonElement).click();
+      expect(service.book.mock.calls[0][0]).toMatchObject({ branchId: 'h1', onBehalfOfBranchId: 'b1' });
+    });
+  });
 });
