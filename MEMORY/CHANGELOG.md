@@ -6,6 +6,14 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — Branch form: short form first
+
+- Owner request ("branch add form should be improved"; chose "Short form first"). `/branches/new` (incl. `?type=PICKUP_DELIVERY_PARTNER` from Vendors → New Vendor) and `/branches/:id/edit` share the new layout in `BranchForm`.
+- Top card **Essentials**, always open: Branch Code *, Branch Name *, Vendor / Branch Type, Mobile, State (Maharashtra default kept), Area / District, City; two columns, one on phones. Edit shows the Manager there too. The CP **Rates** card stays right below (CP only), unchanged.
+- **More details** card with collapsed sections, each showing a one-line summary of its current values: Login (create only), More contact (email, alternate mobile), Full address (lines, country, taluka, pincode, lat/long), Working hours, Operations ("All on" / "Wallet off"), Tax details, Charges ("GST 5% · commission 20% / 20% · service 10% · DRS ₹1.5 · ODA ₹150"), Notes. Click a header to open it.
+- Submitting with an invalid field in a closed section opens that section (title turns red) and scrolls to the first error.
+- No field, default, validator, payload or create flow change (credentials dialog untouched); frontend only. Spec: 8 new tests incl. a full create payload guard.
+
 ## 2027-01-02 — Hub: Create & Dispatch, no out-scan
 
 - Owner request ("give only create a dispatch option"): hub staff could not finalize a manifest ("Manifest MFT-… has packages that have not been out-scanned yet").

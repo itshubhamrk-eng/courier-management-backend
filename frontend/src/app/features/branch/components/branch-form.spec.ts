@@ -259,3 +259,137 @@ describe('BranchForm — CP rate level and home district', () => {
     expect('rateType' in t.submit()!).toBe(false);
   });
 });
+
+/**
+ * Short form first: the handful of fields a branch needs on day one sit in one card at the
+ * top; everything else is in collapsed sections that summarise their values. Nothing is
+ * removed — the payload below is the same as before the reorganisation.
+ */
+describe('BranchForm — short form first', () => {
+  type Internals = { form: { get: (n: string) => FormControl; patchValue: (v: object) => void }; submit: () => void };
+
+  function setup(branch?: Partial<BranchResponse>) {
+    TestBed.configureTestingModule({
+      imports: [BranchForm],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations(),
+        { provide: PermissionService, useValue: { hasRole: () => true } },
+        { provide: MasterDataService, useValue: {
+          lookupPincodeArea: () => of({ matched: false }),
+          masterOptionsScoped: () => of([]),
+          get: () => of({})
+        } }
+      ]
+    });
+    const fixture = TestBed.createComponent(BranchForm);
+    fixture.componentRef.setInput('mode', branch ? 'edit' : 'create');
+    if (branch) fixture.componentRef.setInput('branch', branch);
+    fixture.detectChanges();
+    const form = fixture.componentInstance as unknown as Internals;
+    const el = fixture.nativeElement as HTMLElement;
+    const section = (id: string) => el.querySelector<HTMLElement>(`[data-section="${id}"]`)!;
+    return {
+      fixture, form, el, section,
+      isOpen: (id: string) => section(id).querySelector('.sec__head')!.getAttribute('aria-expanded') === 'true',
+      bodyHidden: (id: string) => section(id).querySelector<HTMLElement>('.sec__body')!.hidden,
+      summary: (id: string) => section(id).querySelector('.sec__sum')!.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+      essentialLabels: () => Array.from(
+        el.querySelectorAll('.essentials .field__label, .essentials .sel__label'), (n) => n.textContent?.replace('*', '').trim()),
+      patch: (v: object) => { form.form.patchValue(v); fixture.detectChanges(); },
+      submit: () => {
+        let body: Record<string, unknown> | undefined;
+        fixture.componentInstance.saved.subscribe((b) => (body = b as unknown as Record<string, unknown>));
+        form.submit();
+        fixture.detectChanges();
+        return body;
+      }
+    };
+  }
+
+  it('shows the essentials up front', () => {
+    const t = setup();
+    expect(t.essentialLabels()).toEqual([
+      'Branch Code', 'Branch Name', 'Vendor / Branch Type', 'Mobile', 'State', 'Area / District', 'City'
+    ]);
+  });
+
+  it('starts every other section collapsed', () => {
+    const t = setup();
+    for (const id of ['login', 'contact', 'address', 'hours', 'operations', 'tax', 'charges', 'notes']) {
+      expect(t.section(id), id).toBeTruthy();
+      expect(t.isOpen(id), id).toBe(false);
+      expect(t.bodyHidden(id), id).toBe(true);
+    }
+  });
+
+  it('expands a section when its header is clicked', () => {
+    const t = setup();
+    t.section('charges').querySelector<HTMLButtonElement>('.sec__head')!.click();
+    t.fixture.detectChanges();
+    expect(t.isOpen('charges')).toBe(true);
+    expect(t.bodyHidden('charges')).toBe(false);
+  });
+
+  it('summarises the default charges and switches while collapsed', () => {
+    const t = setup();
+    expect(t.summary('charges')).toContain('GST 5%');
+    expect(t.summary('charges')).toContain('commission 20% / 20%');
+    expect(t.summary('charges')).toContain('service 10%');
+    expect(t.summary('operations')).toBe('All on');
+    t.patch({ allowWallet: false });
+    expect(t.summary('operations')).toContain('Wallet off');
+  });
+
+  it('summarises the login with the branch name and a generated password', () => {
+    const t = setup();
+    t.patch({ branchName: 'Datta Latur' });
+    expect(t.summary('login')).toBe('Datta Latur · password auto-generated');
+    t.patch({ branchUser: { firstName: 'Datta', password: 'Secret#123' } });
+    expect(t.summary('login')).toBe('Datta · password set');
+  });
+
+  it('opens a collapsed section that holds an invalid field on submit', () => {
+    const t = setup();
+    t.patch({ branchCode: 'LATUR', branchName: 'Latur', branchType: 'BRANCH', gstPercentage: 200, email: 'nope' });
+    expect(t.submit()).toBeUndefined();
+    expect(t.isOpen('charges')).toBe(true);
+    expect(t.isOpen('contact')).toBe(true);
+    expect(t.isOpen('address')).toBe(false);
+  });
+
+  it('still sends the same create payload', () => {
+    const t = setup();
+    t.patch({ branchCode: 'LATUR', branchName: ' Datta Latur ', branchType: 'PICKUP_DELIVERY_PARTNER', mobile: '8446614448' });
+    expect(t.submit()).toEqual({
+      branchCode: 'LATUR', branchName: 'Datta Latur', branchType: 'PICKUP_DELIVERY_PARTNER',
+      email: null, mobile: '8446614448', alternateMobile: null,
+      addressLine1: null, addressLine2: null, country: null, state: null, city: null,
+      district: null, taluka: null, postalCode: null, latitude: null, longitude: null,
+      openingTime: null, closingTime: null, workingDays: null,
+      allowBooking: true, allowDelivery: true, allowPickup: true, allowManifest: true,
+      allowCashCollection: true, allowWallet: true, instantCommission: true,
+      remarks: null, gstNumber: null, panNumber: null,
+      gstPercentage: 5, commissionOnOtherCharges: 20, commissionOnBasicFreight: 20,
+      companyServiceChargePercentage: 10, drsChargePerQty: 1.5, deliveryCommissionRatePerKg: 1.5,
+      deliveryCommissionMinWeightKg: 10, odaChargeAmount: 150, rateType: 'PER_KG',
+      branchUser: { email: null, firstName: null, lastName: null, mobile: '8446614448', password: null }
+    });
+  });
+
+  it('uses the same layout in edit, without the login section', () => {
+    const t = setup({
+      id: 'b-9', branchCode: 'LATUR', branchName: 'Latur', branchType: 'BRANCH', state: 'Maharashtra',
+      district: 'Latur', city: 'Latur', gstPercentage: 18, commissionOnOtherCharges: 20, commissionOnBasicFreight: 10,
+      companyServiceChargePercentage: 10, drsChargePerQty: 2, deliveryCommissionRatePerKg: 1.5,
+      deliveryCommissionMinWeightKg: 10, odaChargeAmount: 0, version: 1,
+      allowBooking: true, allowDelivery: true, allowPickup: true, allowManifest: true,
+      allowCashCollection: true, allowWallet: true, instantCommission: true
+    });
+    expect(t.essentialLabels()).toEqual([
+      'Branch Code', 'Branch Name', 'Vendor / Branch Type', 'Mobile', 'State', 'Area / District', 'City'
+    ]);
+    expect(t.el.querySelector('[data-section="login"]')).toBeNull();
+    expect(t.isOpen('charges')).toBe(false);
+    expect(t.summary('charges')).toContain('GST 18%');
+  });
+});
