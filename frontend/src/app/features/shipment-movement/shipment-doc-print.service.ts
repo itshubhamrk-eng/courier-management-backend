@@ -81,13 +81,15 @@ export class ShipmentDocPrintService {
     forkJoin({
       shipments: this.manifests.shipments(m.id).pipe(catchError(() => of([] as Shipment[]))),
       branches: this.masters.branchDirectory().pipe(catchError(() => of([]))),
-      flags: this.paymentModeFlags()
-    }).subscribe(({ shipments, branches, flags }) => {
+      flags: this.paymentModeFlags(),
+      company: this.companyProfile.get().pipe(catchError(() => of(null)))
+    }).subscribe(({ shipments, branches, flags, company }) => {
       const names = new Map(branches.map((b) => [b.id, `${branchLabel(b)}${b.city ? ' — ' + b.city : ''}`]));
       const printNames = new Map(branches.map((b) => [b.id, branchPrintName(b)]));
       const html = renderLoadingSheetHtml(m, shipments, {
         topayModeIds: flags.topay,
-        companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
+        companyName: company?.companyName ?? this.auth.companyName(), companyLogo: company?.logo ?? this.auth.companyLogo(),
+        companyAddress: companyAddressLine(company), companyGst: company?.gstNumber ?? null, companyContact: company?.mobile ?? null,
         fromLabel: m.pickupFromName || (names.get(m.bookingBranchId) ?? null),
         toLabel: m.deliveryBranchId ? printNames.get(m.deliveryBranchId) ?? null : null
       });

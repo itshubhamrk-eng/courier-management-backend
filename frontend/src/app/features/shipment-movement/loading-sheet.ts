@@ -2,7 +2,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { PrintLogService } from '@features/print-log/print-log.service';
 import { renderLoadingSheetHtml } from './loading-sheet-print.util';
 import { PrintHistoryDialog, PrintHistoryData } from '@features/print-log/print-history-dialog';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActingBranchService } from '@core/services/acting-branch.service';
@@ -27,6 +27,8 @@ import { ManifestCard } from './components/manifest-card';
 import { WarehouseIllustration } from '@shared/components/illustrations/warehouse-illustration';
 import { branchLabel, branchPrintName } from '@shared/utils/branch-label.util';
 import { ALL_ROWS } from '@core/models/page.model';
+import { CompanyProfileService, CompanyLetterhead } from '@features/company/company-profile.service';
+import { companyAddressLine } from '@features/shipment/consignment-print.util';
 
 /**
  * Manifest Creation — creating a manifest already is "manifest creation created" (V20, on direct
@@ -182,6 +184,9 @@ export class LoadingSheet implements OnInit {
   private readonly manifestService = inject(ManifestService);
   private readonly printLog = inject(PrintLogService);
   private readonly dialog = inject(MatDialog);
+  private readonly companyProfile = inject(CompanyProfileService);
+  /** Letterhead for the print header, the same one the DRS and Trip Hire Challan use. */
+  private readonly companyLetterhead = signal<CompanyLetterhead | null>(null);
   protected readonly printCounts = signal<Record<string, number>>({});
 
   protected readonly acting = inject(ActingBranchService);
@@ -281,6 +286,7 @@ export class LoadingSheet implements OnInit {
 
   ngOnInit(): void {
     this.breadcrumb.set([{ label: 'Operations' }, { label: 'Manifest Creation' }]);
+    this.companyProfile.get().pipe(catchError(() => of(null))).subscribe((c) => this.companyLetterhead.set(c));
     // Listeners first: the branch directory is cached, so its callback can fire synchronously and
     // preselect the assigned hub — a listener registered after that would miss the change and the
     // shipment list would never load.
@@ -516,8 +522,11 @@ export class LoadingSheet implements OnInit {
   private openLoadingSheetTab(m: Manifest, shipments: Shipment[]): void {
     const win = window.open('', '_blank');
     if (!win) { this.notify.error('Pop-up blocked — allow pop-ups to print the manifest creation.'); return; }
+    const c = this.companyLetterhead();
     this.printLog.printWindow(win, renderLoadingSheetHtml(m, shipments, {
-      topayModeIds: this.topayModeIds(), companyName: this.auth.companyName(), companyLogo: this.auth.companyLogo(),
+      topayModeIds: this.topayModeIds(),
+      companyName: c?.companyName ?? this.auth.companyName(), companyLogo: c?.logo ?? this.auth.companyLogo(),
+      companyAddress: companyAddressLine(c), companyGst: c?.gstNumber ?? null, companyContact: c?.mobile ?? null,
       fromLabel: m.pickupFromName || (this.branchNames().get(m.bookingBranchId) ?? null),
       toLabel: m.deliveryBranchId ? this.printBranchNames().get(m.deliveryBranchId) ?? null : null
     }), 'LOADING_SHEET', m.id, m.manifestNumber,

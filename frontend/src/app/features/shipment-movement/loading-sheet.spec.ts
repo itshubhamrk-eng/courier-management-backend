@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { CompanyProfileService } from '@features/company/company-profile.service';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
@@ -36,6 +37,7 @@ describe('LoadingSheet never offers parcels still at the customer', () => {
         { provide: ShipmentService, useValue: { list } },
         { provide: ManifestService, useValue: { list: () => of({ content: [] }) } },
         { provide: PrintLogService, useValue: { counts: () => of({}) } },
+        { provide: CompanyProfileService, useValue: { get: () => of(null) } },
         { provide: MatDialog, useValue: {} }
       ]
     });
