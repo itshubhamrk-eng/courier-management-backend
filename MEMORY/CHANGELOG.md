@@ -6,6 +6,13 @@ All notable changes to this project. Format based on
 
 **Update this file at the end of every task.**
 
+## 2027-01-02 — WhatsApp: Authentication templates in Meta's format
+
+- Submit to Meta with category Authentication now sends Meta's fixed login-code shape: BODY with `add_security_recommendation`, FOOTER with `code_expiration_minutes` 10 (`MetaWhatsAppProvider.AUTH_CODE_EXPIRY_MINUTES`), and a COPY_CODE "Copy code" button. Header, body text, footer and custom buttons are ignored; body/sample checks are skipped.
+- Utility and Marketing submits are unchanged.
+- Template editor: choosing Authentication hides Message, Header, Footer, Buttons and Sample values, shows a note with Meta's fixed text, previews it ("*123456* is your verification code…", "This code expires in 10 minutes.", Copy code), and the Before you submit list only checks the name. The content is filled with Meta's text so Save works; switching back restores the old message. Saving an Authentication template clears its header, footer, buttons and samples.
+- No Flyway migration.
+
 ## 2027-01-01 — Bulk Booking: Booked at Hub or Customer
 
 - Owner request: on Bulk Booking a hub picks where the whole file is booked. New "Booked at" switch

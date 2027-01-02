@@ -230,4 +230,36 @@ class WhatsAppTemplateSubmissionServiceImplTest {
         assertThat(s.buttons().get(1).phoneNumber()).isEqualTo("+919123456780");
         assertThat(saved.getMetaLanguage()).isEqualTo("hi");
     }
+
+    @Test
+    void authenticationIsSubmittedWithoutBodyHeaderFooterButtonsOrSamples() {
+        template.setCategory("AUTHENTICATION");
+        // content Meta would never accept for a normal template: starts and ends with a variable, unknown variable
+        template.setContent("{{otp}} is your code {{unknownThing}}");
+        template.setHeaderText("Login {{unknownThing}}");
+        template.setFooterText("Bye");
+
+        var saved = service.submit(UUID.randomUUID(), null, null);
+
+        ArgumentCaptor<WhatsAppProvider.TemplateSubmission> sub = ArgumentCaptor.forClass(WhatsAppProvider.TemplateSubmission.class);
+        verify(provider).submitTemplate(sub.capture(), any());
+        var s = sub.getValue();
+        assertThat(s.category()).isEqualTo("AUTHENTICATION");
+        assertThat(s.bodyExamples()).isEmpty();
+        assertThat(s.headerText()).isNull();
+        assertThat(s.footerText()).isNull();
+        assertThat(s.buttons()).isEmpty();
+        assertThat(saved.getMetaStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void authenticationChosenAtSubmitTimeAlsoSkipsTheBodyChecks() {
+        template.setContent("{{otp}}");
+
+        service.submit(UUID.randomUUID(), "authentication", null);
+
+        ArgumentCaptor<WhatsAppProvider.TemplateSubmission> sub = ArgumentCaptor.forClass(WhatsAppProvider.TemplateSubmission.class);
+        verify(provider).submitTemplate(sub.capture(), any());
+        assertThat(sub.getValue().category()).isEqualTo("AUTHENTICATION");
+    }
 }

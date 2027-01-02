@@ -126,6 +126,15 @@ export const LANGUAGES = [
   { value: 'mr', label: 'Marathi' }
 ];
 
+/** Minutes a login code stays valid; must match MetaWhatsAppProvider.AUTH_CODE_EXPIRY_MINUTES on the server. */
+export const AUTH_CODE_EXPIRY_MINUTES = 10;
+/** Meta writes an Authentication template's text itself; this is it, stored as the template's content. */
+export const AUTH_TEMPLATE_TEXT = '*{{1}}* is your verification code. For your security, do not share this code.';
+export const AUTH_PREVIEW_TEXT = AUTH_TEMPLATE_TEXT.replace('{{1}}', '123456');
+export const AUTH_FOOTER_TEXT = `This code expires in ${AUTH_CODE_EXPIRY_MINUTES} minutes.`;
+export const AUTH_NOTE = `Meta fixes the text of login-code templates: '${AUTH_PREVIEW_TEXT}' `
+  + `The code expires in ${AUTH_CODE_EXPIRY_MINUTES} minutes. It has a Copy code button.`;
+
 export const CATEGORIES = [
   { value: 'UTILITY', label: 'Utility — updates about an order or account' },
   { value: 'MARKETING', label: 'Marketing — offers and promotions' },
@@ -202,10 +211,16 @@ export function whatsappChecks(input: {
   name: string; body: string; header: string; footer: string;
   buttons: { type: string; text: string; url?: string | null; phoneNumber?: string | null }[];
   known: string[];
+  category?: string;
 }): TemplateCheck[] {
   const out: TemplateCheck[] = [];
   const body = (input.body ?? '').trim();
   out.push({ ok: /^[a-z0-9_]{1,512}$/.test(input.name ?? ''), text: 'Name uses only lowercase letters, digits and underscores' });
+  if (input.category === 'AUTHENTICATION') {
+    // Meta writes the message, expiry line and Copy code button itself; only the name is ours.
+    out.push({ ok: true, text: 'Message, expiry line and Copy code button are written by Meta' });
+    return out;
+  }
   out.push({ ok: body.length > 0 && body.length <= 1024, text: `Message is 1–1024 characters (now ${body.length})` });
   out.push({ ok: body.length === 0 || (!body.startsWith('{{') && !body.endsWith('}}')), text: 'Message does not start or end with a variable' });
   const unknown = usedVariables(input.body, input.header, ...input.buttons.map((b) => b.url))

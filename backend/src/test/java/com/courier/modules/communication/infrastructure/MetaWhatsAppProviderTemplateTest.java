@@ -61,6 +61,45 @@ class MetaWhatsAppProviderTemplateTest {
     }
 
     @Test
+    void authenticationSendsMetasFixedLoginCodeShapeAndIgnoresCustomParts() {
+        server.expect(requestTo("https://graph.facebook.com/v19.0/WABA9/message_templates"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"name":"ambox_login_code","language":"en_US","category":"AUTHENTICATION",
+                         "components":[
+                           {"type":"BODY","add_security_recommendation":true},
+                           {"type":"FOOTER","code_expiration_minutes":10},
+                           {"type":"BUTTONS","buttons":[{"type":"OTP","otp_type":"COPY_CODE","text":"Copy code"}]}
+                         ]}""", true))
+                .andRespond(withSuccess("{\"id\":\"77\",\"status\":\"PENDING\",\"category\":\"AUTHENTICATION\"}",
+                        MediaType.APPLICATION_JSON));
+
+        var result = provider.submitTemplate(new WhatsAppProvider.TemplateSubmission(
+                "ambox_login_code", "en_US", "AUTHENTICATION", "Your code is {{1}} ok", List.of("123456"),
+                "Header", null, "Footer", List.of(new WhatsAppProvider.SubmissionButton(
+                        "URL", "Open", "https://x.in", null, null))), CREDS);
+
+        assertThat(result.category()).isEqualTo("AUTHENTICATION");
+        assertThat(MetaWhatsAppProvider.AUTH_CODE_EXPIRY_MINUTES).isEqualTo(10);
+        server.verify();
+    }
+
+    @Test
+    void utilityStillSendsItsOwnBodyText() {
+        server.expect(requestTo("https://graph.facebook.com/v19.0/WABA9/message_templates"))
+                .andExpect(jsonPath("$.category").value("UTILITY"))
+                .andExpect(jsonPath("$.components[0].type").value("BODY"))
+                .andExpect(jsonPath("$.components[0].text").value("Your parcel {{1}} is out"))
+                .andExpect(jsonPath("$.components[0].add_security_recommendation").doesNotExist())
+                .andExpect(jsonPath("$.components[1]").doesNotExist())
+                .andRespond(withSuccess("{\"id\":\"1\",\"status\":\"PENDING\"}", MediaType.APPLICATION_JSON));
+
+        provider.submitTemplate(new WhatsAppProvider.TemplateSubmission(
+                "out_for_delivery", "en_US", "UTILITY", "Your parcel {{1}} is out", List.of("AWB1")), CREDS);
+        server.verify();
+    }
+
+    @Test
     void submitOmitsTheExampleBlockWhenThereAreNoVariables() {
         server.expect(requestTo("https://graph.facebook.com/v19.0/WABA9/message_templates"))
                 .andExpect(jsonPath("$.components[0].example").doesNotExist())

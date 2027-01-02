@@ -67,7 +67,7 @@ import { PreviewSegment } from '../template-preview';
                 </div>
                 @for (b of buttons(); track $index) {
                   <div class="wa-btn">
-                    <mat-icon>{{ b.type === 'URL' ? 'open_in_new' : 'call' }}</mat-icon>
+                    <mat-icon>{{ b.type === 'URL' ? 'open_in_new' : b.type === 'COPY_CODE' ? 'content_copy' : 'call' }}</mat-icon>
                     <span>{{ b.text || (b.type === 'URL' ? 'Open link' : 'Call') }}</span>
                   </div>
                 }

@@ -114,6 +114,13 @@ describe('template preview helpers', () => {
     };
     const failing = (c: ReturnType<typeof whatsappChecks>) => c.filter((x) => !x.ok).map((x) => x.text);
 
+    it('an Authentication template only checks the name: Meta writes its text', () => {
+      const auth = { ...base, body: '', header: 'x'.repeat(99), footer: '{{nope}}', category: 'AUTHENTICATION' };
+      expect(failing(whatsappChecks(auth))).toEqual([]);
+      expect(whatsappChecks(auth).map((c) => c.text).join(' ')).not.toContain('1–1024');
+      expect(failing(whatsappChecks({ ...auth, name: 'Bad Name' }))).toHaveLength(1);
+    });
+
     it('passes a clean template', () => {
       expect(failing(whatsappChecks(base))).toEqual([]);
     });

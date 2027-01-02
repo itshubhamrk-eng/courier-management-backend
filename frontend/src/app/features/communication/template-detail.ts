@@ -20,7 +20,7 @@ import { CommunicationService } from './communication.service';
 import { apiMessage } from './api-error';
 import { PhonePreview } from './components/phone-preview';
 import {
-  CATEGORIES, EMOJI_GROUPS, LANGUAGES, WrapKind, fillVariables, insertAt, parsePlain, parseWhatsApp, sampleValues,
+  AUTH_FOOTER_TEXT, AUTH_NOTE, AUTH_PREVIEW_TEXT, AUTH_TEMPLATE_TEXT, CATEGORIES, EMOJI_GROUPS, LANGUAGES, WrapKind, fillVariables, insertAt, parsePlain, parseWhatsApp, sampleValues,
   usedVariables, variablesFor, whatsappChecks, wrapSelection
 } from './template-preview';
 
@@ -110,6 +110,11 @@ const MAX_CALLS = 1;
               </app-card>
             }
 
+            @if (isAuth()) {
+              <app-card title="Message" subtitle="Written by Meta for login-code templates.">
+                <p class="text-caption td__hint td__auth-note">{{ authNote }}</p>
+              </app-card>
+            } @else {
             <app-card title="Message" [subtitle]="subtitle()">
               <form [formGroup]="form" class="td__form" (ngSubmit)="save()">
                 @if (template()!.channel === 'EMAIL') {
@@ -183,8 +188,9 @@ const MAX_CALLS = 1;
                 }
               </form>
             </app-card>
+            }
 
-            @if (isWhatsApp()) {
+            @if (isWhatsApp() && !isAuth()) {
               <app-card title="Buttons" subtitle="Optional. Up to 2 link buttons and 1 call button appear under the message.">
                 <div class="btns">
                   @for (b of buttons(); track $index; let i = $index) {
@@ -212,7 +218,7 @@ const MAX_CALLS = 1;
               </app-card>
             }
 
-            @if (usedList().length) {
+            @if (usedList().length && !isAuth()) {
               <app-card title="Sample values" subtitle="Used in the preview, and shown to Meta's reviewer as the example for each variable.">
                 <div class="samples">
                   @for (v of usedList(); track v) {
@@ -269,7 +275,7 @@ const MAX_CALLS = 1;
             </div>
             <app-phone-preview [channel]="template()!.channel" [name]="company()" [logo]="logo()"
               [segments]="segments()" [time]="time" [subject]="previewSubject()" [emailHtml]="emailHtml()"
-              [header]="previewHeader()" [footer]="typed().footer || null" [buttons]="previewButtons()" />
+              [header]="previewHeader()" [footer]="previewFooter()" [buttons]="previewButtons()" />
             <p class="text-caption td__note">
               How the recipient sees it. {{ showRaw() ? 'Placeholders shown as typed.' : 'Placeholders filled with your sample values.' }}
             </p>
@@ -419,6 +425,11 @@ export class TemplateDetail implements OnInit {
 
   protected readonly dirty = computed(() => this.formDirty() || this.extraDirty());
   protected readonly isWhatsApp = computed(() => this.template()?.channel === 'WHATSAPP');
+  /** Meta writes an Authentication (login-code) template itself: no message, header, footer, buttons or samples of ours. */
+  protected readonly isAuth = computed(() => this.isWhatsApp() && this.typed().category === 'AUTHENTICATION');
+  protected readonly authNote = AUTH_NOTE;
+  /** The message typed before choosing Authentication, put back if the category is changed again. */
+  private beforeAuth: string | null = null;
   protected readonly company = computed(() => this.auth.companyName() ?? 'Your Company');
   protected readonly logo = computed(() => this.auth.companyLogo());
   protected readonly variables = computed(() => variablesFor(this.template()?.eventType ?? ''));
@@ -450,21 +461,24 @@ export class TemplateDetail implements OnInit {
     this.showRaw() ? this.typed().content : fillVariables(this.typed().content, this.values()));
 
   protected readonly segments = computed(() =>
-    this.isWhatsApp() ? parseWhatsApp(this.filled()) : parsePlain(this.filled()));
+    this.isAuth() ? parseWhatsApp(AUTH_PREVIEW_TEXT)
+      : this.isWhatsApp() ? parseWhatsApp(this.filled()) : parsePlain(this.filled()));
   protected readonly previewSubject = computed(() =>
     this.showRaw() ? this.typed().subject : fillVariables(this.typed().subject, this.values()));
   protected readonly emailHtml = computed(() => this.filled());
   protected readonly previewHeader = computed(() => {
     const h = this.typed().header;
-    if (!this.isWhatsApp() || !h) return null;
+    if (!this.isWhatsApp() || this.isAuth() || !h) return null;
     return this.showRaw() ? h : fillVariables(h, this.values());
   });
+  protected readonly previewFooter = computed(() => this.isAuth() ? AUTH_FOOTER_TEXT : this.typed().footer || null);
   protected readonly previewButtons = computed(() =>
-    this.isWhatsApp() ? this.buttons().map((b) => ({ type: b.type, text: b.text })) : []);
+    this.isAuth() ? [{ type: 'COPY_CODE', text: 'Copy code' }]
+      : this.isWhatsApp() ? this.buttons().map((b) => ({ type: b.type, text: b.text })) : []);
 
   protected readonly checks = computed(() => whatsappChecks({
     name: this.typed().name, body: this.typed().content, header: this.typed().header, footer: this.typed().footer,
-    buttons: this.buttons(), known: Object.keys(sampleValues())
+    buttons: this.buttons(), known: Object.keys(sampleValues()), category: this.typed().category
   }));
 
   /** True when saving would change something Meta approved — so the approval would be reset. */
@@ -481,6 +495,18 @@ export class TemplateDetail implements OnInit {
     this.newChannel.valueChanges.pipe(takeUntilDestroyed()).subscribe((ch) => {
       const t = this.template();
       if (t && this.isNew()) this.template.set({ ...t, channel: ch });
+    });
+    // Authentication: Meta writes the text, but a template must still have content to save — use Meta's.
+    this.c('category').valueChanges.pipe(takeUntilDestroyed()).subscribe((category) => {
+      const content = this.c('content');
+      if (category === 'AUTHENTICATION' && content.value !== AUTH_TEMPLATE_TEXT) {
+        this.beforeAuth = content.value ?? '';
+        content.setValue(AUTH_TEMPLATE_TEXT);
+        content.markAsDirty();
+      } else if (category !== 'AUTHENTICATION' && content.value === AUTH_TEMPLATE_TEXT && this.beforeAuth !== null) {
+        content.setValue(this.beforeAuth);
+        this.beforeAuth = null;
+      }
     });
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.syncTyped();
@@ -696,9 +722,7 @@ export class TemplateDetail implements OnInit {
         if (t.channel !== 'WHATSAPP') { done(created.id); return; }
         this.service.updateTemplate(created.id, {
           templateName: created.templateName, subject: null, content: created.content, status: created.status,
-          version: created.version, category: v.category, language: v.language,
-          headerText: (v.headerText ?? '').trim(), footerText: (v.footerText ?? '').trim(),
-          buttons: this.cleanButtons(), variableSamples: this.cleanSamples()
+          version: created.version, category: v.category, language: v.language, ...this.parts(v)
         }).subscribe({
           next: () => done(created.id),
           error: (e) => {
@@ -723,14 +747,21 @@ export class TemplateDetail implements OnInit {
       status: t.status,
       version: t.version,
       ...(whatsApp ? {
-        category: v.category, language: v.language,
-        headerText: (v.headerText ?? '').trim(), footerText: (v.footerText ?? '').trim(),
-        buttons: this.cleanButtons(), variableSamples: this.cleanSamples()
+        category: v.category, language: v.language, ...this.parts(v)
       } : {})
     }).subscribe({
       next: (updated) => { this.adopt(updated); this.saving.set(false); onSuccess(); },
       error: (e) => { this.saving.set(false); onError(); this.notify.error(apiMessage(e, 'Could not save the template.')); }
     });
+  }
+
+  /** Header, footer, buttons and samples to store — none for Authentication, where Meta writes them. */
+  private parts(v: { headerText?: string | null; footerText?: string | null; category?: string | null }) {
+    const auth = v.category === 'AUTHENTICATION';
+    return {
+      headerText: auth ? '' : (v.headerText ?? '').trim(), footerText: auth ? '' : (v.footerText ?? '').trim(),
+      buttons: auth ? [] : this.cleanButtons(), variableSamples: auth ? {} : this.cleanSamples()
+    };
   }
 
   private cleanButtons(): TemplateButton[] { return this.cleanStored(this.buttons()); }
@@ -760,6 +791,7 @@ export class TemplateDetail implements OnInit {
   /** Load a stored template into the page, clearing every unsaved flag. */
   private adopt(t: CommunicationTemplate): void {
     this.template.set(t);
+    this.beforeAuth = null;
     this.form.reset({
       templateName: t.templateName, subject: t.subject ?? '', content: t.content,
       category: t.category ?? 'UTILITY', language: t.language ?? 'en_US',

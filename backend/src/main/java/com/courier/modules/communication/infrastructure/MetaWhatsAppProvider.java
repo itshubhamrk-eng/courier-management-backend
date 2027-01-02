@@ -31,6 +31,9 @@ import java.util.Map;
 @Slf4j
 public class MetaWhatsAppProvider implements WhatsAppProvider {
 
+    /** Minutes a login code stays valid, printed by Meta in an AUTHENTICATION template's footer. */
+    public static final int AUTH_CODE_EXPIRY_MINUTES = 10;
+
     private static final String GRAPH_API_BASE = "https://graph.facebook.com/v19.0";
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -177,45 +180,8 @@ public class MetaWhatsAppProvider implements WhatsAppProvider {
                     + "to submit a template.");
         }
         try {
-            List<Map<String, Object>> components = new java.util.ArrayList<>();
-            if (submission.headerText() != null && !submission.headerText().isBlank()) {
-                Map<String, Object> header = new LinkedHashMap<>();
-                header.put("type", "HEADER");
-                header.put("format", "TEXT");
-                header.put("text", submission.headerText());
-                if (submission.headerExample() != null) {
-                    header.put("example", Map.of("header_text", List.of(submission.headerExample())));
-                }
-                components.add(header);
-            }
-            Map<String, Object> bodyComponent = new LinkedHashMap<>();
-            bodyComponent.put("type", "BODY");
-            bodyComponent.put("text", submission.bodyText());
-            if (!submission.bodyExamples().isEmpty()) {
-                bodyComponent.put("example", Map.of("body_text", List.of(submission.bodyExamples())));
-            }
-            components.add(bodyComponent);
-            if (submission.footerText() != null && !submission.footerText().isBlank()) {
-                components.add(Map.of("type", "FOOTER", "text", submission.footerText()));
-            }
-            if (submission.buttons() != null && !submission.buttons().isEmpty()) {
-                List<Map<String, Object>> buttons = new java.util.ArrayList<>();
-                for (SubmissionButton b : submission.buttons()) {
-                    Map<String, Object> button = new LinkedHashMap<>();
-                    button.put("type", b.type());
-                    button.put("text", b.text());
-                    if ("URL".equals(b.type())) {
-                        button.put("url", b.url());
-                        if (b.urlExample() != null) {
-                            button.put("example", List.of(b.urlExample()));
-                        }
-                    } else {
-                        button.put("phone_number", b.phoneNumber());
-                    }
-                    buttons.add(button);
-                }
-                components.add(Map.of("type", "BUTTONS", "buttons", buttons));
-            }
+            List<Map<String, Object>> components = "AUTHENTICATION".equals(submission.category())
+                    ? authenticationComponents() : customComponents(submission);
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("name", submission.name());
             body.put("language", submission.language());
@@ -242,6 +208,72 @@ public class MetaWhatsAppProvider implements WhatsAppProvider {
         } catch (Exception e) {
             throw new ProviderSendException("Meta template submission failed: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Meta's login-code (AUTHENTICATION) template: Meta writes the text itself ("*{{1}}* is your
+     * verification code. For your security, do not share this code." + "This code expires in N
+     * minutes.") and refuses custom body text, so the template's own header, body, footer and buttons
+     * are ignored.
+     */
+    private static List<Map<String, Object>> authenticationComponents() {
+        Map<String, Object> bodyPart = new LinkedHashMap<>();
+        bodyPart.put("type", "BODY");
+        bodyPart.put("add_security_recommendation", true);
+        Map<String, Object> footer = new LinkedHashMap<>();
+        footer.put("type", "FOOTER");
+        footer.put("code_expiration_minutes", AUTH_CODE_EXPIRY_MINUTES);
+        Map<String, Object> button = new LinkedHashMap<>();
+        button.put("type", "OTP");
+        button.put("otp_type", "COPY_CODE");
+        button.put("text", "Copy code");
+        Map<String, Object> buttons = new LinkedHashMap<>();
+        buttons.put("type", "BUTTONS");
+        buttons.put("buttons", List.of(button));
+        return List.of(bodyPart, footer, buttons);
+    }
+
+    private static List<Map<String, Object>> customComponents(TemplateSubmission submission) {
+        List<Map<String, Object>> components = new java.util.ArrayList<>();
+        if (submission.headerText() != null && !submission.headerText().isBlank()) {
+            Map<String, Object> header = new LinkedHashMap<>();
+            header.put("type", "HEADER");
+            header.put("format", "TEXT");
+            header.put("text", submission.headerText());
+            if (submission.headerExample() != null) {
+                header.put("example", Map.of("header_text", List.of(submission.headerExample())));
+            }
+            components.add(header);
+        }
+        Map<String, Object> bodyComponent = new LinkedHashMap<>();
+        bodyComponent.put("type", "BODY");
+        bodyComponent.put("text", submission.bodyText());
+        if (!submission.bodyExamples().isEmpty()) {
+            bodyComponent.put("example", Map.of("body_text", List.of(submission.bodyExamples())));
+        }
+        components.add(bodyComponent);
+        if (submission.footerText() != null && !submission.footerText().isBlank()) {
+            components.add(Map.of("type", "FOOTER", "text", submission.footerText()));
+        }
+        if (submission.buttons() != null && !submission.buttons().isEmpty()) {
+            List<Map<String, Object>> buttons = new java.util.ArrayList<>();
+            for (SubmissionButton b : submission.buttons()) {
+                Map<String, Object> button = new LinkedHashMap<>();
+                button.put("type", b.type());
+                button.put("text", b.text());
+                if ("URL".equals(b.type())) {
+                    button.put("url", b.url());
+                    if (b.urlExample() != null) {
+                        button.put("example", List.of(b.urlExample()));
+                    }
+                } else {
+                    button.put("phone_number", b.phoneNumber());
+                }
+                buttons.add(button);
+            }
+            components.add(Map.of("type", "BUTTONS", "buttons", buttons));
+        }
+        return components;
     }
 
     @Override

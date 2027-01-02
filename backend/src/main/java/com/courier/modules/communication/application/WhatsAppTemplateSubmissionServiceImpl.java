@@ -35,6 +35,7 @@ public class WhatsAppTemplateSubmissionServiceImpl implements WhatsAppTemplateSu
     private static final String ENTITY = "CommunicationTemplate";
     private static final String WRITERS = "hasRole('" + Roles.COMPANY_ADMIN + "')";
     private static final Set<String> CATEGORIES = Set.of("UTILITY", "MARKETING", "AUTHENTICATION");
+    private static final String AUTHENTICATION = "AUTHENTICATION";
     private static final Pattern LANGUAGE = Pattern.compile("^[a-z]{2,3}(_[A-Z]{2})?$");
 
     private final CommunicationTemplateRepository templateRepository;
@@ -66,22 +67,17 @@ public class WhatsAppTemplateSubmissionServiceImpl implements WhatsAppTemplateSu
                 : TemplateComponentRules.language(language);
 
         MetaTemplateConverter.requireValidName(template.getTemplateName());
-        Map<String, String> samples = TemplateSampleValues.merged(
-                TemplateComponentsCodec.readSamples(objectMapper, template.getVariableSamplesJson()));
-        MetaTemplateConverter.Converted converted = MetaTemplateConverter.convert(template.getContent(), samples);
-        MetaTemplateConverter.ConvertedHeader header = MetaTemplateConverter.convertHeader(template.getHeaderText(), samples);
-        var buttons = MetaTemplateConverter.convertButtons(
-                TemplateComponentsCodec.readButtons(objectMapper, template.getButtonsJson()), samples);
+        WhatsAppProvider.TemplateSubmission submission = AUTHENTICATION.equals(cat)
+                // Meta writes a login-code template's text itself and refuses ours, so the body,
+                // header, footer, buttons and samples are neither checked nor sent.
+                ? new WhatsAppProvider.TemplateSubmission(template.getTemplateName(), lang, cat, null,
+                        java.util.List.of(), null, null, null, java.util.List.of())
+                : customSubmission(template, lang, cat);
         WhatsAppProvider.WhatsAppCredentials credentials = credentials(companyId);
 
         WhatsAppProvider.TemplateSubmissionResult result;
         try {
-            result = whatsAppProvider.submitTemplate(new WhatsAppProvider.TemplateSubmission(
-                    template.getTemplateName(), lang, cat, converted.bodyText(), converted.examples(),
-                    header == null ? null : header.text(), header == null ? null : header.example(),
-                    template.getFooterText(),
-                    buttons.stream().map(b -> new WhatsAppProvider.SubmissionButton(b.type().name(), b.text(),
-                            b.url(), b.urlExample(), b.phoneNumber())).toList()), credentials);
+            result = whatsAppProvider.submitTemplate(submission, credentials);
         } catch (ProviderSendException e) {
             throw new BusinessRuleException(e.getMessage()); // Meta's own reason, shown to the admin as a 422
         }
@@ -129,6 +125,21 @@ public class WhatsAppTemplateSubmissionServiceImpl implements WhatsAppTemplateSu
         log.info("Template {} ({}) Meta status in company {}: {}", saved.getId(), saved.getTemplateName(),
                 companyId, saved.getMetaStatus());
         return saved;
+    }
+
+    private WhatsAppProvider.TemplateSubmission customSubmission(CommunicationTemplate template, String lang, String cat) {
+        Map<String, String> samples = TemplateSampleValues.merged(
+                TemplateComponentsCodec.readSamples(objectMapper, template.getVariableSamplesJson()));
+        MetaTemplateConverter.Converted converted = MetaTemplateConverter.convert(template.getContent(), samples);
+        MetaTemplateConverter.ConvertedHeader header = MetaTemplateConverter.convertHeader(template.getHeaderText(), samples);
+        var buttons = MetaTemplateConverter.convertButtons(
+                TemplateComponentsCodec.readButtons(objectMapper, template.getButtonsJson()), samples);
+        return new WhatsAppProvider.TemplateSubmission(
+                template.getTemplateName(), lang, cat, converted.bodyText(), converted.examples(),
+                header == null ? null : header.text(), header == null ? null : header.example(),
+                template.getFooterText(),
+                buttons.stream().map(b -> new WhatsAppProvider.SubmissionButton(b.type().name(), b.text(),
+                        b.url(), b.urlExample(), b.phoneNumber())).toList());
     }
 
     private CommunicationTemplate loadWhatsAppTemplate(UUID id, UUID companyId) {
